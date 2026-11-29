@@ -37,7 +37,7 @@ npx veriss-linaria --viewport 320-1280 src/**/*.tsx   # .js / .jsx / .ts / .tsx�
 | オプション | 既定 | 意味 |
 |---|---|---|
 | `--viewport 320-1280` | `320-1280` | 検査する幅の範囲（`--height 480-900` で高さの範囲） |
-| `--page-css <file>` | box-sizing と margin のリセット(html と body は block flow) | コンポーネントを置くページの CSS |
+| `--page-css <file>` | box-sizing と margin のリセット(html と body は block flow) | コンポーネントを置くページの CSS。何度でも指定でき、指定した順につながる(reset と、親が子に与える場所) |
 | `--css <file>` | なし | plain className の React コンポーネントに当てる stylesheet |
 | `--profile recommended\|strict\|all` | `recommended` | ルールセット(下の「ルールセット」) |
 | `--each-counts 0,2` | `0,2` | `{#each}` / `v-for` / `.map()` の要素数 |

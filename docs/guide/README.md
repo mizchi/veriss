@@ -3,7 +3,7 @@
 Svelte と Linaria のコンポーネントを veriss の checker で検査し、出た指摘をたどって、正しい DOM の構造と
 マークアップに直すまでの手順です。checker ごとの手順と、壊れた例・直した例の組は次のページにあります。
 
-- [Svelte(`veriss-svelte`)](svelte.md) — 例: [`examples/svelte/`](../../examples/svelte/)
+- [Svelte(`veriss-svelte`)](svelte.md) — 例: [`examples/svelte/`](../../examples/svelte/)、アプリ全体: [`examples/svelte-app/`](../../examples/svelte-app/)
 - [Linaria(`veriss-linaria`)](linaria.md) — 例: [`examples/linaria/`](../../examples/linaria/)
 
 このページは両方に共通する部分(出力の読み方、オプション、package.json と CI、構造へ導くルール、検出しないもの)です。
@@ -60,6 +60,8 @@ src/broken/ProfileCard.svelte  info     ASSUMPTION  1 text box(es) sized by assu
 `info` の `not checked` は「問題がない」ではなく「見ていない」です。たとえば Linaria の例の `Menu.tsx` は、子の
 `<MenuLink>` の中身を見ていないことを `U_REACT_COMPONENT` として出します。CI が通っても、その部分は検査されていません。
 `not checked` を減らすには、メッセージが求める情報を渡します(`--images` で画像の大きさ、`--font` でフォント、px の幅など)。
+メッセージの「give it a maxInlineSize contract」は API(`boxes` オプション)の名前で、CLI からは渡せません。静的なテキストなら
+`--font` で測られ、1 行の動的なテキストなら `data-text-max-length` と `data-text-one-line` で長さを約束します(下の「テキストの期待」)。
 
 ### 状態
 
@@ -89,7 +91,7 @@ stderr の時間の行と、最後のまとめの行は出ません。
 |---|---|---|
 | `--viewport 320-1280` | `320-1280` | 検査する幅の範囲。コンポーネントが置かれる幅に合わせる(サイドバーの部品なら `240-360` など)。`--viewport 480-1280` にすると、例の `ProfileCard` の 480px のはみ出しは出なくなる |
 | `--height 480-900` | `480-900` | 高さの範囲。fixed の部品やスクロールの終わりの判定に効く |
-| `--page-css page.css` | `*{box-sizing:border-box;margin:0}` | コンポーネントを置くページの CSS(reset、html と body)。ページの CSS の誤りも出る(`html { font-size: 16px }` を渡すと全コンポーネントに `W_LAYOUT_ROOT_FONT_FIXED`)。フォームの部品の reset がページにあるなら渡しておくと、`W_LAYOUT_CONTROL_FONT` が出なくなる。`button, input, select, textarea { font: inherit }` と型セレクタで書いても、`:where(…)` で包んでもよい(`--suggest-reset` は `:where(…)` の形を出す)。ページの CSS のセレクタがコンポーネントの要素に当たらなくても、コンポーネントの未使用のセレクタ(`W_CSS_SELECTOR_UNMATCHED`)としては出ない |
+| `--page-css page.css` | `*{box-sizing:border-box;margin:0}` | コンポーネントを置くページの CSS(reset、html と body)。何度でも指定でき、指定した順につながる(ページの reset に続けて、親のコンポーネントが子に与える場所を body に書いた CSS を渡す: [Svelte の例](svelte.md#1-つのコンポーネントでなくアプリを検査する))。ページの CSS の誤りも出る(`html { font-size: 16px }` を渡すと全コンポーネントに `W_LAYOUT_ROOT_FONT_FIXED`)。フォームの部品の reset がページにあるなら渡しておくと、`W_LAYOUT_CONTROL_FONT` が出なくなる。`button, input, select, textarea { font: inherit }` と型セレクタで書いても、`:where(…)` で包んでもよい(`--suggest-reset` は `:where(…)` の形を出す)。ページの CSS のセレクタがコンポーネントの要素に当たらなくても、コンポーネントの未使用のセレクタ(`W_CSS_SELECTOR_UNMATCHED`)としては出ない |
 | `--font Roboto=fonts/Roboto.ttf` | なし | 計算後の font-family が Roboto のテキストを、フォントファイルで測る。渡さないとテキストは「1 行、最小幅なし」と仮定され、テキストのはみ出しは検査されない(`ASSUMPTION … text overflow is not checked`)。渡すと文字 200% の拡大も解析する(`E_A11Y_TEXT_RESIZE`)。繰り返し指定できる |
 | `--images images.json` | なし | 画像ファイルの自然な大きさ(`{"/avatar.png": {"width": 128, "height": 128}}`)。ないと、高さを確保しない img は `U_LAYOUT_IMAGE`(not checked)になり、`E_LAYOUT_IMAGE_UNRESERVED` は出ない。ビルドの時に画像の header から作るのが確実 |
 | `--trust-image-attributes` | なし | `--images` にない img の `width` / `height` 属性をファイルの大きさとみなす(仮定として info に出る) |
@@ -272,7 +274,16 @@ Svelte はセレクタのすべての部分をスコープするので、`.theme
 - **ルートが `<li>` のコンポーネント**: 単独で検査すると、ページに直接置いたものとして `E_A11Y_LIST`(`ul` / `ol` の外の `li`)が出る。
   親の `<ul>` の中で使うなら、その warning は置き場所による。`<li>` は親のコンポーネントに書き、子は `<li>` の中身を描くようにすると
   どちらのファイルも検査が通る(例の `Menu.tsx` と `MenuLink.tsx`)。
-- **子のコンポーネントの中身**: 親のファイルでは見ない(`U_REACT_COMPONENT` / `U_SVELTE_*`)。子のファイルも checker に渡す。
+- **子のコンポーネントの中身と、親子の組み合わせ**: 親のファイルでは見ない(`U_REACT_COMPONENT` / `U_SVELTE_*`)。子のファイルも checker に渡す。
+  子は単独では body に直接置いたものとして検査されるので、親が与える余白やセルは `--page-css` で渡す。親と子を組み合わせた
+  ページ全体を解く機能はなく、親子にまたがる約束(行をまたいでボタンが揃う、子の状態で親の要素が動かない)はブラウザーで確かめる
+  ([Svelte の「アプリを検査する」](svelte.md#1-つのコンポーネントでなくアプリを検査する)、
+  [`docs/issues-drafts/08-noshift-across-components.md`](../issues-drafts/08-noshift-across-components.md))。
+- **`opacity` で薄くしたテキストのコントラスト**: `U_A11Y_CONTRAST`(not checked)になり、`E_A11Y_CONTRAST` は出ない。
+  薄く見せるなら文字色と背景色で書く([`docs/issues-drafts/06-svelte-opacity-contrast.md`](../issues-drafts/06-svelte-opacity-contrast.md))。
+- **動的なテキストの、切れ目のない長い語**(題名に来る URL など): `{expression}` は長さの分からない placeholder なので、
+  `overflow-wrap: normal` のままで箱が押し広げられても出ない。複数行のテキストには長さを約束する属性がない
+  ([`docs/issues-drafts/07-dynamic-multiline-long-word.md`](../issues-drafts/07-dynamic-multiline-long-word.md))。
 
 以前ここにあった次のものは直りました: `--page-css` の型セレクタ(`button, input, select, textarea { … }`)がコンポーネントにない要素のぶん
 `W_CSS_SELECTOR_UNMATCHED` を出すこと、Linaria の `E_SCOPE_ESCAPE` / `E_SCOPE_REACHES` に行番号がないこと、クラスのない要素の
