@@ -7,11 +7,12 @@ Vue 3 の単一ファイルコンポーネント(`.vue`)を検査する手順で
 
 ```sh
 npm install -D veriss veriss-adapter-core veriss-vue
-npx veriss-vue --viewport 320-1280 $(git ls-files -co --exclude-standard '*.vue')
+git ls-files -z -co --exclude-standard '*.vue' | xargs -0 npx veriss-vue --viewport 320-1280
 ```
 
 `-co --exclude-standard` は、git に追加したファイル(`-c`)に、まだ追加していない新しいファイル(`-o`、`.gitignore` のものは除く)を足します。
 `git ls-files '*.vue'` だけだと、手元で作ったばかりのコンポーネントは `git add` するまで検査されません。
+`-z` と `xargs -0` は、名前に空白のあるファイル(`src/My Card.vue`)も 1 つの引数のまま渡します(`$(…)` だと空白で分かれます)。
 
 `veriss-vue` はまだ npm に出ていません。出るまでは、git の package のディレクトリに依存します(pnpm):
 
@@ -257,7 +258,7 @@ checker は 2 つのファイルを並べて比べることはしません。sco
 ```json
 {
   "scripts": {
-    "check": "veriss-vue --page-css src/page.css --font system-ui=fonts/stand-in.ttf --viewport 320-1280 $(git ls-files -co --exclude-standard 'src/*.vue')"
+    "check": "git ls-files -z -co --exclude-standard 'src/*.vue' | xargs -0 veriss-vue --page-css src/page.css --font system-ui=fonts/stand-in.ttf --viewport 320-1280"
   }
 }
 ```

@@ -11,7 +11,7 @@ In your own project (`veriss-vue` is not on npm yet; until it is, depend on the 
 
 ```sh
 npm install -D veriss veriss-adapter-core veriss-vue
-npx veriss-vue --viewport 320-1280 $(git ls-files -co --exclude-standard '*.vue')
+git ls-files -z -co --exclude-standard '*.vue' | xargs -0 npx veriss-vue --viewport 320-1280
 ```
 
 In this repository (the example uses the workspace packages through `workspace:*`):

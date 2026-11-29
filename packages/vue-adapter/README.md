@@ -64,7 +64,7 @@ directives (`v-custom`), and more states than `maxStates` (default 64).
 
 ```sh
 npm install -D veriss veriss-adapter-core veriss-vue
-npx veriss-vue --viewport 320-1280 $(git ls-files -co --exclude-standard '*.vue')
+git ls-files -z -co --exclude-standard '*.vue' | xargs -0 npx veriss-vue --viewport 320-1280
 ```
 
 The options and output are `css-lint`'s ([docs/component-lint.md](../../docs/component-lint.md)); the exit status is 1
