@@ -54,3 +54,15 @@ import BookCard from './BookCard.vue';
   const unmatched = run(source).filter(m => m.code === 'W_CSS_SELECTOR_UNMATCHED').map(m => m.message.split(' ')[0]);
   assert.deepEqual(unmatched, ['.crad']);
 });
+
+test('a <style lang="scss"> is not compiled: an Unknown that names the language, beside the CSS it can read', () => {
+  const source = `<template><div class="wrap"><p class="text">Hi</p></div></template>
+<style scoped lang="scss">
+$gap: 4px;
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: $gap; }
+</style>
+`;
+  const out = run(source);
+  assert.ok(out.some(m => m.code === 'U_VUE_STYLE_LANG' && /lang="scss"/.test(m.message)), JSON.stringify(out));
+  assert.ok(!out.some(m => /is not iterable/.test(m.message)), JSON.stringify(out.map(m => m.message)));
+});
