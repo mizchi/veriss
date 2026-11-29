@@ -21,10 +21,13 @@ test("Vue's compiler: the scope attribute is on the subject; :deep() puts it on 
 test("unscoped CSS is Vue's compiled selector without the scope attribute: :global(x) with anything around it is x", () => {
   const unscoped = css => scoped(css).replace(/\[data-v-1(?:-s)?\]/g, '').replace(/\s*,\s*/g, ',');
   for (const css of [':global(.theme-dark) .panel { color: red; }', '.a :global(.b) .c { color: red; }', ':global(.theme-dark .panel) { color: red; }',
-    '.list :deep(.title) { color: red; }', '.a :slotted(.b) { color: red; }', '.x, :global(.y) .z { color: red; }'])
+    '.list :deep(.title) { color: red; }', '.a :slotted(.b) { color: red; }', '.x, :global(.y) .z { color: red; }',
+    // Inside a pseudo-class's list, :global(x) is unwrapped in place; a comment is not part of the selector.
+    ':is(:global(.a), .b) { color: red; }', '/* use :global(.theme) */ .panel { color: red; }'])
     assert.equal(unscopeVueCSS(css).replace(/\s+/g, ' ').replace(/\s*,\s*/g, ',').trim(), unscoped(css), css);
   // Line breaks are kept, so findings keep their lines.
   assert.equal(unscopeVueCSS('.a\n  :global(.b) .c { color: red; }\n.d { color: red; }').split('\n').length, 3);
+  assert.equal(unscopeVueCSS(':global(.a\n.b) { color: red; }\n.c { color: blue; }'), '.a\n.b { color: red; }\n.c { color: blue; }');
 });
 
 test('a scope finding is on the line of its rule, not the first line that mentions the class', () => {

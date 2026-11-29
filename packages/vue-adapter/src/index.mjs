@@ -16,14 +16,34 @@ const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').r
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
 const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 
-// Vue's compiler replaces a whole selector that holds :global(x) by x (`.a :global(.b) .c` is `.b`), so each such
-// selector of a rule's prelude is first cut to its :global argument; line breaks are kept, so findings keep their lines.
-const globalOnly = prelude => prelude.split(',').map(part => {
-  const m = /:global\(([^()]*)\)/.exec(part);
-  return m ? `${/^\s*/.exec(part)[0]}${m[1]}${'\n'.repeat((part.trim().match(/\n/g) ?? []).length)}${/\s*$/.exec(part)[0]}` : part;
-}).join(',');
+// Vue's compiler replaces a whole selector that holds :global(x) at its top level by x (`.a :global(.b) .c` is `.b`);
+// inside a pseudo-class's list (`:is(:global(.a), .b)`) it is unwrapped in place, as below. Each such selector of a
+// rule's prelude is cut to its :global argument; comments are not selectors, and line breaks are kept (findings keep
+// their lines).
+const globalOnly = prelude => {
+  // The prelude with comments blanked (same length): commas, parentheses and :global are found in it.
+  const bare = prelude.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '));
+  const parts = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i <= bare.length; i++) {
+    const c = bare[i];
+    if (c === '(') depth++; else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (i === bare.length || (c === ',' && depth === 0)) { parts.push([from, i]); from = i + 1; }
+  }
+  return parts.map(([a, b]) => {
+    const part = prelude.slice(a, b), text = bare.slice(a, b);
+    let at = -1;
+    for (let i = 0, d = 0; i < text.length && at < 0; i++) { if (text[i] === '(') d++; else if (text[i] === ')') d--; else if (d === 0 && text.startsWith(':global(', i)) at = i; }
+    if (at < 0) return part;
+    let end = at + 8;
+    for (let d = 1; end < text.length && d > 0; end++) { if (text[end] === '(') d++; else if (text[end] === ')') d--; }
+    const inner = part.slice(at + 8, end - 1), lead = /^\s*/.exec(part)[0], trail = /\s*$/.exec(part)[0];
+    const lines = s => (s.match(/\n/g) ?? []).length;
+    return `${lead}${inner}${'\n'.repeat(Math.max(0, lines(part) - lines(lead) - lines(trail) - lines(inner)))}${trail}`;
+  }).join(',');
+};
 export const unscopeVueCSS = css => css.replace(/(^|[{};])([^{};]*:global\([^{};]*)(?=\{)/g, (m, before, prelude) => before + globalOnly(prelude))
-  .replace(/:(?:deep|slotted|global)\(([^()]*)\)/g, '$1');
+  .replace(/\/\*[\s\S]*?\*\/|:(?:deep|slotted|global)\(([^()]*)\)/g, (m, inner) => inner ?? m);
 
 export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false } = {}) {
   const { descriptor, errors } = parse(source);
