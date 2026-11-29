@@ -26,6 +26,10 @@ test('an absolute font-size on html or body ignores the user default font size',
   assert.deepEqual(warned(runAt('body{font-size:1rem}', 16)), []);
   assert.deepEqual(warned(runAt('body{font-size:16px}', 16)), ['body@P/0']);
   assert.deepEqual(warned(runAt('body{font:16px/1.5 -apple-system, "Segoe UI", sans-serif}', 16)), ['body@P/0']);
+  // Through var(): judged by the substituted value, so a px custom property warns and a rem one does not.
+  assert.deepEqual(warned(runAt('html{--size:16px;font-size:var(--size)}', 16)), ['html@P']);
+  assert.deepEqual(warned(runAt(':root{--size:1rem}body{font-size:var(--size)}', 16)), []);
+  assert.deepEqual(warned(runAt('body{font-size:var(--missing, 100%)}', 16)), []);
   // Only the root and body: a px size on a component is not a page-wide override.
   assert.deepEqual(warned(run('.page{font-size:14px}')), []);
 });

@@ -1713,6 +1713,8 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
         const entry=expanded.get(declaration.pending);
         // The expansion is keyed by the ltr side the declaration was stored under.
         value=entry.map.get(declaration.property);
+        // The value after var() substitution, before rem / em resolve: checks that judge what was written read it.
+        if(sources[property] && typeof value==='string') sources[property]={...sources[property],substituted:value};
         entry.invalid?.longhands.push(property);
         if(value===undefined) throw new Error('CSS variable shorthand does not produce the required property');
       } catch(error) {error.css={file:declaration.file,line:declaration.line};throw error;}
