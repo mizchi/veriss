@@ -1,0 +1,24 @@
+{
+  "name": "veriss-example-svelte-app",
+  "private": true,
+  "type": "module",
+  "description": "A small Svelte 5 app (a reading list) checked with veriss-svelte as a whole, then looked at in a browser.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "veriss-svelte --page-css src/page.css --font system-ui=../../packages/veriss/text-metrics/fixtures/roboto-variable.ttf src/App.svelte && veriss-svelte --page-css src/page.css --page-css context/in-app.css --font system-ui=../../packages/veriss/text-metrics/fixtures/roboto-variable.ttf src/lib/AppHeader.svelte src/lib/AddForm.svelte src/lib/FilterTabs.svelte src/lib/BookList.svelte src/lib/EmptyState.svelte && veriss-svelte --page-css src/page.css --page-css context/in-card-cell.css --font system-ui=../../packages/veriss/text-metrics/fixtures/roboto-variable.ttf src/lib/BookCard.svelte",
+    "shoot": "node visual/shoot.mjs",
+    "summary": "node visual/summary.mjs",
+    "mutants": "node visual/mutants.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "playwright": "1.64.1",
+    "svelte": "5.57.2",
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*",
+    "veriss-svelte": "workspace:*",
+    "vite": "8.4.0"
+  }
+}

@@ -69,3 +69,16 @@ for (const name of examples) {
     }
   });
 }
+
+// examples/svelte-app is one app, not broken/fixed pairs: its `check` runs veriss-svelte once per place a component is
+// rendered in (the root on the page, the children in App's main, the card in a list cell) and must report no error and
+// no warning in any of them.
+test('examples/svelte-app: check reports no error or warning for any component and exits 0', () => {
+  const r = run(join(root, 'examples', 'svelte-app'), 'check');
+  const summaries = r.stdout.match(/^\d+ error\(s\), \d+ warning\(s\), \d+ not checked or assumed$/gm) ?? [];
+  assert.equal(summaries.length, 3, r.stdout + r.stderr);
+  for (const line of summaries) assert.match(line, /^0 error\(s\), 0 warning\(s\)/);
+  assert.doesNotMatch(r.stdout, /^\S+\s+(?:error|warning)\s/m);
+  assert.match(r.stderr, /BookCard\.svelte: \d+ states/);
+  assert.equal(r.status, 0);
+});

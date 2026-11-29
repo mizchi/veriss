@@ -24,9 +24,19 @@ report.findings          // [{code, box, severity, message, states}] — every e
 | `{#await p}` | pending / then / catch |
 
 The same expression source is the same choice (`{#if open}` and `class:active={open}`), and `!x` is its negation.
+A prop typed (in `<script lang="ts">`, inline or through a local `type` / `interface`, aliases included) as a union of
+literals is one choice per value, also when it is only compared: `filter === 'all'` and `filter === 'read'` are never
+both true. JSDoc types are not read.
 Other correlations are not known, so states the component can never reach may be checked too: a violation may lie in
 an unreachable state, while a verified result covers every enumerated state. `{#each}` is a finite model (the listed
 counts, every item taking the same choices); the report's `coverage.assumptions` says so.
+
+## Scoped CSS
+
+Each component is analysed with its own `<style>` and the page CSS only, which is what Svelte's hash scoping gives: the
+same class name in two components never meets. A selector that matches none of the component's own elements is unused
+even when it points into a child component, `{@render}` or `{@html}` (as Svelte's `css_unused_selector`); only a
+`:global(…)` part reaches out, and that is `E_SCOPE_ESCAPE`.
 
 ## Unknown
 
