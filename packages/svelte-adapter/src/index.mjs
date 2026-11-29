@@ -190,5 +190,5 @@ export function analyzeSvelte(source, { maxStates, eachCounts, sourceLines, ...o
   const { states, css, unknowns, assumptions } = expanded;
   // Svelte scopes every compound of a selector to the component (an ancestor outside it never matches: an unused
   // selector, which the Svelte compiler and W_CSS_SELECTOR_* report); :global(…) reaches past it (E_SCOPE_ESCAPE).
-  return analyzeStates({ states, css: unscopeCSS(css), unknowns, assumptions, scope: { mode: 'scoped', ancestors: 'scoped', escapes: scopeEscapes(css, ['global']) } }, options);
+  return analyzeStates({ states, css: unscopeCSS(css), unknowns, assumptions, scope: { mode: 'scoped', ancestors: 'scoped', escapes: scopeEscapes(css, ['global']).map(e => ({ ...e, unscoped: unscopeCSS(e.selector) })) } }, options);
 }

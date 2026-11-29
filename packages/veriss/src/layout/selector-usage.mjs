@@ -40,7 +40,12 @@ function svgElements(boxes) {
   return { shapes: out, hosts };
 }
 
-export function selectorUsage(rules, boxes) {
+// scope (options.scope): with ancestors 'scoped' (Svelte: every compound carries the component's hash) a selector never
+// styles content behind a boundary, unless it is one of scope.reaching (the selectors, as analysed, whose :global part
+// reaches out): Svelte's compiler reports the others as css_unused_selector.
+const spaced = selector => String(selector).replace(/\s+/g, ' ').trim();
+export function selectorUsage(rules, boxes, scope) {
+  const sealed = scope?.ancestors === 'scoped', reaching = new Set((scope?.reaching ?? []).map(spaced));
   const { shapes, hosts } = svgElements(boxes);
   const elements = [...boxes.filter(box => !box.anonymous && !box.pseudo).map(box => hosts.get(box) ?? box), ...shapes];
   // Content an adapter could not see (a children slot, a child component) may hold the element a selector styles: the
@@ -51,7 +56,7 @@ export function selectorUsage(rules, boxes) {
   // The subject and any of the compounds next to it (chain[0..k-1]) may be unseen; the first seen compound chain[k]
   // is the holder (>), it or an ancestor (descendant) or a child of it (+, ~), and the rest holds from there. The leftmost compound is
   // always a seen element.
-  const behindBoundary = selector => holders.some(holder => {
+  const behindBoundary = selector => !(sealed && !reaching.has(spaced(selector.source))) && holders.some(holder => {
     const chain = selector.chain ?? [];
     // a single compound is the leftmost one: it must be a seen element
     if (!chain.length) return false;

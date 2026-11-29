@@ -38,6 +38,24 @@ test('unused selectors agree with the Svelte compiler (css_unused_selector)', ()
   assert.deepEqual(ours, ['.empty.active', '.page > .item']);
 });
 
+// Svelte scopes every compound, so a selector of the parent never styles what a child component, a snippet or {@html}
+// renders: `.item .title` with the .title inside <Card> is unused (the compiler says so), and only a :global part reaches.
+test('a scoped selector does not reach into a child component, a snippet or {@html}; a :global one does', () => {
+  const source = `<script>import Card from './Card.svelte'; let { raw, children } = $props();</script>
+<ul class="list"><li class="item"><Card /></li><li class="raw">{@html raw}</li><li class="slot">{@render children()}</li></ul>
+<style>
+  .list { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .item .title { color: red; }
+  .raw > p { color: red; }
+  .slot .text { color: red; }
+  .item :global(.subtitle) { color: blue; }
+</style>`;
+  const ours = analyzeSvelte(source, {pageCSS, viewport, selectors: true}).selectors.warnings.map(w => w.selector).filter(s => !/^(?:html|body|\*)/.test(s)).sort();
+  const svelte = compile(source, {}).warnings.filter(w => w.code === 'css_unused_selector').map(w => /"(.*)"/.exec(w.message)[1]).sort();
+  assert.deepEqual(svelte, ['.item .title', '.raw > p', '.slot .text']);
+  assert.deepEqual(ours, svelte);
+});
+
 test('what the template does not say statically is Unknown', () => {
   for (const [markup, code] of [
     ['<main class="page"><Child /></main>', 'U_SVELTE_COMPONENT'],
