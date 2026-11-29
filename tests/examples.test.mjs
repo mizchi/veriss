@@ -9,7 +9,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {join, delimiter} from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
-const examples = ['svelte', 'linaria'];
+const examples = ['svelte', 'vue', 'linaria'];
 
 const run = (dir, script) => {
   const {scripts} = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
@@ -32,7 +32,7 @@ const codesByFile = text => {
 const codesInReadme = text => {
   const out = new Map();
   for (const line of text.split('\n')) {
-    const m = /^\|\s*`([^`]+\.(?:svelte|tsx))`\s*\|/.exec(line);
+    const m = /^\|\s*`([^`]+\.(?:svelte|vue|tsx))`\s*\|/.exec(line);
     if (!m) continue;
     out.set(m[1], new Set([...line.matchAll(/`([EW]_[A-Z0-9_]+)`/g)].map(c => c[1])));
   }

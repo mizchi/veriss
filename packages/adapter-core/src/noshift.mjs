@@ -70,7 +70,7 @@ export function noShift(results, { wrap, name, viewport }) {
     } else if (unknown) unknowns.push({ code: 'U_LAYOUT_NOSHIFT', message: `${label}: its box is not known in ${describe(unknown.A.choices)} or ${describe(unknown.B.choices)}, so its data-noshift contract is not checked` });
   }
   // A contract on another component's tag: the boundary comment carries it.
-  const foreign = new Set(results.flatMap(r => [...r.html.matchAll(/<!--isle-boundary:component (\S+) contract=data-noshift-->/g)].map(m => m[1])));
+  const foreign = new Set(results.flatMap(r => [...r.html.matchAll(/<!--isle-boundary:component (\S+) contract=data-noshift(?: [^>]*?)?-->/g)].map(m => m[1])));
   for (const tag of foreign) findings.push({ code: 'E_SCOPE_CONTRACT', severity: 'error', box: `<${tag}>`, rule: 'component-scope', states: results.map(r => r.choices),
     message: `data-noshift on <${tag}> declares a contract on another component's element: declare it inside ${tag} (its own states), or wrap <${tag}> in an element of this component and mark that` });
   return { findings, unknowns };

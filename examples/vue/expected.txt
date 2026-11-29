@@ -1,0 +1,77 @@
+src/broken/ArticleMeta.vue:4:5  error    E_ADAPTER_COMPILE  the component does not compile: Element is missing end tag
+    fix: fix the error the compiler reports at this position, so the component builds
+src/broken/ArticleMeta.vue:4  info     U_LAYOUT_FLEX  not checked: .author: its content has text without a max-content width (.author; give it a maxInlineSize contract); its content width is not known (give it a px width or flex-basis)
+src/broken/ArticleMeta.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/ArticleMeta.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/ArticleMeta.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
+src/broken/BookList.vue:18  error    E_SCOPE_ESCAPE  .list :deep(.title) uses :deep, which reaches outside the component's own elements (the page, a parent or a child component): style those elements in the component that renders them, and pass context in as a custom property or a prop
+    fix: drop :global/:deep/:slotted: style each element in the component that renders it
+src/broken/BookList.vue  info     U_VUE_COMPONENT  not checked: child component <BookCard>: its markup is analysed with that component, not here
+src/broken/BookList.vue  info     ASSUMPTION  v-for is checked at 0, 2 items, all items taking the same branch choices
+src/broken/BookList.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/BookList.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/BookList.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
+src/broken/NoticeBar.vue:9  error    E_SCOPE_GLOBAL  .notice applies to the whole page and has no class this component owns, so it matches elements anywhere on the page, not only this component's: scope the stylesheet (<style scoped>, a CSS module, a CSS-in-JS class) or select through a class the component owns
+    fix: scope the stylesheet (<style scoped>, a CSS module, a CSS-in-JS class) or select through a class this component owns
+src/broken/NoticeBar.vue:10  error    E_SCOPE_GLOBAL  .title applies to the whole page and has no class this component owns, so it matches elements anywhere on the page, not only this component's: scope the stylesheet (<style scoped>, a CSS module, a CSS-in-JS class) or select through a class the component owns
+    fix: scope the stylesheet (<style scoped>, a CSS module, a CSS-in-JS class) or select through a class this component owns
+src/broken/NoticeBar.vue  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/NoticeBar.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/NoticeBar.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/NoticeBar.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
+src/broken/ProfileCard.vue:7  error    E_LAYOUT_ITEM_SIZE  .card requires 480px but receives 400px on inline axis at viewport 400px × 690px (also: 1 box inside it reaches past the viewport)
+    fix: give the box room (a flexible track, max-width: 100%, min-width: 0) or let it shrink
+src/broken/ProfileCard.vue:7  error    E_LAYOUT_PAGE_OVERFLOW  .card reaches past the viewport, so the page scrolls horizontally
+    fix: keep the box inside the viewport width
+src/broken/ProfileCard.vue:8  error    E_LAYOUT_IMAGE_UNRESERVED  .avatar has no reserved height: it shifts the layout when /avatar.png loads; add width="128" height="128" (the file's size) or an aspect-ratio
+    fix: add width and height attributes (or aspect-ratio) so the image reserves its box
+src/broken/ProfileCard.vue:7  info     E_LAYOUT_PROTRUSION  outside the recommended rules: .card sticks out of its parent body@Component/0 on the inline axis
+src/broken/ProfileCard.vue:7  info     E_A11Y_REFLOW  outside the recommended rules: .card makes the page scroll horizontally at 320 CSS px
+src/broken/ProfileCard.vue:9  info     E_A11Y_REFLOW  outside the recommended rules: .name makes the page scroll horizontally at 320 CSS px
+src/broken/ProfileCard.vue  info     ASSUMPTION  props with a literal default (name) are checked with that default and with placeholder text for any other value
+src/broken/ProfileCard.vue  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/ProfileCard.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/ProfileCard.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/ProfileCard.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
+src/broken/PublishButton.vue:4  error    E_LAYOUT_CONTENT  .save requires 86.72px but receives 62px on inline axis at viewport 800px × 690px
+    fix: let the content wrap (overflow-wrap: anywhere) or give the box more room
+src/broken/PublishButton.vue:4  warning  W_LAYOUT_LONG_WORD  .save wraps only between words (overflow-wrap: normal), and its longest word is wider than the box: it sticks out. Use overflow-wrap: anywhere (or break-word) for URLs and long words
+    fix: use overflow-wrap: anywhere for URLs and long words
+src/broken/PublishButton.vue  info     ASSUMPTION  1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed
+src/broken/PublishButton.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/PublishButton.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/PublishButton.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
+src/broken/SaveStatus.vue:9  error    E_LAYOUT_NOSHIFT  [data-noshift="canvas"] moves between {saved: true} and {saved: false}: at 800px wide its top is 40px, then 0px (a layout shift its data-noshift contract rules out)
+    fix: reserve the space the changing content needs (a fixed track or min-height), overlay it (position: absolute), or limit the contract to the states it should hold in (data-noshift-on)
+src/broken/SaveStatus.vue  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/SaveStatus.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/SaveStatus.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/SaveStatus.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
+src/broken/SignupForm.vue:5  error    E_A11Y_LABEL  .field has no label here: add a visible <label>, aria-label, aria-labelledby or title
+    fix: label the field
+src/broken/SignupForm.vue  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/SignupForm.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/SignupForm.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/SignupForm.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
+src/broken/TagList.vue:10  error    E_A11Y_NAME  .remove has no accessible name here: no rendered text and no aria-label, aria-labelledby or title  [tag in tags ×2]
+    fix: give the control a name (text, aria-label or aria-labelledby)
+src/broken/TagList.vue:8  warning  E_A11Y_LIST  spec: .tag is a list item outside ul/ol (a markup conformance error; the rendering does not show it)  [tag in tags ×2]
+    fix: put only li (and script/template) directly inside ul/ol
+src/broken/TagList.vue  info     ASSUMPTION  v-for is checked at 0, 2 items, all items taking the same branch choices
+src/broken/TagList.vue  info     ASSUMPTION  {{ interpolation }} text is placeholder text; its size comes from the box contracts
+src/broken/TagList.vue  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/TagList.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/TagList.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/TagList.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
+src/broken/ThemedPanel.vue:11  error    E_SCOPE_OUTSIDE  .theme-dark .panel relies on .theme-dark, which no element of this component matches: the rule depends on where the component is placed (an ancestor or sibling outside it). Keep the relation inside the component (a class or prop on its own root), or pass the context in as a custom property
+    fix: keep the relation inside the component (a class or prop on its own root), or pass the context in as a custom property
+src/broken/ThemedPanel.vue:11  error    E_SCOPE_ESCAPE  :global(.theme-dark) .panel uses :global, which reaches outside the component's own elements (the page, a parent or a child component): style those elements in the component that renders them, and pass context in as a custom property or a prop
+    fix: drop :global/:deep/:slotted: style each element in the component that renders it
+src/broken/ThemedPanel.vue:11  warning  W_CSS_SELECTOR_RELATION  .theme-dark .panel: 1 element(s) match .panel, but none is inside an element matching .theme-dark; their ancestors are body@Component/0, html@Component. The selector and the template's structure disagree
+    fix: make the selector match the template structure
+src/broken/ThemedPanel.vue  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/ThemedPanel.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/ThemedPanel.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/ThemedPanel.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
+
+13 error(s), 3 warning(s), 43 not checked or assumed

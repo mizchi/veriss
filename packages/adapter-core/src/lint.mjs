@@ -255,6 +255,15 @@ const lineOf = (source, needle) => {
   const text = uncommented(source), index = text.indexOf(needle);
   return index < 0 ? undefined : text.slice(0, index).split('\n').length;
 };
+// The line of a rule whose selector is `selector` as written: the selector standing whole (after the start of a line,
+// `{`, `}`, `;` or `,`, and before `{` or `,`), so `.title` is found at `.title {` and not inside `.list :deep(.title)`
+// or the template's class="title". Scope findings name the selector of a rule; their line is that rule's.
+const selectorLineOf = (source, selector) => {
+  if (!selector) return undefined;
+  const text = uncommented(source), escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  const m = new RegExp(`(?:^|[{};,])[ \\t]*(?:\\n[ \\t]*)*(${escaped})\\s*[{,]`, 'm').exec(text);
+  return m ? text.slice(0, m.index + m[0].indexOf(m[1])).split('\n').length : undefined;
+};
 
 /**
  * Lint messages for an adapter result.
@@ -330,7 +339,7 @@ export function lint(result, { file = '<component>', source = '', profile = 'rec
     }
     const [severity, fix] = rules?.[f.code] ?? [f.severity === 'error' ? 'error' : 'warning'];
     const box = cleanLabel(f.box), firstClass = /\.([\w-]+)/.exec(box)?.[1];
-    out.push({ file, line: f.line ?? lineAt(f.html, f.path) ?? lineOf(source, firstClass ? firstClass : box), severity, code: f.code, message: readable(f.message) + inBrowsers(f), ...(f.browsers && result.browsers ? { browsers: f.browsers } : {}), ...(f.fix ?? fix ? { fix: f.fix ?? fixFor(f.code, fix, f.html, f.path, f.layout) } : {}), states: describe(f.states, total) });
+    out.push({ file, line: f.line ?? lineAt(f.html, f.path) ?? (f.rule === 'component-scope' ? selectorLineOf(source, f.selector) : undefined) ?? lineOf(source, firstClass ? firstClass : box), severity, code: f.code, message: readable(f.message) + inBrowsers(f), ...(f.browsers && result.browsers ? { browsers: f.browsers } : {}), ...(f.fix ?? fix ? { fix: f.fix ?? fixFor(f.code, fix, f.html, f.path, f.layout) } : {}), states: describe(f.states, total) });
   }
   for (const w of result.selectors?.warnings ?? []) {
     if (rules && !rules[w.code]) continue;

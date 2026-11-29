@@ -1,0 +1,15 @@
+{
+  "name": "veriss-example-vue",
+  "private": true,
+  "type": "module",
+  "description": "Vue 3 single-file components checked with veriss-vue: each mistake in src/broken/ and its fix in src/fixed/.",
+  "scripts": {
+    "check": "veriss-vue --font Roboto=../../packages/veriss/text-metrics/fixtures/roboto-variable.ttf --images images.json src/fixed/*.vue",
+    "check:broken": "veriss-vue --font Roboto=../../packages/veriss/text-metrics/fixtures/roboto-variable.ttf --images images.json src/broken/*.vue"
+  },
+  "devDependencies": {
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*",
+    "veriss-vue": "workspace:*"
+  }
+}
