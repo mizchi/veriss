@@ -7,8 +7,11 @@ Vue 3 の単一ファイルコンポーネント(`.vue`)を検査する手順で
 
 ```sh
 npm install -D veriss veriss-adapter-core veriss-vue
-npx veriss-vue --viewport 320-1280 $(git ls-files '*.vue')
+npx veriss-vue --viewport 320-1280 $(git ls-files -co --exclude-standard '*.vue')
 ```
+
+`-co --exclude-standard` は、git に追加したファイル(`-c`)に、まだ追加していない新しいファイル(`-o`、`.gitignore` のものは除く)を足します。
+`git ls-files '*.vue'` だけだと、手元で作ったばかりのコンポーネントは `git add` するまで検査されません。
 
 `veriss-vue` はまだ npm に出ていません。出るまでは、git の package のディレクトリに依存します(pnpm):
 
@@ -157,15 +160,17 @@ svg に `aria-hidden="true"` を付けます。
 ### `:global` で外のクラスに頼るテーマ(`ThemedPanel.vue`)
 
 ```vue
-:global(.theme-dark) .panel { background: #1e1e1e; color: #eee; }
+:global(.theme-dark .panel) { background: #1e1e1e; color: #eee; }
 ```
 
 ```
 src/broken/ThemedPanel.vue:11  error    E_SCOPE_OUTSIDE  .theme-dark .panel relies on .theme-dark, which no element of this component matches: …
-src/broken/ThemedPanel.vue:11  error    E_SCOPE_ESCAPE  :global(.theme-dark) .panel uses :global, which reaches outside the component's own elements …
+src/broken/ThemedPanel.vue:11  error    E_SCOPE_ESCAPE  :global(.theme-dark .panel) uses :global, which reaches outside the component's own elements …
 src/broken/ThemedPanel.vue:11  warning  W_CSS_SELECTOR_RELATION  .theme-dark .panel: 1 element(s) match .panel, but none is inside an element matching .theme-dark; …
 ```
 
+`:global(…)` はセレクタ全体を包みます。Vue のコンパイラは `:global(x)` を含むセレクタを丸ごと `x` に置き換えるので、
+`:global(.theme-dark) .panel` と書くと `.theme-dark` だけが残り、`.panel` ではなくテーマのクラスの要素を塗ります(checker もそう読みます)。
 Svelte と違い `E_SCOPE_OUTSIDE` も出ます。Vue の scoped は、スコープの属性をセレクタの最後の部分(subject)にだけ付けるので、
 `:global` がなくても `.theme-dark .panel[data-v-…]` の `.theme-dark` はページのどこにでも当たるからです(下の「scoped CSS と衝突」)。
 直した版はテーマを prop にし、`:class="{ dark }"` で状態にします。checker は暗い状態も検査します。
@@ -224,14 +229,18 @@ Vue の `<style scoped>` は、コンパイラが各セレクタの **最後の�
 | どの要素にも当たらない `.nothing` | 何にも当たらない | `W_CSS_SELECTOR_UNMATCHED`(近いクラス名があれば `did you mean`) |
 
 checker は 2 つのファイルを並べて比べることはしません。scoped のセレクタはそのファイルの要素にしか当たらないので、比べる必要がありません。
-衝突しうるのは、上の表で error になる書き方(通常の `<style>`、`:global`、`:deep`、外の祖先)だけです。
+衝突しうるのは、上の表で error になる書き方(通常の `<style>`、`:global`、`:deep`、外の祖先)と、次の 1 つです。
+子の root の要素は親と子の両方のスコープの属性を持つので、親が子のタグに `class="title"` を書き、子の root も `title` を持つと、
+親と子の両方の scoped の `.title` がその root に当たります。checker はファイルを別々に見るので、この衝突は見つけられません。
+子のタグに書くクラスは、子が自分の root に使う名前と分けます。
 [`examples/vue-app/`](../../examples/vue-app/) は、`.title`・`.row`・`.button` を 3 つのコンポーネントで別々に定義し、
 ブラウザーの computed style で衝突しないことを確かめ、上の書き方を 1 つずつ入れて checker とブラウザーの両方で見た記録です。
 
 ## Vue に固有のこと
 
 - 子のコンポーネントのタグに書いた `class` は、子の root の要素に移ります(属性の fallthrough)。子の root が複数の要素
-  (fragment)だと移らず、Vue は警告します。checker はそれを知らないので、root が 1 つであることは子の側で確かめます。
+  (fragment)だと移らず、Vue は警告します。子が `inheritAttrs: false` にして `$attrs` を root に渡していなければ、root が 1 つでも
+  移りません。checker はどちらも知らないので、root が 1 つであることと、属性の継承を止めていないことは子の側で確かめます。
 - `<style module>` は Unknown です(`$style.x` のクラス名は実行時に決まる)。CSS modules を使うコンポーネントは、今は検査できません。
 - `<style scoped>` と通常の `<style>` が 1 つのファイルにあれば、シートごとにその種類で判定します。
 - `lang="scss"` などのプリプロセッサの `<style>` は、変換せずに CSS として読み、`U_VUE_STYLE_LANG`(not checked)を出します。
@@ -248,7 +257,7 @@ checker は 2 つのファイルを並べて比べることはしません。sco
 ```json
 {
   "scripts": {
-    "check": "veriss-vue --page-css src/page.css --font system-ui=fonts/stand-in.ttf --viewport 320-1280 $(git ls-files 'src/*.vue')"
+    "check": "veriss-vue --page-css src/page.css --font system-ui=fonts/stand-in.ttf --viewport 320-1280 $(git ls-files -co --exclude-standard 'src/*.vue')"
   }
 }
 ```

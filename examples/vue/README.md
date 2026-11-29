@@ -11,7 +11,7 @@ In your own project (`veriss-vue` is not on npm yet; until it is, depend on the 
 
 ```sh
 npm install -D veriss veriss-adapter-core veriss-vue
-npx veriss-vue --viewport 320-1280 $(git ls-files '*.vue')
+npx veriss-vue --viewport 320-1280 $(git ls-files -co --exclude-standard '*.vue')
 ```
 
 In this repository (the example uses the workspace packages through `workspace:*`):
@@ -40,7 +40,7 @@ what was assumed; they are never a pass.
 | `SaveStatus.vue` | a `v-if` status message that pushes the canvas down, against its `data-noshift` contract | `E_LAYOUT_NOSHIFT` |
 | `SignupForm.vue` | a `<label>` next to the field but not tied to it | `E_A11Y_LABEL` |
 | `TagList.vue` | `<li v-for>` inside a `<div>`, and an icon-only remove button | `E_A11Y_NAME`, `E_A11Y_LIST` |
-| `ThemedPanel.vue` | `:global(.theme-dark) .panel`: the look depends on a class on the page | `E_SCOPE_ESCAPE`, `E_SCOPE_OUTSIDE`, `W_CSS_SELECTOR_RELATION` |
+| `ThemedPanel.vue` | `:global(.theme-dark .panel)`: the look depends on a class on the page | `E_SCOPE_ESCAPE`, `E_SCOPE_OUTSIDE`, `W_CSS_SELECTOR_RELATION` |
 
 `BookList.vue` renders `BookCard`, which is not in this example (the checker reads one file at a time and reports the
 child as `U_VUE_COMPONENT`); the fixed list still styles `.card`, the class it writes on `<BookCard>`, because Vue puts

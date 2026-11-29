@@ -1,5 +1,6 @@
 <script setup>
-defineProps({ tags: { type: Array, default: () => [] } });
+// Each tag is its own label, used as the v-for key: the labels must be unique (Vue warns on a duplicate key).
+defineProps({ tags: { type: Array, default: () => [], validator: tags => new Set(tags).size === tags.length } });
 </script>
 
 <!-- A <ul> holds the <li>s (role="list" keeps its semantics in Safari with list-style: none), and aria-label names the icon button. -->

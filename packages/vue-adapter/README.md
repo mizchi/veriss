@@ -8,8 +8,17 @@ import {analyzeVue} from 'veriss-vue';
 const report = analyzeVue(source, {pageCSS, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, selectors: true});
 report.status;            // verified only if every template state is verified and nothing was Unknown
 report.states;            // [{choices, html, report}] — one veriss report per state
-report.selectors.warnings // selectors unused in every state
-report.findings           // [{code, box, severity, message, states}] — every error/warning and the states it holds in
+report.selectors.warnings // selectors unused in every state (kept apart from findings)
+report.findings           // [{code, box, severity, message, states}] — the states' layout / accessibility / CSS / scope findings
+report.compileErrors      // [{message, line, column}] when the SFC does not build (a missing end tag); absent otherwise
+```
+
+`findings` holds neither the compile errors nor the selector warnings. For every diagnostic the command line prints
+(compile errors, findings, selector warnings, and what was not checked), pass the report to `lint`:
+
+```js
+import {lint} from 'veriss-adapter-core';
+const messages = lint(report, {file: 'Card.vue', source}); // [{file, line, severity, code, message, fix?, states?}]
 ```
 
 ## What a state is
@@ -32,8 +41,9 @@ taking the same choices); the report's `coverage.assumptions` says so. `{{ expre
 ## Styles and scope
 
 - `<style scoped>`: a selector matches this component's own elements. Analysed alone, the component's scoped selectors
-  are its elements' selectors, so `:deep(x)`, `:slotted(x)` and `:global(x)` are read as `x` for the layout and each is
-  reported as `E_SCOPE_ESCAPE` (it reaches past the component).
+  are its elements' selectors, so `:deep(x)` and `:slotted(x)` are read as `x`, and a selector holding `:global(x)` as
+  `x` alone (Vue's compiler drops the rest: `:global(.a) .b` is `.a`), for the layout; each is reported as
+  `E_SCOPE_ESCAPE` (it reaches past the component).
 - A plain `<style>` is global CSS: a selector that does not go through a class this component owns is
   `E_SCOPE_GLOBAL`. A component may have both; each sheet is judged by its own mode.
 - An ancestor the component does not render (`.theme-dark .panel`) is `E_SCOPE_OUTSIDE`: Vue's scoped CSS puts the
@@ -54,7 +64,7 @@ directives (`v-custom`), and more states than `maxStates` (default 64).
 
 ```sh
 npm install -D veriss veriss-adapter-core veriss-vue
-npx veriss-vue --viewport 320-1280 $(git ls-files '*.vue')
+npx veriss-vue --viewport 320-1280 $(git ls-files -co --exclude-standard '*.vue')
 ```
 
 The options and output are `css-lint`'s ([docs/component-lint.md](../../docs/component-lint.md)); the exit status is 1

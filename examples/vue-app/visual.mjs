@@ -70,7 +70,7 @@ const collisions = () => {
     '.row': {AppHeader: at('header.row', ['display', 'justifyContent', 'marginTop']), AddForm: at('form .row', ['display', 'gridTemplateColumns', 'marginTop']), BookCard: at('article .row', ['display', 'marginTop', 'paddingTop']), EmptyState: at('section .row', ['display', 'color', 'marginTop'])},
     '.button': {AddForm: at('form .button', ['backgroundColor', 'color', 'width']), BookCard: at('article .button', ['backgroundColor', 'color', 'width']), EmptyState: at('section .button', ['backgroundColor', 'color', 'width', 'marginLeft'])},
     // A parent's scoped rule on the class it writes on a child's tag: BookList's .card styles BookCard's root.
-    '.card (BookList on BookCard root)': at('li > article.card', ['minWidth']) && {scopes: own(document.querySelector('li > article.card')), minWidth: getComputedStyle(document.querySelector('li > article.card')).minWidth},
+    '.card (BookList on BookCard root)': at('li > article.card', ['minWidth', 'alignSelf']) && {scopes: own(document.querySelector('li > article.card')), ...pick(document.querySelector('li > article.card'), ['minWidth', 'alignSelf'])},
   };
 };
 
@@ -123,7 +123,9 @@ for (const width of [320, 768, 1280]) {
       && [c['.title'].AppHeader, c['.title'].BookCard, ce['.title'].EmptyState].every(t => t.textTransform === 'none' && t.color === ink), {header: c['.title'].AppHeader, card: c['.title'].BookCard, empty: ce['.title'].EmptyState});
     check('scoped: .row', width, c['.row'].AppHeader.display === 'flex' && c['.row'].AddForm.display === 'grid' && c['.row'].BookCard.display === 'flex' && c['.row'].BookCard.marginTop !== '0px' && ce['.row'].EmptyState.display === 'block' && ce['.row'].EmptyState.marginTop === '0px', {});
     check('scoped: .button', width, c['.button'].AddForm.backgroundColor === 'rgb(31, 111, 235)' && c['.button'].BookCard.backgroundColor === 'rgb(255, 255, 255)' && c['.button'].BookCard.width !== '160px' && ce['.button'].EmptyState.width === '160px' && ce['.button'].EmptyState.color === 'rgb(5, 80, 174)', {});
-    check("scoped: a parent's .card styles the child's root (two scope ids)", width, c['.card (BookList on BookCard root)']?.scopes.length === 2 && c['.card (BookList on BookCard root)'].minWidth === '0px', {});
+    check("scoped: a parent's .card styles the child's root (two scope ids)", width, c['.card (BookList on BookCard root)']?.scopes.length === 2 && c['.card (BookList on BookCard root)'].minWidth === '0px'
+      // align-self is set by BookList's .card alone (BookCard's .book leaves it auto): it fails if that rule stops reaching the root.
+      && c['.card (BookList on BookCard root)'].alignSelf === 'stretch', c['.card (BookList on BookCard root)'] ?? {});
   }
   if (shoot) await page.screenshot({path: join(out, `${width}-empty.png`), fullPage: false});
 
