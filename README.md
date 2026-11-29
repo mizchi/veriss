@@ -13,7 +13,7 @@ Unknown is never turned into success: what the model does not cover is reported 
 | `veriss` | `packages/veriss` | the core: HTML/box tree + CSS → layout, accessibility and CSS-mistake findings; Z3 verification; text metrics from font files |
 | `veriss-adapter-core` | `packages/adapter-core` | shared component adapter: state expansion, analysis per state, lint findings |
 | `veriss-react` | `packages/react-adapter` | React (JSX) with StyleX and Linaria |
-| `@mizchi/veriss-vue` | `packages/vue-adapter` | Vue 3 SFC |
+| `veriss-vue` | `packages/vue-adapter` | Vue 3 SFC, with the `veriss-vue` CLI |
 | `veriss-svelte` | `packages/svelte-adapter` | Svelte 5, with the `veriss-svelte` CLI |
 | `veriss-linaria` | `packages/linaria` | Linaria (`css`` ` and `styled.tag`` `) through `veriss-react`, with the `veriss-linaria` CLI |
 
@@ -22,12 +22,15 @@ Users: [mizchi/isle](https://github.com/mizchi/isle) checks its components' layo
 ## Install
 
 `veriss` (the core) is on npm. `veriss-adapter-core`, `veriss-react`, `veriss-svelte` and `veriss-linaria` are published
-from the same tag at the same version; the Vue adapter (`@mizchi/veriss-vue`) is not published yet.
+from the same tag at the same version. `veriss-vue` has the same version but is not on npm yet: its first version is
+published by hand, and only then does the release workflow publish it (see `.github/workflows/release.yml`). Until
+then, use it from git (below).
 
 ```sh
 npm install veriss
 npm install -D veriss-svelte    # npx veriss-svelte --viewport 320-1280 src/**/*.svelte
 npm install -D veriss-linaria   # npx veriss-linaria --viewport 320-1280 src/**/*.tsx
+npm install -D veriss-vue       # npx veriss-vue --viewport 320-1280 src/**/*.vue (once published)
 ```
 
 The checkers' options and output are [docs/component-lint.md](docs/component-lint.md)'s; the exit status is 1 when any
@@ -55,7 +58,7 @@ pnpm test:e2e -- --project chromium   # browser checks (also firefox, webkit)
 
 ## Docs
 
-- [Adopting the checkers](docs/guide/README.md) (Japanese) — install `veriss-svelte` / `veriss-linaria`, read the output, wire it into CI, and follow the findings to correct structure; worked pairs in `examples/svelte/` and `examples/linaria/`
+- [Adopting the checkers](docs/guide/README.md) (Japanese) — install `veriss-svelte` / `veriss-vue` / `veriss-linaria`, read the output, wire it into CI, and follow the findings to correct structure; worked pairs in `examples/svelte/`, `examples/vue/` and `examples/linaria/`; a Vue 3 app checked end to end in `examples/vue-app/`
 - [Rule catalog](https://mizchi.github.io/veriss/) (`docs/rule-catalog.md`) — the checks by role, with NG / OK examples
 - `docs/critical-css.md` — critical CSS: the rules the first view needs on usual phones and PCs (`veriss/critical`)
 - `docs/adr/0018-coordinate-subset.md` — the coordinate subset L1 of Grid and Flex as an independent Z3 reference (`models/layout/`)

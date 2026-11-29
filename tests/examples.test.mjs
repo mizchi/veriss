@@ -9,7 +9,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {join, delimiter} from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
-const examples = ['svelte', 'linaria'];
+const examples = ['svelte', 'vue', 'linaria'];
 
 const run = (dir, script) => {
   const {scripts} = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
@@ -32,7 +32,7 @@ const codesByFile = text => {
 const codesInReadme = text => {
   const out = new Map();
   for (const line of text.split('\n')) {
-    const m = /^\|\s*`([^`]+\.(?:svelte|tsx))`\s*\|/.exec(line);
+    const m = /^\|\s*`([^`]+\.(?:svelte|vue|tsx))`\s*\|/.exec(line);
     if (!m) continue;
     out.set(m[1], new Set([...line.matchAll(/`([EW]_[A-Z0-9_]+)`/g)].map(c => c[1])));
   }
@@ -80,5 +80,17 @@ test('examples/svelte-app: check reports no error or warning for any component a
   for (const line of summaries) assert.match(line, /^0 error\(s\), 0 warning\(s\)/);
   assert.doesNotMatch(r.stdout, /^\S+\s+(?:error|warning)\s/m);
   assert.match(r.stderr, /BookCard\.svelte: \d+ states/);
+  assert.equal(r.status, 0);
+});
+
+// examples/vue-app: an app, not broken/fixed pairs. Its components must stay free of errors and warnings, and the
+// only things left not checked are the ones REPORT.md justifies (child components and the tag chips' length domain).
+test('examples/vue-app: check reports no error or warning, and only the justified Unknowns', () => {
+  const dir = join(root, 'examples', 'vue-app');
+  const r = run(dir, 'check');
+  assert.match(r.stdout, /^0 error\(s\), 0 warning\(s\), \d+ not checked or assumed$/m, r.stdout);
+  assert.doesNotMatch(r.stdout, /^\S+\s+(?:error|warning)\s/m);
+  const unknowns = [...r.stdout.matchAll(/^(\S+?)(?::\d+)?\s+info\s+(U_\w+)/gm)].map(m => `${m[1]} ${m[2]}`);
+  assert.deepEqual([...new Set(unknowns)].sort(), ['src/App.vue U_VUE_COMPONENT', 'src/components/BookCard.vue U_LAYOUT_FLEX', 'src/components/BookList.vue U_VUE_COMPONENT']);
   assert.equal(r.status, 0);
 });

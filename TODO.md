@@ -328,3 +328,16 @@ engine から独立した Z3 の仕様で、engine(範囲全体で UNSAT)と 3 �
 - F108. 表の列に効かないプロパティ
 - F107. 不正な色(健全性の修正)
 - F106. 1 行のままの `white-space` の下の `word-break` / `line-break` / `hyphens` / `text-wrap-style`
+
+## veriss-vue: gaps found building examples/vue-app (2026-11-30)
+
+- A `%` font-size on html/body (`font: 100%/1.5 …`) leaves inherited text unmeasured ("not a px size") while `1rem`
+  is resolved; resolve `%` against the default font size the same way.
+- Text in a multi-line clamp (`-webkit-line-clamp`) or with `text-overflow: ellipsis` has no length contract, so a long
+  unbroken value (a URL title) is never checked; a contract for clamped text would close it.
+- `v-for` items all take the same branch choices: "exactly one active tab" is not a state.
+- A flex item whose text has a length domain (`data-text-max-length` on a chip) stays `U_LAYOUT_FLEX`.
+- What a parent's scoped rule does to a child's root (`<BookCard class="card">`) is recognised but not laid out in
+  either file; checking it needs both components at once.
+- `<style lang="scss|less">` is read as plain CSS (`U_VUE_STYLE_LANG`); compiling it first would check what it emits.
+- `<style module>` stays Unknown (`U_VUE_CSS_MODULE`).

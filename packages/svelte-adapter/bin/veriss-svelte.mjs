@@ -4,4 +4,4 @@
 import {runLint} from 'veriss-adapter-core/cli';
 
 const adapters = {'.svelte': async () => (await import('../src/index.mjs')).analyzeSvelte};
-process.exit(await runLint({argv: process.argv.slice(2), adapters, name: 'veriss-svelte'}));
+process.exitCode = await runLint({argv: process.argv.slice(2), adapters, name: 'veriss-svelte'});

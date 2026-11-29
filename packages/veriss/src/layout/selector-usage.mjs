@@ -56,7 +56,12 @@ export function selectorUsage(rules, boxes, scope) {
   // The subject and any of the compounds next to it (chain[0..k-1]) may be unseen; the first seen compound chain[k]
   // is the holder (>), it or an ancestor (descendant) or a child of it (+, ~), and the rest holds from there. The leftmost compound is
   // always a seen element.
-  const behindBoundary = selector => !(sealed && !reaching.has(spaced(selector.source))) && holders.some(holder => {
+  // A child component's root carries the classes the caller wrote on its tag (rootClasses, Vue): a selector whose
+  // subject names one of them may style that root, a child of the holder, when the rest of the chain holds from there.
+  const rootOf = (holder, b) => ({ tag: '*', classes: b.rootClasses, [PARENT]: holder });
+  const onChildRoot = selector => holders.some(holder => (holder.boundaries ?? []).some(b => b.rootClasses?.length
+    && selector.parts.some(part => part.kind === 'class' && b.rootClasses.includes(part.value)) && holdsFrom(selector, rootOf(holder, b), 0)));
+  const behindBoundary = selector => onChildRoot(selector) || !(sealed && !reaching.has(spaced(selector.source))) && holders.some(holder => {
     const chain = selector.chain ?? [];
     // a single compound is the leftmost one: it must be a seen element
     if (!chain.length) return false;

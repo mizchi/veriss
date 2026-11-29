@@ -20,17 +20,19 @@ Card.vue  info     ASSUMPTION  v-for is checked at 0, 2 items, all items taking 
 オプションもその一つで、いちばん近い既知のオプションを示します(`css-lint: unknown option --image; did you mean --images?`)。
 以前は知らない `--xxx` が次の引数を値として黙って取っていました。値を取るオプションに値がないとき(最後の `--css` など)も 2 です。
 
-npm では、Svelte と Linaria の検査を CLI 付きの package として配っています。オプションと出力は `css-lint` と同じです(実装は
+npm では、Svelte と Linaria の検査を CLI 付きの package として配っています。Vue の `veriss-vue` も同じ形の package ですが、
+npm にはまだ出ていません(最初の版を手で publish するまでは git から使います)。オプションと出力は `css-lint` と同じです(実装は
 `veriss-adapter-core/cli` の `runLint` 一つ)。
 
 ```bash
 npm install -D veriss-svelte veriss-linaria
 npx veriss-svelte --viewport 320-1280 src/**/*.svelte
 npx veriss-linaria --viewport 320-1280 src/**/*.tsx   # .js / .jsx / .ts / .tsx。Linaria の css`` と styled.tag``(veriss-react)
+npx veriss-vue --viewport 320-1280 src/**/*.vue       # Vue 3 SFC
 ```
 
 導入の手順(インストール、出力の読み方、package.json と CI、指摘から構造を直す方法)は [導入ガイド](guide/README.md) に、壊れた例と直した例の組は
-[`examples/svelte/`](../examples/svelte/) と [`examples/linaria/`](../examples/linaria/) にあります。
+[`examples/svelte/`](../examples/svelte/)、[`examples/vue/`](../examples/vue/)、[`examples/linaria/`](../examples/linaria/) にあります。
 
 ## オプション
 
@@ -241,7 +243,7 @@ flex や grid の容器で、テキストが button や div、文字のない sp
 ## API
 
 ```js
-import {analyzeVue} from '@mizchi/veriss-vue';
+import {analyzeVue} from 'veriss-vue';
 import {lint, formatText} from 'veriss-adapter-core';
 const result = analyzeVue(source, {pageCSS, viewport, accessibility: true, selectors: true, assumeText: true, sourceLines: true});
 console.log(formatText(lint(result, {file: 'Card.vue', source})));
