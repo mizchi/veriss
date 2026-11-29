@@ -4,4 +4,4 @@
 import {runLint} from 'veriss-adapter-core/cli';
 
 const adapters = {'.vue': async () => (await import('../src/index.mjs')).analyzeVue};
-process.exit(await runLint({argv: process.argv.slice(2), adapters, name: 'veriss-vue'}));
+process.exitCode = await runLint({argv: process.argv.slice(2), adapters, name: 'veriss-vue'});
