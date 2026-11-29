@@ -47,7 +47,9 @@ export const scopeEscapes = (css, kinds) => selectorsOf(css).flatMap(selector =>
 // A boundary marker in a state's markup: content another component (or the caller) renders here.
 // rootClasses: classes the caller writes on a child component's tag that land on the child's root element (Vue's
 // attribute fallthrough). A selector of the caller's whose subject is one of them may style that root (selector usage).
-export const boundary = (kind, name, contract, rootClasses = []) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.map(c => String(c).replace(/[^\w-]/g, '')).filter(Boolean).join('.')}` : ''}-->`;
+// Each class is percent-encoded past [\w-] (veriss's HTML reader decodes it), so `md:flex` stays `md:flex`.
+const encodeClass = c => String(c).replace(/[^\w-]/gu, ch => [...new TextEncoder().encode(ch)].map(b => `%${b.toString(16).toUpperCase().padStart(2, '0')}`).join(''));
+export const boundary = (kind, name, contract, rootClasses = []) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}-->`;
 
 // Props typed as a union of string or number literals ('Active' | 'Pending review'; Babel and ESTree literal nodes):
 // name → values, from a props type's members (a type literal, or a local alias / interface). Optional props are left

@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileStyle} from 'vue/compiler-sfc';
 import {lint} from 'veriss-adapter-core';
-import {analyzeVue} from '../src/index.mjs';
+import {analyzeVue, unscopeVueCSS} from '../src/index.mjs';
 
 const pageCSS = '*{box-sizing:border-box;margin:0}';
 const viewport = {min: 320, max: 800, height: {min: 600, max: 900}};
@@ -16,6 +16,15 @@ const scoped = css => compileStyle({source: css, filename: 'C.vue', id: 'data-v-
 test("Vue's compiler: the scope attribute is on the subject; :deep() puts it on the compound before", () => {
   assert.equal(scoped('.card { padding: 16px; }'), '.card[data-v-1] { padding: 16px; }');
   assert.equal(scoped('.list :deep(.title) { color: red; }'), '.list[data-v-1] .title { color: red; }');
+});
+
+test("unscoped CSS is Vue's compiled selector without the scope attribute: :global(x) with anything around it is x", () => {
+  const unscoped = css => scoped(css).replace(/\[data-v-1(?:-s)?\]/g, '').replace(/\s*,\s*/g, ',');
+  for (const css of [':global(.theme-dark) .panel { color: red; }', '.a :global(.b) .c { color: red; }', ':global(.theme-dark .panel) { color: red; }',
+    '.list :deep(.title) { color: red; }', '.a :slotted(.b) { color: red; }', '.x, :global(.y) .z { color: red; }'])
+    assert.equal(unscopeVueCSS(css).replace(/\s+/g, ' ').replace(/\s*,\s*/g, ',').trim(), unscoped(css), css);
+  // Line breaks are kept, so findings keep their lines.
+  assert.equal(unscopeVueCSS('.a\n  :global(.b) .c { color: red; }\n.d { color: red; }').split('\n').length, 3);
 });
 
 test('a scope finding is on the line of its rule, not the first line that mentions the class', () => {
@@ -33,6 +42,18 @@ test('a scope finding is on the line of its rule, not the first line that mentio
 `;
   const lines = Object.fromEntries(run(source).filter(m => m.code.startsWith('E_SCOPE')).map(m => [`${m.code} ${m.message.split(' uses')[0].split(' applies')[0]}`, m.line]));
   assert.deepEqual(lines, {'E_SCOPE_ESCAPE .list :deep(.title)': 6, 'E_SCOPE_ESCAPE :global(.title)': 7, 'E_SCOPE_GLOBAL .title': 10});
+});
+
+test('a rule right after the opening <style> tag: its finding is on that line, not on the template', () => {
+  const source = `<template>
+  <div class="wrap"><p class="title">Hi</p></div>
+</template>
+<style scoped>:global(.title) { font-size: 18px; }
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr); }
+</style>
+`;
+  const escape = run(source).find(m => m.code === 'E_SCOPE_ESCAPE');
+  assert.equal(escape?.line, 4, JSON.stringify(escape));
 });
 
 test("a parent's scoped rule for the class on a child component's tag may style the child's root: not unmatched", () => {
@@ -53,6 +74,35 @@ import BookCard from './BookCard.vue';
 `;
   const unmatched = run(source).filter(m => m.code === 'W_CSS_SELECTOR_UNMATCHED').map(m => m.message.split(' ')[0]);
   assert.deepEqual(unmatched, ['.crad']);
+});
+
+test("a class on a child's tag keeps its identity: one with other characters is not read as another class", () => {
+  const source = `<template>
+  <div class="wrap"><BookCard class="card$large md:flex" /></div>
+</template>
+<style scoped>
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr); }
+.cardlarge { padding: 16px; }
+.card\\$large { padding: 16px; }
+.md\\:flex { display: flex; }
+</style>
+`;
+  const unmatched = run(source).filter(m => m.code === 'W_CSS_SELECTOR_UNMATCHED').map(m => m.message.split(' ')[0]);
+  assert.deepEqual(unmatched, ['.cardlarge']);
+});
+
+test("more classes on a child's tag than a boundary holds: a named Unknown, and the state is still analysed", () => {
+  const many = Array.from({length: 70}, (_, i) => `c${i}`).join(' ');
+  const source = `<template>
+  <div class="wrap"><BookCard class="${many}" /></div>
+</template>
+<style scoped>
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr); }
+</style>
+`;
+  const out = run(source);
+  assert.ok(!out.some(m => m.code === 'W_LINT_ANALYSIS_FAILED'), JSON.stringify(out.map(m => m.message)));
+  assert.ok(out.some(m => m.code === 'U_VUE_ROOT_CLASSES' && /<BookCard>/.test(m.message)), JSON.stringify(out.map(m => m.code)));
 });
 
 test('a <style lang="scss"> is not compiled: an Unknown that names the language, beside the CSS it can read', () => {

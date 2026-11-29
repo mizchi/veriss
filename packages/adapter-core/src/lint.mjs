@@ -256,12 +256,12 @@ const lineOf = (source, needle) => {
   return index < 0 ? undefined : text.slice(0, index).split('\n').length;
 };
 // The line of a rule whose selector is `selector` as written: the selector standing whole (after the start of a line,
-// `{`, `}`, `;` or `,`, and before `{` or `,`), so `.title` is found at `.title {` and not inside `.list :deep(.title)`
+// an opening <style> tag, `{`, `}`, `;` or `,`, and before `{` or `,`), so `.title` is found at `.title {` and not inside `.list :deep(.title)`
 // or the template's class="title". Scope findings name the selector of a rule; their line is that rule's.
 const selectorLineOf = (source, selector) => {
   if (!selector) return undefined;
   const text = uncommented(source), escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-  const m = new RegExp(`(?:^|[{};,])[ \\t]*(?:\\n[ \\t]*)*(${escaped})\\s*[{,]`, 'm').exec(text);
+  const m = new RegExp(`(?:^|[{};,]|<style\\b[^>]*>)[ \\t]*(?:\\n[ \\t]*)*(${escaped})\\s*[{,]`, 'm').exec(text);
   return m ? text.slice(0, m.index + m[0].indexOf(m[1])).split('\n').length : undefined;
 };
 

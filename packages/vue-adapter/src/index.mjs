@@ -4,8 +4,8 @@
 // as the Svelte adapter. A condition is named by its expression source; !x negates x.
 //
 // Unknown (never verified): child components, <slot>, v-html, <component :is>, a dynamic :class or :style that is
-// not a literal shape, <style module>, and more states than maxStates. Scoped styles are unscoped (:deep(x),
-// :slotted(x) and :global(x) become x): analysed alone, a component's scoped selectors match its own elements.
+// not a literal shape, <style module>, and more states than maxStates. Scoped styles are unscoped (:deep(x) and
+// :slotted(x) become x, and a selector holding :global(x) becomes x, as Vue compiles it): analysed alone, a component's scoped selectors match its own elements.
 import { parse } from 'vue/compiler-sfc';
 import { parseExpression, parse as parseScript } from '@babel/parser';
 import { product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree } from 'veriss-adapter-core';
@@ -16,7 +16,14 @@ const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').r
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
 const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 
-export const unscopeVueCSS = css => css.replace(/:(?:deep|slotted|global)\(([^()]*)\)/g, '$1');
+// Vue's compiler replaces a whole selector that holds :global(x) by x (`.a :global(.b) .c` is `.b`), so each such
+// selector of a rule's prelude is first cut to its :global argument; line breaks are kept, so findings keep their lines.
+const globalOnly = prelude => prelude.split(',').map(part => {
+  const m = /:global\(([^()]*)\)/.exec(part);
+  return m ? `${/^\s*/.exec(part)[0]}${m[1]}${'\n'.repeat((part.trim().match(/\n/g) ?? []).length)}${/\s*$/.exec(part)[0]}` : part;
+}).join(',');
+export const unscopeVueCSS = css => css.replace(/(^|[{};])([^{};]*:global\([^{};]*)(?=\{)/g, (m, before, prelude) => before + globalOnly(prelude))
+  .replace(/:(?:deep|slotted|global)\(([^()]*)\)/g, '$1');
 
 export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false } = {}) {
   const { descriptor, errors } = parse(source);
@@ -111,7 +118,11 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   function element(node) {
     // A class written on a child component's tag falls through to the child's root element, and that root carries this
     // component's scope attribute too: a scoped rule here for that class styles it (the boundary keeps the classes).
-    if (node.tagType === COMPONENT) { unknown('U_VUE_COMPONENT', `child component <${node.tag}>: its markup is analysed with that component, not here`); const rootClasses = node.props.filter(p => p.type === ATTRIBUTE && p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean)); return [{ html: boundary('component', node.tag, node.props.some(p => p.name === 'data-noshift' || p.arg?.content === 'data-noshift') ? 'data-noshift' : undefined, rootClasses), choices: {} }]; }
+    if (node.tagType === COMPONENT) { unknown('U_VUE_COMPONENT', `child component <${node.tag}>: its markup is analysed with that component, not here`); let rootClasses = node.props.filter(p => p.type === ATTRIBUTE && p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
+      // A boundary holds at most 64 classes of at most 256 characters (veriss's tree limits): past that, none is kept
+      // and the classes on the child's root are not checked (a truncated list would change which selectors match).
+      if (rootClasses.length > 64 || rootClasses.some(c => c.length > 256)) { unknown('U_VUE_ROOT_CLASSES', `<${node.tag}> has ${rootClasses.length > 64 ? `${rootClasses.length} classes` : 'a class longer than 256 characters'} on its tag, more than a boundary holds: whether this component's selectors style the child's root is not checked`); rootClasses = []; }
+      return [{ html: boundary('component', node.tag, node.props.some(p => p.name === 'data-noshift' || p.arg?.content === 'data-noshift') ? 'data-noshift' : undefined, rootClasses), choices: {} }]; }
     if (node.tagType === SLOT) { unknown('U_VUE_SLOT', '<slot> content comes from the parent'); return [{ html: boundary('slot'), choices: {} }]; }
     if (node.tag === 'component') { unknown('U_VUE_DYNAMIC_COMPONENT', '<component :is> has a dynamic tag'); return empty; }
     const statics = [], classes = [];
