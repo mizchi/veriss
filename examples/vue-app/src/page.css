@@ -1,0 +1,6 @@
+/* The page around the components: the same file is imported by main.js and passed to veriss-vue (--page-css). */
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+html { color-scheme: light; }
+/* One column of at most 1080px, centred, 16px from the edges: #app (main.js mounts there) is its grid item. */
+body { display: grid; grid-template-columns: minmax(0, 1080px); justify-content: center; min-height: 100vh; padding: 0 16px; background: #f6f7f9; color: #1f2328; font: 100%/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input { font: inherit; }
