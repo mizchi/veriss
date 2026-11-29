@@ -159,3 +159,17 @@ test('css-lint --suggest-reset takes platform profiles, and a target that does n
   assert.equal(u.status, 2);
   assert.match(u.stderr, /webkit-linux or webkit-macos/);
 });
+
+// A page's reset and the place a parent gives a child component are separate files: --page-css can be given more than
+// once, and the files are the page's CSS in that order (it used to keep only the last one).
+test('css-lint: --page-css given twice joins the files in order', () => {
+  const {'Box.svelte': box, 'reset.css': reset, 'narrow.css': narrow} = files({
+    'Box.svelte': '<div class="box"></div>\n<style>\n  .box { width: 300px; height: 10px; }\n</style>\n',
+    'reset.css': '*{box-sizing:border-box;margin:0}\n',
+    'narrow.css': 'body { max-width: 200px; }\n',
+  });
+  const codes = args => JSON.parse(run(['--format', 'json', '--viewport', '400-800', ...args, box]).stdout).filter(m => m.severity === 'error').map(m => m.code);
+  assert.deepEqual(codes(['--page-css', reset]), []);
+  assert.ok(codes(['--page-css', reset, '--page-css', narrow]).includes('E_LAYOUT_ITEM_SIZE'));
+  assert.ok(codes(['--page-css', narrow, '--page-css', reset]).includes('E_LAYOUT_ITEM_SIZE'));
+});
