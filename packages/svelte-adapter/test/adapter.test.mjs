@@ -85,6 +85,21 @@ test('props typed as literal unions: each value is a state, and the markup equal
   assert.ok(assumptions.some(a => /literal unions \(status\)/.test(a)));
 });
 
+test('a literal-union prop that is only compared, never shown: the comparisons take one value at a time', async () => {
+  const source = `<script lang="ts">
+  type Filter = 'all' | 'unread' | 'read';
+  let { filter }: { filter: Filter } = $props();
+</script>
+<div class="tabs"><button class="tab" class:active={filter === 'all'} type="button">All</button><button class="tab" class:active={filter === 'unread'} type="button">Unread</button><button class="tab" class:active={filter === 'read'} type="button">Read</button></div>
+<style>.tabs { display: block; } .active { color: red; }</style>`;
+  const {states} = expandSvelte(source);
+  // 3 values, not the 8 combinations of three independent booleans (two tabs active at once is no state of the component).
+  const values = states.map(s => ['all', 'unread', 'read'].filter(v => s.choices[`filter === '${v}'`]));
+  assert.deepEqual(values.map(v => v.length), values.map(() => 1), JSON.stringify(states.map(s => s.choices)));
+  assert.deepEqual(values.flat().sort(), ['all', 'read', 'unread']);
+  for (const state of states) assert.equal(normalize(state.html), normalize((await renderSSR(source, {filter: values[states.indexOf(state)][0]})).html));
+});
+
 test('a prop with a literal default: the default (prop left out) is a measured state, beside any other value', async () => {
   const source = `<script>let { label = 'Save changes' } = $props();</script>\n<button class="b" type="button">{label}</button>\n<style>.b { display: block; }</style>`;
   const {states, assumptions} = expandSvelte(source);

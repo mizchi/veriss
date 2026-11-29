@@ -40,7 +40,7 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
   const script = ast.instance?.content.body ?? [];
   const propsDecl = script.flatMap(stmt => stmt.type === 'VariableDeclaration' ? stmt.declarations : []).find(d => d.init?.type === 'CallExpression' && d.init.callee.name === '$props' && d.id.type === 'ObjectPattern');
   const plainProps = new Set((propsDecl?.id.properties ?? []).filter(p => p.type === 'Property' && p.key.type === 'Identifier' && (p.value.type === 'Identifier' && p.value.name === p.key.name)).map(p => p.key.name));
-  const literalProps = literalUnionProps(propsMembers(propsDecl?.id.typeAnnotation?.typeAnnotation, script), name => plainProps.has(name));
+  const literalProps = literalUnionProps(propsMembers(propsDecl?.id.typeAnnotation?.typeAnnotation, script), name => plainProps.has(name), script);
   // A prop with a literal default (let { label = 'Save changes' } = $props()): when the caller leaves it out, its text is
   // that default — a state of its own, measured, beside the placeholder for any other value.
   const defaultProps = new Map((propsDecl?.id.properties ?? []).filter(p => p.type === 'Property' && p.key.type === 'Identifier' && p.value.type === 'AssignmentPattern' && p.value.left.type === 'Identifier' && p.value.left.name === p.key.name && p.value.right.type === 'Literal' && ['string', 'number'].includes(typeof p.value.right.value) && !literalProps.has(p.key.name)).map(p => [p.key.name, p.value.right.value]));
