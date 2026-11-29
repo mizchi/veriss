@@ -69,3 +69,15 @@ for (const name of examples) {
     }
   });
 }
+
+// examples/vue-app: an app, not broken/fixed pairs. Its components must stay free of errors and warnings, and the
+// only things left not checked are the ones REPORT.md justifies (child components and the tag chips' length domain).
+test('examples/vue-app: check reports no error or warning, and only the justified Unknowns', () => {
+  const dir = join(root, 'examples', 'vue-app');
+  const r = run(dir, 'check');
+  assert.match(r.stdout, /^0 error\(s\), 0 warning\(s\), \d+ not checked or assumed$/m, r.stdout);
+  assert.doesNotMatch(r.stdout, /^\S+\s+(?:error|warning)\s/m);
+  const unknowns = [...r.stdout.matchAll(/^(\S+?)(?::\d+)?\s+info\s+(U_\w+)/gm)].map(m => `${m[1]} ${m[2]}`);
+  assert.deepEqual([...new Set(unknowns)].sort(), ['src/App.vue U_VUE_COMPONENT', 'src/components/BookCard.vue U_LAYOUT_FLEX', 'src/components/BookList.vue U_VUE_COMPONENT']);
+  assert.equal(r.status, 0);
+});

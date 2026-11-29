@@ -140,6 +140,14 @@ for (const width of [320, 768, 1280]) {
   if (shoot && width === 320) await page.locator('[role=group]').screenshot({path: join(out, `${width}-focus-unread.png`)});
   await page.close();
 }
+// The breakpoints themselves: the form row from 480px, two columns from 640px, three from 1024px.
+for (const width of [479, 480, 639, 640, 1023, 1024]) {
+  const page = await browser.newPage({viewport: {width, height: 900}});
+  await page.goto(url);
+  const m = await page.evaluate(measure), f = m.form, row = Math.abs(f.input.y - f.add.y) < 1;
+  check('breakpoints: form row from 480, columns 1/2/3 at 640/1024', width, row === (width >= 480) && f.input.w >= 160 && m.list.columns === (width >= 1024 ? 3 : width >= 640 ? 2 : 1) && m.scrollWidth <= m.clientWidth, {row, input: f.input.w, columns: m.list.columns});
+  await page.close();
+}
 await browser.close();
 server.close();
 console.log(JSON.stringify({failures, results}, null, 1));

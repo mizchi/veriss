@@ -241,15 +241,62 @@ checker は 2 つのファイルを並べて比べることはしません。sco
 
 ## アプリで使う
 
-ページの CSS(reset と `html`、`body` のスタイル)を 1 つのファイルに置き、checker にも同じものを渡します:
+[`examples/vue-app/`](../../examples/vue-app/) を作って分かったことです(経緯は [REPORT.md](../../examples/vue-app/REPORT.md))。
+
+### ページの CSS は 1 つのファイルにし、checker にも渡す
 
 ```json
 {
   "scripts": {
-    "check": "veriss-vue --page-css src/page.css --viewport 320-1280 $(git ls-files 'src/*.vue')"
+    "check": "veriss-vue --page-css src/page.css --font system-ui=fonts/stand-in.ttf --viewport 320-1280 $(git ls-files 'src/*.vue')"
   }
 }
 ```
 
-`main.ts` で `import './page.css'` するファイルと同じものを渡すと、検査とブラウザーで同じページの CSS になります。
-`--page-css` を省くと既定の `*{box-sizing:border-box;margin:0}` で、ページ側の `body { display: grid }` などは見ません。
+- `main.js` で `import './page.css'` するファイルと同じものを `--page-css` に渡すと、検査とブラウザーで同じページの CSS になります。
+  省くと既定の `*{box-sizing:border-box;margin:0}` で、ページ側の `body { display: grid }` などは見ません。
+- checker のページには `#app`(マウント先)がありません。コンポーネントの root が `body` の直下に置かれます。ページの配置は
+  `body` に書き(`body { display: grid; grid-template-columns: minmax(0, 1080px); justify-content: center; padding: 0 16px }`)、
+  `#app` には書かないでおくと、ブラウザーでは `#app` が、checker ではコンポーネントの root が同じ列に入ります。
+
+### テキストを測る(`--font`)
+
+フォントファイルを渡さないと、テキストは「1 行、最小幅なし」と仮定され、はみ出し・1 行の約束・文字 200% はどれも検査されません。
+`system-ui` のようにファイルのないフォントでも、`--font system-ui=<代わりのファイル>` で代わりのフォントで測れます。
+計算後の font-family の先頭(`font: 1rem/1.5 system-ui, …` なら `system-ui`)の名前で渡します。代わりのフォントの幅なので、
+OS の実際のフォントと数 px ずれます。余裕のない箇所は、ブラウザーでも確かめてください。例のアプリでは、これで初めて
+次のものが見つかりました: 200% の文字で「Add」が 96px の列に入らない(`E_A11Y_TEXT_RESIZE`)、`justify-content` が効いていない
+(`W_LAYOUT_DECLARATION_INERT`)。
+
+測れるのは、テンプレートに書いた文字と、長さの約束のある動的な文字です。
+
+- `{{ book.read ? 'Mark unread' : 'Mark read' }}` は placeholder(`…`)です。`<template v-if="book.read">Mark unread</template><template v-else>Mark read</template>`
+  と書くと、2 つの文字がそれぞれの状態で測られます。
+- `{{ unread }} unread` のような動的な文字は、`data-text-one-line data-text-max-length="10" data-text-chars="0123456789 unread"`
+  で「1 行、10 文字まで、この文字だけ」と約束すると、最悪の文字列で測られます(例のバッジで 1 秒ほど)。
+- 2 行で切る見出し(`-webkit-line-clamp`)や、`text-overflow: ellipsis` で切る文字は、長さの約束を付けられません(1 行の文字だけが対象)。
+  切り方を CSS で決めておき、長い値はブラウザーで確かめます。
+- `html` / `body` の font-size は `1rem` か `100%` にします(`16px` は `W_LAYOUT_ROOT_FONT_FIXED`)。今は `%` だと継承したテキストが
+  測られないので、`font: 1rem/1.5 …` と書きます。
+
+### checker が配置を解けない書き方と、その言い換え
+
+| 書いたもの | 出るもの | 解ける書き方 |
+|---|---|---|
+| `max-width: 1080px; margin: 0 auto; width: 100%` | `U_LAYOUT_CSS`(auto margins は px の width のときだけ) | 親の grid の列で決める: `grid-template-columns: minmax(0, 1080px); justify-content: center` |
+| `padding: … max(16px, calc((100% - 1080px) / 2))` | `U_LAYOUT_CSS`(px でない長さ) | 同上 |
+| `justify-self: center` / `justify-items: center`(grid の item) | `U_LAYOUT_CSS` | 幅のある block を `margin-inline: auto`(`width: 160px`) |
+| `height: 100%`(grid の item の中) | `U_LAYOUT_GEOMETRY` | 消す。grid の item は既定で伸びる(`align-items: stretch`) |
+| `flex: 1 1 auto` の文字の item | `U_LAYOUT_FLEX`(内容の幅が分からない) | `flex: 1 1 0%`、または `--font` で文字を測る |
+| `<input>` の `min-height` だけ | `U_LAYOUT_GEOMETRY` | `display: block; width: 100%; height: 44px` |
+
+### `v-for` の要素は同じ選択をする
+
+`v-for="o in options"` の各ボタンに `:class="{ active: model === o.value }"` を付けると、checker は「全部 active」と「どれも active でない」
+の 2 つを検査します(1 つだけ active の状態は作りません)。塗りの色とコントラストは両方の状態で検査されるので、セグメントの見た目の
+検査には足ります。「active は 1 つだけ」は checker では確かめられないので、ブラウザーで確かめます。
+
+### 子のコンポーネントは別々に検査する
+
+`App.vue` の中の `<AppHeader>` などは `U_VUE_COMPONENT`(not checked)です。子のファイルも同じコマンドに渡します。
+`data-noshift` は子のタグに付けず(`E_SCOPE_CONTRACT`)、自分の要素で包んでそこに付けます(例の `App.vue` の `.controls`)。
