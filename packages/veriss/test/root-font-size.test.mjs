@@ -6,6 +6,7 @@ import {analyzeHTML} from '../src/html.mjs';
 // standard font size), so text no longer follows it (W_A11Y_ROOT_FONT_FIXED); %, em, rem and keywords follow it.
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const run = css => analyzeHTML('<html lang="en"><body><main class="page"><div class="b"></div></main></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{${g}}.page{${g}}.b{height:20px}${css}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}});
+const runAt = (css, defaultFontSize) => analyzeHTML('<html lang="en"><body><main class="page"><div class="b"></div></main></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{${g}}.page{${g}}.b{height:20px}${css}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, defaultFontSize});
 const warned = report => (report.layoutWarnings ?? []).filter(w => w.code === 'W_LAYOUT_ROOT_FONT_FIXED').map(w => w.box);
 
 test('an absolute font-size on html or body ignores the user default font size', () => {
@@ -14,6 +15,17 @@ test('an absolute font-size on html or body ignores the user default font size',
   assert.deepEqual(warned(run('html{font-size:62.5%}')), []);
   assert.deepEqual(warned(run('html{font-size:100%}body{font-size:1rem}')), []);
   assert.deepEqual(warned(run('')), []);
+  // Judged by what is written: rem and % resolve to px against the default (the rule's own advice), and the font
+  // shorthand sets the size too.
+  assert.deepEqual(warned(run('body{font-size:1rem}')), []);
+  assert.deepEqual(warned(run('body{font:1rem/1.5 system-ui, sans-serif}')), []);
+  assert.deepEqual(warned(run('body{font:100%/1.5 system-ui, sans-serif}')), []);
+  assert.deepEqual(warned(run('body{font:16px/1.5 system-ui, sans-serif}')), ['body@P/0']);
+  // With a default font size given (the checkers' CLI passes 16), rem resolves to px: still not an absolute size.
+  assert.deepEqual(warned(runAt('body{font:1rem/1.5 system-ui, sans-serif}', 16)), []);
+  assert.deepEqual(warned(runAt('body{font-size:1rem}', 16)), []);
+  assert.deepEqual(warned(runAt('body{font-size:16px}', 16)), ['body@P/0']);
+  assert.deepEqual(warned(runAt('body{font:16px/1.5 -apple-system, "Segoe UI", sans-serif}', 16)), ['body@P/0']);
   // Only the root and body: a px size on a component is not a page-wide override.
   assert.deepEqual(warned(run('.page{font-size:14px}')), []);
 });

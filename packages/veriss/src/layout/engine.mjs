@@ -958,7 +958,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     }
     // An absolute font-size on html or body replaces the user's default font size (the browser's font size setting):
     // the page's text no longer follows it (relative sizes, %, em, rem and the medium keyword do).
+    // Judged by the value as written: a rem or % size is resolved to px against the default font size before this.
     if (['html', 'body'].includes(box.tag) && !box.pseudo && style.$sources?.['font-size'] && /^\d+(?:\.\d+)?(?:px|pt|pc|cm|mm|in|q)$/i.test(String(style['font-size']))
+      && !/\d(?:rem|em|%|ex|ch|cap|ic|lh|rlh)\b|\d%|\b(?:xx?-small|small|medium|x{0,2}-?large|larger|smaller)\b|var\(/i.test(String(style.$sources['font-size'].specified ?? '').replace(/"[^"]*"|'[^']*'/g, ''))
       && emit && !layoutWarnings.some(w => w.code === 'W_LAYOUT_ROOT_FONT_FIXED' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_ROOT_FONT_FIXED', severity: 'warning', box: box.label, path: box.path, fontSize: style['font-size'],
         message: `${box.label} sets font-size: ${style['font-size']}, an absolute length: it replaces the user's default font size, so text no longer grows with the browser's font size setting. Use a percentage or rem (for example 100%)`, ...ranges(region) });

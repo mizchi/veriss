@@ -66,7 +66,7 @@ const collisions = () => {
   const pick = (el, props) => Object.fromEntries(props.map(p => [p, getComputedStyle(el)[p]]));
   const at = (sel, props) => { const el = document.querySelector(sel); return el && {scope: own(el), ...pick(el, props)}; };
   return {
-    '.title': {AppHeader: at('header .title', ['fontSize', 'lineHeight', 'fontWeight', 'flexGrow']), BookCard: at('article .title', ['fontSize', 'lineHeight', 'fontWeight', 'webkitLineClamp']), EmptyState: at('section .title', ['fontSize', 'lineHeight', 'fontWeight'])},
+    '.title': {AppHeader: at('header .title', ['fontSize', 'lineHeight', 'fontWeight', 'flexGrow', 'textTransform', 'color']), BookCard: at('article:not(.read) .title', ['fontSize', 'lineHeight', 'fontWeight', 'webkitLineClamp', 'textTransform', 'color']), EmptyState: at('section .title', ['fontSize', 'lineHeight', 'fontWeight', 'textTransform', 'color'])},
     '.row': {AppHeader: at('header.row', ['display', 'justifyContent', 'marginTop']), AddForm: at('form .row', ['display', 'gridTemplateColumns', 'marginTop']), BookCard: at('article .row', ['display', 'marginTop', 'paddingTop']), EmptyState: at('section .row', ['display', 'color', 'marginTop'])},
     '.button': {AddForm: at('form .button', ['backgroundColor', 'color', 'width']), BookCard: at('article .button', ['backgroundColor', 'color', 'width']), EmptyState: at('section .button', ['backgroundColor', 'color', 'width', 'marginLeft'])},
     // A parent's scoped rule on the class it writes on a child's tag: BookList's .card styles BookCard's root.
@@ -118,7 +118,9 @@ for (const width of [320, 768, 1280]) {
     results.collisions.EmptyState = await page.evaluate(collisions);
     // Each shared class name gets only its own component's declarations (scoped styles do not collide).
     const c = results.collisions, ce = c.EmptyState;
-    check('scoped: .title', width, c['.title'].AppHeader.fontSize === '24px' && c['.title'].BookCard.fontSize === '18px' && c['.title'].BookCard.webkitLineClamp === '2' && ce['.title'].EmptyState.fontSize === '18px' && ce['.title'].EmptyState.lineHeight === '24px', {});
+    const ink = 'rgb(31, 35, 40)';
+    check('scoped: .title', width, c['.title'].AppHeader.fontSize === '24px' && c['.title'].BookCard.fontSize === '18px' && c['.title'].BookCard.webkitLineClamp === '2' && ce['.title'].EmptyState.fontSize === '18px' && ce['.title'].EmptyState.lineHeight === '24px'
+      && [c['.title'].AppHeader, c['.title'].BookCard, ce['.title'].EmptyState].every(t => t.textTransform === 'none' && t.color === ink), {header: c['.title'].AppHeader, card: c['.title'].BookCard, empty: ce['.title'].EmptyState});
     check('scoped: .row', width, c['.row'].AppHeader.display === 'flex' && c['.row'].AddForm.display === 'grid' && c['.row'].BookCard.display === 'flex' && c['.row'].BookCard.marginTop !== '0px' && ce['.row'].EmptyState.display === 'block' && ce['.row'].EmptyState.marginTop === '0px', {});
     check('scoped: .button', width, c['.button'].AddForm.backgroundColor === 'rgb(31, 111, 235)' && c['.button'].BookCard.backgroundColor === 'rgb(255, 255, 255)' && c['.button'].BookCard.width !== '160px' && ce['.button'].EmptyState.width === '160px' && ce['.button'].EmptyState.color === 'rgb(5, 80, 174)', {});
     check("scoped: a parent's .card styles the child's root (two scope ids)", width, c['.card (BookList on BookCard root)']?.scopes.length === 2 && c['.card (BookList on BookCard root)'].minWidth === '0px', {});
