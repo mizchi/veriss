@@ -1,25 +1,44 @@
 {
-  "name": "@mizchi/veriss-vue",
-  "version": "0.0.1",
-  "private": true,
+  "name": "veriss-vue",
+  "version": "0.1.2",
   "type": "module",
-  "description": "Vue 3 SFC adapter for veriss: v-if/v-show/v-for/:class branches as states, scoped styles.",
+  "description": "Vue 3 SFC adapter for veriss: v-if/v-show/v-for/:class branches as states, scoped styles, selector usage.",
+  "license": "MIT",
+  "bin": {
+    "veriss-vue": "./bin/veriss-vue.mjs"
+  },
   "exports": {
     ".": {
       "import": "./src/index.mjs"
     }
   },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
   "dependencies": {
-    "vue": "3.5.44",
-    "@babel/parser": "7.29.12"
+    "@babel/parser": "7.29.12",
+    "vue": "3.5.44"
+  },
+  "peerDependencies": {
+    "veriss": "^0.1.2",
+    "veriss-adapter-core": "^0.1.2"
+  },
+  "devDependencies": {
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*"
+  },
+  "engines": {
+    "node": ">=24"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },
-  "peerDependencies": {
-    "veriss-adapter-core": "*"
-  },
-  "devDependencies": {
-    "veriss-adapter-core": "workspace:*"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mizchi/veriss.git",
+    "directory": "packages/vue-adapter"
   }
 }

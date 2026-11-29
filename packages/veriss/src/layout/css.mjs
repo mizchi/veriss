@@ -1051,6 +1051,9 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
         if (vendor) { const prefix = vendor.m[1].toLowerCase(), drops = prefix === 'moz' ? ['chromium', 'webkit'] : ['chromium', 'firefox', 'webkit'];
           note('W_CSS_SELECTOR_LIST_VENDOR', { selector: node.selector, vendor: vendor.sel, pseudo: vendor.m[0], drops, file: filename, line: node.source.start.line }); }
       }
+      // A declaration outside any rule (a preprocessor's `$gap: 4px;` read as CSS): a browser reads it as the start of
+      // the next rule's selector, which then does not parse. Not modeled: Unknown, naming it.
+      if (node.type === 'decl') { problem('U_LAYOUT_CSS', `${node.prop}: ${node.value} is a declaration outside any rule (not CSS; a preprocessor's variable?), which the browser reads as part of the next rule's selector`, node.source?.start.line); continue; }
       let selectors;
       try {
         if (node.type !== 'rule') throw new Error(`Unsupported CSS node: ${node.type}`);
@@ -1710,6 +1713,8 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
         const entry=expanded.get(declaration.pending);
         // The expansion is keyed by the ltr side the declaration was stored under.
         value=entry.map.get(declaration.property);
+        // The value after var() substitution, before rem / em resolve: checks that judge what was written read it.
+        if(sources[property] && typeof value==='string') sources[property]={...sources[property],substituted:value};
         entry.invalid?.longhands.push(property);
         if(value===undefined) throw new Error('CSS variable shorthand does not produce the required property');
       } catch(error) {error.css={file:declaration.file,line:declaration.line};throw error;}

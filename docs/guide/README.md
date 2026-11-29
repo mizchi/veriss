@@ -4,6 +4,7 @@ Svelte と Linaria のコンポーネントを veriss の checker で検査し�
 マークアップに直すまでの手順です。checker ごとの手順と、壊れた例・直した例の組は次のページにあります。
 
 - [Svelte(`veriss-svelte`)](svelte.md) — 例: [`examples/svelte/`](../../examples/svelte/)
+- [Vue(`veriss-vue`)](vue.md) — 例: [`examples/vue/`](../../examples/vue/)、アプリ: [`examples/vue-app/`](../../examples/vue-app/)
 - [Linaria(`veriss-linaria`)](linaria.md) — 例: [`examples/linaria/`](../../examples/linaria/)
 
 このページは両方に共通する部分(出力の読み方、オプション、package.json と CI、構造へ導くルール、検出しないもの)です。
@@ -22,6 +23,7 @@ checker はページを描きません。コンポーネントのソース(テ�
 
 ```sh
 npm install -D veriss veriss-adapter-core veriss-svelte                  # Svelte 5
+npm install -D veriss veriss-adapter-core veriss-vue                     # Vue 3(npm に出るまでは git から。vue.md)
 npm install -D veriss veriss-adapter-core veriss-react veriss-linaria    # Linaria (React)
 ```
 
@@ -207,8 +209,8 @@ checker の指摘は、コンポーネントの境界、HTML の仕様、状態�
 
 | コード | 書いてしまうもの | 直し方 |
 |---|---|---|
-| `E_SCOPE_ESCAPE` | Svelte / Linaria の `:global(…)` | 外の要素はそれを描くコンポーネントで塗る。テーマなどの文脈は prop(`class:dark={dark}`、`cx(a, dark && b)`)かカスタムプロパティで渡す。ページの reset は `--page-css` に渡すページの CSS に置く |
-| `E_SCOPE_OUTSIDE` | Linaria の `.theme-dark &`(祖先や兄弟のクラスに頼る) | 同じく prop で状態にする。状態にすると、checker はその状態も検査する(例: `dark` の状態のコントラスト) |
+| `E_SCOPE_ESCAPE` | Svelte / Linaria の `:global(…)`、Vue の `:deep()` / `:slotted()` / `:global()` | 外の要素はそれを描くコンポーネントで塗る。テーマなどの文脈は prop(`class:dark={dark}`、`cx(a, dark && b)`)かカスタムプロパティで渡す。ページの reset は `--page-css` に渡すページの CSS に置く |
+| `E_SCOPE_OUTSIDE` | Linaria の `.theme-dark &`、Vue の scoped の `.theme-dark .panel`(祖先や兄弟のクラスに頼る) | 同じく prop で状態にする。状態にすると、checker はその状態も検査する(例: `dark` の状態のコントラスト) |
 | `E_SCOPE_REACHES` | Linaria の `& a`、`& > li` が、子のコンポーネントの描く要素に当たる | そのスタイルを子のコンポーネントに書く(子のクラスか variant の prop) |
 | `E_SCOPE_GLOBAL` | コンポーネントのクラスを通らないセレクタ(Vue の通常の `<style>` など) | コンポーネントのクラスで選ぶ |
 | `E_SCOPE_CONTRACT` | 子のコンポーネントのタグに付けた `data-noshift` | 子の中で宣言するか、自分の要素で包んでそこに付ける |

@@ -1,0 +1,22 @@
+{
+  "name": "veriss-example-vue-app",
+  "private": true,
+  "type": "module",
+  "description": "A reading list in Vue 3 (Vite, SFCs): every component checked with veriss-vue, the rendered page checked against INTENT.md.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "check": "veriss-vue --page-css src/page.css --font system-ui=../../packages/veriss/text-metrics/fixtures/roboto-variable.ttf --viewport 320-1280 src/App.vue src/components/*.vue"
+  },
+  "dependencies": {
+    "vue": "3.5.44"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.10",
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*",
+    "veriss-vue": "workspace:*",
+    "vite": "7.3.7"
+  }
+}

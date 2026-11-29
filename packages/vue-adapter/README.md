@@ -1,24 +1,79 @@
-# @mizchi/veriss-vue
+# veriss-vue
 
-A Vue 3 SFC adapter for `veriss` (through `veriss-adapter-core`).
+A Vue 3 single-file component adapter for `veriss` (through `veriss-adapter-core`), with the `veriss-vue` command line.
+It depends on the core; the core does not depend on it.
 
 ```js
-import {analyzeVue} from '@mizchi/veriss-vue';
+import {analyzeVue} from 'veriss-vue';
 const report = analyzeVue(source, {pageCSS, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, selectors: true});
-report.status; report.findings; report.selectors.warnings;
+report.status;            // verified only if every template state is verified and nothing was Unknown
+report.states;            // [{choices, html, report}] — one veriss report per state
+report.selectors.warnings // selectors unused in every state (kept apart from findings)
+report.findings           // [{code, box, severity, message, states}] — the states' layout / accessibility / CSS / scope findings
+report.compileErrors      // [{message, line, column}] when the SFC does not build (a missing end tag); absent otherwise
 ```
+
+`findings` holds neither the compile errors nor the selector warnings. For every diagnostic the command line prints
+(compile errors, findings, selector warnings, and what was not checked), pass the report to `lint`:
+
+```js
+import {lint} from 'veriss-adapter-core';
+const messages = lint(report, {file: 'Card.vue', source}); // [{file, line, severity, code, message, fix?, states?}]
+```
+
+## What a state is
 
 | Template | Choices |
 |---|---|
 | `v-if` / `v-else-if` / `v-else` | branch k when its condition holds and every earlier one does not |
 | `v-show="x"` | `x` true / false (`style="display: none"` when false) |
 | `:class` string, object, array, literal ternary | each condition true / false |
-| `:attr="x ? 'a' : 'b'"` | `x` true / false |
-| `v-for` | item counts `eachCounts` (default 0, 1, 2), every item taking the same choices |
+| `:attr="x ? 'a' : 'b'"` (literal values) | `x` true / false |
+| `v-for` | item counts `eachCounts` (default 0, 1, 2; the CLI checks 0 and 2), every item taking the same choices |
+| `defineProps<{ status: 'Active' \| 'Pending' }>()` | each literal value, as the text of `{{ status }}` |
+| a literal default (`withDefaults`, `default:`) | the default, and placeholder text for any other value |
 
-The same expression source is the same condition; `!x` is its negation. Scoped styles are unscoped (`:deep()`,
-`:slotted()`, `:global()` unwrapped). Unknown: child components, `<slot>`, `v-html`, `<component :is>`, a dynamic
-`:class`/`:style` of another shape, `<style module>`, more states than `maxStates`.
+The same expression source is the same condition, and `!x` is its negation. Other correlations are not known, so
+states the component can never reach may be checked too. `v-for` is a finite model (the listed counts, every item
+taking the same choices); the report's `coverage.assumptions` says so. `{{ expression }}` text is placeholder text
+(`…`), sized by the box contracts; other dynamic attributes are rendered with a placeholder value.
 
-Checks: `test/adapter.test.mjs` compares every expanded state with Vue's own `vue/server-renderer` output;
-`e2e/layout-vue.spec.mjs` lays the server-rendered component out in Chromium against the analysis.
+## Styles and scope
+
+- `<style scoped>`: a selector matches this component's own elements. Analysed alone, the component's scoped selectors
+  are its elements' selectors, so `:deep(x)` and `:slotted(x)` are read as `x`, and a selector holding `:global(x)` as
+  `x` alone (Vue's compiler drops the rest: `:global(.a) .b` is `.a`), for the layout; each is reported as
+  `E_SCOPE_ESCAPE` (it reaches past the component).
+- A plain `<style>` is global CSS: a selector that does not go through a class this component owns is
+  `E_SCOPE_GLOBAL`. A component may have both; each sheet is judged by its own mode.
+- An ancestor the component does not render (`.theme-dark .panel`) is `E_SCOPE_OUTSIDE`: Vue's scoped CSS puts the
+  scope attribute on the subject only, so the ancestor can be anything on the page.
+- A child component's root element carries the parent's scope attribute too (Vue's attribute fallthrough). The class
+  written on a child's tag (`<BookCard class="card">`) is kept on the boundary, so the parent's `.card` (or
+  `.item > .card`) is a selector that may style that root, not an unmatched one. The child's layout is not known
+  here, so what the rule does to it is not checked in either file.
+- `<style module>` is Unknown (`U_VUE_CSS_MODULE`): the class names come from `$style` at run time.
+
+## Unknown
+
+Child components (`U_VUE_COMPONENT`: check the child's file too), `<slot>`, `v-html`, `<component :is>`, a dynamic
+`:class` that is not a literal string, object, array or conditional, a dynamic `:style`, `<style module>`, other
+directives (`v-custom`), and more states than `maxStates` (default 64).
+
+## Command line
+
+```sh
+npm install -D veriss veriss-adapter-core veriss-vue
+git ls-files -z -co --exclude-standard '*.vue' | xargs -0 npx veriss-vue --viewport 320-1280
+```
+
+The options and output are `css-lint`'s ([docs/component-lint.md](../../docs/component-lint.md)); the exit status is 1
+when any error is reported. The guide (Japanese) is [docs/guide/vue.md](../../docs/guide/vue.md), with worked pairs in
+[`examples/vue/`](../../examples/vue/) and an app in [`examples/vue-app/`](../../examples/vue-app/).
+
+## Checks
+
+- `test/adapter.test.mjs`: every expanded state against Vue's own `vue/server-renderer` output, and the Unknown cases.
+- `test/scoped.test.mjs`: scoped CSS against Vue's `compileStyle` (the attribute on the subject; `:deep()` moving it),
+  scope findings on their rule's line, and a parent's rule for the class on a child's tag.
+- `e2e/layout-vue.spec.mjs`: the server-rendered component laid out in Chromium against the analysis.

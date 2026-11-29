@@ -6,4 +6,4 @@ import {runLint} from 'veriss-adapter-core/cli';
 
 const analyze = async () => (await import('../src/index.mjs')).analyzeLinaria;
 const adapters = {'.js': analyze, '.jsx': analyze, '.ts': analyze, '.tsx': analyze};
-process.exit(await runLint({argv: process.argv.slice(2), adapters, name: 'veriss-linaria'}));
+process.exitCode = await runLint({argv: process.argv.slice(2), adapters, name: 'veriss-linaria'});

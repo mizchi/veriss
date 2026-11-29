@@ -2,7 +2,11 @@ name: release
 
 # Push a v* tag to publish every public package of the workspace, in dependency order:
 #   veriss (packages/veriss) → veriss-adapter-core → veriss-react → veriss-svelte → veriss-linaria
-# (the Vue adapter stays private). All of them share one version, the tag's.
+# All of them share one version, the tag's.
+# veriss-vue (packages/vue-adapter) has that version too but is not in PACKAGES / NAMES yet: npm has no package of that
+# name, so no trusted publisher can name this workflow, and its OIDC publish would fail the job after the others went
+# out (and skip the GitHub release). After its first version is published by hand (below) and trusted, append
+# vue-adapter to PACKAGES, veriss-vue to NAMES and to the test filter. tests/checker-packages.test.mjs packs it already.
 # The npm side trusts this workflow by filename, per package:
 #   npm trust github <package> --repo mizchi/veriss --file release.yml --allow-publish -y
 # A trusted publisher can only be added to a package that exists, so a new package's first version is published by
