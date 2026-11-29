@@ -40,7 +40,12 @@ function svgElements(boxes) {
   return { shapes: out, hosts };
 }
 
-export function selectorUsage(rules, boxes) {
+// scope (options.scope): with ancestors 'scoped' (Svelte: every compound carries the component's hash) a selector never
+// styles content behind a boundary, unless it is one of scope.reaching (the selectors, as analysed, whose :global part
+// reaches out): Svelte's compiler reports the others as css_unused_selector.
+const spaced = selector => String(selector).replace(/\s+/g, ' ').trim();
+export function selectorUsage(rules, boxes, scope) {
+  const sealed = scope?.ancestors === 'scoped', reaching = new Set((scope?.reaching ?? []).map(spaced));
   const { shapes, hosts } = svgElements(boxes);
   const elements = [...boxes.filter(box => !box.anonymous && !box.pseudo).map(box => hosts.get(box) ?? box), ...shapes];
   // Content an adapter could not see (a children slot, a child component) may hold the element a selector styles: the
@@ -56,7 +61,7 @@ export function selectorUsage(rules, boxes) {
   const rootOf = (holder, b) => ({ tag: '*', classes: b.rootClasses, [PARENT]: holder });
   const onChildRoot = selector => holders.some(holder => (holder.boundaries ?? []).some(b => b.rootClasses?.length
     && selector.parts.some(part => part.kind === 'class' && b.rootClasses.includes(part.value)) && holdsFrom(selector, rootOf(holder, b), 0)));
-  const behindBoundary = selector => onChildRoot(selector) || holders.some(holder => {
+  const behindBoundary = selector => onChildRoot(selector) || !(sealed && !reaching.has(spaced(selector.source))) && holders.some(holder => {
     const chain = selector.chain ?? [];
     // a single compound is the leftmost one: it must be a seen element
     if (!chain.length) return false;

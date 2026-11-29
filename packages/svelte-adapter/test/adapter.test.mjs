@@ -38,6 +38,24 @@ test('unused selectors agree with the Svelte compiler (css_unused_selector)', ()
   assert.deepEqual(ours, ['.empty.active', '.page > .item']);
 });
 
+// Svelte scopes every compound, so a selector of the parent never styles what a child component, a snippet or {@html}
+// renders: `.item .title` with the .title inside <Card> is unused (the compiler says so), and only a :global part reaches.
+test('a scoped selector does not reach into a child component, a snippet or {@html}; a :global one does', () => {
+  const source = `<script>import Card from './Card.svelte'; let { raw, children } = $props();</script>
+<ul class="list"><li class="item"><Card /></li><li class="raw">{@html raw}</li><li class="slot">{@render children()}</li></ul>
+<style>
+  .list { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .item .title { color: red; }
+  .raw > p { color: red; }
+  .slot .text { color: red; }
+  .item :global(.subtitle) { color: blue; }
+</style>`;
+  const ours = analyzeSvelte(source, {pageCSS, viewport, selectors: true}).selectors.warnings.map(w => w.selector).filter(s => !/^(?:html|body|\*)/.test(s)).sort();
+  const svelte = compile(source, {}).warnings.filter(w => w.code === 'css_unused_selector').map(w => /"(.*)"/.exec(w.message)[1]).sort();
+  assert.deepEqual(svelte, ['.item .title', '.raw > p', '.slot .text']);
+  assert.deepEqual(ours, svelte);
+});
+
 test('what the template does not say statically is Unknown', () => {
   for (const [markup, code] of [
     ['<main class="page"><Child /></main>', 'U_SVELTE_COMPONENT'],
@@ -83,6 +101,21 @@ test('props typed as literal unions: each value is a state, and the markup equal
   assert.equal(states.length, 2, JSON.stringify(states));
   for (const state of states) assert.equal(normalize(state.html), normalize((await renderSSR(source, state.choices)).html), JSON.stringify(state.choices));
   assert.ok(assumptions.some(a => /literal unions \(status\)/.test(a)));
+});
+
+test('a literal-union prop that is only compared, never shown: the comparisons take one value at a time', async () => {
+  const source = `<script lang="ts">
+  type Filter = 'all' | 'unread' | 'read';
+  let { filter }: { filter: Filter } = $props();
+</script>
+<div class="tabs"><button class="tab" class:active={filter === 'all'} type="button">All</button><button class="tab" class:active={filter === 'unread'} type="button">Unread</button><button class="tab" class:active={filter === 'read'} type="button">Read</button></div>
+<style>.tabs { display: block; } .active { color: red; }</style>`;
+  const {states} = expandSvelte(source);
+  // 3 values, not the 8 combinations of three independent booleans (two tabs active at once is no state of the component).
+  const values = states.map(s => ['all', 'unread', 'read'].filter(v => s.choices[`filter === '${v}'`]));
+  assert.deepEqual(values.map(v => v.length), values.map(() => 1), JSON.stringify(states.map(s => s.choices)));
+  assert.deepEqual(values.flat().sort(), ['all', 'read', 'unread']);
+  for (const state of states) assert.equal(normalize(state.html), normalize((await renderSSR(source, {filter: values[states.indexOf(state)][0]})).html));
 });
 
 test('a prop with a literal default: the default (prop left out) is a measured state, beside any other value', async () => {

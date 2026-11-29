@@ -1,0 +1,6 @@
+/* The page around the app: the reset and the root. veriss-svelte gets this file as --page-css. */
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+html { color-scheme: light; }
+body { font-family: system-ui, sans-serif; line-height: 1.5; color: #1a1a1a; background: #ffffff; }
+button, input, select, textarea { font: inherit; }

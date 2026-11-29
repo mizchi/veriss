@@ -3,7 +3,7 @@
 //   <name> [options] <files>...
 // Options:
 //   --viewport 320-1280      viewport widths (and --height 480-900 heights) the component is checked over
-//   --page-css <file>        CSS of the page around the component (html, body, resets)
+//   --page-css <file>        CSS of the page around the component (html, body, resets); repeatable, joined in order
 //   --css <file>             a stylesheet for plain className (React without StyleX/Linaria)
 //   --profile recommended|strict|all   the rule set (recommended: rules checked against Chromium; strict adds the content-model warnings)
 //   --no-assume-text         keep text without size contracts Unknown instead of one assumed line
@@ -62,6 +62,8 @@ export async function runLint({argv, adapters, name = 'css-lint'}) {
       return usage(`unknown option ${a}${close.d <= Math.max(2, Math.floor(close.known.length / 3)) ? `; did you mean --${close.known}?` : ''} (run with no files for the usage)`);
     }
     else if (i + 1 >= args.length || args[i + 1].startsWith('--')) return usage(`${a} needs a value`);
+    // --page-css more than once: the page's CSS is the files in order (a reset, then the place a parent gives the component).
+    else if (option === 'page-css') (opt.pageCss ??= []).push(args[++i]);
     else if (option === 'font') { const [family, ...file] = String(args[++i]).split('='); (opt.fonts ??= {})[family] = {file: file.join('=')}; }
     else opt[option.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = args[++i];
   }
@@ -94,7 +96,7 @@ export async function runLint({argv, adapters, name = 'css-lint'}) {
   const range = text => { const [min, max] = String(text).split('-').map(Number); return {min, max: max ?? min}; };
   // The default page around a component: block flow (html and body are display: block), border-box, no UA margins.
   // With --resets the reset is the page's initial condition, so there is no default page CSS after it.
-  const pageCSS = opt.pageCss ? readFileSync(opt.pageCss, 'utf8') : matrix ? '' : '*{box-sizing:border-box;margin:0}';
+  const pageCSS = opt.pageCss ? opt.pageCss.map(file => readFileSync(file, 'utf8')).join('\n') : matrix ? '' : '*{box-sizing:border-box;margin:0}';
   const options = {...(opt.defaultFontSize !== 'none' ? {defaultFontSize: Number(opt.defaultFontSize)} : {}), ...(opt.defaultColors !== 'none' ? {defaultColors: true} : {}), scrollIntent: 'css', ...(opt.ua ? (String(opt.ua).includes(',') ? {uas: String(opt.ua).split(',')} : {ua: opt.ua}) : {}), sourceLines: true, eachCounts: (opt.eachCounts ?? '0,2').split(',').map(Number), pageCSS, viewport: {...range(opt.viewport), height: range(opt.height)}, accessibility: true, integrity: true, selectors: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], ...(opt.assumeText ? {assumeText: true} : {}), ...(opt.images ? {images: JSON.parse(readFileSync(opt.images, 'utf8'))} : {}), ...(opt.trustImageAttributes ? {trustImageAttributes: true} : {})};
 
   // --font Family=file.ttf: the component's texts in that family are measured from the font file (widths, line breaks).

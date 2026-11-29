@@ -53,13 +53,22 @@ export const boundary = (kind, name, contract, rootClasses = []) => `<!--isle-bo
 
 // Props typed as a union of string or number literals ('Active' | 'Pending review'; Babel and ESTree literal nodes):
 // name → values, from a props type's members (a type literal, or a local alias / interface). Optional props are left
-// out (an absent prop renders nothing). `declared(name)` says whether the component reads the prop by that name.
+// out (an absent prop renders nothing). `declared(name)` says whether the component reads the prop by that name. A member
+// typed by a local alias (type Filter = 'all' | 'read') is resolved in `body`, the script's statements.
 const literalValue = t => t?.type === 'TSLiteralType' && (['StringLiteral', 'NumericLiteral'].includes(t.literal.type) || (t.literal.type === 'Literal' && ['string', 'number'].includes(typeof t.literal.value))) ? [t.literal.value] : null;
-export function literalUnionProps(members, declared = () => true) {
+export function literalUnionProps(members, declared = () => true, body = []) {
   const out = new Map();
+  const alias = t => {
+    if (t?.type !== 'TSTypeReference' || t.typeName?.type !== 'Identifier' || t.typeParameters) return t;
+    for (const stmt of body ?? []) {
+      const decl = stmt.type === 'ExportNamedDeclaration' ? stmt.declaration : stmt;
+      if (decl?.type === 'TSTypeAliasDeclaration' && decl.id.name === t.typeName.name && !decl.typeParameters) return decl.typeAnnotation;
+    }
+    return t;
+  };
   for (const m of members ?? []) {
     if (m.type !== 'TSPropertySignature' || m.key?.type !== 'Identifier' || m.optional || !declared(m.key.name)) continue;
-    const type = m.typeAnnotation?.typeAnnotation;
+    const type = alias(m.typeAnnotation?.typeAnnotation);
     const values = literalValue(type) ?? (type?.type === 'TSUnionType' && type.types.every(literalValue) ? type.types.flatMap(literalValue) : null);
     if (values) out.set(m.key.name, values);
   }
@@ -76,12 +85,21 @@ export function propsMembers(annotation, body) {
   }
   return null;
 }
-// A state's comparisons of literal props (status === 'Active', props.status !== 'x') agree with their chosen values.
-export const literalChoicesAgree = (choices, literalProps) => Object.entries(choices).every(([key, held]) => {
-  const m = /^(?:props\.)?(\w+)\s*(===?|!==?)\s*(['"])(.*)\3$/.exec(key);
-  if (!m || !literalProps.has(m[1]) || !(m[1] in choices)) return true;
-  return ((String(choices[m[1]]) === m[4]) === m[2].startsWith('=')) === held;
-});
+// A state's comparisons of literal props (status === 'Active', props.status !== 'x') agree with their chosen values. A prop
+// that is compared but not chosen itself (never rendered as text) must still have one value all its comparisons agree
+// with: filter === 'all' and filter === 'unread' both true is no state of the component.
+const literalComparison = key => /^(?:props\.)?(\w+)\s*(===?|!==?)\s*(['"])(.*)\3$/.exec(key);
+export const literalChoicesAgree = (choices, literalProps) => {
+  const holds = (value, m, held) => ((String(value) === m[4]) === m[2].startsWith('=')) === held;
+  const open = new Map();
+  for (const [key, held] of Object.entries(choices)) {
+    const m = literalComparison(key);
+    if (!m || !literalProps.has(m[1])) continue;
+    if (m[1] in choices) { if (!holds(choices[m[1]], m, held)) return false; }
+    else open.set(m[1], [...(open.get(m[1]) ?? []), [m, held]]);
+  }
+  return [...open].every(([name, tests]) => literalProps.get(name).some(value => tests.every(([m, held]) => holds(value, m, held))));
+};
 
 export function conditionKey(text) {
   let key = String(text).trim(), negate = false;
@@ -274,7 +292,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   // A rule on the line the two share (no scope, a page CSS with no final newline) is the page's when only its text has it.
   const inPage = w => w.line < pageLines.length || (w.line === pageLines.length && (scope || (pageLines.at(-1).includes(w.selector) && !css.split('\n')[0].includes(w.selector))));
   const ownSelectors = selectors => ({ ...selectors, warnings: (selectors.warnings ?? []).filter(w => !(/^W_CSS_SELECTOR_/.test(w.code) && (w.file ?? '<css>') === '<css>' && inPage(w))) });
-  const scopeOption = scope ? { mode: scope.mode, ...(scope.ancestors ? { ancestors: scope.ancestors } : {}), ...(scope.owned ? { owned: scope.owned } : {}), firstLine: pageCSS.split('\n').length + 1, ...(scope.sheets ? { sheets: scope.sheets.map(s => ({ mode: s.mode, from: s.from + pageCSS.split('\n').length, to: s.to + pageCSS.split('\n').length })) } : {}) } : null;
+  const scopeOption = scope ? { mode: scope.mode, ...(scope.ancestors ? { ancestors: scope.ancestors } : {}), ...(scope.owned ? { owned: scope.owned } : {}), ...(scope.escapes?.some(e => e.unscoped) ? { reaching: scope.escapes.flatMap(e => e.unscoped ? [e.unscoped] : []) } : {}), firstLine: pageCSS.split('\n').length + 1, ...(scope.sheets ? { sheets: scope.sheets.map(s => ({ mode: s.mode, from: s.from + pageCSS.split('\n').length, to: s.to + pageCSS.split('\n').length })) } : {}) } : null;
   const results = states.map(state => {
     let html = state.html, boxes = options.boxes;
     if (wrapsSafely(css)) html = wrapTextRuns(html).html;

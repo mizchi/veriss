@@ -1,0 +1,2 @@
+/* The place App gives its children: <main class="app"> (padding 16px, at most 1080px wide, centred), as the body. */
+body { max-width: 1080px; margin-inline: auto; padding: 16px; }
