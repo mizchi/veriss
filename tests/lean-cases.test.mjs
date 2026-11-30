@@ -85,3 +85,23 @@ check('flex: cross-axis margins and padding', {
     {basis: 10, grow: 0, height: 20, align: 'flex-end', padding: [5, 0, 5, 0], margin: [3, 0, 7, 0]},
     {basis: 10, grow: 0, height: 20, align: 'center', margin: [10, 0, 0, 0]},
   ]}, 100, [{x: 0, y: 23, w: 10, h: 30}, {x: 10, y: 25, w: 10, h: 20}]);
+
+// M1, W = 400. i0: basis 100, grow 1, max 150. i1: basis 50, grow 1. Grow, free 250.
+//   Round 1: i0 → 225, clamped to 150 (violation −75); i1 → 175. Total < 0 → freeze i0 at 150.
+//   Round 2: remaining 400 − 150 − 50 = 200 → i1 250. Sizes 150, 250.
+check('flex: a max violation freezes the item and the rest grows', {
+  display: 'flex', height: 60, items: [{basis: 100, grow: 1, max: 150, height: 'auto'}, {basis: 50, grow: 1, height: 'auto'}],
+}, 400, [{x: 0, y: 0, w: 150, h: 60}, {x: 150, y: 0, w: 250, h: 60}]);
+
+// M2, W = 100. i0: basis 100, min 80. i1: basis 100, max 60 → hypothetical 60. Outer hypothetical sum 160 > 100 → shrink.
+//   i1's base 100 is not below its hypothetical 60, so it is not inflexible. Free 100 − 200 = −100, scaled 100 + 100.
+//   Round 1: both → 50. i0 clamps to 80 (+30), i1 stays 50 (≤ 60). Total > 0 → freeze i0 at 80.
+//   Round 2: remaining 100 − 80 − 100 = −80 → i1 100 − 80 = 20. Sizes 80, 20.
+check('flex: a positive total violation freezes only the min violators', {
+  display: 'flex', height: 60, items: [{basis: 100, shrink: 1, min: 80, height: 'auto'}, {basis: 100, shrink: 1, max: 60, height: 'auto'}],
+}, 100, [{x: 0, y: 0, w: 80, h: 60}, {x: 80, y: 0, w: 20, h: 60}]);
+
+// M3, W = 300. basis 50, min 100, max 70: min wins over max (CSS 2.1 §10.4) → hypothetical 100; grow 0 → 100.
+check('flex: min-width wins over a smaller max-width', {
+  display: 'flex', height: 60, items: [{basis: 50, grow: 0, min: 100, max: 70, height: 'auto'}],
+}, 300, [{x: 0, y: 0, w: 100, h: 60}]);

@@ -3,7 +3,7 @@ import L1.Grid
 # L1 Flex (row, nowrap): CSS Flexbox §9.7 "Resolving Flexible Lengths", as the algorithm
 
 This is the freezing loop the specification gives, step by step, not the closed form of the Z3 reference
-(models/layout/spec.mjs), so the two are independent definitions of the same sizes. Only min-width clamps (no max).
+(models/layout/spec.mjs), so the two are independent definitions of the same sizes.
 The loop works on content-box sizes and compares outer sizes (content + padding + border + margin), as §9.7 does.
 -/
 namespace L1
@@ -13,6 +13,7 @@ structure FlexItem where
   grow : Rat := 0
   shrink : Rat := 1
   min : Rat := 0
+  max : Option Rat := none
   height : Option Rat := none
   align : Option Align := none
   frame : Frame := {}
@@ -41,11 +42,16 @@ deriving Repr, Inhabited
 def FlexItem.base (it : FlexItem) : Rat := it.frame.content it.frame.pbX it.basis
 /-- The used min main size, as a content-box size (§9.7 4.d, CSS Box Sizing §3.1). -/
 def FlexItem.minC (it : FlexItem) : Rat := it.frame.content it.frame.pbX it.min
+/-- The used max main size, as a content-box size (`none`: no max; §9.7 4.d, CSS Box Sizing §3.1). -/
+def FlexItem.maxC (it : FlexItem) : Option Rat := it.max.map (it.frame.content it.frame.pbX)
+/-- Clamp a content size by the used min and max; min wins over a smaller max (CSS 2.1 §10.4). -/
+def FlexItem.clampC (it : FlexItem) (v : Rat) : Rat :=
+  Max.max it.minC (match it.maxC with | none => v | some M => Min.min v M)
 /-- Outer minus content on the main axis: padding, border and margins (§9.7 step 1, CSS Box Model §3–5). -/
 def FlexItem.extra (it : FlexItem) : Rat := it.frame.pbX + it.frame.margin.horizontal
 
-/-- §9.2 step 3: the hypothetical main size, the base clamped by the min (content-box). -/
-def hypothetical (it : FlexItem) : Rat := max it.base it.minC
+/-- §9.2 step 3: the hypothetical main size, the base clamped by the min and max (content-box). -/
+def hypothetical (it : FlexItem) : Rat := it.clampC it.base
 
 def absR (x : Rat) : Rat := if x < 0 then -x else x
 
@@ -55,37 +61,42 @@ def distribute (growing : Bool) (remaining factorSum scaledSum : Rat) (s : Slot)
   else if growing then { s with target := s.item.base + (if factorSum = 0 then 0 else remaining * s.item.grow / factorSum) }
   else { s with target := s.item.base - (if scaledSum = 0 then 0 else absR remaining * (s.item.shrink * s.item.base) / scaledSum) }
 
-/-- §9.7 4.d–e: clamp an unfrozen target at min, and freeze it (every item when the total violation is 0, else the
-clamped ones). -/
+/-- §9.7 4.d–e: clamp each unfrozen target by min and max. If the total violation is 0, freeze every item. If it is
+positive, freeze the items the min moved up. If it is negative, freeze the items the max moved down. -/
 def clampFreeze (violation : Rat) (s : Slot) : Slot :=
-  if s.frozen then s
-  else if violation = 0 then { s with target := max s.target s.item.minC, frozen := true }
-  else if max s.target s.item.minC ≠ s.target then { s with target := max s.target s.item.minC, frozen := true }
+  if s.frozen then s else
+  let c := s.item.clampC s.target
+  if violation = 0 then { s with target := c, frozen := true }
+  else if 0 < violation ∧ s.target < c then { s with target := c, frozen := true }
+  else if violation < 0 ∧ c < s.target then { s with target := c, frozen := true }
   else s
 
 theorem distribute_item (g : Bool) (r f c : Rat) (s : Slot) : (distribute g r f c s).item = s.item := by
   unfold distribute; split <;> (try split) <;> rfl
 theorem clampFreeze_item (v : Rat) (s : Slot) : (clampFreeze v s).item = s.item := by
-  unfold clampFreeze; split <;> (try split) <;> (try split) <;> rfl
+  unfold clampFreeze; split <;> (try split) <;> (try dsimp only) <;> (try split) <;> (try split) <;> rfl
+
+/-- One round of §9.7 step 4 (b–e) on the unfrozen items. -/
+def step (growing : Bool) (inner initialFree : Rat) (slots : List Slot) : List Slot :=
+  let unfrozen := slots.filter (!·.frozen)
+  let frozenSum := sumBy (fun s => s.target + s.item.extra) (slots.filter (·.frozen))
+  let remaining0 := inner - frozenSum - sumBy (fun s => s.item.base + s.item.extra) unfrozen
+  let factorSum := sumBy (fun s => if growing then s.item.grow else s.item.shrink) unfrozen
+  -- §9.7 4.b: with factors summing below 1, at most that share of the initial free space.
+  let remaining := if factorSum < 1 then
+      (let share := initialFree * factorSum; if absR share < absR remaining0 then share else remaining0)
+    else remaining0
+  let scaledSum := sumBy (fun u => u.item.shrink * u.item.base) unfrozen
+  let distributed := slots.map (distribute growing remaining factorSum scaledSum)
+  let violation := sumBy (fun s => if s.frozen then 0 else s.item.clampC s.target - s.target) distributed
+  distributed.map (clampFreeze violation)
 
 /-- §9.7 step 4, repeated: distribute the remaining free space among the unfrozen items, clamp and freeze. `fuel`
 bounds the rounds (each round freezes at least one item, so the length plus one is enough). -/
 def resolveLoop (growing : Bool) (inner initialFree : Rat) : Nat → List Slot → List Slot
   | 0, slots => slots
   | fuel + 1, slots =>
-    if slots.all (·.frozen) then slots else
-    let unfrozen := slots.filter (!·.frozen)
-    let frozenSum := sumBy (fun s => s.target + s.item.extra) (slots.filter (·.frozen))
-    let remaining0 := inner - frozenSum - sumBy (fun s => s.item.base + s.item.extra) unfrozen
-    let factorSum := sumBy (fun s => if growing then s.item.grow else s.item.shrink) unfrozen
-    -- §9.7 4.b: with factors summing below 1, at most that share of the initial free space.
-    let remaining := if factorSum < 1 then
-        (let share := initialFree * factorSum; if absR share < absR remaining0 then share else remaining0)
-      else remaining0
-    let scaledSum := sumBy (fun u => u.item.shrink * u.item.base) unfrozen
-    let distributed := slots.map (distribute growing remaining factorSum scaledSum)
-    let violation := sumBy (fun s => if s.frozen then 0 else max s.target s.item.minC - s.target) distributed
-    resolveLoop growing inner initialFree fuel (distributed.map (clampFreeze violation))
+    if slots.all (·.frozen) then slots else resolveLoop growing inner initialFree fuel (step growing inner initialFree slots)
 
 /-- The content-box main sizes of the items in a line of inner main size `inner` (§9.7). -/
 def resolve (inner : Rat) (items : List FlexItem) : List Rat :=
@@ -98,7 +109,7 @@ def resolve (inner : Rat) (items : List FlexItem) : List Rat :=
     { item := it, target := if inflexible then hypothetical it else it.base, frozen := inflexible : Slot }
   -- Step 4.a's initial free space, from outer sizes.
   let initialFree := inner - sumBy (fun s => (if s.frozen then s.target else s.item.base) + s.item.extra) slots
-  (resolveLoop growing inner initialFree (items.length + 1) slots).map fun s => max s.target s.item.minC
+  (resolveLoop growing inner initialFree (items.length + 1) slots).map fun s => s.item.clampC s.target
 
 /-- §9.5 main-axis alignment (justify-content over the outer sizes) and §9.6 cross-axis alignment by `place`. -/
 def Flex.layout (f : Flex) (W : Rat) : List Box :=

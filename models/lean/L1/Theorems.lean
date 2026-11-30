@@ -47,16 +47,17 @@ theorem resolveLoop_items (growing : Bool) (inner free : Rat) (fuel : Nat) (slot
     simp only [resolveLoop]
     split
     · rfl
-    · rw [ih]; simp only [List.map_map, Function.comp_def, clampFreeze_item, distribute_item]
+    · rw [ih]; simp only [step, List.map_map, Function.comp_def, clampFreeze_item, distribute_item]
 
 /-- The items as `resolve` starts them: the loop's slots carry the items in order. -/
 theorem resolve_slots_items (inner : Rat) (items : List FlexItem) (growing : Bool) (f : FlexItem → Slot) (hf : ∀ it, (f it).item = it) (free : Rat) (fuel : Nat) :
     (resolveLoop growing inner free fuel (items.map f)).map (·.item) = items := by
   rw [resolveLoop_items]; simp only [List.map_map, Function.comp_def, hf, List.map_id']
 
-/-- No item ends below its min-width (as a content size): every size is its slot's target clamped at that min. -/
-theorem resolve_ge_min (inner : Rat) (items : List FlexItem) :
-    ∀ p ∈ (resolve inner items).zip items, p.2.minC ≤ p.1 := by
+/-- Every size is within the item's min and max (content sizes); where min > max, the size is the min. -/
+theorem resolve_within (inner : Rat) (items : List FlexItem) :
+    ∀ p ∈ (resolve inner items).zip items,
+      p.2.minC ≤ p.1 ∧ ∀ M, p.2.maxC = some M → p.2.minC ≤ M → p.1 ≤ M := by
   unfold resolve
   simp only
   generalize hs : resolveLoop _ _ _ _ _ = slots
@@ -66,7 +67,10 @@ theorem resolve_ge_min (inner : Rat) (items : List FlexItem) :
   intro p hp
   rw [List.zip_map', List.mem_map] at hp
   obtain ⟨s, _, rfl⟩ := hp
-  grind
+  unfold FlexItem.clampC
+  cases h : s.item.maxC with
+  | none => simp only; grind
+  | some M' => simp only; grind
 
 /-- A stretched (auto) box never goes below its padding + border. -/
 theorem place_auto_ge_pb (start A m0 m1 pb : Rat) (how : Align) : pb ≤ (place start A m0 m1 pb none how).2.1 := by
