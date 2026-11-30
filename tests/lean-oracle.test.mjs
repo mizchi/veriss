@@ -3,27 +3,18 @@
 // and against the engine (its affine boxes evaluated at the width). Skipped where Lean (elan) is not installed.
 import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {existsSync} from 'node:fs';
-import {homedir} from 'node:os';
-import {join} from 'node:path';
 import {analyzeHTML} from '../packages/veriss/src/html.mjs';
 import {spec, toCSS, toHTML} from '../models/layout/spec.mjs';
 import {boxesAt, close} from '../models/layout/solve.mjs';
 import {randomGrid, randomFlex} from '../models/layout/random.mjs';
 
+import {leanOracle, frac, eqFrac as eq} from '../models/lean/oracle.mjs';
+
 after(close);
-const project = new URL('../models/lean/', import.meta.url).pathname;
-const lake = ['lake', join(homedir(), '.elan/bin/lake')].find(p => spawnSync(p, ['--version']).status === 0);
-const built = lake && spawnSync(lake, ['build', 'l1'], {cwd: project, encoding: 'utf8', env: {...process.env, PATH: `${join(homedir(), '.elan/bin')}:${process.env.PATH}`}}).status === 0;
-const oracle = process.env.L1_ORACLE ?? join(project, '.lake/build/bin/l1');
-const lean = cases => JSON.parse(spawnSync(oracle, [], {input: JSON.stringify(cases), encoding: 'utf8', maxBuffer: 1 << 28}).stdout);
-const frac = s => { const [n, d = '1'] = String(s).split('/'); return [BigInt(n), BigInt(d)]; };
-const eq = ([a, b], [c, d]) => a * d === c * b;
+const {skip, run: lean} = leanOracle();
 const exact = ({n, d}) => [BigInt(n), BigInt(d)];
 // Many widths: a mistake in how items shrink shows only where some (not all) are shrinking.
 const widths = [0, 37, 120.5, 200, 260, 333, 400, 480, 560, 640, 800, 1280];
-const skip = !built && 'Lean (elan) is not installed: models/lean is not built';
 
 for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex]]) test(`Lean = Z3 reference (${kind}, 200 random configurations x ${widths.length} widths)`, {skip}, async () => {
   const configs = Array.from({length: 200}, (_, i) => make(i + 1));

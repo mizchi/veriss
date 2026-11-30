@@ -28,9 +28,17 @@ const times = (k, v) => `(* ${num(k)} ${num(v)})`;
 const outOfSubset = message => { throw Object.assign(new Error(`outside L1: ${message}`), { code: 'OUTSIDE_L1' }); };
 const px = (v, what) => { if (typeof v !== 'number' || v < 0) outOfSubset(`${what} must be a px length`); return v; };
 
+// Stage 2 (padding, border, margin, max-width, flex-wrap) has the Lean definition (models/lean) as its only reference.
+const STAGE2_ITEM = ['margin', 'padding', 'border', 'boxSizing', 'max'], STAGE2_CONTAINER = ['wrap', 'alignContent'];
+const rejectStage2 = c => {
+  for (const key of STAGE2_CONTAINER) if (key in c) outOfSubset(`${key} is stage 2 (models/lean is its reference)`);
+  (c.items ?? []).forEach((it, k) => { for (const key of STAGE2_ITEM) if (key in it) outOfSubset(`item ${k}: ${key} is stage 2 (models/lean is its reference)`); });
+};
+
 // Grid. config: { columns: [{px}|{fr}], rows: [{px}], columnGap, rowGap,
 //   items: [{ column: [a, b], row: [a, b], width: 'auto'|px, height: 'auto'|px, justify, align }] }
 export function gridSpec(c) {
+  rejectStage2(c);
   const lines = [];
   const def = (name, body) => lines.push(`(declare-const ${name} Real)`, `(assert (= ${name} ${body}))`);
   const defB = (name, body) => lines.push(`(declare-const ${name} Bool)`, `(assert (= ${name} ${body}))`);
@@ -78,6 +86,7 @@ export function gridSpec(c) {
 // Flex, row, nowrap. config: { height, gap, justify, alignItems,
 //   items: [{ basis, grow, shrink, min, height: 'auto'|px, align }] }
 export function flexSpec(c) {
+  rejectStage2(c);
   const lines = [], facts = [];
   const def = (name, body) => lines.push(`(declare-const ${name} Real)`, `(assert (= ${name} ${body}))`);
   const defB = (name, body) => lines.push(`(declare-const ${name} Bool)`, `(assert (= ${name} ${body}))`);
