@@ -57,7 +57,8 @@ theorem resolve_slots_items (inner : Rat) (items : List FlexItem) (growing : Boo
 /-- Every size is within the item's min and max (content sizes); where min > max, the size is the min. -/
 theorem resolve_within (inner : Rat) (items : List FlexItem) :
     ∀ p ∈ (resolve inner items).zip items,
-      p.2.minC ≤ p.1 ∧ ∀ M, p.2.maxC = some M → p.2.minC ≤ M → p.1 ≤ M := by
+      p.2.minC ≤ p.1 ∧ (∀ M, p.2.maxC = some M → p.2.minC ≤ M → p.1 ≤ M) ∧
+      (∀ M, p.2.maxC = some M → M < p.2.minC → p.1 = p.2.minC) := by
   unfold resolve
   simp only
   generalize hs : resolveLoop _ _ _ _ _ = slots

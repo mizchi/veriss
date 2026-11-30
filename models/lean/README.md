@@ -12,17 +12,17 @@ Lean 4.36 の標準だけ)。Z3 の仕様(`models/layout/spec.mjs`)とも engine
   - `sum_sizes`・`columns_fill`: 固定のトラックが収まり fr の和が 1 以上なら、トラックと gap の和はコンテナの幅にちょうど等しい
   - `resolveLoop_items`: 凍結の手順は項目を入れ替えない(対象と凍結の印だけを変える)
   - `place_auto_ge_pb`・`place_auto_fills`: `auto` の border box は padding + border を下回らず、margin box が収まるなら領域を埋める
-  - `resolve_within`(`resolve_ge_min` を置き換え): どの項目も min と max の間に入る
+  - `resolve_within`(`resolve_ge_min` を置き換え): どの項目も min 以上、min ≤ max なら max 以下、min > max なら min ちょうど
   - `step_progress`・`resolveLoop_all_frozen`: 凍結の手順は 1 周ごとに項目を凍結し、項目数 + 1 周でどれも凍結される
   - `breakLines_flatten`・`breakLines_fit`: 行を連結すると入力に戻る。2 項目目以降は行からはみ出さない
 - `Main.lean`: oracle の実行ファイル。`[{"config": …, "W": …}]` を標準入力から読み、箱を厳密な有理数(`"n/d"`)で返す
 
 ```sh
-cd models/lean && lake build          # 定義・証明・oracle(elan で Lean を入れる)
+(cd models/lean && lake build)        # 定義・証明・oracle(elan で Lean を入れる)
 node --test tests/lean-oracle.test.mjs # Lean = Z3 の仕様(厳密)、Lean = engine(第一段・第二段・max・wrap)
-node --test tests/lean-cases.test.mjs                 # hand-computed stage-2 cases
+node --test tests/lean-cases.test.mjs                 # 手で計算した第二段のケース
 pnpm test:e2e -- e2e/layout-lean.spec.mjs             # Lean = Chromium / Firefox / WebKit
 ```
 
 `models/lean/oracle.mjs` が実行ファイルをビルドして走らせる。テストは Lean がないときだけ理由を書いて飛ばし、ビルドの失敗はエラーにする。`L1_ORACLE=<実行ファイル>` で別の oracle(わざと誤りを入れた版)を
-渡せる。誤りを入れた版(§9.7 4.b を外す、縮めるときに shrink を basis に掛けない)は、どちらの比較でも落ちることを確かめた。
+渡せる。誤りを入れた版(§9.7 4.b を外す、縮めるときに shrink を basis に掛けない)は、どちらの比較でも落ちることを確かめた。壊した oracle の全一覧は ADR-0018 の「第二段」の節にある。

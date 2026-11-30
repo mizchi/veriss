@@ -110,10 +110,10 @@ engine はこれらの一部をすでに扱う。仕様に足すときは、同�
 - Grid(領域 `A`、margin `m₀`・`m₁`、padding + border `pb`): `auto` かつ `stretch` は `w = max(pb, A − m₀ − m₁)`、`x = x₀ + m₀`。
   指定値は border box `s` を margin box ごと置く: start・stretch は `x₀ + m₀`、center は `x₀ + m₀ + (A − (m₀ + s + m₁))/2`、
   end は `x₀ + A − m₁ − s`。center・end は `m₀ + s + m₁ ≤ A` のときだけ L1
-- Flex の外側の大きさ(§9.7 1): 外側 = 内容 + padding + border + margin。凍結の手順の空き `free` と、縮め係数の重み(`shrink × 内容の basis`)は
-  外側の大きさで数える。内容の大きさは使わない
+- Flex の外側の大きさ(§9.7 1): 外側 = 内容 + padding + border + margin。凍結の手順の空き `free` は外側の大きさで数える。
+  縮める重みは `shrink × 内容 box の basis`(外側の大きさではない。§9.7 4.c)
 - Flex の clamp(§9.2 3・§9.7 4.d): `clamp(v) = max(min, min(v, max))`。min が max を超えるときは min が勝つ(CSS 2.1 §10.4)。
-  min の下限は padding + border を下回らない(内容 box として読む)
+  border-box の min は内容 box に直すと `max(0, min − (padding + border))`。つまり border box は padding + border を下回らない(content-box の min はそのまま)
 - 違反の合計 `Σ(clamp(target) − target)`: 0 なら全部を凍結、正なら min に動かされた項目、負なら max に動かされた項目を凍結(§9.7 4.e)。
   この符号の分岐を外して clamp された項目をすべて凍結すると誤りになる
 - 行の分け方(§9.3 5): 項目を順に行へ入れ、`行の使用量 + gap + 外側の仮の主軸の大きさ ≤ W` の間は同じ行。行には最低 1 項目。
@@ -154,7 +154,7 @@ engine はこれらの一部をすでに扱う。仕様に足すときは、同�
 `freeSpace_nonneg`・`frUnit_nonneg`・`sum_sizes`・`columns_fill`・`resolveLoop_items` は第一段から残した。足したもの:
 
 - `place_auto_ge_pb`・`place_auto_fills`: `auto` の border box は padding + border を下回らず、margin box が収まるなら領域をちょうど埋める
-- `resolve_within`(`resolve_ge_min` を置き換え): どの項目も min と max の間に入る(min が max を超えるときは min)
+- `resolve_within`(`resolve_ge_min` を置き換え): どの項目も min 以上、min ≤ max なら max 以下、min > max なら min ちょうど
 - `step_progress`・`resolveLoop_all_frozen`(と補題): 凍結の手順は 1 周ごとに少なくとも 1 項目を凍結し、項目数 + 1 周でどれも凍結される
 - `sumBy_append`・`breakLines_flatten`・`breakLines_fit`: 行を連結すると入力に戻る(並べ替えも欠落もない)。2 項目目以降は行からはみ出さない
 
@@ -173,7 +173,7 @@ L1 の外として `Main.lean` が拒否するもの: 負の margin・padding・
 
 `models/lean/`(Lean 4.36、Mathlib なし)に三つ目の定義を置いた。Flex は §9.7 の凍結の手順そのもので書き、Z3 の仕様(結果の性質)と
 独立にした。証明した性質: fr の空きと単位が負にならない、固定のトラックが収まり fr の和が 1 以上ならトラックと gap が幅をちょうど
-埋める、凍結の手順が項目を入れ替えない、どの項目も min を下回らない。実行ファイルを oracle にして、Z3 の仕様と(有理数で厳密に)、
+埋める、凍結の手順が項目を入れ替えない、どの項目も min を下回らない(第二段の証明 `resolve_within` などは「第二段」の節)。実行ファイルを oracle にして、Z3 の仕様と(有理数で厳密に)、
 engine と(領域の式をその幅で評価して)、ランダムな設定 × 12 の幅で一致することを確かめた(`tests/lean-oracle.test.mjs`)。
 
 **照合の不具合の修正**: ランダムな設定を作る乱数(xorshift32)が、小さな種で最初にとても小さな値を出していた。そのため、Flex の設定は
