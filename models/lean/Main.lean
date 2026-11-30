@@ -78,7 +78,7 @@ def flex (c : Json) : Except String Flex := do
     let itemAlign ← (match it.getObjValAs? String "align" with | .ok a => some <$> align a | .error _ => pure none)
     autoNeedsStretch "height" height (itemAlign.getD alignItems)
     pure { basis := ← num it "basis", grow := ← num it "grow", shrink := ← num it "shrink" 1, min := ← num it "min",
-           height, align := itemAlign : FlexItem }
+           height, align := itemAlign, frame := ← frame it : FlexItem }
   pure { height := ← num c "height", gap := ← num c "gap", justify := ← justify (str c "justify" "flex-start"),
          alignItems, items }
 

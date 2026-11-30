@@ -58,3 +58,30 @@ outside('grid: auto width with a non-stretch justify sizes to content (outside L
 outside('flex: auto height with a non-stretch align sizes to content (outside L1)', {
   display: 'flex', height: 60, items: [{basis: 10, height: 'auto', align: 'center'}],
 }, 100, /sizes to content/);
+
+// F1, W = 300, height 60. i0: basis 100 (content-box), grow 1; margin 5 + 5, padding 4 + 4, border 2 + 2 horizontally:
+//   outer extra = 10 + 8 + 4 = 22, pb = 12. i1: basis 50, grow 0.
+//   Outer hypothetical sum 122 + 50 = 172 < 300 → grow. i1 is inflexible (frozen at 50).
+//   Free = 300 − 50 − (100 + 22) = 128 → i0 content 228, border 240, x = 5; outer 250 → i1 x = 250.
+check('flex: grow with margins, padding, border (outer sizes in the free space)', {
+  display: 'flex', height: 60, items: [
+    {basis: 100, grow: 1, shrink: 1, margin: [0, 5, 0, 5], padding: [0, 4, 0, 4], border: [0, 2, 0, 2], height: 'auto'},
+    {basis: 50, grow: 0, shrink: 1, height: 'auto'},
+  ]}, 300, [{x: 5, y: 0, w: 240, h: 60}, {x: 250, y: 0, w: 50, h: 60}]);
+
+// F2, W = 100. i0: basis 80 border-box, padding 10 + 10 → content base 60, extra 20. i1: basis 80 content-box.
+//   Outer sum 160 > 100 → shrink; free −60. Scaled shrink factors use the inner (content) base: 60 and 80 (sum 140).
+//   i0 content 60 − 60·60/140 = 240/7 → border 380/7. i1 80 − 60·80/140 = 320/7, x = 380/7.
+check('flex: shrink scales by the content-box base size', {
+  display: 'flex', height: 60, items: [
+    {basis: 80, shrink: 1, boxSizing: 'border-box', padding: [0, 10, 0, 10], height: 'auto'},
+    {basis: 80, shrink: 1, height: 'auto'},
+  ]}, 100, [{x: 0, y: 0, w: '380/7', h: 60}, {x: '380/7', y: 0, w: '320/7', h: 60}]);
+
+// F3, W = 100, height 60. i0: basis 10, height 20 content-box, padding 5 top/bottom → h 30; margin 3 top, 7 bottom;
+//   flex-end → y = 60 − 7 − 30 = 23. i1: basis 10, height 20, margin-top 10, center → outer 30, y = (60 − 30)/2 + 10 = 25.
+check('flex: cross-axis margins and padding', {
+  display: 'flex', height: 60, items: [
+    {basis: 10, grow: 0, height: 20, align: 'flex-end', padding: [5, 0, 5, 0], margin: [3, 0, 7, 0]},
+    {basis: 10, grow: 0, height: 20, align: 'center', margin: [10, 0, 0, 0]},
+  ]}, 100, [{x: 0, y: 23, w: 10, h: 30}, {x: 10, y: 25, w: 10, h: 20}]);

@@ -54,9 +54,9 @@ theorem resolve_slots_items (inner : Rat) (items : List FlexItem) (growing : Boo
     (resolveLoop growing inner free fuel (items.map f)).map (·.item) = items := by
   rw [resolveLoop_items]; simp only [List.map_map, Function.comp_def, hf, List.map_id']
 
-/-- No item ends below its min-width: every size is its slot's target clamped at that item's min. -/
+/-- No item ends below its min-width (as a content size): every size is its slot's target clamped at that min. -/
 theorem resolve_ge_min (inner : Rat) (items : List FlexItem) :
-    ∀ p ∈ (resolve inner items).zip items, p.2.min ≤ p.1 := by
+    ∀ p ∈ (resolve inner items).zip items, p.2.minC ≤ p.1 := by
   unfold resolve
   simp only
   generalize hs : resolveLoop _ _ _ _ _ = slots
