@@ -133,3 +133,11 @@ outside('flex: a negative max-width is outside L1', {
 outside('flex: a negative min-width is outside L1', {
   display: 'flex', height: 60, items: [{basis: 100, grow: 1, min: -5, height: 'auto'}],
 }, 150, /negative/);
+
+outside('flex: a string max-width (auto) is outside L1', {
+  display: 'flex', height: 60, items: [{basis: 100, grow: 1, max: 'auto', height: 'auto'}],
+}, 150, /max/);
+
+outside('flex: a negative flex-basis is outside L1', {
+  display: 'flex', height: 60, items: [{basis: -10, grow: 1, height: 'auto'}],
+}, 150, /negative/);
