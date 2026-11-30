@@ -68,4 +68,13 @@ theorem resolve_ge_min (inner : Rat) (items : List FlexItem) :
   obtain ⟨s, _, rfl⟩ := hp
   grind
 
+/-- A stretched (auto) box never goes below its padding + border. -/
+theorem place_auto_ge_pb (start A m0 m1 pb : Rat) (how : Align) : pb ≤ (place start A m0 m1 pb none how).2.1 := by
+  simp only [place]; grind
+
+/-- With room for padding, border and margins, a stretched box's margin box is exactly its area. -/
+theorem place_auto_fills (start A m0 m1 pb : Rat) (how : Align) (room : pb + m0 + m1 ≤ A) :
+    (place start A m0 m1 pb none how).1 = start + m0 ∧ m0 + (place start A m0 m1 pb none how).2.1 + m1 = A := by
+  simp only [place]; grind
+
 end L1

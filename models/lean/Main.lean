@@ -34,6 +34,22 @@ def lines (j : Json) (key : String) : Except String (Nat × Nat) := do
   let a ← j.getObjValAs? (Array Nat) key
   if h : a.size = 2 then pure (a[0], a[1]) else throw s!"{key} is not [a, b]"
 
+def edges (j : Json) (key : String) : Except String Edges :=
+  match j.getObjVal? key with
+  | .error _ | .ok .null => pure {}
+  | .ok v => do
+    let xs ← (← v.getArr?).toList.mapM fun x => match x with
+      | .num n => pure (rat n) | _ => throw s!"{key} is not a px length"
+    match xs with
+    | [t, r, b, l] =>
+      if t < 0 || r < 0 || b < 0 || l < 0 then throw s!"negative {key}" else pure { top := t, right := r, bottom := b, left := l }
+    | _ => throw s!"{key} is not [top, right, bottom, left]"
+
+def frame (j : Json) : Except String Frame := do
+  let sizing ← match str j "boxSizing" "content-box" with
+    | "content-box" => pure BoxSizing.contentBox | "border-box" => pure .borderBox | o => throw s!"box-sizing {o}"
+  pure { margin := ← edges j "margin", padding := ← edges j "padding", border := ← edges j "border", sizing }
+
 def grid (c : Json) : Except String Grid := do
   let columns ← (← arr c "columns").toList.mapM fun t =>
     match t.getObjVal? "px", t.getObjVal? "fr" with
@@ -41,7 +57,7 @@ def grid (c : Json) : Except String Grid := do
   let rows ← (← arr c "rows").toList.mapM fun t => num t "px"
   let items ← (← arr c "items").toList.mapM fun it => do
     pure { column := ← lines it "column", row := ← lines it "row", width := ← optLen it "width", height := ← optLen it "height",
-           justify := ← align (str it "justify" "stretch"), align := ← align (str it "align" "stretch") : GridItem }
+           justify := ← align (str it "justify" "stretch"), align := ← align (str it "align" "stretch"), frame := ← frame it : GridItem }
   pure { columns, rows, columnGap := ← num c "columnGap", rowGap := ← num c "rowGap", items }
 
 def flex (c : Json) : Except String Flex := do
