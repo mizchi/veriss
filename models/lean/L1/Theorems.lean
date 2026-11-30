@@ -83,6 +83,7 @@ theorem place_auto_fills (start A m0 m1 pb : Rat) (how : Align) (room : pb + m0 
 
 /-! ## §9.7 termination: the freezing loop freezes every item within `length + 1` rounds -/
 
+/-- The number of frozen items: the measure that grows in every round of the §9.7 loop. -/
 def frozenCount (slots : List Slot) : Nat := (slots.filter (·.frozen)).length
 
 theorem frozenCount_le_length (slots : List Slot) : frozenCount slots ≤ slots.length :=

@@ -43,7 +43,8 @@ relative to the container's content box: `[{x, y, w, h, ok}]` as exact rationals
 
 ## Step 1: padding, border, margin
 
-Lean: a new `L1/Box.lean` (edges, `boxSizing` conversion between content and border box), used by Grid and Flex.
+Lean: a new `L1/Edges.lean` (edges, `boxSizing` conversion between content and border box), used by Grid and Flex. It is not
+`L1/Box.lean` because `L1.Box` already names the border-box structure in `Grid.lean`.
 
 - **Grid** (CSS Grid §11, CSS Box Alignment §6): the alignment area is the grid area minus the item's margins.
   `width: auto` with `stretch` fills the area minus margins; the border box never goes below padding + border.
@@ -65,8 +66,8 @@ Lean: a new `L1/Box.lean` (edges, `boxSizing` conversion between content and bor
 - §9.3 line breaking: collect items in order into lines by their outer hypothetical main size. A line always takes at
   least one item. Each line is resolved by the step-2 loop on its own.
 - Cross axis (§9.4): a line's cross size is the largest outer hypothetical cross size of its items. `alignContent`
-  is `stretch` (lines share the remaining container height equally) or `flex-start`. If the lines overflow the
-  container height, only `flex-start` positions are in L1.
+  is `stretch` (lines share the remaining container height equally) or `flex-start`. On overflow, `stretch` falls
+  back to `flex-start` (CSS Flexbox §8.4), so lines stack from the top and their positions stay in L1.
 - `justify-content` applies per line, as in stage 1.
 
 ## Verification

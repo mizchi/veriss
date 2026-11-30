@@ -161,8 +161,9 @@ def Flex.lineLayout (f : Flex) (W : Rat) (items : List FlexItem) (y0 cross : Rat
 
 /-- A single-line container's line is the container's height (§9.4 step 8, single-line). A wrapping container's lines
 are as tall as their tallest outer hypothetical cross size (§9.4 step 8, multi-line). align-content stretch shares the
-remaining height equally (§8.4). On overflow, stretch falls back to flex-start (CSS Box Alignment §5.4), so lines then
-stack from the top in both cases. -/
+remaining height equally (§8.4). On overflow, stretch behaves as flex-start (CSS Flexbox §8.4: stretch with negative
+leftover space is identical to flex-start), so lines then stack from the top in both cases. `gap` is the column gap
+only: lines stack with no row gap. -/
 def Flex.layout (f : Flex) (W : Rat) : List Box :=
   if !f.wrap then f.lineLayout W f.items 0 f.height else
   let lines := breakLines W f.gap f.items
