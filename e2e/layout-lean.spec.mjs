@@ -8,7 +8,7 @@ import {leanOracle, fracToNumber} from '../models/lean/oracle.mjs';
 
 const {skip, run} = leanOracle();
 const widths = [0, 37, 120, 333, 640];
-const families = [['grid', s => randomGrid2(s)], ['flex', s => randomFlex2(s)]];
+const families = [['grid', s => randomGrid2(s)], ['flex', s => randomFlex2(s)], ['flex max', s => randomFlex2(s, {max: true})]];
 for (const [kind, make] of families) {
   test(`L1 stage 2 ${kind}: the Lean boxes are the browser's`, async ({page}) => {
     test.skip(Boolean(skip), String(skip));

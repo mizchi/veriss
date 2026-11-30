@@ -42,7 +42,12 @@ const holds = (row, w, h) => { const inside = (r, v) => { const lo = frac(r.minE
     const ge = (x, y) => x[0] * y[1] >= y[0] * x[1], gt = (x, y) => x[0] * y[1] > y[0] * x[1];
     return (r.minInclusive ? ge([a, b], lo) : gt([a, b], lo)) && (r.maxInclusive ? ge(hi, [a, b]) : gt(hi, [a, b])); };
   return inside(row.range, w) && (!row.heightRange || inside(row.heightRange, h)) && (row.region?.constraints ?? []).every(c => { const [n, d] = at(c, w, h); return c.strict ? n * d > 0n : n * d >= 0n; }); };
-for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex], ['grid stage 2', randomGrid2], ['flex stage 2', s => randomFlex2(s)]]) test(`Lean = engine (${kind}, 60 random configurations)`, {skip}, () => {
+// Known engine divergence (found by 'flex max', seeds 21 and 22): when an item's min-width exceeds its max-width the engine
+// clamps to the max, but CSS (§11.4) and all three browsers let the min win. Minimal: container 200px, `.i0{flex:0 1 180px}`
+// `.i1{flex:2 1 190px;min-width:50px;max-width:40px}` gives widths 150 and 50 in Chromium, Firefox and WebKit (and Lean); the
+// engine says 160 and 40. So the family is marked todo: it still runs and reports, but does not fail the suite.
+const engineBug = {'flex max': 'engine lets max-width beat min-width'};
+for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex], ['grid stage 2', randomGrid2], ['flex stage 2', s => randomFlex2(s)], ['flex max', s => randomFlex2(s, {max: true})]]) test(`Lean = engine (${kind}, 60 random configurations)`, {skip, todo: engineBug[kind]}, () => {
   const ws = [1, 37, 120.5, 200, 260, 333, 400, 480, 560, 640, 720, 799];
   const configs = Array.from({length: 60}, (_, i) => make(i + 1));
   const out = lean(configs.flatMap(config => ws.map(W => ({config, W}))));
