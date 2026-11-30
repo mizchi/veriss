@@ -45,9 +45,10 @@ const holds = (row, w, h) => { const inside = (r, v) => { const lo = frac(r.minE
 // Engine bug (found by 'flex max'): when an item's min-width exceeds its max-width the engine clamps to the max, but CSS (§11.4)
 // and all three browsers let the min win. Minimal: container 200px, `.i0{flex:0 1 180px}`, `.i1{flex:2 1 190px;min-width:50px;
 // max-width:40px}`: browsers and Lean give widths 150/50, the engine 160/40. 'flex max' skips configurations with such an item
-// (counted as `excluded`); remove the exclusion once the engine is fixed.
-const minBeatsMax = {'flex max': config => config.items.some(it => it.min != null && it.max != null && it.min > it.max)};
-for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex], ['grid stage 2', randomGrid2], ['flex stage 2', s => randomFlex2(s)], ['flex max', s => randomFlex2(s, {max: true})]]) test(`Lean = engine (${kind}, 60 random configurations)`, {skip}, () => {
+// (counted as `excluded`); remove the exclusion once the engine is fixed. 'flex wrap' also emits max, so it skips them too.
+const minOverMax = config => config.items.some(it => it.min != null && it.max != null && it.min > it.max);
+const minBeatsMax = {'flex max': minOverMax, 'flex wrap': minOverMax};
+for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex], ['grid stage 2', randomGrid2], ['flex stage 2', s => randomFlex2(s)], ['flex max', s => randomFlex2(s, {max: true})], ['flex wrap', s => randomFlex2(s, {max: true, wrap: true})]]) test(`Lean = engine (${kind}, 60 random configurations)`, {skip}, () => {
   const ws = [1, 37, 120.5, 200, 260, 333, 400, 480, 560, 640, 720, 799];
   const configs = Array.from({length: 60}, (_, i) => make(i + 1));
   const out = lean(configs.flatMap(config => ws.map(W => ({config, W}))));
@@ -70,4 +71,13 @@ for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex], ['grid s
   }
   assert.equal(misses.slice(0, 5).join('\n'), '');
   assert.ok(compared > 200, `compared ${compared} boxes (${unknown} configurations Unknown, ${excluded} excluded)`);
+});
+
+// The wrap family must reach multi-line layouts (some item after the first starts a line at x = 0 below the first line),
+// otherwise it only repeats 'flex max'.
+test('flex wrap family reaches multi-line layouts', {skip}, () => {
+  const configs = Array.from({length: 60}, (_, i) => randomFlex2(i + 1, {max: true, wrap: true}));
+  const out = lean(configs.flatMap(config => widths.map(W => ({config, W}))));
+  const multi = out.filter(boxes => Array.isArray(boxes) && new Set(boxes.map(b => b.y)).size > 1 && boxes.some((b, k) => k > 0 && frac(b.x)[0] === 0n));
+  assert.ok(multi.length > 50, `multi-line layouts: ${multi.length}`);
 });
