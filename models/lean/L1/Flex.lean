@@ -1,6 +1,6 @@
 import L1.Grid
 /-!
-# L1 Flex (row, nowrap): CSS Flexbox §9.7 "Resolving Flexible Lengths", as the algorithm
+# L1 Flex (row; nowrap, or wrap with align-content stretch / flex-start): CSS Flexbox §9.7 "Resolving Flexible Lengths", as the algorithm
 
 This is the freezing loop the specification gives, step by step, not the closed form of the Z3 reference
 (models/layout/spec.mjs), so the two are independent definitions of the same sizes.
@@ -23,11 +23,18 @@ inductive Justify where
   | flexStart | flexEnd | center | spaceBetween | spaceAround | spaceEvenly
 deriving Repr, Inhabited, BEq
 
+/-- §8.4 align-content: the values in L1. -/
+inductive AlignContent where
+  | stretch | flexStart
+deriving Repr, Inhabited, BEq
+
 structure Flex where
   height : Rat
   gap : Rat := 0
   justify : Justify := .flexStart
   alignItems : Align := .stretch
+  wrap : Bool := false
+  alignContent : AlignContent := .stretch
   items : List FlexItem
 deriving Repr, Inhabited
 
@@ -111,12 +118,31 @@ def resolve (inner : Rat) (items : List FlexItem) : List Rat :=
   let initialFree := inner - sumBy (fun s => (if s.frozen then s.target else s.item.base) + s.item.extra) slots
   (resolveLoop growing inner initialFree (items.length + 1) slots).map fun s => s.item.clampC s.target
 
-/-- §9.5 main-axis alignment (justify-content over the outer sizes) and §9.6 cross-axis alignment by `place`. -/
-def Flex.layout (f : Flex) (W : Rat) : List Box :=
-  let n := f.items.length
+/-- The outer hypothetical main size (§9.3 step 5 breaks lines by it). -/
+def outerHyp (it : FlexItem) : Rat := hypothetical it + it.extra
+/-- The outer hypothetical cross size (§9.4 step 7): an empty auto-height item is its padding + border. -/
+def outerHypCross (it : FlexItem) : Rat :=
+  (match it.height with | none => it.frame.pbY | some h => it.frame.borderOf it.frame.pbY h) + it.frame.margin.vertical
+
+/-- §9.3 step 5: collect items into lines by their outer hypothetical main sizes, with `gap` between neighbours
+(CSS Box Alignment §8.1: gaps take part in line breaking). A line takes at least one item. -/
+def breakLines.go (inner gap : Rat) (line : List FlexItem) (used : Rat) : List FlexItem → List (List FlexItem)
+  | [] => [line]
+  | it :: rest =>
+    if used + gap + outerHyp it ≤ inner then breakLines.go inner gap (line ++ [it]) (used + gap + outerHyp it) rest
+    else line :: breakLines.go inner gap [it] (outerHyp it) rest
+
+/-- §9.3 step 5: the flex lines of a multi-line container (none for no items). -/
+def breakLines (inner gap : Rat) : List FlexItem → List (List FlexItem)
+  | [] => []
+  | it :: rest => breakLines.go inner gap [it] (outerHyp it) rest
+
+/-- One flex line: §9.7 sizes, §9.5 justify-content, §9.6 cross-axis alignment within the line `y0`/`cross`. -/
+def Flex.lineLayout (f : Flex) (W : Rat) (items : List FlexItem) (y0 cross : Rat) : List Box :=
+  let n := items.length
   let inner := W - ((n : Rat) - 1) * f.gap
-  let sizes := resolve inner f.items
-  let outers := (f.items.zip sizes).map fun (it, c) => c + it.extra
+  let sizes := resolve inner items
+  let outers := (items.zip sizes).map fun (it, c) => c + it.extra
   let L := inner - sumBy id outers
   let (lead, between, okMain) : Rat × Rat × Bool :=
     if L < 0 then (0, 0, f.justify == .flexStart || f.justify == .spaceBetween) else
@@ -128,9 +154,23 @@ def Flex.layout (f : Flex) (W : Rat) : List Box :=
     | .spaceAround => (L / (2 * n), L / n, true)
     | .spaceEvenly => (L / (n + 1), L / (n + 1), true)
   let xs := (outers.foldl (fun (acc : List Rat × Rat) o => (acc.1 ++ [acc.2], acc.2 + o + f.gap + between)) ([], lead)).1
-  (f.items.zip (xs.zip sizes)).map fun (it, x, c) =>
+  (items.zip (xs.zip sizes)).map fun (it, x, c) =>
     let fr := it.frame
-    let (y, h, okCross) := place 0 f.height fr.margin.top fr.margin.bottom fr.pbY (it.height.map (fr.borderOf fr.pbY)) (it.align.getD f.alignItems)
+    let (y, h, okCross) := place y0 cross fr.margin.top fr.margin.bottom fr.pbY (it.height.map (fr.borderOf fr.pbY)) (it.align.getD f.alignItems)
     { x := x + fr.margin.left, y, w := c + fr.pbX, h, ok := okMain && okCross }
+
+/-- A single-line container's line is the container's height (§9.4 step 8, single-line). A wrapping container's lines
+are as tall as their tallest outer hypothetical cross size (§9.4 step 8, multi-line). align-content stretch shares the
+remaining height equally (§8.4). On overflow, stretch falls back to flex-start (CSS Box Alignment §5.4), so lines then
+stack from the top in both cases. -/
+def Flex.layout (f : Flex) (W : Rat) : List Box :=
+  if !f.wrap then f.lineLayout W f.items 0 f.height else
+  let lines := breakLines W f.gap f.items
+  let crosses := lines.map fun l => l.foldl (fun m it => max m (outerHypCross it)) 0
+  let rest := f.height - sumBy id crosses
+  let share := if f.alignContent == .stretch && 0 < rest then rest / lines.length else 0
+  let sized := crosses.map (· + share)
+  let starts := (sized.foldl (fun (acc : List Rat × Rat) c => (acc.1 ++ [acc.2], acc.2 + c)) ([], 0)).1
+  ((lines.zip (starts.zip sized)).map fun (l, y0, c) => f.lineLayout W l y0 c).flatten
 
 end L1

@@ -87,8 +87,11 @@ def flex (c : Json) : Except String Flex := do
     autoNeedsStretch "height" height (itemAlign.getD alignItems)
     pure { basis := ← nonneg "basis" (← num it "basis"), grow := ← num it "grow", shrink := ← num it "shrink" 1, min := ← nonneg "min" (← num it "min"), max := ← maxLen it "max",
            height, align := itemAlign, frame := ← frame it : FlexItem }
+  let wrap ← match str c "wrap" "nowrap" with | "nowrap" => pure false | "wrap" => pure true | o => throw s!"flex-wrap {o}"
+  let alignContent ← match str c "alignContent" "stretch" with
+    | "stretch" | "normal" => pure AlignContent.stretch | "flex-start" | "start" => pure .flexStart | o => throw s!"align-content {o}"
   pure { height := ← num c "height", gap := ← num c "gap", justify := ← justify (str c "justify" "flex-start"),
-         alignItems, items }
+         alignItems, wrap, alignContent, items }
 
 def run (case : Json) : Json :=
   let result : Except String (List Box) := do

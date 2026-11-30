@@ -141,3 +141,24 @@ outside('flex: a string max-width (auto) is outside L1', {
 outside('flex: a negative flex-basis is outside L1', {
   display: 'flex', height: 60, items: [{basis: -10, grow: 1, height: 'auto'}],
 }, 150, /negative/);
+
+// R1, W = 250, height 200, wrap, align-content flex-start, gap 10. Three items, basis 100, grow 1, heights 40, 30, 50.
+//   Lines: 100; 100 + 10 + 100 = 210 ≤ 250; 210 + 10 + 100 > 250 → [i0, i1], [i2].
+//   Line 1: inner 250 − 10 = 240, free 40 → 120 each, x 0 and 130; cross = max(40, 30) = 40.
+//   Line 2: i2 grows to 250, y = 40.
+const wrapItems = h => [{basis: 100, grow: 1, height: 40}, {basis: 100, grow: 1, height: h}, {basis: 100, grow: 1, height: 50}];
+check('flex wrap: lines by outer hypothetical sizes with gaps; align-content flex-start', {
+  display: 'flex', height: 200, gap: 10, wrap: 'wrap', alignContent: 'flex-start', items: wrapItems(30),
+}, 250, [{x: 0, y: 0, w: 120, h: 40}, {x: 130, y: 0, w: 120, h: 30}, {x: 0, y: 40, w: 250, h: 50}]);
+
+// R2: as R1 with i1 height auto (stretch) and align-content stretch. Line cross sizes 40 (i1's hypothetical is 0) and 50;
+//   the remaining 200 − 90 = 110 goes 55 to each line → 95 and 105; line 2 starts at 95. i1 stretches to 95.
+check('flex wrap: align-content stretch shares the remaining height; items stretch to their line', {
+  display: 'flex', height: 200, gap: 10, wrap: 'wrap', alignContent: 'stretch', items: wrapItems('auto'),
+}, 250, [{x: 0, y: 0, w: 120, h: 40}, {x: 130, y: 0, w: 120, h: 95}, {x: 0, y: 95, w: 250, h: 50}]);
+
+// R3, W = 50: an item larger than the line takes a line by itself (§9.3: a line holds at least one item).
+check('flex wrap: an item wider than the container takes its own line', {
+  display: 'flex', height: 100, wrap: 'wrap', alignContent: 'flex-start',
+  items: [{basis: 100, shrink: 0, height: 10}, {basis: 100, shrink: 0, height: 10}],
+}, 50, [{x: 0, y: 0, w: 100, h: 10}, {x: 0, y: 10, w: 100, h: 10}]);

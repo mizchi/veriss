@@ -239,4 +239,52 @@ theorem resolveLoop_all_frozen (growing : Bool) (inner free : Rat) (slots : List
       · simp only [ite_true, hall]
   exact key _ _ (Nat.sub_le _ _)
 
+theorem sumBy_append (f : α → Rat) (xs ys : List α) : sumBy f (xs ++ ys) = sumBy f xs + sumBy f ys := by
+  induction xs with
+  | nil => simp only [sumBy, List.nil_append]; grind
+  | cons x xs ih => simp only [sumBy, List.cons_append, ih]; grind
+
+theorem breakLines_go_flatten (inner gap : Rat) (rest line : List FlexItem) (used : Rat) :
+    (breakLines.go inner gap line used rest).flatten = line ++ rest := by
+  induction rest generalizing line used with
+  | nil => simp [breakLines.go]
+  | cons it rest ih => simp only [breakLines.go]; split <;> simp [ih]
+
+/-- Breaking into lines neither reorders nor drops items. -/
+theorem breakLines_flatten (inner gap : Rat) (items : List FlexItem) : (breakLines inner gap items).flatten = items := by
+  cases items with
+  | nil => rfl
+  | cons it rest => simp [breakLines, breakLines_go_flatten]
+
+/-- The line-breaking invariant: a nonempty line whose `used` is its outer hypothetical sizes plus gaps, within the
+container once it holds two items, yields only lines with the same property. -/
+theorem breakLines_go_fit (inner gap : Rat) (rest line : List FlexItem) (used : Rat) (hne : line ≠ [])
+    (hused : used = sumBy outerHyp line + ((line.length : Rat) - 1) * gap) (hfit : 2 ≤ line.length → used ≤ inner) :
+    ∀ l ∈ breakLines.go inner gap line used rest,
+      l ≠ [] ∧ (2 ≤ l.length → sumBy outerHyp l + ((l.length : Rat) - 1) * gap ≤ inner) := by
+  induction rest generalizing line used with
+  | nil =>
+    intro l hl
+    simp only [breakLines.go, List.mem_singleton] at hl
+    subst hl; exact ⟨hne, fun h => hused ▸ hfit h⟩
+  | cons it rest ih =>
+    simp only [breakLines.go]
+    split
+    · next hle =>
+      apply ih (line ++ [it]) _ (by simp)
+      · simp only [sumBy_append, sumBy, List.length_append, List.length_singleton]; push_cast; grind
+      · intro _; exact hle
+    · intro l hl
+      simp only [List.mem_cons] at hl
+      rcases hl with rfl | hl
+      · exact ⟨hne, fun h => hused ▸ hfit h⟩
+      · exact ih [it] _ (by simp) (by simp only [sumBy, List.length_singleton]; grind) (by simp) l hl
+
+/-- In every line, the items after the first fit: outer hypothetical sizes and gaps stay within the container. -/
+theorem breakLines_fit (inner gap : Rat) (items : List FlexItem) :
+    ∀ l ∈ breakLines inner gap items, l ≠ [] ∧ (2 ≤ l.length → sumBy outerHyp l + ((l.length : Rat) - 1) * gap ≤ inner) := by
+  cases items with
+  | nil => simp [breakLines]
+  | cons it rest => exact breakLines_go_fit inner gap rest [it] _ (by simp) (by simp only [sumBy, List.length_singleton]; grind) (by simp)
+
 end L1
