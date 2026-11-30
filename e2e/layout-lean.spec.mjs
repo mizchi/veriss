@@ -1,6 +1,6 @@
 // The Lean definition of L1 stage 2 (models/lean: item edges, Flex max-width, flex-wrap) against the browsers: random
 // configurations drawn at several container widths, every border box compared with the Lean oracle's exact box
-// (within 0.05px: browsers round layout to 1/64px). Skipped where Lean is not installed.
+// (sizes within 0.05px; positions within 0.05px + 1/64px per preceding item). Skipped where Lean is not installed.
 import {test, expect} from '@playwright/test';
 import {toCSS, toHTML} from '../models/layout/spec.mjs';
 import {randomGrid2, randomFlex2} from '../models/layout/random.mjs';
@@ -23,7 +23,9 @@ for (const [kind, make] of families) {
       want.forEach((b, k) => {
         const exp = ['x', 'y', 'w', 'h'].map(key => fracToNumber(b[key]));
         const idx = b.ok ? [0, 1, 2, 3] : [2, 3];
-        if (idx.some(n => Math.abs(exp[n] - got[k][n]) > 0.05)) misses.push(`seed ${i + 1} W ${W} item ${k}: Lean ${exp.map(v => +v.toFixed(3))} browser ${got[k].map(v => +v.toFixed(3))}\n  ${toCSS(c)}`);
+        // WebKit floors each distributed space to 1/64px and the floors accumulate along a line, so positions drift by up to 1/64 per item.
+        const tol = n => n < 2 ? 0.05 + k / 64 : 0.05;
+        if (idx.some(n => Math.abs(exp[n] - got[k][n]) > tol(n))) misses.push(`seed ${i + 1} W ${W} item ${k}: Lean ${exp.map(v => +v.toFixed(3))} browser ${got[k].map(v => +v.toFixed(3))}\n  ${toCSS(c)}`);
       });
     }
     expect(misses.slice(0, 5).join('\n')).toBe('');
