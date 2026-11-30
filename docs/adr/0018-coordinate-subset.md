@@ -82,7 +82,7 @@ border box の位置と大きさが `W` の区分線形な式で一意に決ま�
 ### 第二段以降(この ADR の範囲外として記録)
 
 文字を含む項目(ADR-0010 の幅の区間)、`%` と `calc()`、column、Grid の auto-placement・名前つきの線と領域・暗黙のトラック・`auto` の行、
-subgrid、負の値の margin・padding・border、`flex-basis` が負、`min-width` が `max-width` より大きい設定の engine との比較(後述)。
+subgrid、負の値の margin・padding・border、`flex-basis` が負。
 engine はこれらの一部をすでに扱う。仕様に足すときは、同じく三つの照合を通す。第二段の項目の margin・padding・border、Flex の
 `max-width`、`flex-wrap: wrap` は次の節で Lean に足した。
 
@@ -143,9 +143,11 @@ engine はこれらの一部をすでに扱う。仕様に足すときは、同�
 
 ### 照合で見つかったこと
 
-- **engine の不具合**: Flex 項目の min-width が max-width を超えるとき、engine は max に clamp する。CSS 2.1 §10.4 と 3 ブラウザーでは min が勝つ。
-  最小の例: コンテナ 200px、`.i0{flex:0 1 180px}`、`.i1{flex:2 1 190px;min-width:50px;max-width:40px}` で、ブラウザーと Lean は 150/50、engine は 160/40。
-  engine を直すまで、この設定は「flex max」と「flex wrap」の engine との比較から除く(ブラウザーとの比較には残る)。Lean は min が勝つ側
+- **engine の不具合(直した)**: Flex 項目の min-width が max-width を超えるとき、engine は max に clamp していた。CSS 2.1 §10.4 と 3 ブラウザーでは min が勝つ。
+  最小の例: コンテナ 200px、`.i0{flex:0 1 180px}`、`.i1{flex:2 1 190px;min-width:50px;max-width:40px}` で、ブラウザーと Lean は 150/50、engine は 160/40 だった。
+  直した: §9.7 の行の解決(`resolveFlexLine`)の入口で、定数の max が定数の min より小さい項目の実効の max を min にする。4.d–e で max を
+  超えた目標は min に clamp され、そこで凍結される(`packages/veriss/test/flex-min-over-max.test.mjs`)。この設定を「flex max」と「flex wrap」の
+  engine との比較から除いていたのも外した。wrap の行分けの仮説サイズは、もとから min が勝っていた
 - **oracle の実行**: 以前は elan に既定のツールチェーンがないと、Lean の oracle の実行が黙って飛ばされていた(`lake --version` を `models/lean` の外で
   実行していたため)。`models/lean` の中で実行するように直した。飛ばすのは Lean がないときだけで、ビルドの失敗はエラーになる
 
@@ -184,5 +186,4 @@ engine と(領域の式をその幅で評価して)、ランダムな設定 × 1
 ## 未決の点
 
 - Lean で証明する性質を広げる(凍結の手順と「共通の水位」の式が同じ結果になること、W に対して単調、重ならない)
-- engine の min-width > max-width の不具合(min が勝つべきところで max に clamp する)を直し、engine との比較から除いた設定を戻す
 - engine を仕様から作り直すか(今は照合だけ)
