@@ -48,3 +48,13 @@ check('grid: centered margin box larger than its area is outside L1', {
 outside('grid: negative margin is outside L1', {
   display: 'grid', columns: [{px: 100}], rows: [{px: 50}], items: [{column: [1, 2], row: [1, 2], margin: [0, -1, 0, 0]}],
 }, 100, /negative margin/);
+
+// An auto size with a non-stretch self alignment is fit-content sized in CSS (not stretched): outside L1.
+outside('grid: auto width with a non-stretch justify sizes to content (outside L1)', {
+  display: 'grid', columns: [{px: 100}], rows: [{px: 50}],
+  items: [{column: [1, 2], row: [1, 2], width: 'auto', height: 10, justify: 'end', align: 'start'}],
+}, 100, /sizes to content/);
+
+outside('flex: auto height with a non-stretch align sizes to content (outside L1)', {
+  display: 'flex', height: 60, items: [{basis: 10, height: 'auto', align: 'center'}],
+}, 100, /sizes to content/);

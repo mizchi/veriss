@@ -50,23 +50,37 @@ def frame (j : Json) : Except String Frame := do
     | "content-box" => pure BoxSizing.contentBox | "border-box" => pure .borderBox | o => throw s!"box-sizing {o}"
   pure { margin := ← edges j "margin", padding := ← edges j "padding", border := ← edges j "border", sizing }
 
+/-- An `auto` size with a non-stretch self alignment is fit-content sized (CSS Box Alignment §6.1–6.2, CSS Grid §10.3–10.4),
+which L1 does not measure; the Z3 reference rejects it the same way. -/
+def autoNeedsStretch (axis : String) (size : Option Rat) (how : Align) : Except String Unit :=
+  if size.isNone && how != .stretch then throw s!"{axis} auto with a non-stretch alignment sizes to content" else pure ()
+
 def grid (c : Json) : Except String Grid := do
   let columns ← (← arr c "columns").toList.mapM fun t =>
     match t.getObjVal? "px", t.getObjVal? "fr" with
     | .ok (.num n), _ => pure (Track.px (rat n)) | _, .ok (.num n) => pure (Track.fr (rat n)) | _, _ => throw "a column"
   let rows ← (← arr c "rows").toList.mapM fun t => num t "px"
   let items ← (← arr c "items").toList.mapM fun it => do
-    pure { column := ← lines it "column", row := ← lines it "row", width := ← optLen it "width", height := ← optLen it "height",
-           justify := ← align (str it "justify" "stretch"), align := ← align (str it "align" "stretch"), frame := ← frame it : GridItem }
+    let width ← optLen it "width"
+    let height ← optLen it "height"
+    let justify ← align (str it "justify" "stretch")
+    let align ← align (str it "align" "stretch")
+    autoNeedsStretch "width" width justify
+    autoNeedsStretch "height" height align
+    pure { column := ← lines it "column", row := ← lines it "row", width, height, justify, align, frame := ← frame it : GridItem }
   pure { columns, rows, columnGap := ← num c "columnGap", rowGap := ← num c "rowGap", items }
 
 def flex (c : Json) : Except String Flex := do
+  let alignItems ← align (str c "alignItems" "stretch")
   let items ← (← arr c "items").toList.mapM fun it => do
     if (it.getObjVal? "text").isOk then throw "a text item (its width is an interval: the Z3 reference handles it)"
+    let height ← optLen it "height"
+    let itemAlign ← (match it.getObjValAs? String "align" with | .ok a => some <$> align a | .error _ => pure none)
+    autoNeedsStretch "height" height (itemAlign.getD alignItems)
     pure { basis := ← num it "basis", grow := ← num it "grow", shrink := ← num it "shrink" 1, min := ← num it "min",
-           height := ← optLen it "height", align := ← (match it.getObjValAs? String "align" with | .ok a => some <$> align a | .error _ => pure none) : FlexItem }
+           height, align := itemAlign : FlexItem }
   pure { height := ← num c "height", gap := ← num c "gap", justify := ← justify (str c "justify" "flex-start"),
-         alignItems := ← align (str c "alignItems" "stretch"), items }
+         alignItems, items }
 
 def run (case : Json) : Json :=
   let result : Except String (List Box) := do

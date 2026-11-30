@@ -89,10 +89,11 @@ def area (gap : Rat) (sizes : List Rat) (a b : Nat) : Rat × Rat :=
   let s := st.getD (a - 1) 0
   (s, st.getD (b - 2) 0 + sizes.getD (b - 2) 0 - s)
 
-/-- Self alignment on one axis (CSS Box Alignment §6.1, CSS Grid §11.3): the border box's offset and size in the area
+/-- Self alignment on one axis (CSS Box Alignment §6.1 justify-self, §6.2 align-self; CSS Grid §10.3–10.4): the border box's offset and size in the area
 `start`/`areaSize`, with margins `m0`/`m1` and padding + border `pb`, and whether the position is inside L1. `auto`
 stretches the margin box to the area, and the border box never goes below padding + border. A specified size is
-placed by its margin box. center / end of a margin box larger than the area are outside L1 (not measured yet). -/
+placed by its margin box. `auto` with an alignment other than stretch is outside L1 (it is sized to content);
+Main.lean rejects it. center / end of a margin box larger than the area are outside L1 (not measured yet). -/
 def place (start areaSize m0 m1 pb : Rat) (border : Option Rat) (how : Align) : Rat × Rat × Bool :=
   match border, how with
   | none, _ => (start + m0, max pb (areaSize - m0 - m1), true)

@@ -34,7 +34,7 @@ theorem columns_fill (W gap : Rat) (cols : List Track)
   have hfree : freeSpace W gap cols = W - sumBy Track.fixed cols - (cols.length - 1 : Int) * gap := by
     unfold freeSpace; grind
   have hunit : frUnit W gap cols = freeSpace W gap cols / sumBy Track.factor cols := by
-    simp only [frUnit]; rw [if_pos factors]
+    simp only [frUnit]; rw [ite_eq_left factors]
   rw [hunit, hfree, Rat.div_mul_cancel hpos]
   grind
 
