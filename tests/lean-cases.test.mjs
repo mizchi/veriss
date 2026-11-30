@@ -105,3 +105,31 @@ check('flex: a positive total violation freezes only the min violators', {
 check('flex: min-width wins over a smaller max-width', {
   display: 'flex', height: 60, items: [{basis: 50, grow: 0, min: 100, max: 70, height: 'auto'}],
 }, 300, [{x: 0, y: 0, w: 100, h: 60}]);
+
+// M4, W = 100. Three items basis 100, shrink 1; i0 max 20, i1 min 36. Round 1: each 100 - 200/3 = 33 1/3; i0 clamps to 20
+// (-13 1/3), i1 to 36 (+2 2/3); total violation < 0 → freeze only the max violator i0 at 20. Round 2: remaining
+// 100 - 20 - 200 = -120 → i1 and i2 get 100 - 60 = 40 each (i1 no longer violates its min). (Freezing every clamped item would give 20, 36, 44.)
+check('flex: a negative total violation freezes only the max violators; the min violator is recomputed', {
+  display: 'flex', height: 60, items: [
+    {basis: 100, shrink: 1, max: 20, height: 'auto'}, {basis: 100, shrink: 1, min: 36, height: 'auto'}, {basis: 100, shrink: 1, height: 'auto'}],
+}, 100, [{x: 0, y: 0, w: 20, h: 60}, {x: 20, y: 0, w: 40, h: 60}, {x: 60, y: 0, w: 40, h: 60}]);
+
+// M5, W = 340. Hypothetical 150 (max) + 200 = 350 > 340 → shrink. Targets 200 - 30 = 170 each; i0 clamps to 150 (-20) → freeze.
+// Round 2: remaining 340 - 150 - 200 = -10 → i1 = 190.
+check('flex: a max binds while shrinking', {
+  display: 'flex', height: 60, items: [{basis: 200, shrink: 1, max: 150, height: 'auto'}, {basis: 200, shrink: 1, height: 'auto'}],
+}, 340, [{x: 0, y: 0, w: 150, h: 60}, {x: 150, y: 0, w: 190, h: 60}]);
+
+// M6, W = 160. Hypothetical 100 + 50 (min) = 150 < 160 → grow, free space 60 → 45 / 15 → 145 / 15. Violations -25 (max 120) / +35 (min 50),
+// total +10 > 0 → freeze only the min violator i1 at 50. Round 2: remaining 160 - 50 - 100 = 10 → i0 = 110.
+check('flex: mixed violations with a positive total freeze only the min violators', {
+  display: 'flex', height: 60, items: [{basis: 100, grow: 3, max: 120, height: 'auto'}, {basis: 0, grow: 1, min: 50, height: 'auto'}],
+}, 160, [{x: 0, y: 0, w: 110, h: 60}, {x: 110, y: 0, w: 50, h: 60}]);
+
+outside('flex: a negative max-width is outside L1', {
+  display: 'flex', height: 60, items: [{basis: 100, grow: 1, max: -10, height: 'auto'}],
+}, 150, /negative/);
+
+outside('flex: a negative min-width is outside L1', {
+  display: 'flex', height: 60, items: [{basis: 100, grow: 1, min: -5, height: 'auto'}],
+}, 150, /negative/);

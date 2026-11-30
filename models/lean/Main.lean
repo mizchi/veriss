@@ -20,6 +20,14 @@ def optLen (j : Json) (key : String) : Except String (Option Rat) :=
   | .ok (.num n) => pure (some (rat n))
   | .ok (.str "auto") | .ok .null | .error _ => pure none
   | .ok _ => throw s!"{key} is not a length"
+/-- Browsers treat a negative flex-basis, min-width or max-width as invalid. -/
+def nonneg (key : String) (r : Rat) : Except String Rat :=
+  if r < 0 then throw s!"negative {key}" else pure r
+/-- `max-width` has no `auto`: absent or null means none. -/
+def maxLen (j : Json) (key : String) : Except String (Option Rat) :=
+  match j.getObjVal? key with
+  | .ok (.str _) => throw s!"{key} must be a length or none"
+  | _ => do match ← optLen j key with | some r => some <$> nonneg key r | none => pure none
 def str (j : Json) (key default : String) : String := (j.getObjValAs? String key).toOption.getD default
 def arr (j : Json) (key : String) : Except String (Array Json) := j.getObjValAs? (Array Json) key
 
@@ -77,7 +85,7 @@ def flex (c : Json) : Except String Flex := do
     let height ← optLen it "height"
     let itemAlign ← (match it.getObjValAs? String "align" with | .ok a => some <$> align a | .error _ => pure none)
     autoNeedsStretch "height" height (itemAlign.getD alignItems)
-    pure { basis := ← num it "basis", grow := ← num it "grow", shrink := ← num it "shrink" 1, min := ← num it "min", max := ← optLen it "max",
+    pure { basis := ← nonneg "basis" (← num it "basis"), grow := ← num it "grow", shrink := ← num it "shrink" 1, min := ← nonneg "min" (← num it "min"), max := ← maxLen it "max",
            height, align := itemAlign, frame := ← frame it : FlexItem }
   pure { height := ← num c "height", gap := ← num c "gap", justify := ← justify (str c "justify" "flex-start"),
          alignItems, items }
