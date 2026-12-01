@@ -8,6 +8,8 @@ Unknown is never turned into success: what the model does not cover is reported 
 
 [Replay an SPA navigation in the browser](https://mizchi.github.io/veriss/examples/#spa-skeleton) to compare footer movement and CLS with and without a packed skeleton at two viewport widths.
 
+[Tune the NIGHT RELAY receiver](https://mizchi.github.io/veriss/examples/signal/) to see CSS keyframes checked at build time and the CLS and control positions measured during playback.
+
 ## Packages
 
 | Package | Directory | |

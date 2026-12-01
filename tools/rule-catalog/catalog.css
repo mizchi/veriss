@@ -480,3 +480,5 @@ tbody tr:last-child td { border: 0; }
   .broken { color: #ffc2b4; background: #523934; }
   .rail a:hover,.choices a:hover { color: var(--ink); }
 }
+
+.motion-example { margin: 0 0 18px; }

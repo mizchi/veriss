@@ -1,5 +1,6 @@
 import {readFileSync, writeFileSync, mkdirSync, copyFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {buildSignal} from './signal-motion.mjs';
 import {fileURLToPath} from 'node:url';
 import {generateSkeleton, packSkeleton} from '../../packages/veriss/src/skeleton.mjs';
 import {content, header, footer, css, viewport, boxes} from '../../examples/browser/route.mjs';
@@ -53,6 +54,7 @@ export function buildDemo(out) {
   writeFileSync(join(dir, 'frame.html'), page(header + '<main data-skeleton-outlet></main><template id="content">' + content + '</template><template id="footer">' + footer + '</template><script type="module" src="frame.mjs"></script>'));
   for (const f of ['runtime.mjs', 'skeleton-unpack.mjs', 'skeleton-vocabulary.mjs']) copyFileSync(join(runtimeDir, f), join(dir, f));
   for (const f of ['frame.mjs', 'lab.mjs']) copyFileSync(join(exampleDir, f), join(dir, f));
+  buildSignal(dir, exampleDir);
   const tpl = readFileSync(join(exampleDir, 'index.html'), 'utf8');
   writeFileSync(join(dir, 'index.html'), tpl.replace('<!--HEADER-->', siteHeader('../'))
     .replace('<!--PLAIN-->', String(Buffer.byteLength(JSON.stringify(plan)))).replace('<!--PACKED-->', String(Buffer.byteLength(packed))));

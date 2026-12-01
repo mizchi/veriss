@@ -17,6 +17,11 @@ test('the Pages build publishes the catalog, comparison specimens and a real pac
   assert.match(index, /E_A11Y_CONTRAST/);
   assert.match(index, /id="13-検査しないものunknown"/);
   assert.match(read('examples/index.html'), /id="spa-skeleton"/);
+  assert.match(index, /href="examples\/signal\/"/);
+  assert.match(read('examples/index.html'), /href="signal\/"/);
+  assert.match(read('examples/signal/index.html'), /3 <small>keyframes/);
+  assert.match(read('examples/signal/motion.css'), /prefers-reduced-motion: no-preference/);
+  assert.match(read('examples/signal/motion.css'), /#receiver\.playing \.sky\[aria-hidden="true"\] \.fx-carrier/);
   const plan = unpackSkeleton(JSON.parse(read('examples/route.json')));
   assert.equal(plan.parts, 2);
   assert.match(plan.css, /16cqw/);
