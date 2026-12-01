@@ -66,3 +66,71 @@ const r = extractCriticalCSS(html, {css, textMetrics: await loadTextMetrics({fon
 - engine の配置が Unknown になるページ(フォントのファイルのない文、文字と要素が混ざった段落、`%` の padding など)では何も外れない(健全だが役に立たない)
 - 規則の単位で残すので、ファーストビューの要素と画面の外の要素が同じ規則を使えば、その規則は残る
 - `prefers-color-scheme` などの好み・印刷は、元の @media のまま残す(画面の大きさだけで判定する)
+
+## 初期表示の規則から CLS の修正箇所をたどる
+
+ビルド時に `explain: true` を渡すと、`criticalPath.rules` に、残した規則が元の CSS の順番で入る。
+`line` と `column` は入力した CSS の 1 始まりの位置、`context` は外側から順に並べた
+`@media` などの条件、`paths` は規則が一致しうる初期表示の要素(`elements[].path`)。
+状態・条件・カスケードを経た勝者だけに絞ってはいない。入れ子の CSS、解釈できないセレクタ、
+`@font-face` など、個々の要素に帰属させずに保持した規則は `paths: null` になる。
+
+たとえば、ホバーでバナーが伸び、その下の記事が押されるページを調べたいとする。
+
+```html
+<div class="banner"></div>
+<article id="story" data-noshift="story"></article>
+```
+
+```css
+.banner { height: 80px; background: navy }
+.banner:hover { height: 100px; background: blue }
+#story { height: 1200px; background: gray }
+```
+
+```js
+// ビルド時。html はページ全体、stylesheet はそのページの CSS。
+const {css, criticalPath} = extractCriticalCSS(html, {css: stylesheet, explain: true});
+```
+
+`css` を初期表示に使い、開発・テスト時に `criticalPath` を JSON としてブラウザーに渡す。
+`veriss/runtime` はブラウザーの観測だけを行う。ビルド時の解析器や solver を読み込まない。
+
+```js
+import {observeLayoutShifts} from 'veriss/runtime';
+
+const monitor = observeLayoutShifts({
+  criticalPath,
+  onShift(event) {
+    for (const source of event.sources) {
+      console.log(event.value, source.selector, source.previousRect, source.currentRect);
+      for (const candidate of source.target?.candidates ?? []) {
+        const rules = criticalPath.rules.filter(r => r.paths?.includes(candidate.triggerPath));
+        console.log(candidate.profile, candidate.message, rules);
+      }
+    }
+  },
+});
+// ここで初期描画を待ち、バナーを hover し、ブラウザーの描画を待つ。
+try {
+  monitor.assertBudget(0);
+} finally {
+  monitor.disconnect();
+}
+```
+
+この例では、観測される要素は `#story`、静的な候補は `.banner` の高さを変える `:hover`。
+`.banner` の初期状態で 100px を予約すれば、ホバー時に色だけが変わり、記事の開始位置は動かない。
+同じ操作で `assertBudget(0)` を再実行できる。
+
+- 診断は `layout-shift` を観測できる単一 document の、取得できた buffered entry と観測期間が対象。
+  直前の入力に伴うものを除き、間隔 1 秒未満・先頭から 5 秒未満の窓の合計の最大値を `cls` とする。
+  iframe の集計、バックグラウンドで読み込んだページの除外、bfcache 復帰時の区切りなど、訪問単位の集計は行わない。
+- `sources` はブラウザーが示す動いた要素と前後の矩形。DOM 参照が失われた場合は位置を `null` にし、
+  要素が報告されないシフトもスコアに数える。`line` は実際の DOM に `data-src-line` がある場合に返す。
+  `assertBudget` が失敗すると、例外の `cause` から最大の窓で最も寄与した 1 回のシフトを読める。
+- `contract` は最も近い `data-noshift` の名前。動いた要素自身にその名前があり、解析結果と実 DOM の双方で一意なら
+  `target` から hover・animation・carousel の静的な候補をたどれる。候補には解析した profile が付く。
+  子孫だけの移動や、名前が重複するコンポーネントに親の違反を割り当てることはしない。
+  契約がないページでも、スコアと動いた要素は取得できる。
+- API がない環境では `supported === false`、`cls === null` となり、`assertBudget` は計測不能を例外で返す。

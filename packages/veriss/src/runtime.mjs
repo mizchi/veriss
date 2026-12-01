@@ -1,0 +1,74 @@
+// Observation is local to this document. Browser attribution identifies shifted nodes, not the cause.
+const rect = ({x, y, width, height}) => ({x, y, width, height});
+
+function locate(node) {
+  if (!node?.isConnected || node.getRootNode() !== node.ownerDocument) return null;
+  const parts = [];
+  for (let el = node; el; el = el.parentElement) {
+    if (el.id) {
+      const id = '#' + CSS.escape(el.id);
+      if (el.ownerDocument.querySelectorAll(id).length === 1) { parts.unshift(id); break; }
+    }
+    let index = 1;
+    for (let prev = el.previousElementSibling; prev; prev = prev.previousElementSibling) index++;
+    parts.unshift(`${CSS.escape(el.localName)}:nth-child(${index})`);
+  }
+  return parts.join(' > ');
+}
+
+function describe(source, contracts) {
+  const el = source.node?.nodeType === 1 ? source.node : source.node?.parentElement;
+  const anchor = el?.closest('[data-noshift]');
+  const contract = anchor?.getAttribute('data-noshift') ?? null;
+  // Names are scoped to components in the adapters. A page-level join needs an unambiguous instance.
+  let target = null;
+  if (contract && source.node === anchor && el.isConnected && el.getRootNode() === el.ownerDocument) {
+    const named = contracts.get(contract);
+    if (named && el.ownerDocument.querySelectorAll(`[data-noshift="${CSS.escape(contract)}"]`).length === 1) target = named;
+  }
+  const line = Number(el?.getAttribute('data-src-line'));
+  return {selector: locate(el), line: Number.isSafeInteger(line) && line > 0 ? line : null,
+    contract, target, previousRect: rect(source.previousRect), currentRect: rect(source.currentRect)};
+}
+
+export function observeLayoutShifts({criticalPath, onShift} = {}) {
+  const Observer = globalThis.PerformanceObserver;
+  const supported = Observer?.supportedEntryTypes?.includes('layout-shift') ?? false;
+  const contracts = new Map();
+  for (const target of criticalPath?.contracts ?? []) contracts.set(target.name, contracts.has(target.name) ? null : target);
+  let first, previous, largest, peakShift, sum = 0, peak = 0;
+  function consume(entries) {
+    for (const e of entries) {
+      if (e.hadRecentInput || e.value <= 0) continue;
+      if (first === undefined || e.startTime - previous >= 1000 || e.startTime - first >= 5000) {
+        first = e.startTime;
+        sum = 0;
+        largest = null;
+      }
+      previous = e.startTime;
+      sum += e.value;
+      const event = {startTime: e.startTime, value: e.value, cls: Math.max(peak, sum),
+        sources: (e.sources ?? []).map(s => describe(s, contracts))};
+      if (!largest || event.value > largest.value) largest = event;
+      if (sum > peak) { peak = sum; peakShift = largest; }
+      onShift?.(event);
+    }
+  }
+  const observer = supported ? new Observer(list => consume(list.getEntries())) : null;
+  observer?.observe({type: 'layout-shift', buffered: true});
+  const flush = () => { if (observer) consume(observer.takeRecords()); };
+  return {
+    supported,
+    get cls() { flush(); return supported ? peak : null; },
+    assertBudget(max = 0) {
+      if (!Number.isFinite(max) || max < 0) throw new RangeError('CLS budget must be finite and nonnegative');
+      if (!supported) throw new Error('Layout shift observation is unavailable');
+      flush();
+      if (peak > max) {
+        const location = peakShift.sources.map(s => s.selector).filter(Boolean).join(', ');
+        throw new Error(`Observed CLS ${peak} exceeds budget ${max}${location ? `; shifted: ${location}` : ''}`, {cause: peakShift});
+      }
+    },
+    disconnect() { flush(); observer?.disconnect(); },
+  };
+}

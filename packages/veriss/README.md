@@ -254,3 +254,13 @@ finds a one-pixel failure interval in an incorrect one without a browser.
 
 The adopted architecture and verification boundaries are described in
 [静的UI検証の方針](https://github.com/mizchi/isle/blob/HEAD/docs/static-ui-verification.md).
+
+## Critical CSS and runtime layout shifts
+
+For first-view CSS, call `extractCriticalCSS(html, {css, explain: true})` from
+`veriss/critical`. Its `criticalPath` links retained rules to CSS source lines
+and model box paths. In browser tests, pass that trace to `observeLayoutShifts`
+from `veriss/runtime` and call `assertBudget(0)` after rendering the transition.
+A failed budget includes the shifted elements in the error's `cause`. Named
+`data-noshift` elements can link those observations to static shift diagnostics.
+[Worked example](https://github.com/mizchi/veriss/blob/main/docs/critical-css.md)
