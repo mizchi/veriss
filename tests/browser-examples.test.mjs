@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {unpackSkeleton} from '../packages/veriss/src/skeleton-unpack.mjs';
+
+test('the Pages build publishes the catalog, comparison specimens and a real packed route', t => {
+  const out = mkdtempSync(join(tmpdir(), 'veriss-pages-'));
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  execFileSync(process.execPath, ['tools/rule-catalog/build-page.mjs', out]);
+  const read = path => readFileSync(join(out, path), 'utf8');
+  const index = read('index.html');
+  assert.match(index, /href="examples\/#spa-skeleton"/);
+  assert.match(index, /id="case-overflow"/);
+  assert.match(index, /E_A11Y_CONTRAST/);
+  assert.match(index, /id="13-検査しないものunknown"/);
+  assert.match(read('examples/index.html'), /id="spa-skeleton"/);
+  const plan = unpackSkeleton(JSON.parse(read('examples/route.json')));
+  assert.equal(plan.parts, 2);
+  assert.match(plan.css, /16cqw/);
+  assert.equal(read('examples/runtime.mjs'), readFileSync('packages/veriss/src/runtime.mjs', 'utf8'));
+});

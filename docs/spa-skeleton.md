@@ -3,6 +3,8 @@
 `veriss/skeleton` は、読み込み後の HTML と CSS をビルド時に解析し、ルートが占める高さとプレースホルダーの矩形を CSS に変換する。
 SPA はこの小さなプランを最初の描画で適用し、データとルートのスタイルが揃ったら実 DOM に差し替える。
 
+375px・640px の記事で、スケルトンの有無によるフッターの移動量と CLS を比較できる。[ブラウザーで読み込みを再生する](https://mizchi.github.io/veriss/examples/#spa-skeleton)
+
 ## ビルド時
 
 ```js

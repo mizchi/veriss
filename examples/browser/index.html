@@ -1,0 +1,20 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPA スケルトンの比較 · veriss 実行例</title><link rel="stylesheet" href="../catalog.css"><script type="module" src="lab.mjs"></script></head>
+<body><a class="skip" href="#spa-skeleton">本文へ</a><!--HEADER--><main class="wrap demo" id="spa-skeleton">
+<a class="back" href="../#patterns">← 違反パターン図鑑</a><h1>スケルトンで CLS を防ぐ<span class="period">.</span></h1>
+<p class="intro">同じ記事を遅れて表示します。読み込み前に高さを予約すると、その下にある「次の記事へ」はどれだけ動くでしょうか。</p>
+<div class="lab-tools"><fieldset><legend>プレビュー幅</legend><label><input type="radio" name="width" value="375" checked>375 px</label><label><input type="radio" name="width" value="640">640 px</label></fieldset><button id="play" disabled>▶ 読み込みを再生</button></div>
+<div class="run-state" id="state" role="status">比較画面を準備しています</div>
+<div class="pair demo-pair">
+<article data-reserve="no"><div class="pane-label broken"><h2>高さの予約なし</h2><span>空のルート</span></div><div class="demo-board"><div class="fit"></div></div>
+<dl class="metrics"><div><dt>フッターの移動</dt><dd data-move>—</dd></div><div><dt>CLS</dt><dd data-cls>—</dd></div><div class="budget"><dt>CLS 予算 0 の判定・動いた要素</dt><dd data-budget>—</dd></div></dl></article>
+<article data-reserve="yes"><div class="pane-label fixed"><h2>スケルトンあり</h2><span>高さを先に予約</span></div><div class="demo-board"><div class="fit"></div></div>
+<dl class="metrics"><div><dt>フッターの移動</dt><dd data-move>—</dd></div><div><dt>CLS</dt><dd data-cls>—</dd></div><div class="budget"><dt>CLS 予算 0 の判定・動いた要素</dt><dd data-budget>—</dd></div></dl></article>
+</div>
+<p class="note">移動量は各プレビュー内の CSS px、CLS はそのフレーム内で観測した値です。測定 API のないブラウザーでは移動量を確認できます。</p>
+<section class="payload"><h2>配信するスケルトン</h2><div class="byte-flow"><div><span>通常の JSON</span><strong><!--PLAIN--> B</strong></div><b aria-hidden="true">→</b><div><span>圧縮した JSON</span><strong><!--PACKED--> B</strong></div></div>
+<p>この例のプラン本体のサイズです。共有の復号器を別に読み込み、初回描画時に高さを予約します。</p>
+<details><summary>圧縮データと適用コード</summary><pre id="packed-data"></pre><pre>const loading = applySkeleton(outlet, unpackSkeleton(packed));
+loading.replace(content);</pre></details></section>
+<a class="rule-link" href="../#8-レイアウトシフトとアニメーション">レイアウトシフトの検査ルールを見る →</a>
+<noscript><p>実測デモには JavaScript が必要です。</p></noscript></main></body></html>
