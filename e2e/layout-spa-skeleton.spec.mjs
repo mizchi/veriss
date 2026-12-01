@@ -139,3 +139,34 @@ test('seeded responsive grids retain card and footer geometry', async ({page}, i
   }
   await writeFile(info.outputPath('seed-91248.json'), JSON.stringify(observations));
 });
+
+test('a navigation started by the aria-busy callback keeps ownership', async ({page}) => {
+  await openRoute(page);
+  const result = await page.evaluate(async plan => {
+    const {applySkeleton} = await import('/runtime.mjs');
+    let next;
+    customElements.define('route-outlet', class extends HTMLElement {
+      static observedAttributes = ['aria-busy'];
+      attributeChangedCallback(_, oldValue, newValue) {
+        if (oldValue === null && newValue === 'true') next = applySkeleton(this, plan);
+      }
+    });
+    const outlet = document.createElement('route-outlet');
+    document.body.append(outlet);
+    const first = applySkeleton(outlet, plan);
+    return [first.replace('old'), next.replace('new'), outlet.textContent, outlet.getAttribute('aria-busy')];
+  }, plan);
+  expect(result).toEqual([false, true, 'new', null]);
+});
+
+test('a shell that changes height through :has cannot keep its footer still', async ({page}) => {
+  const shell = '<html><body><header></header><main data-skeleton-outlet><article class="hero"></article></main><footer></footer></body></html>';
+  const css = '*{margin:0}header,footer{height:20px}body:has(.hero) header{height:60px}.hero{height:100px}';
+  await page.setContent(shell);
+  await page.addStyleTag({content: css});
+  const top = () => page.locator('footer').evaluate(el => el.getBoundingClientRect().top);
+  expect(await top()).toBe(160);
+  await page.locator('.hero').evaluate(el => { el.className = ''; el.style.height = '100px'; });
+  expect(await top()).toBe(120);
+  expect(generateSkeleton(shell, {css, viewport}).status).toBe('unknown');
+});

@@ -103,8 +103,9 @@ export function applySkeleton(outlet, plan, {nonce} = {}) {
     }
   }
   loadingOutlets.set(outlet, request);
-  outlet.setAttribute('aria-busy', 'true');
-  outlet.replaceChildren(placeholder);
+  if (outlet.getAttribute('aria-busy') !== 'true') outlet.setAttribute('aria-busy', 'true');
+  // A custom element can begin or commit another navigation in attributeChangedCallback.
+  if (loadingOutlets.get(outlet) === request) outlet.replaceChildren(placeholder);
   return {
     replace(...nodes) {
       if (loadingOutlets.get(outlet) !== request) return false;

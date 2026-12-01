@@ -82,3 +82,12 @@ test('child margins collapsing out of the outlet would move the rest of the shel
   assert.match(plan.reasons.join(' '), /margin/i);
   assert.equal(generateSkeleton(shell, {css: css + 'article{margin:0;padding:20px 0 40px}', viewport}).status, 'ready');
 });
+
+test('selectors must keep matching the same shell elements while a route is reserved', () => {
+  const shell = '<html><body><header></header><main data-skeleton-outlet><article class="hero"></article></main><footer></footer></body></html>';
+  const css = '*{margin:0}header,footer{height:20px}.hero{height:100px}';
+  for (const rule of ['body:has(.hero) header{height:60px}', 'main[aria-busy="true"] + footer{height:5px}']) {
+    assert.equal(generateSkeleton(shell, {css: css + rule, viewport}).status, 'unknown', rule);
+  }
+  assert.equal(generateSkeleton(shell, {css: css + 'body:has(footer) header{height:60px}', viewport}).status, 'ready');
+});

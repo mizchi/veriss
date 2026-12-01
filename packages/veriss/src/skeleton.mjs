@@ -1,4 +1,7 @@
 // Compile a verified SPA outlet into a small, inert picture of its layout.
+import postcss from 'postcss';
+import {compileSelector, matches, PARENT} from './layout/selectors.mjs';
+import {normalizeTree} from './tree.mjs';
 import {analyzeHTML, htmlBoxTree} from './html.mjs';
 import {exact, sub} from './layout/linear.mjs';
 import {mayStartAboveFold} from './first-view-geometry.mjs';
@@ -50,6 +53,46 @@ function complementary(a, b) {
   return b === `(${match[1]}${opposite[match[2]]}${match[3]})`;
 }
 
+// Only the outlet's contents and aria-busy change in the light DOM. Selectors which can
+// observe them must keep matching the same persistent shell elements, including the outlet.
+function changedShellSelector(html, path, css) {
+  const sensitive = /:(?:has\(|empty\b)|\[\s*aria-busy\b/i;
+  if (!sensitive.test(css)) return null;
+  const sheet = postcss.parse(css);
+  const sources = new Set();
+  sheet.walkAtRules(/^scope$/i, rule => { if (sensitive.test(rule.params)) sources.add('@scope ' + rule.params); });
+  sheet.walkRules(rule => { for (const source of rule.selectors) if (sensitive.test(source)) sources.add(source); });
+  if (!sources.size) return null;
+  const {root} = normalizeTree(htmlBoxTree(html).tree, 'page');
+  const shell = [];
+  let outlet, svg = false;
+  function visit(box, parent) {
+    if (parent) box[PARENT] = parent;
+    if (!box.path.startsWith(path + '/')) shell.push(box);
+    if (box.path === path) outlet = box;
+    if (box.svgTree?.length) svg = true;
+    for (const child of [...(box.children ?? []), ...(box.inline ?? [])]) visit(child, box);
+  }
+  visit(root);
+  if (!outlet) return 'unresolved outlet';
+  const checks = [];
+  for (const source of sources) {
+    // SVG descendants and conditional scope roots are not represented by this match comparison.
+    if (source.startsWith('@scope ') || (svg && /:has\(/i.test(source))) return source;
+    let sel;
+    try { sel = compileSelector(source); } catch { return source; }
+    const state = new Set([sel.state, sel.pseudoElement && '::' + sel.pseudoElement].filter(Boolean));
+    const match = box => matches(sel, box, state);
+    checks.push({source, match, before: shell.map(match)});
+  }
+  outlet.attributes = {...outlet.attributes, 'aria-busy': 'true'};
+  outlet.children = [{tag: 'div', classes: [], attributes: {inert: '', 'aria-hidden': 'true'}, path: path + '/0', [PARENT]: outlet}];
+  outlet.inline = [];
+  outlet.text = false;
+  outlet.whitespace = false;
+  return checks.find(({match, before}) => shell.some((box, i) => match(box) !== before[i]))?.source ?? null;
+}
+
 export function generateSkeleton(source, {css, viewport, boxes, images, trustImageAttributes}) {
   if (!viewport?.height) throw new TypeError('A skeleton needs a viewport width and height range');
   const {tree} = htmlBoxTree(source);
@@ -68,6 +111,8 @@ export function generateSkeleton(source, {css, viewport, boxes, images, trustIma
   const outlets = document ? nodes.filter(({box}) => Object.hasOwn(box.attributes ?? {}, 'data-skeleton-outlet')) : [nodes[0]];
   if (outlets.length !== 1) return unknown('Mark exactly one outlet with data-skeleton-outlet in the document');
   const {box: outlet, path: name} = outlets[0];
+  const changed = changedShellSelector(html, name, css);
+  if (changed) return unknown('The loading shell may change selector matches: ' + changed);
   const marked = nodes.filter(({box, path}) => path.startsWith(name + '/') && Object.hasOwn(box.attributes ?? {}, 'data-skeleton')).map(n => n.path);
   const paths = marked.length ? marked : (outlet.children ?? []).map((_, i) => `${name}/${i}`);
   const selected = new Set([name, ...paths]);
