@@ -77,7 +77,7 @@ function measured(facts, textMetrics, fonts) {
 }
 const paintsByHeight = /background(?:-image)?\s*:[^;]*(?:url\(|gradient\()|mask(?:-image)?\s*:|border-image\s*:/i;
 
-export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, name = 'page', textMetrics, fonts, ...options} = {}) {
+export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, explain = false, name = 'page', textMetrics, fonts, ...options} = {}) {
   if (typeof css !== 'string') throw new TypeError('css is required');
   // Text leaves: measured with the fonts (a first analysis reports each one's computed font), free strings at 0 x 0.
   const {html, leaves} = markTextLeaves(source);
@@ -105,15 +105,40 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, n
   walk(tree, name);
   const sheet = postcss.parse(css);
   // Rules that may paint an element by its height (a background image or gradient sizes with the element's box).
-  const ruleMatches = (rule, box) => rule.selectors.some(source => { try { const sel = compileSelector(source); return matches(sel, box, new Set([sel.state, sel.pseudoElement && `::${sel.pseudoElement}`].filter(Boolean))); } catch { return true; } });
+  const selectors = new Map();
+  const ruleMatch = (rule, box) => {
+    let uncertain = false;
+    for (const source of rule.selectors) {
+      if (!selectors.has(source)) {
+        try { selectors.set(source, compileSelector(source)); } catch { selectors.set(source, null); }
+      }
+      const sel = selectors.get(source);
+      if (!sel) { uncertain = true; continue; }
+      const state = new Set([sel.state, sel.pseudoElement && `::${sel.pseudoElement}`].filter(Boolean));
+      try { if (matches(sel, box, state)) return true; } catch { uncertain = true; }
+    }
+    return uncertain ? null : false;
+  };
   const styleRules = []; sheet.walkRules(rule => { if (rule.parent?.type !== 'atrule' || !/^(?:keyframes|-webkit-keyframes|font-face|page)$/i.test(rule.parent.name)) styleRules.push(rule); });
-  const paintsBelow = box => styleRules.some(rule => paintsByHeight.test(rule.toString()) && ruleMatches(rule, box));
+  const paintsBelow = box => styleRules.some(rule => paintsByHeight.test(rule.toString()) && ruleMatch(rule, box) !== false);
 
   const critical = new Map(), profileResults = [];
+  const contracts = new Map();
+  if (explain) for (const box of treeBoxes) {
+    const key = box.attributes?.['data-noshift'];
+    if (key) contracts.set(box.path, {name: key, path: box.path, candidates: []});
+  }
   const mark = (box, reason) => { if (!critical.has(box)) critical.set(box, reason); };
   for (const profile of profiles) {
     const scrollbars = profile.viewportUnits && viewportUnit.test(css) ? [...(profile.scrollbars ?? []), ...profile.viewportUnits] : profile.scrollbars ?? options.scrollbars;
     const report = analyzeHTML(html, {...options, name, css, viewport: profile.viewport, scrollbars, ...(Object.keys(boxes).length ? {boxes} : {})});
+    if (contracts.size) for (const d of report.diagnostics) {
+      const target = contracts.get(d.path);
+      const triggerPath = d.hoveredPath ?? d.animatedPath ?? d.carouselPath;
+      if (target && triggerPath && ['E_LAYOUT_HOVER_SHIFT', 'E_LAYOUT_ANIMATION_SHIFT', 'E_LAYOUT_CAROUSEL_SHIFT'].includes(d.code)) {
+        target.candidates.push({profile: profile.name, code: d.code, triggerPath, message: d.message});
+      }
+    }
     const unknown = report.diagnostics.filter(d => d.severity === 'unknown');
     profileResults.push({name: profile.name, status: report.status, unknown: unknown.map(d => ({code: d.code, message: d.message}))});
     // Unknown anywhere: positions are not decided, so nothing is proven to stay below the fold in this profile.
@@ -138,26 +163,44 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, n
 
   // Keep a style rule when a selector may match a critical element (in any state; an unsupported selector is kept).
   let kept = 0, dropped = 0;
-  const keepRule = rule => {
-    if (rule.nodes?.some(n => n.type === 'rule' || n.type === 'atrule')) return true; // nested CSS: kept whole
-    return criticalBoxes.some(box => ruleMatches(rule, box));
-  };
-  const criticalSheet = sheet.clone(), restSheet = sheet.clone();
-  const prune = (container, keepThis) => {
-    for (const node of [...(container.nodes ?? [])]) {
-      if (node.type === 'comment') { node.remove(); continue; }
-      if (node.type === 'rule') { const k = keepRule(node); if (k) kept += keepThis ? 1 : 0; else dropped += keepThis ? 1 : 0; if (k !== keepThis) node.remove(); continue; }
-      if (node.type === 'atrule' && /^(?:media|supports|container|layer|scope|starting-style|document|-moz-document)$/i.test(node.name) && node.nodes) {
-        prune(node, keepThis); if (!node.nodes.length) node.remove(); continue;
+  const rules = [];
+  const group = /^(?:media|supports|container|layer|scope|starting-style|document|-moz-document)$/i;
+  const atRule = node => `@${node.name}${node.params ? ' ' + node.params : ''}`;
+  // Partition once, so the trace describes exactly the decision that emitted each source rule.
+  const partition = (source, criticalSheet, restSheet, context) => {
+    for (const node of source.nodes) {
+      if (node.type === 'comment') continue;
+      if (node.type === 'atrule' && group.test(node.name) && node.nodes) {
+        const first = node.clone({nodes: []}), later = node.clone({nodes: []});
+        partition(node, first, later, explain ? [...context, atRule(node)] : context);
+        if (first.nodes.length) criticalSheet.append(first);
+        if (later.nodes.length) restSheet.append(later);
+        continue;
       }
-      // Other at-rules (@font-face, @keyframes, @property, @import, @layer a, b; …) are kept in the critical CSS.
-      if (!keepThis) node.remove();
+      let keep = true, paths = null;
+      if (node.type === 'rule') {
+        if (!node.nodes.some(n => n.type === 'rule' || n.type === 'atrule')) {
+          if (explain) {
+            const hits = criticalBoxes.map(box => ruleMatch(node, box));
+            keep = hits.some(hit => hit !== false);
+            if (!hits.includes(null)) paths = criticalBoxes.filter((_, i) => hits[i]).map(box => box.path);
+          } else keep = criticalBoxes.some(box => ruleMatch(node, box) !== false);
+        }
+        if (keep) kept++; else dropped++;
+      }
+      (keep ? criticalSheet : restSheet).append(node.clone());
+      if (explain && keep && (node.type === 'rule' || node.type === 'atrule')) {
+        const {line, column} = node.source.start;
+        rules.push({rule: node.type === 'rule' ? node.selector : atRule(node), line, column, context, paths});
+      }
     }
   };
-  prune(criticalSheet, true); prune(restSheet, false);
+  const criticalSheet = sheet.clone({nodes: []}), restSheet = sheet.clone({nodes: []});
+  partition(sheet, criticalSheet, restSheet, []);
   return {
     css: criticalSheet.toString().trim(), rest: restSheet.toString().trim(), kept, dropped,
     profiles: profileResults, texts,
+    ...(explain ? {criticalPath: {rules, contracts: [...contracts.values()]}} : {}),
     elements: treeBoxes.map(box => ({path: box.path, tag: box.tag, classes: (box.classes ?? []).filter(c => !/^__vtext\d+$/.test(c)), critical: critical.has(box), ...(critical.has(box) ? {reason: critical.get(box)} : {})})),
   };
 }

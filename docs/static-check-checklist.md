@@ -805,3 +805,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   (接頭辞付きと、SVG のないページの XHTML)、`@counter-style`、`@font-palette-values`、`@charset`、`@page`、`@view-transition`
 - [x] `translate`・`rotate`・`scale` のプロパティ、回転角の `turn`・`grad`・`rad`
 - [x] `W_CSS_IMPORT_IGNORED`、`W_CSS_KEYFRAME_IMPORTANT`、`W_CSS_FONT_NO_GENERIC`、inline の箱の `transform`
+
+- **初期表示の CSS と実行時の CLS の照合** (`e2e/layout-runtime-shifts.spec.mjs`):
+  ホバーで高さが 80px から 100px になるバナーと、最初から 100px を予約した対照を描く。
+  後続要素の開始位置を比較し、Layout Instability API のある環境では動いた要素、矩形差、
+  CSS の候補行、ゼロ予算の成否も照合する。
