@@ -17,6 +17,7 @@
 // The first view drawn with the critical CSS alone
 // is then the first view drawn with all of it (e2e/layout-critical-css.spec.mjs checks it in Chromium, Firefox and WebKit).
 import postcss from 'postcss';
+import {mayStartAboveFold} from './first-view-geometry.mjs';
 import {parse, serialize} from 'parse5';
 import {analyzeHTML, htmlBoxTree} from './html.mjs';
 import {compileSelector, matches, PARENT} from './layout/selectors.mjs';
@@ -31,18 +32,6 @@ export const firstViewProfiles = [
     viewportUnits: [{name: 'classic-15', inlineSize: 15, blockSize: 15}, {name: 'classic-17', inlineSize: 17, blockSize: 17}]},
 ];
 const viewportUnit = /(?:^|[^\w.-])-?(?:\d*\.)?\d+(?:[sld]?v(?:w|i|min|max))\b/i;
-
-// Exact rationals ("n/d" strings) for the region vertices and affine coefficients.
-const frac = s => { const [n, d = '1'] = String(s).split('/'); return [BigInt(n), BigInt(d)]; };
-const add = ([a, b], [c, d]) => [a * d + c * b, b * d];
-const mul = ([a, b], [c, d]) => [a * c, b * d];
-const sign = ([n, d]) => (n === 0n ? 0 : (n < 0n) === (d < 0n) ? 1 : -1);
-const at = (affine, w, h) => add(add(mul(frac(affine.coefficient), w), mul(frac(affine.heightCoefficient ?? '0'), h)), frac(affine.constant));
-const verticesOf = row => row.region?.vertices?.length ? row.region.vertices.map(v => [frac(v.width), frac(v.height)])
-  : [[row.range.minExact, row.heightRange?.minExact], [row.range.maxExact, row.heightRange?.minExact], [row.range.maxExact, row.heightRange?.maxExact], [row.range.minExact, row.heightRange?.maxExact]].map(([w, h]) => [frac(w), frac(h)]);
-// blockStart - height is affine, so its minimum over the (convex) region is at a vertex: <= 0 there means the box may
-// start in the first view (the boundary counts as in it: kept rather than dropped).
-const mayStartAboveFold = row => !row.rect || verticesOf(row).some(([w, h]) => sign(add(at(row.rect.blockStart, w, h), mul([-1n, 1n], h))) <= 0);
 
 const blockLevel = new Set(['block', 'flow-root', 'list-item']);
 const startAligned = new Set(['normal', 'start', 'flex-start', 'stretch', 'baseline', 'first baseline', 'safe start']);

@@ -72,3 +72,57 @@ export function observeLayoutShifts({criticalPath, onShift} = {}) {
     disconnect() { flush(); observer?.disconnect(); },
   };
 }
+
+const loadingOutlets = new WeakMap();
+
+/** Show a compiled route in an outlet owned by the SPA. Only the current request may commit. */
+export function applySkeleton(outlet, plan, {nonce} = {}) {
+  if (plan?.status !== 'ready' || typeof plan.css !== 'string' || !Number.isSafeInteger(plan.parts) || plan.parts < 0) {
+    throw new TypeError('applySkeleton needs a ready skeleton plan');
+  }
+  const doc = outlet.ownerDocument;
+  const placeholder = doc.createElement('div');
+  placeholder.setAttribute('aria-hidden', 'true');
+  placeholder.inert = true;
+  const shadow = placeholder.attachShadow({mode: 'open'});
+  const style = doc.createElement('style');
+  if (nonce !== undefined) style.nonce = nonce;
+  style.textContent = plan.css;
+  const canvas = doc.createElement('div');
+  for (let i = 0; i < plan.parts; i++) canvas.append(doc.createElement('i'));
+  shadow.append(style, canvas);
+
+  const previous = loadingOutlets.get(outlet);
+  const busy = previous ? previous.busy : outlet.getAttribute('aria-busy');
+  const request = {busy};
+  function release() {
+    loadingOutlets.delete(outlet);
+    if (outlet.getAttribute('aria-busy') === 'true') {
+      if (busy === null) outlet.removeAttribute('aria-busy');
+      else outlet.setAttribute('aria-busy', busy);
+    }
+  }
+  loadingOutlets.set(outlet, request);
+  outlet.setAttribute('aria-busy', 'true');
+  outlet.replaceChildren(placeholder);
+  return {
+    replace(...nodes) {
+      if (loadingOutlets.get(outlet) !== request) return false;
+      if (outlet.childNodes.length !== 1 || outlet.firstChild !== placeholder) {
+        placeholder.remove();
+        release();
+        return false;
+      }
+      outlet.replaceChildren(...nodes);
+      // Connected callbacks may have started a new navigation during replacement.
+      if (loadingOutlets.get(outlet) === request) release();
+      return true;
+    },
+    remove() {
+      if (loadingOutlets.get(outlet) !== request) return false;
+      placeholder.remove();
+      release();
+      return true;
+    },
+  };
+}

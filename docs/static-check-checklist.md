@@ -818,3 +818,6 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - **画面外の描画とクリティカル CSS** (`e2e/layout-fuzz-critical-shifts.spec.mjs` の `ink`):
   12 種の効果と 5 種の適用条件を生成し、3 ブラウザーで元の CSS・抽出後・描画効果を無効にした対照を比較する。
   `e2e/layout-critical-css.spec.mjs` では SVG の子に指定した `filter="url(#f)"` の影が初期画面に届く場合も照合する。
+- **SPA スケルトンによるレイアウトの予約** (`e2e/layout-spa-skeleton.spec.mjs`):
+  遅延描画の前後で初期画面の矩形と後続要素の位置を3ブラウザーで照合。Chromium で空の outlet から挿入する対照とスケルトンから差し替える場合の CLS を比較する。
+  子の上下マージンが outlet の外に相殺される場合は `unknown`。3 ブラウザーで親の矩形だけを予約した対照では、20px と 40px の外側余白が消え、フッターが 60px ずれることを照合する。

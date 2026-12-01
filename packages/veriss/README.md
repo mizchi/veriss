@@ -264,3 +264,7 @@ from `veriss/runtime` and call `assertBudget(0)` after rendering the transition.
 A failed budget includes the shifted elements in the error's `cause`. Named
 `data-noshift` elements can link those observations to static shift diagnostics.
 [Worked example](https://github.com/mizchi/veriss/blob/main/docs/critical-css.md)
+
+## SPA route skeletons
+
+Compile the final outlet HTML and its stylesheet with `generateSkeleton` from `veriss/skeleton`. Apply the resulting geometry during the initial SPA render with `applySkeleton` from `veriss/runtime`. The returned handle atomically replaces the loading DOM when the route is ready. [Build and runtime example](https://github.com/mizchi/veriss/blob/main/docs/spa-skeleton.md)

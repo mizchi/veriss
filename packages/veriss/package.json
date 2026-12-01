@@ -17,6 +17,10 @@
       "types": "./src/critical.d.mts",
       "import": "./src/critical.mjs"
     },
+    "./skeleton": {
+      "types": "./src/skeleton.d.mts",
+      "import": "./src/skeleton.mjs"
+    },
     "./runtime": {
       "types": "./src/runtime.d.mts",
       "import": "./src/runtime.mjs"
