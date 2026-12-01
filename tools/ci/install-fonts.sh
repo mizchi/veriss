@@ -8,7 +8,11 @@ sudo apt-get update -q
 sudo apt-get install -y -q --no-install-recommends fonts-crosextra-caladea fonts-crosextra-carlito fonts-jetbrains-mono \
   fonts-dejavu-core fonts-liberation fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf fonts-unifont fonts-opensymbol
 deb=$(mktemp -d)/fonts-inter.deb
-curl -fsSL -o "$deb" http://archive.ubuntu.com/ubuntu/pool/universe/f/fonts-inter/fonts-inter_4.0+ds-1_all.deb
+inter_path=pool/universe/f/fonts-inter/fonts-inter_4.0+ds-1_all.deb
+fetch_inter() {
+  curl -fsSL --connect-timeout 10 --max-time 60 -o "$deb" "$1/$inter_path"
+}
+fetch_inter https://archive.ubuntu.com/ubuntu || fetch_inter https://ftp.jaist.ac.jp/pub/Linux/ubuntu
 echo "d1ca9cc3e26c347bd31977d4693bf6c371ee6b81a711e092923c8160c02e88ce  $deb" | sha256sum -c -
 sudo dpkg -i "$deb"
 # Firefox and WebKit ask fontconfig for the generic families; the recording machine resolved sans-serif and system-ui to Inter.
