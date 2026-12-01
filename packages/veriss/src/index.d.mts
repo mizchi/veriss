@@ -12,6 +12,8 @@ export interface BoxTree {
   readonly text?:boolean;
   /** Otherwise empty text nodes; Unknown if CSS preserves their geometry. */
   readonly whitespace?:boolean;
+  /** An SVG replaced box has DOM element or text children that count for :empty. */
+  readonly svgHasContent?:boolean;
   readonly path?:string;
   readonly owner?:string;
   readonly source?:SourceSpan;

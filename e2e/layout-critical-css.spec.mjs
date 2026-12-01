@@ -9,6 +9,9 @@ import {extractCriticalCSS} from '../packages/veriss/src/critical.mjs';
 
 const doc = body => `<!doctype html><html lang="en"><body>${body}</body></html>`;
 const pages = {
+  svgEmpty: {html: doc('<svg width="24" height="24"><rect/></svg><div class="banner"></div><div class="story"></div><svg width="24" height="24"><!--comment--></svg><div class="banner"></div>'),
+    css: '*{margin:0}svg{display:block}.banner{height:2000px}svg:not(:empty) + .banner{height:32px;background:red}svg:empty + .banner{background:green}.story{height:32px;background:blue}.absent{height:5px}'},
+
   svgGradient: {html: doc('<svg width="12" height="12"><rect/></svg><div class="gap"></div><footer class="foot"></footer>'),
     css: '*{margin:0}svg{display:block}.gap{height:1200px}.foot{height:200px}body:has(rect){background:linear-gradient(red,blue)}.absent{height:5px}'},
 

@@ -4496,7 +4496,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // Layout rectangles: a transform moves the painted box but not the layout box (a layout shift ignores it; measured
   // in docs/cls-evaluation.md). With a transform anywhere, every row's layoutRect comes from the untransformed
   // re-layout, matched by path and condition region; a row without a match gets layoutRect null (not decided).
-  if (pristine && sawTransform && !diagnostics.some(d => d.severity === 'unknown')) {
+  // A flash colour can be unknown while the layout is decided. Use the same rectangle source
+  // for the base layout and the keyframe layout in that case too.
+  const blocksGeometry = d => d.severity === 'unknown' && d.code !== 'U_A11Y_FLASH';
+  if (laidOut && pristine && sawTransform && !diagnostics.some(blocksGeometry)) {
     const plain = analyzeBoxTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], [...preferences, 'untransformed']);
     // Rows correspond by path and condition polygon (its vertices; constraints may repeat redundant bounds).
     const key = row => JSON.stringify([row.path, row.range, row.heightRange, row.region?.vertices]);
@@ -4564,8 +4567,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // is a shift every iteration (an infinite animation shifts every frame; docs/cls-evaluation.md).
   // Undecided keyframe colours still leave the rectangle comparison available. Keep the flash
   // diagnostic (and overall Unknown); all other unknowns still block the comparison.
-  const blocksAnimationLayout = d => d.severity === 'unknown' && d.code !== 'U_A11Y_FLASH';
-  if (laidOut && pristine && relayout === undefined && !options.$animationFrame && !options.$slideVariant && animated.length && !diagnostics.some(blocksAnimationLayout)) {
+  if (laidOut && pristine && relayout === undefined && !options.$animationFrame && !options.$slideVariant && animated.length && !diagnostics.some(blocksGeometry)) {
     const r = v => { const [n, d = '1'] = String(v ?? '0').split('/'); return div(q(n), q(d)); };
     const at = (a, w, h) => add(add(r(a.constant), mul(r(a.coefficient), w)), mul(r(a.heightCoefficient), h));
     const rect = row => row.layoutRect !== undefined ? row.layoutRect : row.rect;
@@ -4625,7 +4627,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // A dynamic value in a keyframe that wins there: the frame's layout depends on a value nobody declared.
         for (const d of moved.diagnostics.filter(d => d.code === 'E_LAYOUT_DYNAMIC_VALUE'))
           if (!diagnostics.some(x => x.code === d.code && x.path === d.path && (x.message === d.message || x.message === `${d.message} (at keyframe ${label})`))) diagnostics.push({ ...d, message: `${d.message} (at keyframe ${label})`, animationFrame: { animation: entry.name, offset: frame.offset } });
-        const blocker = moved.diagnostics.find(blocksAnimationLayout);
+        const blocker = moved.diagnostics.find(blocksGeometry);
         if (blocker || (moved.status === 'unknown' && !moved.sizes?.length)) {
           complete = false;
           diagnostics.push({ code: 'U_LAYOUT_ANIMATION_SHIFT', severity: 'unknown', message: `${entry.box.label}: the layout at keyframe ${label} is not decided (${blocker?.message ?? 'no boxes'})`, box: entry.box.label, path: entry.box.path });

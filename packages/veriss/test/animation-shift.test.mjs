@@ -204,9 +204,9 @@ test('a scroll-driven layout animation is checked over its whole progress, with 
 });
 
 test('undecided flash colours preserve the independent geometry result', () => {
-  const css = base + '@keyframes grow{to{height:64px}}.a{animation:grow 1s linear 60s forwards}';
+  const css = base + '@keyframes grow{to{height:64px}}.a{transform:translateX(4px);animation:grow 1s linear 60s forwards}';
   const report = analyzeHTML(html, {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 600, max: 600}}, accessibility: true});
   assert.ok(report.diagnostics.some(d => d.code === 'U_A11Y_FLASH'));
-  assert.ok(shifts(report).some(d => d.box === '.b' && d.delta === '24'));
+  assert.deepEqual(shifts(report).map(d => [d.box, d.field, d.delta]), [['.b', 'blockStart', '24']]);
   assert.equal(report.status, 'unknown');
 });

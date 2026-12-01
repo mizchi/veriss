@@ -813,3 +813,5 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - **クリティカル CSS と CLS の差分 fuzz** (`e2e/layout-fuzz-critical-shifts.spec.mjs`):
   SVG 内部と参照先の塗り、名前付きレイヤーを最初に宣言する位置、media query 内で宣言済みレイヤーを再利用したときの fold、
   フォーカス・アニメーションを含む 10 種の操作を 3 ブラウザーで照合。生成条件・観測データ・再現方法は [critical-css.md](critical-css.md#差分-fuzz-のコーパス)。
+  固定回帰 (`e2e/layout-critical-css.spec.mjs`) では、図形を持つ SVG とコメントのみの SVG の直後で、
+  `:empty` によって背景と高さが切り替わる要素の画素と位置を照合する。

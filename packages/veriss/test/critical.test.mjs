@@ -157,3 +157,14 @@ test('a paint server can inherit a value from a below-fold HTML ancestor', () =>
   assert.match(result.css, /\.palette\{color:red\}/);
   assert.equal(keptOf(result).palette, false); // the rule paints another box through the SVG reference
 });
+
+test('SVG DOM content determines :empty even though its children have no layout boxes', () => {
+  const state = 'svg:not(:empty) + .banner{height:32px;background:red}';
+  const css = '*{margin:0}svg{display:block}.banner{height:2000px}' + state + '.story{height:32px;background:blue}';
+  for (const [content, nonempty] of [['', false], ['<!--comment-->', false], ['<rect/>', true], ['<title/>', true], [' ', true], ['text', true]]) {
+    const html = page(`<svg width="24" height="24">${content}</svg><div class="banner"></div><div class="story"></div>`);
+    const r = extractCriticalCSS(html, {css});
+    assert.equal(r.css.includes(state), nonempty, content);
+    assert.equal(keptOf(r).story, nonempty, content);
+  }
+});
