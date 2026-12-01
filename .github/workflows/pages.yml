@@ -1,7 +1,4 @@
-# Publishes the rule catalog (docs/rule-catalog.md and its images) and the fuzz dashboard (/fuzz/) to GitHub Pages.
-# The catalog is built from committed files only: no install, no browser (the images are made locally by
-# tools/rule-catalog/shoot.mjs and committed). The dashboard is built from the fuzz-data branch, which fuzz.yml writes
-# once a day and then dispatches this workflow (with no fuzz-data branch yet, the page says no runs are recorded).
+# Builds the rule catalog, browser examples, and the dashboard from the daily fuzz history.
 name: pages
 on:
   push:
@@ -9,8 +6,13 @@ on:
     paths:
       - docs/rule-catalog.md
       - docs/rule-catalog/**
-      - tools/rule-catalog/build-page.mjs
-      - tools/rule-catalog/page-template.html
+      - tools/rule-catalog/**
+      - examples/browser/**
+      - packages/veriss/src/**
+      - packages/veriss/package.json
+      - package.json
+      - pnpm-workspace.yaml
+      - pnpm-lock.yaml
       - tools/fuzz-dashboard/**
       - .github/workflows/pages.yml
   workflow_dispatch:
@@ -24,9 +26,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: pnpm --filter veriss install --frozen-lockfile --ignore-scripts
       - run: node tools/rule-catalog/build-page.mjs _site
       - name: Fetch the fuzz history
         run: |

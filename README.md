@@ -6,6 +6,8 @@ Unknown is never turned into success: what the model does not cover is reported 
 
 **What it checks**: [the rule catalog](https://mizchi.github.io/veriss/) (Japanese) groups every check by role, says what can and cannot be checked, and shows each role with a detected (NG) and a corrected (OK) example as veriss judges them.
 
+[Replay an SPA navigation in the browser](https://mizchi.github.io/veriss/examples/#spa-skeleton) to compare footer movement and CLS with and without a packed skeleton at two viewport widths.
+
 ## Packages
 
 | Package | Directory | |

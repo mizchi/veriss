@@ -1,97 +1,14 @@
 <!doctype html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>veriss 検査ルール一覧</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<style>
-/* Layout: left rail of the 13 roles beside a reading column; tables scroll inside their own frame. */
-:root{
-  --bg:#f7f8fa; --surface:#ffffff; --fg:#17202b; --muted:#5a6675; --line:#dde2e9; --accent:#1f5fd6; --code-bg:#eef1f6;
-  --ok:#1a7f4b; --ok-bg:#e3f4ea; --part:#8a5a00; --part-bg:#fff1cc; --unk:#4b5563; --unk-bg:#e8eaee;
-  --spec:#2457a6; --spec-bg:#e2ecfb; --diff:#7a3fb0; --diff-bg:#f1e6fb;
-  --sans:"IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
-  --mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0f141b; --surface:#151c25; --fg:#e4e9f0; --muted:#9aa6b5; --line:#2a3441; --accent:#7aa7ff; --code-bg:#1d2632;
-  --ok:#6fd39c; --ok-bg:#17352a; --part:#f0c463; --part-bg:#3a2f12; --unk:#c2c8d0; --unk-bg:#2a313b;
-  --spec:#8fb6ff; --spec-bg:#1b2c48; --diff:#cfa3f5; --diff-bg:#2f2240; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#0f141b; --surface:#151c25; --fg:#e4e9f0; --muted:#9aa6b5; --line:#2a3441; --accent:#7aa7ff; --code-bg:#1d2632;
-  --ok:#6fd39c; --ok-bg:#17352a; --part:#f0c463; --part-bg:#3a2f12; --unk:#c2c8d0; --unk-bg:#2a313b;
-  --spec:#8fb6ff; --spec-bg:#1b2c48; --diff:#cfa3f5; --diff-bg:#2f2240; color-scheme:dark}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.75 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px;padding-block:40px 80px}
-header{grid-column:1/-1;display:grid;gap:12px}
-header .eyebrow{font:600 12px var(--mono);letter-spacing:.08em;color:var(--accent);text-transform:uppercase}
-h1{font-size:clamp(26px,4vw,36px);line-height:1.3;margin:0;text-wrap:balance}
-header p{margin:0;max-width:70ch;color:var(--muted)}
-.legend{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:4px;font-size:13px;color:var(--muted)}
-.legend span.cnt{font:600 12px var(--mono);margin-left:4px;font-variant-numeric:tabular-nums}
-.tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px}
-.tools input{font:14px var(--mono);padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);width:min(360px,100%)}
-.tools input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.tools .hits{font-size:13px;color:var(--muted)}
-nav{position:sticky;top:calc(env(safe-area-inset-top,0px) + 24px);align-self:start;display:grid;gap:2px;font-size:13px;line-height:1.5}
-nav a{color:var(--muted);text-decoration:none;padding:5px 10px;border-left:2px solid var(--line)}
-nav a:hover,nav a:focus-visible{color:var(--fg);border-left-color:var(--accent);outline:none}
-main{min-width:0}
-section{padding-top:8px;margin-bottom:48px;scroll-margin-top:16px}
-h2{font-size:21px;line-height:1.4;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line);text-wrap:balance}
-p,ul{max-width:72ch;margin:0 0 12px}
-ul{padding-left:1.2em}
-a{color:var(--accent)}
-code{font:0.86em var(--mono);background:var(--code-bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
-figure{margin:16px 0 20px}
-figure img{display:block;width:100%;max-width:900px;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
-figcaption{font-size:12px;color:var(--muted);margin-top:4px}
-.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface);margin:12px 0 20px}
-table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.6}
-table.wide{min-width:980px}
-th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
-th{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em;background:var(--code-bg);white-space:nowrap}
-tbody tr:last-child td{border-bottom:0}
-td:first-child code{white-space:normal}
-tr[hidden]{display:none}
-.v{display:inline-block;font-size:12px;font-weight:600;padding:0 8px;border-radius:999px;white-space:nowrap;margin-right:6px}
-.v-ok{color:var(--ok);background:var(--ok-bg)} .v-part{color:var(--part);background:var(--part-bg)} .v-unk{color:var(--unk);background:var(--unk-bg)}
-.v-spec{color:var(--spec);background:var(--spec-bg)} .v-diff{color:var(--diff);background:var(--diff-bg)}
-.vnote{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
-@media (max-width:860px){.wrap{grid-template-columns:minmax(0,1fr);gap:24px;padding-block:24px 60px}nav{position:static;display:flex;flex-wrap:wrap;gap:6px}nav a{border:1px solid var(--line);border-radius:999px;padding:3px 10px}}
-@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
-</style>
-</head>
-<body>
-<div class="wrap">
-<header>
-  <div class="eyebrow">veriss · static CSS × DOM checks</div>
-  <h1>veriss 検査ルール一覧</h1>
-  <p>約 420 個の検査コードを 13 の役割に分け、何が検査でき、何が検査できない(Unknown)かをまとめた。各役割の画像は、代表例の NG(検出される書き方)と OK(直した正常系)を Chromium で描き、それぞれに veriss が返した判定を並べたもの(赤い破線 = NG で指摘された箱、緑の破線 = OK の同じ箱)。</p>
-  <p>ブラウザーとの差分 fuzz の毎日の結果: <a href="fuzz/">fuzz dashboard</a>。</p>
-  <div class="legend" id="legend"></div>
-  <div class="tools"><label for="q" class="hits">コードや語で絞り込む</label><input id="q" type="search" placeholder="例: CONTRAST、表、Unknown" autocomplete="off"><span class="hits" id="hits"></span></div>
-</header>
-<nav aria-label="役割"><!--NAV--></nav>
-<main><!--BODY--></main>
-</div>
-<script>
-(() => {
-  const kinds = [['ok','検査可'],['part','一部'],['spec','仕様のみ'],['diff','差を報告'],['unk','Unknown / 拒否']];
-  document.getElementById('legend').innerHTML = kinds.map(([k, w]) => `<span><span class="v v-${k}">${w}</span><span class="cnt">${document.querySelectorAll('main .v-' + k).length} 行</span></span>`).join('');
-  const q = document.getElementById('q'), hits = document.getElementById('hits');
-  const rows = [...document.querySelectorAll('main tbody tr')];
-  const apply = () => {
-    const t = q.value.trim().toLowerCase(); let n = 0;
-    for (const r of rows) { const on = !t || r.textContent.toLowerCase().includes(t); r.hidden = !on; if (on) n++; }
-    hits.textContent = t ? `${n} 行` : '';
-  };
-  q.addEventListener('input', apply);
-})();
-</script>
-
-</body>
-</html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UI の違反パターン図鑑 · veriss</title><link rel="stylesheet" href="catalog.css"><script type="module" src="catalog.mjs"></script></head>
+<body><a class="skip" href="#patterns">本文へ</a><!--HEADER-->
+<main class="wrap">
+<div class="hero"><div><h1>UI の違反パターン図鑑<span class="period">.</span></h1>
+<p>はみ出すグリッド、読みにくい文字、動いてしまう画面。<br class="wide-only">修正前と修正後を見比べて、veriss が検出する理由を確かめる。</p></div>
+<a class="feature" href="examples/#spa-skeleton"><span class="feature-art" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><small>ブラウザー実行例</small><strong>スケルトンで CLS を防ぐ</strong></span><b aria-hidden="true">↗</b></a></div>
+<section class="lab-section" id="patterns"><h2>症状から探す</h2><noscript><p>プレビューの切り替えには JavaScript が必要です。各パターンの画像は<a href="#catalog">検査ルール一覧</a>で確認できます。</p></noscript><!--PATTERNS--></section>
+<div class="reference" id="catalog"><div class="index-head"><div><h2>検査ルール一覧</h2><p>役割別に、検出条件と検査できる範囲を確認できます。</p></div>
+<div class="search"><label for="q">コード・キーワードで検索</label><input type="search" id="q" placeholder="例：E_A11Y_CONTRAST、横スクロール" autocomplete="off"><span id="hits" role="status"></span></div></div>
+<div class="legend" id="legend"></div>
+<div class="ref-layout"><nav class="rail" aria-label="検査の役割"><!--NAV--></nav><div class="catalog-body"><!--BODY--></div></div></div>
+</main><footer class="site-foot"><a href="https://github.com/mizchi/veriss">veriss on GitHub ↗</a><a href="fuzz/">ブラウザー差分 fuzz の結果 →</a></footer></body></html>

@@ -1,5 +1,6 @@
 // Builds the web page of docs/rule-catalog.md (published to GitHub Pages by .github/workflows/pages.yml).
 //   node tools/rule-catalog/build-page.mjs <out dir>     writes <out>/index.html and <out>/img/*.png
+import {buildDemo, renderPatterns, siteHeader} from './web-examples.mjs';
 import {readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
@@ -35,7 +36,14 @@ while (i < lines.length) {
     continue;
   }
   const img = /^!\[([^\]]*)\]\(rule-catalog\/([^)]+)\)/.exec(l);
-  if (img) { out.push(`<figure><img src="img/${img[2]}" alt="${esc(img[1])}" loading="lazy"><figcaption>${esc(img[1])}</figcaption></figure>`); i++; continue; }
+  if (img) {
+    const png = readFileSync(join(docs, 'rule-catalog', img[2]));
+    // The PNG's IHDR starts with width and height. Reserve space before the lazy image loads.
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    out.push(`<figure><img src="img/${img[2]}" alt="${esc(img[1])}" loading="lazy" width="${width}" height="${height}"><figcaption>${esc(img[1])}</figcaption></figure>`);
+    i++;
+    continue;
+  }
   if (l.startsWith('- ')) { const items = []; while (i < lines.length && (lines[i].startsWith('- ') || lines[i].startsWith('  '))) { if (lines[i].startsWith('- ')) items.push(lines[i].slice(2)); else items[items.length - 1] += ' ' + lines[i].trim(); i++; } out.push(`<ul>${items.map(t => `<li>${inline(t)}</li>`).join('')}</ul>`); continue; }
   if (l.trim() === '' || l.trim() === '---') { i++; continue; }
   const para = [l]; i++; while (i < lines.length && lines[i].trim() && !/^[#|!-]/.test(lines[i])) para.push(lines[i++]);
@@ -46,5 +54,7 @@ const body = out.join('\n');
 const tpl = readFileSync(join(here, 'page-template.html'), 'utf8');
 mkdirSync(join(outDir, 'img'), {recursive: true});
 for (const f of readdirSync(join(docs, 'rule-catalog'))) if (f.endsWith('.png')) copyFileSync(join(docs, 'rule-catalog', f), join(outDir, 'img', f));
-writeFileSync(join(outDir, 'index.html'), tpl.replace('<!--NAV-->', sections.map(s => `<a href="#${s.id}">${inline(s.t)}</a>`).join('')).replace('<!--BODY-->', body));
+writeFileSync(join(outDir, 'index.html'), tpl.replace('<!--HEADER-->', siteHeader('')).replace('<!--PATTERNS-->', renderPatterns(sections)).replace('<!--NAV-->', sections.map(s => `<a href="#${s.id}">${inline(s.t)}</a>`).join('')).replace('<!--BODY-->', body));
+for (const f of ['catalog.css', 'catalog.mjs', 'fit.mjs']) copyFileSync(join(here, f), join(outDir, f));
+buildDemo(outDir);
 console.log(`${outDir}/index.html: ${sections.length} sections`);
