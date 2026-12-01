@@ -71,3 +71,45 @@ test('replays the packed route twice and measures the footer in independent fram
   await page.setViewportSize({width: 360, height: 780});
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
+
+test('station tuning keeps the controls still through every keyframe and respects reduced motion', async ({page}) => {
+  test.slow(); // Three finite tuning animations at each width, in real time.
+  for (const [width, height] of [[360, 800], [760, 760], [1280, 900]]) {
+    await page.setViewportSize({width, height});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.goto(url + 'examples/signal/');
+    const status = page.locator('#status');
+    await expect(status).toContainText('SILT 受信完了');
+    // A scripted activation avoids the recent-input exclusion in native CLS.
+    for (const band of ['tide','halo','silt']) {
+      const button = page.locator('[data-station="' + band + '"]');
+      await button.evaluate(el => el.click());
+      const running = await page.locator('#receiver').evaluate(el => el.getAnimations({subtree:true}).map(a => a.animationName).sort());
+      expect(running).toEqual(['acquire','carrier','sweep']);
+      await expect(status).toContainText(band.toUpperCase() + ' 受信完了');
+      await expect(button).toHaveAttribute('aria-pressed','true');
+      await expect(page.locator('#drift')).toHaveText('0');
+      const supported = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
+      await expect(page.locator('#cls')).toHaveText(supported ? '0.0000' : '未対応');
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.locator('#replay').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#status')).toContainText('モーション軽減');
+  expect(await page.locator('#receiver').evaluate(el => el.getAnimations({subtree:true}).length)).toBe(0);
+});
+
+test('the live meter catches a deliberately shifted control without a user-input exemption', async ({page}) => {
+  await page.goto(url + 'examples/signal/');
+  await expect(page.locator('#status')).toContainText('受信完了');
+  await page.addStyleTag({content: '#receiver[data-channel="halo"] + .console {position:relative;top:24px}'});
+  await page.locator('[data-station="halo"]').evaluate(el => el.click());
+  await expect(page.locator('#status')).toContainText('操作部の変位を検出');
+  expect(Number(await page.locator('#drift').textContent())).toBeGreaterThanOrEqual(24);
+  if (await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'))) {
+    await expect(page.locator('#status')).toContainText('CLS 予算超過');
+    expect(Number(await page.locator('#cls').textContent())).toBeGreaterThan(0);
+  }
+});

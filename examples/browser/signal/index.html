@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#171916">
+  <title>NIGHT RELAY · CSS モーション実験室 · veriss</title>
+  <link rel="stylesheet" href="station.css">
+  <link rel="stylesheet" href="motion.css">
+  <script type="module" src="signal.mjs"></script>
+</head>
+<body>
+<header class="mast">
+  <div class="shell mast-inner"><a class="brand" href="../../"><i aria-hidden="true"></i>veriss <span>/ Motion Lab</span></a><a class="back" href="../../#patterns">違反パターン図鑑 <b aria-hidden="true">↗</b></a></div>
+</header>
+<main class="shell">
+  <div class="station">
+    <section id="receiver" aria-labelledby="title" data-channel="silt" data-anchor>
+      <div class="sky" aria-hidden="true">
+        <i class="sun"></i><i class="ridge distant"></i><i class="ridge near"></i>
+        <div class="antenna">
+          <i class="legs"></i><i class="pivot"></i>
+          <div class="dish"><div class="reflector fx-carrier"><i class="bowl"></i><i class="feed"></i><i class="horn"></i></div></div>
+        </div>
+        <i class="fx-acquire"></i><i class="fx-sweep"></i>
+      </div>
+      <div class="poster-copy"><p class="station-label">夜間電波観測局</p><h1 id="title" lang="en">NIGHT<br>RELAY<span>.</span></h1></div>
+      <div class="frequency"><span class="light"></span><span>FM</span> <strong id="frequency">87.6</strong> MHz</div>
+      <div class="dial" aria-hidden="true"><i></i></div>
+    </section>
+    <section class="console" aria-labelledby="channels" data-anchor>
+      <div class="console-heading"><span class="eyebrow">RECEIVER CONTROL</span><h2 id="channels">受信チャンネル</h2><p>周波数を選んで、観測局からの信号を受信。</p></div>
+      <div class="channels" aria-label="受信チャンネル">
+        <button type="button" data-station="silt" aria-pressed="true" data-anchor><i class="icon dunes" aria-hidden="true"></i><span><strong lang="en">SILT</strong><small>砂丘局</small></span><span class="channel-freq">87.6 <small>MHz</small></span></button>
+        <button type="button" data-station="tide" aria-pressed="false" data-anchor><i class="icon tide" aria-hidden="true"></i><span><strong lang="en">TIDE</strong><small>海峡局</small></span><span class="channel-freq">92.4 <small>MHz</small></span></button>
+        <button type="button" data-station="halo" aria-pressed="false" data-anchor><i class="icon halo" aria-hidden="true"></i><span><strong lang="en">HALO</strong><small>軌道局</small></span><span class="channel-freq">104.8 <small>MHz</small></span></button>
+      </div>
+      <button type="button" id="replay" data-anchor><span aria-hidden="true">↻</span> 受信演出を再生</button>
+    </section>
+  </div>
+  <section class="telemetry" aria-labelledby="checks" data-anchor>
+    <div class="meter-head"><span class="eyebrow">MOTION CHECK</span><h2 id="checks">揺れを測る</h2></div>
+    <dl><div><dt>静的検査</dt><dd><!--CHECKED--> <small>keyframes 検証済み</small></dd></div>
+    <div><dt>ページの CLS</dt><dd id="cls">—</dd></div>
+    <div><dt>操作部の最大変位</dt><dd><span id="drift">—</span> <small>px</small></dd></div></dl>
+  </section>
+  <p id="status" role="status">計測を準備中</p>
+  <details><summary>何を保証しているか</summary>
+    <p>配信するキーフレームをビルド時に veriss で後続要素のある配置に適用し、幅 320〜1920 CSS px で検証します。演出が変更できるのは装飾レイヤーの transform と opacity のみです。観測局の絵は固定領域内にクリップします。</p>
+    <p>CLS はこのページを開いてからの累積値です。操作直後の移動は CLS の対象外になりうるため、演出中は画面と操作部の位置・寸法も毎フレーム照合します。端末の「視差効果を減らす」が有効な場合は即時に切り替えます。</p>
+    <a href="../../#8-レイアウトシフトとアニメーション">レイアウトシフトの検査ルール →</a>
+  </details>
+  <noscript>チャンネル切り替えと実測には JavaScript を有効にしてください。</noscript>
+</main>
+</body>
+</html>

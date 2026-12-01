@@ -1,0 +1,17 @@
+@keyframes acquire {
+  from { transform: scale(.44); opacity: 0.2; }
+  65% { opacity: .86; }
+  to { transform: scale(1.36); opacity: 0; }
+}
+
+@keyframes sweep {
+  from { transform: translateX(-115%) skewX(-24deg); opacity: 0; }
+  30% { opacity: .42; }
+  to { transform: translateX(260%) skewX(-24deg); opacity: 0; }
+}
+
+@keyframes carrier {
+  from { transform: rotate(-32deg); }
+  72% { transform: rotate(4deg); }
+  to { transform: rotate(0deg); }
+}
