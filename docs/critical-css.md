@@ -50,7 +50,7 @@ const r = extractCriticalCSS(html, {css, textMetrics: await loadTextMetrics({fon
 - 残した要素の祖先も残す
 - 規則は丸ごと残すか外すか。どれかのセレクタが残した要素に当たりうるなら残す(`:hover` などの状態や擬似要素は、当たるものとして
   数える)。解析が読めないセレクタと、入れ子の CSS は残す
-- `@media`・`@supports`・`@container`・`@layer {…}` は中身ごとに分け、残る規則がなければ外す。`@font-face`・`@keyframes`・`@property`
+- `@media`・`@supports`・`@container`・`@layer {…}` は中身ごとに分ける。中身が空でも名前付きレイヤーのブロックは順序を定めるので残す。`@font-face`・`@keyframes`・`@property`
   などのほかの at-rule は残す
 
 ## 確かめたこと
@@ -130,7 +130,33 @@ try {
   要素が報告されないシフトもスコアに数える。`line` は実際の DOM に `data-src-line` がある場合に返す。
   `assertBudget` が失敗すると、例外の `cause` から最大の窓で最も寄与した 1 回のシフトを読める。
 - `contract` は最も近い `data-noshift` の名前。動いた要素自身にその名前があり、解析結果と実 DOM の双方で一意なら
-  `target` から hover・animation・carousel の静的な候補をたどれる。候補には解析した profile が付く。
+  `target` から hover・focus・animation・carousel の静的な候補をたどれる。候補には解析した profile が付く。
   子孫だけの移動や、名前が重複するコンポーネントに親の違反を割り当てることはしない。
   契約がないページでも、スコアと動いた要素は取得できる。
 - API がない環境では `supported === false`、`cls === null` となり、`assertBudget` は計測不能を例外で返す。
+
+## 差分 fuzz のコーパス
+
+[観測データ (JSONL、gzip)](../evals/results/critical-shifts/observations.jsonl.gz)。
+seed 1・7 × 3 系統 × 各 80 入力を、Linux の Chromium 156.0.8078.4、Firefox 157.0、WebKit 27.2 で照合した。
+1 行は 1 入力を 1 ブラウザーで測った結果で、HTML・CSS・viewport・操作・静的判定も含む。seed と index で入力を再生成できる。
+
+| 系統 | 変化させるもの | 照合 |
+|---|---|---|
+| `paint` | 直接描く図形、グループ、別の SVG の `<use>` 参照、グラデーション、画面外の祖先から継承する色。通常・入れ子・条件付きレイヤー、通常宣言と `!important` | 元の CSS と抽出後の初期表示を画素で比較。塗り規則を外した対照も描く。SVG の参照元の祖先を条件にしたセレクタでは、対照との差にブラウザー差があった |
+| `layer` | 事前宣言した 2 層の順序と優先度、幅・高さの min/max 条件の境界 ±1px | 実測した次の要素の上端が画面内に入るかと抽出判定を比較し、初期表示の画素も照合 |
+| `shift` | block・grid・縦 flex、hover・focus・focus-visible・focus-within・Tab・クリック・サイズ変更・挿入・カルーセル・キーフレーム。高さ・padding・border・margin・outline・背景色・transform・opacity、media の有効・無効 | 全ブラウザーで移動量を測定。静的なトリガーを持つ状態は候補の有無を照合。Chromium では入力除外、スコアの有無、動いた要素への帰属も照合。アニメーションは終了時の位置を測る |
+
+`0702a15` と同じ入力で比べると、`layer` の 160 入力はすべて Unknown から verified になった。
+対象はトップレベルで順序が決まった単純な名前のレイヤーを、直下の media query 内で通常の style rule に再利用する場合。
+`shift` では後続要素に結び付く候補がフォーカス 35 入力、アニメーション 8 入力増えた。
+フォーカスの候補は `accessibility: true` のときに得られる。キーやクリック直後の移動は静的な候補になっても実測 CLS には加算されない。
+アニメーションの点滅が判定できない場合、ページの判定は Unknown のままで、比較できた矩形の移動だけをあわせて報告する。
+
+```sh
+FUZZ_SEED=7 FUZZ_FIRST=0 FUZZ_CASES=80 pnpm exec playwright test \
+  -c playwright.layout.config.mjs e2e/layout-fuzz-critical-shifts.spec.mjs --project chromium
+```
+
+1 入力だけの追試は `FUZZ_FIRST=<index> FUZZ_CASES=1` と `-g 'CLS: shift'` などで行う。
+実行ごとに Playwright の出力先の各テストディレクトリに `cases.jsonl` ができる。PR の CI (`FUZZ_CASES=0`) は固定の小さな組を実行する。

@@ -202,3 +202,11 @@ test('a scroll-driven layout animation is checked over its whole progress, with 
   // A named timeline (scroll-timeline-name on some scroller) is not modeled.
   assert.equal(run('@keyframes grow{to{height:80px}}.a{animation:grow linear both}.page .a{animation-timeline:--list}').status, 'unknown');
 });
+
+test('undecided flash colours preserve the independent geometry result', () => {
+  const css = base + '@keyframes grow{to{height:64px}}.a{animation:grow 1s linear 60s forwards}';
+  const report = analyzeHTML(html, {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 600, max: 600}}, accessibility: true});
+  assert.ok(report.diagnostics.some(d => d.code === 'U_A11Y_FLASH'));
+  assert.ok(shifts(report).some(d => d.box === '.b' && d.delta === '24'));
+  assert.equal(report.status, 'unknown');
+});

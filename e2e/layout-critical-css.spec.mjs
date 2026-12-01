@@ -9,6 +9,9 @@ import {extractCriticalCSS} from '../packages/veriss/src/critical.mjs';
 
 const doc = body => `<!doctype html><html lang="en"><body>${body}</body></html>`;
 const pages = {
+  svgGradient: {html: doc('<svg width="12" height="12"><rect/></svg><div class="gap"></div><footer class="foot"></footer>'),
+    css: '*{margin:0}svg{display:block}.gap{height:1200px}.foot{height:200px}body:has(rect){background:linear-gradient(red,blue)}.absent{height:5px}'},
+
   landing: {html: doc('<header class="site"><nav class="nav"></nav></header><section class="hero"></section><section class="features"><div class="card"></div><div class="card"></div></section><section class="quote"></section><footer class="foot"><div class="cols"></div></footer>'),
     css: '*{margin:0}body{background:#fff}.site{height:64px;background:#123}.nav{height:64px;margin:0 16px;background:#246}.hero{height:420px;background:#eef}.features{padding:24px;background:#fafafa}.card{height:240px;margin-bottom:24px;background:#ddd;border-radius:8px}.card:hover{background:#ccc}.quote{height:500px;background:#fee}.foot{height:300px;background:#222}.cols{height:120px;margin:40px;background:#444}@media (min-width:1263px){.hero{height:560px}.features{padding:48px 120px}.foot{height:200px}}'},
   articles: {html: doc(`<header class="bar"></header><main class="list">${Array.from({length: 8}, () => '<article class="post"><div class="thumb"></div></article>').join('')}</main><section class="comments"><div class="comment"></div><div class="comment"></div></section>`),

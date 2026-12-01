@@ -849,6 +849,7 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
   // Findings of the syntax stage, one shape: { code, ...data } (ADR-0016 M3). The rules/syntax-notes.mjs catalog words them.
   const notes = [], note = (code, data) => { notes.push({ code, ...data }); }, notesOf = code => notes.filter(n => n.code === code);
   const dependentDeclarations = [], markerSizing = [], firstPseudo = [], radiusRules = [], contentRules = [], userSelectNone = [], rules = [], layers = [], keyframes = new Set(), keyframeRules = new Map(), declaredProperties = new Set(), transitionedCustom = [], keyframeFrames = new Map(), fontFaces = [], registered = new Map(), defaultNamespace = [], startingRules = [], unreadContainers = [];
+  const topLevelLayers = new Set();
   const layerIndex = name => { if (!layers.includes(name)) layers.push(name); return layers.indexOf(name); };
   let count = 0, scope = null;
   const reportedMediaEm = new Set();
@@ -868,9 +869,19 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
       }
       if (!(node.type === 'atrule' && (node.name.toLowerCase() === 'charset' || (node.name.toLowerCase() === 'layer' && !node.nodes)))) ruleSeen = true;
       if (node.type === 'atrule' && node.name.toLowerCase() === 'layer') {
-        if (layer !== null || contexts.length) { problem('U_LAYOUT_LAYER', 'Nested or conditional layer declarations are outside the subset', node.source.start.line); continue; }
         const names = node.params.trim() ? postcss.list.comma(node.params) : [];
         if (names.some(name => !/^[a-zA-Z_][\w-]*$/.test(name)) || (node.nodes && names.length > 1) || (!node.nodes && !names.length)) { problem('U_LAYOUT_LAYER', 'Use flat named layers or anonymous blocks', node.source.start.line); continue; }
+        // Reopening a top-level layer cannot change its precedence when the query flips.
+        // Restrict this case to ordinary style rules; conditional definitions need their own model.
+        if (layer !== null || contexts.length) {
+          const reopen = layer === null && depth === 1 && node.parent?.name?.toLowerCase() === 'media' &&
+            names.length === 1 && topLevelLayers.has(names[0]) && node.nodes?.every(n =>
+              n.type === 'comment' || (n.type === 'rule' && n.nodes.every(d => d.type === 'decl' || d.type === 'comment')));
+          if (!reopen) { problem('U_LAYOUT_LAYER', 'Nested or conditional layer declarations are outside the subset', node.source.start.line); continue; }
+        }
+        if (depth === 0) for (const name of names) {
+          if (!/^(?:initial|inherit|unset|revert|revert-layer|revert-rule|default)$/i.test(name)) topLevelLayers.add(name);
+        }
         const indices = names.map(layerIndex);
         if (node.nodes) visit(node.nodes, contexts, indices[0] ?? layerIndex(`@anonymous:${layers.length}`), filename, depth + 1, preferences);
         continue;
@@ -898,7 +909,7 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
       if (node.type === 'atrule' && /^(?:-webkit-)?keyframes$/i.test(node.name)) {
         const name = node.params.trim().replace(/^["']|["']$/g, ''); keyframes.add(name);
         // F135: an unconditional, unprefixed @keyframes of a name already defined replaces it whole (frames are not merged).
-        // Unconditional: at the top, or directly in a layer block (layers are flat; a conditional one is Unknown above).
+        // Unconditional: at the top, or directly in a layer block (layers are flat; conditional definitions are Unknown above).
         if (contexts.length === 0 && depth === (layer !== null ? 1 : 0) && node.name === 'keyframes') { const animated = new Set(); node.walkDecls(d => { if (d.prop.toLowerCase() !== 'animation-timing-function') animated.add(d.prop.toLowerCase()); });
           keyframeRules.set(name, [...(keyframeRules.get(name) ?? []), { animated, layer, file: filename, line: node.source.start.line }]); }
         // The paint of each frame (for the flash rule): offsets with their background-color and opacity.

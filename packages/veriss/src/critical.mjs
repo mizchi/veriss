@@ -47,22 +47,38 @@ const mayStartAboveFold = row => !row.rect || verticesOf(row).some(([w, h]) => s
 const blockLevel = new Set(['block', 'flow-root', 'list-item']);
 const startAligned = new Set(['normal', 'start', 'flex-start', 'stretch', 'baseline', 'first baseline', 'safe start']);
 
-// Text leaves (elements whose only children are text) get a marker class, so a contract can size them.
-function markTextLeaves(html) {
+// Mark text leaves for sizing contracts and collect the selector subjects used by SVG paint.
+function prepareDocument(html) {
   const document = parse(/^\s*<!doctype/i.test(html) ? html : `<!doctype html>${html}`);
   const leaves = [];
-  const visit = node => {
-    for (const child of node.childNodes ?? []) if (child.tagName) visit(child);
-    if (!node.tagName || ['html', 'head', 'body', 'script', 'style', 'template', 'textarea', 'title'].includes(node.tagName)) return;
+  // htmlBoxTree models SVG as a replaced box. Index possible selector subjects inside it, including
+  // defs outside the first view that an in-view <use> or paint server can reference.
+  const svg = {tag: new Set(), id: new Set(), class: new Set()};
+  const visit = (node, inSVG = false) => {
+    let svgPaint = inSVG || node.tagName === 'svg';
+    for (const child of node.childNodes ?? []) if (child.tagName) {
+      if (visit(child, inSVG || node.tagName === 'svg')) svgPaint = true;
+    }
+    // Include SVG ancestors as well: inherited colour or a custom property can paint a
+    // referenced gradient even when the element that defines it is below the fold.
+    if (svgPaint && node.tagName) {
+      svg.tag.add(node.tagName.toLowerCase());
+      for (const {name, value} of node.attrs) {
+        if (name === 'class') for (const c of value.split(/\s+/)) svg.class.add(c);
+        if (name === 'id') svg.id.add(value);
+      }
+    }
+    if (!node.tagName || ['html', 'head', 'body', 'script', 'style', 'template', 'textarea', 'title'].includes(node.tagName)) return svgPaint;
     const kids = node.childNodes ?? [];
-    if (!kids.length || !kids.every(k => k.nodeName === '#text') || !kids.some(k => k.value.trim())) return;
+    if (!kids.length || !kids.every(k => k.nodeName === '#text') || !kids.some(k => k.value.trim())) return svgPaint;
     const marker = `__vtext${leaves.length}`, attrs = node.attrs, cls = attrs.find(a => a.name === 'class');
     if (cls) cls.value = `${cls.value} ${marker}`.trim(); else attrs.push({name: 'class', value: marker});
     const has = name => attrs.some(a => a.name === name);
     leaves.push({marker, free: has('data-text-free') || has('data-text-max-length') || kids.some(k => k.value.includes('…'))});
+    return svgPaint;
   };
   visit(document);
-  return {html: serialize(document), leaves};
+  return {html: serialize(document), leaves, svg};
 }
 // A contract for a measured text leaf (the same reading of the computed font as the adapters' measuredContract).
 function measured(facts, textMetrics, fonts) {
@@ -80,7 +96,7 @@ const paintsByHeight = /background(?:-image)?\s*:[^;]*(?:url\(|gradient\()|mask(
 export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, explain = false, name = 'page', textMetrics, fonts, ...options} = {}) {
   if (typeof css !== 'string') throw new TypeError('css is required');
   // Text leaves: measured with the fonts (a first analysis reports each one's computed font), free strings at 0 x 0.
-  const {html, leaves} = markTextLeaves(source);
+  const {html, leaves, svg} = prepareDocument(source);
   const boxes = {...(options.boxes ?? {})}, texts = [];
   const empty = {minInlineSize: 0, intrinsicBlockSize: 0};
   if (leaves.length) {
@@ -106,13 +122,23 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, e
   const sheet = postcss.parse(css);
   // Rules that may paint an element by its height (a background image or gradient sizes with the element's box).
   const selectors = new Map();
+  function selectorFor(source) {
+    if (!selectors.has(source)) {
+      try { selectors.set(source, compileSelector(source)); } catch { selectors.set(source, null); }
+    }
+    return selectors.get(source);
+  }
+  // Only a missing required tag, ID or class rules out a match in the omitted subtree. :has()
+  // can also select an HTML ancestor or sibling through a descendant inside SVG.
+  const mayUseSVG = rule => svg.tag.size > 0 && rule.selectors.some(source => {
+    const sel = selectorFor(source);
+    return !sel || /:has\(/i.test(source) || !sel.parts.some(p =>
+      ['tag', 'id', 'class'].includes(p.kind) && p.value !== '*' && !svg[p.kind].has(p.value));
+  });
   const ruleMatch = (rule, box) => {
     let uncertain = false;
     for (const source of rule.selectors) {
-      if (!selectors.has(source)) {
-        try { selectors.set(source, compileSelector(source)); } catch { selectors.set(source, null); }
-      }
-      const sel = selectors.get(source);
+      const sel = selectorFor(source);
       if (!sel) { uncertain = true; continue; }
       const state = new Set([sel.state, sel.pseudoElement && `::${sel.pseudoElement}`].filter(Boolean));
       try { if (matches(sel, box, state)) return true; } catch { uncertain = true; }
@@ -120,7 +146,8 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, e
     return uncertain ? null : false;
   };
   const styleRules = []; sheet.walkRules(rule => { if (rule.parent?.type !== 'atrule' || !/^(?:keyframes|-webkit-keyframes|font-face|page)$/i.test(rule.parent.name)) styleRules.push(rule); });
-  const paintsBelow = box => styleRules.some(rule => paintsByHeight.test(rule.toString()) && ruleMatch(rule, box) !== false);
+  const paintsBelow = box => styleRules.some(rule => paintsByHeight.test(rule.toString()) &&
+    (ruleMatch(rule, box) !== false || (svg.tag.size && /:has\(/i.test(rule.selector))));
 
   const critical = new Map(), profileResults = [];
   const contracts = new Map();
@@ -132,10 +159,10 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, e
   for (const profile of profiles) {
     const scrollbars = profile.viewportUnits && viewportUnit.test(css) ? [...(profile.scrollbars ?? []), ...profile.viewportUnits] : profile.scrollbars ?? options.scrollbars;
     const report = analyzeHTML(html, {...options, name, css, viewport: profile.viewport, scrollbars, ...(Object.keys(boxes).length ? {boxes} : {})});
-    if (contracts.size) for (const d of report.diagnostics) {
+    if (contracts.size) for (const d of [...report.diagnostics, ...(report.layoutWarnings ?? [])]) {
       const target = contracts.get(d.path);
-      const triggerPath = d.hoveredPath ?? d.animatedPath ?? d.carouselPath;
-      if (target && triggerPath && ['E_LAYOUT_HOVER_SHIFT', 'E_LAYOUT_ANIMATION_SHIFT', 'E_LAYOUT_CAROUSEL_SHIFT'].includes(d.code)) {
+      const triggerPath = d.hoveredPath ?? d.animatedPath ?? d.carouselPath ?? d.focusedPath;
+      if (target && triggerPath && ['E_LAYOUT_HOVER_SHIFT', 'E_LAYOUT_ANIMATION_SHIFT', 'E_LAYOUT_CAROUSEL_SHIFT', 'W_LAYOUT_FOCUS_SHIFT'].includes(d.code)) {
         target.candidates.push({profile: profile.name, code: d.code, triggerPath, message: d.message});
       }
     }
@@ -173,13 +200,19 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, e
       if (node.type === 'atrule' && group.test(node.name) && node.nodes) {
         const first = node.clone({nodes: []}), later = node.clone({nodes: []});
         partition(node, first, later, explain ? [...context, atRule(node)] : context);
-        if (first.nodes.length) criticalSheet.append(first);
+        // Even an empty named layer establishes the precedence of later blocks with that name.
+        const reservesLayer = node.name.toLowerCase() === 'layer' && node.params.trim() !== '';
+        if (first.nodes.length || reservesLayer) criticalSheet.append(first);
+        if (explain && reservesLayer && !first.nodes.length) {
+          const {line, column} = node.source.start;
+          rules.push({rule: atRule(node), line, column, context, paths: null});
+        }
         if (later.nodes.length) restSheet.append(later);
         continue;
       }
       let keep = true, paths = null;
       if (node.type === 'rule') {
-        if (!node.nodes.some(n => n.type === 'rule' || n.type === 'atrule')) {
+        if (!mayUseSVG(node) && !node.nodes.some(n => n.type === 'rule' || n.type === 'atrule')) {
           if (explain) {
             const hits = criticalBoxes.map(box => ruleMatch(node, box));
             keep = hits.some(hit => hit !== false);

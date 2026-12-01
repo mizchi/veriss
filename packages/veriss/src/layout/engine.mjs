@@ -4562,7 +4562,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // never shift, measured): the page is laid out at each keyframe's declarations, and any box whose layout start
   // moves where the animation runs is reported. Frames between keyframes are not enumerated: a shift at a keyframe
   // is a shift every iteration (an infinite animation shifts every frame; docs/cls-evaluation.md).
-  if (pristine && relayout === undefined && !options.$animationFrame && !options.$slideVariant && animated.length && !diagnostics.some(d => d.severity === 'unknown')) {
+  // Undecided keyframe colours still leave the rectangle comparison available. Keep the flash
+  // diagnostic (and overall Unknown); all other unknowns still block the comparison.
+  const blocksAnimationLayout = d => d.severity === 'unknown' && d.code !== 'U_A11Y_FLASH';
+  if (laidOut && pristine && relayout === undefined && !options.$animationFrame && !options.$slideVariant && animated.length && !diagnostics.some(blocksAnimationLayout)) {
     const r = v => { const [n, d = '1'] = String(v ?? '0').split('/'); return div(q(n), q(d)); };
     const at = (a, w, h) => add(add(r(a.constant), mul(r(a.coefficient), w)), mul(r(a.heightCoefficient), h));
     const rect = row => row.layoutRect !== undefined ? row.layoutRect : row.rect;
@@ -4622,8 +4625,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // A dynamic value in a keyframe that wins there: the frame's layout depends on a value nobody declared.
         for (const d of moved.diagnostics.filter(d => d.code === 'E_LAYOUT_DYNAMIC_VALUE'))
           if (!diagnostics.some(x => x.code === d.code && x.path === d.path && (x.message === d.message || x.message === `${d.message} (at keyframe ${label})`))) diagnostics.push({ ...d, message: `${d.message} (at keyframe ${label})`, animationFrame: { animation: entry.name, offset: frame.offset } });
-        if (moved.status === 'unknown') { diagnostics.push({ code: 'U_LAYOUT_ANIMATION_SHIFT', severity: 'unknown', message: `${entry.box.label}: the layout at keyframe ${label} is not decided (${moved.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: entry.box.label, path: entry.box.path }); continue; }
-        if (moved.status !== 'unknown') states.push({ offset: frame.offset, sizes: moved.sizes }); else complete = false;
+        const blocker = moved.diagnostics.find(blocksAnimationLayout);
+        if (blocker || (moved.status === 'unknown' && !moved.sizes?.length)) {
+          complete = false;
+          diagnostics.push({ code: 'U_LAYOUT_ANIMATION_SHIFT', severity: 'unknown', message: `${entry.box.label}: the layout at keyframe ${label} is not decided (${blocker?.message ?? 'no boxes'})`, box: entry.box.label, path: entry.box.path });
+          continue;
+        }
+        if (!moved.sizes?.length) { complete = false; continue; }
+        states.push({ offset: frame.offset, sizes: moved.sizes });
         const undecided = [...sizes, ...moved.sizes].find(row => !rect(row) || !row.$shown?.region);
         if (undecided) { diagnostics.push({ code: 'U_LAYOUT_ANIMATION_SHIFT', severity: 'unknown', message: `${entry.box.label}: the layout of ${undecided.box} at keyframe ${label} cannot be compared (it has no layout rectangle)`, box: entry.box.label, path: entry.box.path }); continue; }
         for (const row of sizes) for (const other of moved.sizes.filter(o => o.path === row.path)) {
