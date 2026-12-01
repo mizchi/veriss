@@ -1,8 +1,10 @@
 import {test, expect} from '@playwright/test';
 import {readFile, writeFile} from 'node:fs/promises';
-import {generateSkeleton} from '../packages/veriss/src/skeleton.mjs';
+import {generateSkeleton, packSkeleton} from '../packages/veriss/src/skeleton.mjs';
 
 const runtime = await readFile(new URL('../packages/veriss/src/runtime.mjs', import.meta.url), 'utf8');
+const codecModules = await Promise.all(['skeleton-unpack.mjs', 'skeleton-vocabulary.mjs'].map(async name =>
+  [name, await readFile(new URL('../packages/veriss/src/' + name, import.meta.url), 'utf8')]));
 const content = '<section class="cards"><div class="hero" data-skeleton></div><div class="summary" data-skeleton></div></section>';
 const css = '*{box-sizing:border-box;margin:0}.cards{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}' +
   '.hero{height:20vw;background:#8ac}.summary{height:52px;background:#9a8}' +
@@ -13,6 +15,9 @@ const sheet = css + 'header{height:34px}#footer{height:100px;background:#758}bod
 const plan = generateSkeleton(shell, {css: sheet, viewport});
 
 async function openRoute(page) {
+  for (const [name, body] of codecModules) {
+    await page.route('http://skeleton.test/' + name, r => r.fulfill({contentType: 'text/javascript', body}));
+  }
   await page.route('http://skeleton.test/runtime.mjs', r => r.fulfill({contentType: 'text/javascript', body: runtime}));
   await page.route('http://skeleton.test/', r => r.fulfill({contentType: 'text/html', body:
     `<!doctype html><html lang="en"><head><style>${sheet}</style></head><body><header></header><main data-skeleton-outlet></main></body></html>`}));
@@ -36,8 +41,11 @@ test('responsive geometry reserves the route and prevents the footer shift on SP
     await page.evaluate(async ({reserved, plan}) => {
       const {applySkeleton, observeLayoutShifts} = await import('/runtime.mjs');
       window.monitor = observeLayoutShifts();
-      if (reserved) window.loading = applySkeleton(document.querySelector('main'), plan, {nonce: 'route'});
-    }, {reserved, plan});
+      if (reserved) {
+        const {unpackSkeleton} = await import('/skeleton-unpack.mjs');
+        window.loading = applySkeleton(document.querySelector('main'), unpackSkeleton(plan), {nonce: 'route'});
+      }
+    }, {reserved, plan: packSkeleton(plan)});
     await page.evaluate(appendFooter);
     await painted(page);
     const top = () => page.locator('footer').evaluate(el => el.getBoundingClientRect().top);
@@ -126,10 +134,11 @@ test('seeded responsive grids retain card and footer geometry', async ({page}, i
     const expected = await rectangles(page.locator('[data-skeleton]'));
     const footerTop = () => page.locator('footer').evaluate(el => el.getBoundingClientRect().top);
     const top = await footerTop();
-    await page.evaluate(async plan => {
+    await page.evaluate(async packed => {
       const {applySkeleton} = await import('/runtime.mjs');
-      applySkeleton(document.querySelector('main'), plan);
-    }, plan);
+      const {unpackSkeleton} = await import('/skeleton-unpack.mjs');
+      applySkeleton(document.querySelector('main'), unpackSkeleton(packed));
+    }, packSkeleton(plan));
     const actual = await rectangles(page.locator('main i'));
     expect(actual, 'case ' + i).toHaveLength(expected.length);
     const cardDelta = Math.max(...expected.flatMap((r, j) => r.map((v, k) => Math.abs(actual[j][k] - v))));
@@ -169,4 +178,34 @@ test('a shell that changes height through :has cannot keep its footer still', as
   await page.locator('.hero').evaluate(el => { el.className = ''; el.style.height = '100px'; });
   expect(await top()).toBe(120);
   expect(generateSkeleton(shell, {css, viewport}).status).toBe('unknown');
+});
+
+test('compact grid selectors retain responsive overrides and the viewport bounds', async ({page}) => {
+  const html = '<main><section>' + '<div data-skeleton></div>'.repeat(12) + '</section></main>';
+  const css = '*{margin:0}section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}section>div{height:30px}' +
+    '@media(min-width:500px){section>div:nth-child(3n){height:60px}}' +
+    '@media(min-width:700px){section>div:nth-child(3n){height:80px}}';
+  const plan = generateSkeleton(html, {css, viewport});
+  expect(plan.status).toBe('ready');
+  await openRoute(page);
+  for (const width of [319, 499, 500, 699, 700]) {
+    await page.setViewportSize({width, height: 700});
+    await page.setContent(html);
+    await page.addStyleTag({content: css});
+    const expected = await rectangles(page.locator('[data-skeleton]'));
+    const originalHeight = await page.locator('main').evaluate(el => el.offsetHeight);
+    await page.evaluate(async packed => {
+      const {applySkeleton} = await import('/runtime.mjs');
+      const {unpackSkeleton} = await import('/skeleton-unpack.mjs');
+      applySkeleton(document.querySelector('main'), unpackSkeleton(packed));
+    }, packSkeleton(plan));
+    expect(await page.locator('main').evaluate(el => el.offsetHeight)).toBe(width < viewport.min ? 0 : originalHeight);
+    if (width >= viewport.min) {
+      const actual = await rectangles(page.locator('main i'));
+      expect(actual).toHaveLength(expected.length);
+      for (const [i, rect] of actual.entries()) for (const [j, v] of rect.entries()) {
+        expect(Math.abs(v - expected[i][j]), `width ${width}, card ${i}`).toBeLessThan(0.125);
+      }
+    }
+  }
 });

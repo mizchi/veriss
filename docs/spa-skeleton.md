@@ -7,7 +7,7 @@ SPA はこの小さなプランを最初の描画で適用し、データとル�
 
 ```js
 import {writeFile} from 'node:fs/promises';
-import {generateSkeleton} from 'veriss/skeleton';
+import {generateSkeleton, packSkeleton} from 'veriss/skeleton';
 
 const route = '<main><section class="hero" data-skeleton></section><section class="results" data-skeleton></section></main>';
 const css = '*{margin:0}.hero{height:20vw}.results{height:52px}@media(min-width:600px){.results{height:100px}}';
@@ -15,7 +15,7 @@ const plan = generateSkeleton(route, {
   css, viewport: {min: 320, max: 1440, height: {min: 320, max: 1000}},
 });
 if (plan.status === 'unknown') throw new Error(plan.reasons.join(', '));
-await writeFile('route-skeleton.json', JSON.stringify(plan));
+await writeFile('route-skeleton.json', JSON.stringify(packSkeleton(plan)));
 ```
 
 入力は、SPA が中身を入れ替える要素（outlet）をルートにした断片。ヘッダーの高さや兄弟セレクタが効く画面では、最終状態の HTML 文書を渡し、
@@ -28,12 +28,13 @@ CSS には最終コンテンツの文字列、画像 URL、アプリのセレク
 
 ```js
 import {applySkeleton, observeLayoutShifts} from 'veriss/runtime';
-import plan from './route-skeleton.json' with {type: 'json'};
+import {unpackSkeleton} from 'veriss/skeleton/compact';
+import packed from './route-skeleton.json' with {type: 'json'};
 
 // シェルの最初の描画で同期的に実行する。ルートを fetch する前に後続要素の位置が決まる。
 const outlet = document.querySelector('main');
 const monitor = observeLayoutShifts();
-const loading = applySkeleton(outlet, plan);
+const loading = applySkeleton(outlet, unpackSkeleton(packed));
 try {
   const {renderRoute} = await import('./route.js');
   const fragment = await renderRoute(); // スタイル・必要なデータが揃った DocumentFragment
@@ -52,6 +53,23 @@ monitor.disconnect();
 フレームワークが自身で outlet を描き替える場合は、コミット直後の同期ライフサイクルで `remove()` を呼ぶと `aria-busy` が元に戻る。
 読み込み中の図形は `inert`・`aria-hidden` とし、スタイルは Shadow DOM に閉じる。塗り色は `--veriss-skeleton-color`、CSP 用の nonce は
 `applySkeleton(outlet, plan, {nonce})` で指定できる。
+
+## 配信サイズ
+
+通常の `plan.css` でも、同じ宣言を持つボックスをまとめ、等間隔に並ぶ要素は `:nth-child(3n)` などで表す。生成器は宣言ごとにまとめた CSS とルールごとにまとめた CSS の短い方を選ぶ。同じ内容の隣接したメディアクエリは条件を列挙して本体を共有する。
+
+`packSkeleton(plan)` は CSS を辞書で符号化した JSON 配列を返す。ルート内で繰り返す寸法式には、配列全体が短くなるときだけ追加の辞書を使う。任意の CSS を含む ready プランも扱え、符号化で大きくなるときは平文の配列に切り替える。`unpackSkeleton()` は同期的に元の CSS と要素数を復元する。CDN の通常の gzip・Brotli と併用できる。
+
+| 検証画面 | 通常 JSON | 圧縮 JSON | 通常 JSON + Brotli | 圧縮 JSON + Brotli |
+| --- | ---: | ---: | ---: | ---: |
+| 空のルート | 214 B | 10 B | 120 B | 14 B |
+| 幅で切り替わるカード2枚 | 508 B | 97 B | 248 B | 84 B |
+| 3列×4行のカード | 635 B | 147 B | 288 B | 126 B |
+| ブレイクポイント2個で寸法が共通の画面 | 507 B | 103 B | 244 B | 93 B |
+
+表は JSON 本体のサイズ。3列×4行で従来 1,382 B だった単体 CSS は 597 B になる。`node --test packages/veriss/test/skeleton-compact.test.mjs` で JSON、gzip レベル9、Brotli のサイズを再計測できる。
+
+初回のダウンロード量には共有の復号器も含まれる。esbuild 0.28.2 の ESM bundle を minify した復号器は 1,040 B、Brotli 圧縮で 556 B。カード2枚と同程度の別々の JSON を取得する場合は、Brotli で4ルート分から合計の転送量が小さくなる。単一ルートで初回サイズを優先する場合は、通常の `plan` をそのまま JSON に書き出して `applySkeleton(outlet, plan)` に渡せる。
 
 ## 適用条件と実測
 

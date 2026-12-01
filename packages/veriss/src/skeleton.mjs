@@ -1,10 +1,13 @@
 // Compile a verified SPA outlet into a small, inert picture of its layout.
 import postcss from 'postcss';
+import {geometryRules} from './skeleton-styles.mjs';
+import {baseStyle, partStyle, emptyStyle} from './skeleton-vocabulary.mjs';
 import {compileSelector, matches, PARENT} from './layout/selectors.mjs';
 import {normalizeTree} from './tree.mjs';
 import {analyzeHTML, htmlBoxTree} from './html.mjs';
 import {exact, sub} from './layout/linear.mjs';
 import {mayStartAboveFold} from './first-view-geometry.mjs';
+export {packSkeleton} from './skeleton-pack.mjs';
 
 const unknown = (...reasons) => ({status: 'unknown', reasons});
 const coefficients = a => [a.coefficient, a.heightCoefficient ?? '0', a.constant];
@@ -132,40 +135,36 @@ export function generateSkeleton(source, {css, viewport, boxes, images, trustIma
       return unknown('The selected geometry needs a non-rectangular or unresolved viewport region');
     }
     const {inlineStart, blockStart, inlineSize, blockSize} = row.rect;
-    let selector = 'div', geometry = {height: length(blockSize)};
+    let part = 0, geometry = {height: length(blockSize)};
     if (row.path !== name) {
       if (!mayStartAboveFold(row) || same(inlineSize, zero) || same(blockSize, zero)) continue;
       if (!parts.has(row.path)) parts.set(row.path, parts.size + 1);
-      selector = `i:nth-child(${parts.get(row.path)})`;
+      part = parts.get(row.path);
       geometry = {left: length(inlineStart), top: relativeTop(blockStart, origin), width: same(inlineSize, full) ? '100%' : length(inlineSize), ...geometry};
     }
-    if (!variants.has(selector)) variants.set(selector, new Map());
-    const states = variants.get(selector);
+    if (!variants.has(part)) variants.set(part, new Map());
+    const states = variants.get(part);
     const query = condition(row, viewport);
     if (states.has(query) && JSON.stringify(states.get(query)) !== JSON.stringify(geometry)) return unknown('A viewport region has multiple geometries');
     states.set(query, geometry);
   }
   const groups = new Map();
-  function emit(query, selector, geometry, inherited) {
+  function emit(query, part, geometry, inherited) {
     const decls = Object.entries(geometry).filter(([p, v]) => inherited[p] !== v).map(([p, v]) => `${p}:${v}`);
     if (!decls.length) return;
     if (!groups.has(query)) groups.set(query, []);
-    groups.get(query).push(`${selector}{${decls.join(';')}}`);
+    groups.get(query).push([part, decls]);
   }
   const defaults = {left: '0', top: '0', width: '100%', height: '0'};
-  for (const [selector, states] of variants) {
+  for (const [part, states] of variants) {
     const entries = [...states];
     if (entries.length === 2 && complementary(entries[0][0], entries[1][0])) {
       const [[, base], [when, other]] = entries;
-      emit('', selector, base, defaults);
-      emit(when, selector, other, base);
-    } else for (const [when, geometry] of entries) emit(when, selector, geometry, defaults);
+      emit('', part, base, defaults);
+      emit(when, part, other, base);
+    } else for (const [when, geometry] of entries) emit(when, part, geometry, defaults);
   }
-  const rules = (groups.get('') ?? []).join('') + [...groups].filter(([when]) => when)
-    .map(([when, rules]) => `@media ${when}{${rules.join('')}}`).join('');
+  const rules = geometryRules(groups, parts.size);
   const domain = `(${viewport.min}px <= width <= ${viewport.max}px) and (${viewport.height.min}px <= height <= ${viewport.height.max}px)`;
-  const color = 'var(--veriss-skeleton-color,#e4e7eb)';
-  const paint = parts.size ? `i{position:absolute;left:0;top:0;width:100%;background:${color}}` : `div{background:${color}}`;
-  return {status: 'ready', parts: parts.size, css: ':host{all:initial!important;display:block!important;container-type:inline-size!important}' +
-    `div{position:relative;overflow:clip}${paint}@media ${domain}{${rules}}`};
+  return {status: 'ready', parts: parts.size, css: baseStyle + (parts.size ? partStyle : emptyStyle) + (rules ? `@media ${domain}{${rules}}` : '')};
 }

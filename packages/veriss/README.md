@@ -267,4 +267,4 @@ A failed budget includes the shifted elements in the error's `cause`. Named
 
 ## SPA route skeletons
 
-Compile the final outlet HTML and its stylesheet with `generateSkeleton` from `veriss/skeleton`. Apply the resulting geometry during the initial SPA render with `applySkeleton` from `veriss/runtime`. The returned handle atomically replaces the loading DOM when the route is ready. [Build and runtime example](https://github.com/mizchi/veriss/blob/main/docs/spa-skeleton.md)
+Compile the final outlet HTML and its stylesheet with `generateSkeleton` from `veriss/skeleton`. Use `packSkeleton(plan)` to ship a compact JSON record across routes and synchronously restore it with `unpackSkeleton` from `veriss/skeleton/compact`. Apply the resulting geometry during the initial SPA render with `applySkeleton` from `veriss/runtime`. The returned handle atomically replaces the loading DOM when the route is ready. [Build and runtime example](https://github.com/mizchi/veriss/blob/main/docs/spa-skeleton.md)
