@@ -118,3 +118,53 @@ test('a rule kept conservatively is distinguishable from a known match', () => {
   const {criticalPath} = extractCriticalCSS(landing, {css, explain: true});
   assert.equal(criticalPath.rules.at(-1).paths, null);
 });
+
+test('first mention of a named layer sets precedence even if its only rule is deferred', () => {
+  const {css, rest} = extractCriticalCSS(landing, {css: base + '@layer a{.foot{color:red}}@layer b{.hero{color:blue}}@layer a{.hero{color:red}}'});
+  assert.match(css, /@layer a\{\}@layer b/);
+  assert.match(rest, /@layer a\{\.foot/);
+});
+
+test('retain paint rules for inline SVG contents, including a referenced definition in another SVG', () => {
+  const html = page('<svg width="40" height="40"><use href="#mark"></use></svg><svg><defs><g id="mark"><rect class="ink"/></g></defs></svg>');
+  const rules = '.ink{fill:red}#mark rect{stroke:blue}body:has(.ink){background:tan}';
+  const {css, rest} = extractCriticalCSS(html, {css: rules + '.never{color:green}'});
+  assert.equal(css, rules);
+  assert.equal(rest, '.never{color:green}');
+});
+
+test('focus layout warnings join the named shifted box when accessibility analysis is requested', () => {
+  const html = page('<div class="trigger" tabindex="0" role="button" aria-label="More"></div><div data-noshift="story"></div>');
+  const css = '*{margin:0}.trigger{height:30px}.trigger:focus{height:45px}[data-noshift]{height:80px}';
+  const {criticalPath} = extractCriticalCSS(html, {css, explain: true, accessibility: true});
+  assert.ok(criticalPath.contracts[0].candidates.some(c => c.code === 'W_LAYOUT_FOCUS_SHIFT' && c.triggerPath === 'page/0/0'));
+});
+
+test('a width query can reopen an already ordered layer for ordinary style rules', () => {
+  const sheet = '@layer a,b;@layer b{.hero{height:1200px!important}}@media (min-width:320px){@layer a{.hero{height:200px!important}}}';
+  const run = css => extractCriticalCSS(landing, {css: base + css, profiles: [firstViewProfiles[0]]});
+  const active = run(sheet);
+  assert.equal(active.profiles[0].status, 'verified');
+  assert.equal(keptOf(active).card, true);
+  assert.equal(keptOf(run(sheet.replace('320px', '600px'))).card, false);
+  assert.ok(run(sheet.replace('@layer a,b;', '')).profiles[0].unknown.some(d => d.code === 'U_LAYOUT_LAYER'));
+});
+
+test('a paint server can inherit a value from a below-fold HTML ancestor', () => {
+  const html = page('<svg width="32" height="32"><rect width="32" height="32" fill="url(#g)"/></svg><div class="gap"></div><div class="palette"><svg width="32" height="32"><defs><linearGradient id="g"><stop stop-color="currentColor"/></linearGradient></defs></svg></div>');
+  const css = '*{margin:0}svg{display:block}.gap{height:1500px}.palette{color:red}';
+  const result = extractCriticalCSS(html, {css});
+  assert.match(result.css, /\.palette\{color:red\}/);
+  assert.equal(keptOf(result).palette, false); // the rule paints another box through the SVG reference
+});
+
+test('SVG DOM content determines :empty even though its children have no layout boxes', () => {
+  const state = 'svg:not(:empty) + .banner{height:32px;background:red}';
+  const css = '*{margin:0}svg{display:block}.banner{height:2000px}' + state + '.story{height:32px;background:blue}';
+  for (const [content, nonempty] of [['', false], ['<!--comment-->', false], ['<rect/>', true], ['<title/>', true], [' ', true], ['text', true]]) {
+    const html = page(`<svg width="24" height="24">${content}</svg><div class="banner"></div><div class="story"></div>`);
+    const r = extractCriticalCSS(html, {css});
+    assert.equal(r.css.includes(state), nonempty, content);
+    assert.equal(keptOf(r).story, nonempty, content);
+  }
+});

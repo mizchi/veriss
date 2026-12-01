@@ -301,7 +301,7 @@ function siblingsOf(box) {
   return list.filter(kept);
 }
 function structuralMatches(part, box) {
-  if (part.name === 'empty') return !box.text && !box.whitespace && !(box.children ?? []).some(c => !c.pseudo) && !(box.inline ?? []).length;
+  if (part.name === 'empty') return !box.text && !box.whitespace && !box.svgHasContent && !box.svgTree?.length && !(box.children ?? []).some(c => !c.pseudo) && !(box.inline ?? []).length;
   const all = siblingsOf(box);
   if (!all) return false; // reported by unknownMatches
   if (part.of && !part.of.some(sel => matches(sel, box))) return false;

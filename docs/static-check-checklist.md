@@ -810,3 +810,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   ホバーで高さが 80px から 100px になるバナーと、最初から 100px を予約した対照を描く。
   後続要素の開始位置を比較し、Layout Instability API のある環境では動いた要素、矩形差、
   CSS の候補行、ゼロ予算の成否も照合する。
+- **クリティカル CSS と CLS の差分 fuzz** (`e2e/layout-fuzz-critical-shifts.spec.mjs`):
+  SVG 内部と参照先の塗り、名前付きレイヤーを最初に宣言する位置、media query 内で宣言済みレイヤーを再利用したときの fold、
+  フォーカス・アニメーションを含む 10 種の操作を 3 ブラウザーで照合。生成条件・観測データ・再現方法は [critical-css.md](critical-css.md#差分-fuzz-のコーパス)。
+  固定回帰 (`e2e/layout-critical-css.spec.mjs`) では、図形を持つ SVG とコメントのみの SVG の直後で、
+  `:empty` によって背景と高さが切り替わる要素の画素と位置を照合する。

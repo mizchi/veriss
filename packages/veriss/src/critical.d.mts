@@ -11,7 +11,7 @@ export interface FirstViewProfile {
 export const firstViewProfiles: readonly FirstViewProfile[];
 export interface ShiftCandidate {
   profile: string;
-  code: 'E_LAYOUT_HOVER_SHIFT' | 'E_LAYOUT_ANIMATION_SHIFT' | 'E_LAYOUT_CAROUSEL_SHIFT';
+  code: 'E_LAYOUT_HOVER_SHIFT' | 'E_LAYOUT_ANIMATION_SHIFT' | 'E_LAYOUT_CAROUSEL_SHIFT' | 'W_LAYOUT_FOCUS_SHIFT';
   triggerPath: string;
   message: string;
 }

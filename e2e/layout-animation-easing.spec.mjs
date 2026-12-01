@@ -183,3 +183,25 @@ test('mixed-unit extremes bound the browser\'s animated height', async ({page}) 
     expect(seen[0] - Math.min(...model), label).toBeLessThan(0.25);
   }
 });
+
+test('a constant transform does not move a box when flash colours are undecided', async ({page}) => {
+  const css = '*{margin:0}.p{display:grid;grid-template-columns:minmax(0,1fr)}.a,.b{height:40px}' +
+    '@keyframes grow{to{height:64px}}.a{transform:translateX(4px);animation:grow 1s linear 60s forwards}';
+  const viewport = {min: 400, max: 400, height: {min: 600, max: 600}};
+  const report = analyzeHTML(html, {css, viewport, accessibility: true});
+  await page.setViewportSize({width: 400, height: 600});
+  await page.setContent(`<!doctype html><style>${css}</style>${html}`);
+  const deltas = await page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.a, .b')];
+    const before = boxes.map(el => el.getBoundingClientRect());
+    boxes[0].getAnimations()[0].finish();
+    return boxes.map((el, i) => {
+      const after = el.getBoundingClientRect();
+      return [after.x - before[i].x, after.y - before[i].y];
+    });
+  });
+  expect(deltas).toEqual([[0, 0], [0, 24]]);
+  expect(report.status).toBe('unknown');
+  expect(report.diagnostics.filter(d => d.code === 'E_LAYOUT_ANIMATION_SHIFT').map(d => [d.box, d.field, Number(d.delta)]))
+    .toEqual([['.b', 'blockStart', deltas[1][1]]]);
+});
