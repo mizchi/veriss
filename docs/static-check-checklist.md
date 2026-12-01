@@ -815,3 +815,6 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   フォーカス・アニメーションを含む 10 種の操作を 3 ブラウザーで照合。生成条件・観測データ・再現方法は [critical-css.md](critical-css.md#差分-fuzz-のコーパス)。
   固定回帰 (`e2e/layout-critical-css.spec.mjs`) では、図形を持つ SVG とコメントのみの SVG の直後で、
   `:empty` によって背景と高さが切り替わる要素の画素と位置を照合する。
+- **画面外の描画とクリティカル CSS** (`e2e/layout-fuzz-critical-shifts.spec.mjs` の `ink`):
+  12 種の効果と 5 種の適用条件を生成し、3 ブラウザーで元の CSS・抽出後・描画効果を無効にした対照を比較する。
+  `e2e/layout-critical-css.spec.mjs` では SVG の子に指定した `filter="url(#f)"` の影が初期画面に届く場合も照合する。

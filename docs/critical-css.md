@@ -47,6 +47,10 @@ const r = extractCriticalCSS(html, {css, textMetrics: await loadTextMetrics({fon
     flex や grid の項目は、兄弟の大きさで上の項目の大きさや位置が変わる。絶対配置や float の箱は、中身で幅が変わる
   - 祖先が、要素の高さで大きさの変わる背景(画像・グラデーション・mask・border-image)を描く。下の要素で高さが変わると、
     ファーストビューの色が変わる
+- `box-shadow`・`text-shadow`・`outline`・`filter` で border box の外まで描く可能性があるときは、
+  描画元の部分木と、そこまでの文書順で先行する箱を残す。たとえば画面の 7px 下にある要素の上向きの影は初期画面に届く。
+  影の手前にある余白や、影の形を決める子要素の規則も必要になる。影の距離、クリップ、media 条件、カスケードでの打ち消しは
+  この判定では絞り込まない。対象が特定できないキーフレームなどでは全体を残す。`none` や全層がリテラルの `inset` の box-shadow はこの保持を追加しない。
 - 残した要素の祖先も残す
 - 規則は丸ごと残すか外すか。どれかのセレクタが残した要素に当たりうるなら残す(`:hover` などの状態や擬似要素は、当たるものとして
   数える)。解析が読めないセレクタと、入れ子の CSS は残す
@@ -160,3 +164,19 @@ FUZZ_SEED=7 FUZZ_FIRST=0 FUZZ_CASES=80 pnpm exec playwright test \
 
 1 入力だけの追試は `FUZZ_FIRST=<index> FUZZ_CASES=1` と `-g 'CLS: shift'` などで行う。
 実行ごとに Playwright の出力先の各テストディレクトリに `cases.jsonl` ができる。PR の CI (`FUZZ_CASES=0`) は固定の小さな組を実行する。
+
+### 画面外から届く影とアウトライン
+
+[描画の観測データ (JSONL、gzip)](../evals/results/critical-shifts/ink.jsonl.gz)。`ink` 系統は、border box の上端を画面の下に置き、
+上向きの影・下向きの影・内側の影・複数の影・広がり・アウトラインと offset・blur・drop-shadow・変数・文字の影・none を切り替える。
+スタイルシート、inline、media の成立・不成立、親によるクリップを組み合わせ、影の上端が画面端ちょうどになる場合とその前後も描く。
+
+seed 1・7 × 各 60 入力 × 3 ブラウザーで 360 観測。`8abf60c` は抽出前後の画素差が 108 観測あり、この修正では 0。
+効果を無効にした対照と元の画面に画素差があったのは 102 観測。残る差の 6 観測は inline の影・アウトラインで、
+元は見えなかった描画が、余白を遅延 CSS に移したことで見えてしまうケースだった。全観測で対照と元の border box の上端は一致した。
+`samePixels` は抽出前後の一致、`baselineSamePixels` は同じ入力に対する旧版の一致を表す。
+
+```sh
+FUZZ_SEED=7 FUZZ_CASES=60 pnpm exec playwright test \
+  -c playwright.layout.config.mjs e2e/layout-fuzz-critical-shifts.spec.mjs -g 'CLS: ink'
+```

@@ -80,3 +80,22 @@ for (const [name, p] of Object.entries(textPages)) test(`critical CSS keeps the 
     }
   }
 });
+
+test('a filter on a shape can paint above an overflowing SVG', async ({page}) => {
+  const svg = '<svg width="50" height="20" style="display:block;overflow:visible"><defs>' +
+    '<filter id="f" x="-100%" y="-100%" width="300%" height="300%"><feDropShadow dx="0" dy="-18" stdDeviation="0" flood-color="blue"/></filter></defs>' +
+    '<rect width="50" height="20" filter="url(#f)"/></svg>';
+  const html = doc('<div class="lead"></div><div class="gap"></div>' + svg + '<div class="later"></div>');
+  const css = '*{margin:0}.lead{height:301px}.gap{height:6px}.later{height:90px}';
+  const viewport = {min: 320, max: 320, height: {min: 300, max: 300}};
+  const result = extractCriticalCSS(html, {css, profiles: [{name: 'fold', viewport, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]}]});
+  await page.setViewportSize({width: 320, height: 300});
+  const draw = async (source, sheet) => {
+    await page.setContent(source.replace('<body>', `<head><style>${sheet}</style></head><body>`));
+    return page.screenshot();
+  };
+  const full = await draw(html, css);
+  expect(full.equals(await draw(html, result.css))).toBe(true);
+  expect(full.equals(await draw(html.replace('url(#f)', 'none'), css))).toBe(false);
+  expect(result.rest).toBe('.later{height:90px}');
+});

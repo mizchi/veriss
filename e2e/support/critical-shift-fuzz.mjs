@@ -86,3 +86,31 @@ export function layerCase(seed, index) {
   return {seed, index, width, height, condition, bound, order, important, css,
     html: doc('<div class="lead"></div><div class="tile"></div>')};
 }
+
+// Place the source entirely below the fold. Vary how the paint reaches it and move
+// the sharp upper edge by one pixel to either side of the viewport boundary.
+export function inkCase(seed, index) {
+  const {pick, width, height, size, delta} = values(seed, index);
+  const modes = ['sheet', 'inline', 'media', 'inactive-media', 'clipped'];
+  const mode = modes[Math.floor(index / 12) % modes.length];
+  const gap = pick([2, 5, 9]), distance = 1 + gap;
+  const reach = distance + pick([-1, 0, 1, 12]);
+  const shadow = `0 -${reach}px 0 #06c`;
+  const paints = [
+    ['shadow', `box-shadow:${shadow}`], ['mixed', `box-shadow:inset 0 1px red,${shadow}`],
+    ['spread', `box-shadow:0 0 0 ${reach}px #06c`], ['inset', `box-shadow:inset ${shadow}`],
+    ['outline', `outline:${reach}px solid #06c`], ['offset', `outline:2px solid #06c;outline-offset:${reach - 2}px`],
+    ['drop-shadow', `filter:drop-shadow(0 -${reach}px 0 #06c)`], ['blur', `filter:blur(${delta}px)`],
+    ['var', `--shadow:${shadow};box-shadow:var(--shadow)`], ['down', 'box-shadow:0 16px 0 blue'],
+    ['text', 'text-shadow:0 -32px 0 #06c'], ['none', 'box-shadow:none;outline:none;filter:none'],
+  ];
+  const [effect, decl] = paints[index % paints.length];
+  const ink = mode === 'inline' ? '' : `.ink{${decl}}`;
+  const css = `*{margin:0}.lead{height:${height + 1}px}.gap{height:${gap}px}.ink{width:${size}px;margin-left:32px}` +
+    `.body{height:40px;background:#777}.tail{height:66px}` +
+    (mode === 'clipped' ? '.holder{overflow:hidden}' : '') +
+    (mode.endsWith('media') ? `@media(min-width:${width + Number(mode === 'inactive-media')}px){${ink}}` : ink);
+  const html = doc('<div class="lead"></div><div class="gap"></div><div class="holder">' +
+    `<div class="ink"${mode === 'inline' ? ` style="${decl}"` : ''}><div class="body" data-text-free>${effect === 'text' ? 'Ink' : ''}</div></div></div><div class="tail"></div>`);
+  return {seed, index, width, height, effect, mode, distance, reach, html, css};
+}
