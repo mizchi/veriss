@@ -168,3 +168,28 @@ test('SVG DOM content determines :empty even though its children have no layout 
     assert.equal(keptOf(r).story, nonempty, content);
   }
 });
+
+test('ink outside a below-fold border box depends on its position and content', () => {
+  const profile = {name: 'fold', viewport: {min: 320, max: 320, height: {min: 300, max: 300}}, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]};
+  const source = page('<div class="lead"></div><div class="gap"></div><div class="ink"><div class="body"></div></div><div class="later"></div>');
+  const base = '*{margin:0}.lead{height:301px}.gap{height:6px}.ink{background:red}.body{height:32px}.later{height:100px}';
+  for (const declaration of ['box-shadow:0 -18px 0 blue', 'outline:12px solid blue', 'filter:drop-shadow(0 -18px 0 blue)']) {
+    for (const inline of [true, false]) {
+      const html = inline ? source.replace('class="ink"', `class="ink" style="${declaration}"`) : source;
+      const css = base + (inline ? '' : `@media (min-width:320px){.ink{${declaration}}}`);
+      const r = extractCriticalCSS(html, {css, explain: true, profiles: [profile]});
+      assert.equal(r.profiles[0].status, 'verified');
+      assert.deepEqual([keptOf(r).gap, keptOf(r).ink, keptOf(r).body, keptOf(r).later], [true, true, true, false], declaration);
+      assert.match(r.rest, /^\.later\{/);
+    }
+  }
+  const svg = '<svg width="50" height="20" style="display:block;overflow:visible"><rect width="50" height="20" style="filter:drop-shadow(0 -18px 0 blue)"/></svg>';
+  const graphic = extractCriticalCSS(page('<div class="lead"></div><div class="gap"></div>' + svg + '<div class="later"></div>'), {css: base, profiles: [profile]});
+  assert.equal(keptOf(graphic).gap, true);
+  assert.equal(keptOf(graphic).later, false);
+  for (const declaration of ['box-shadow:none', 'box-shadow:inset 0 12px blue, 0 2px red inset', 'outline:none', 'filter:none']) {
+    const r = extractCriticalCSS(source, {css: base + `.ink{${declaration}}`, profiles: [profile]});
+    assert.equal(keptOf(r).gap, false, declaration);
+    assert.equal(keptOf(r).ink, false, declaration);
+  }
+});

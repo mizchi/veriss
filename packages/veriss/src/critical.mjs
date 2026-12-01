@@ -53,7 +53,7 @@ function prepareDocument(html) {
   const leaves = [];
   // htmlBoxTree models SVG as a replaced box. Index possible selector subjects inside it, including
   // defs outside the first view that an in-view <use> or paint server can reference.
-  const svg = {tag: new Set(), id: new Set(), class: new Set()};
+  const svg = {tag: new Set(), id: new Set(), class: new Set(), inlineInk: false};
   const visit = (node, inSVG = false) => {
     let svgPaint = inSVG || node.tagName === 'svg';
     for (const child of node.childNodes ?? []) if (child.tagName) {
@@ -64,6 +64,9 @@ function prepareDocument(html) {
     if (svgPaint && node.tagName) {
       svg.tag.add(node.tagName.toLowerCase());
       for (const {name, value} of node.attrs) {
+        if (inSVG || node.tagName === 'svg') {
+          if ((name === 'style' && inlinePaintsOutsideBox(value)) || (name === 'filter' && value.trim().toLowerCase() !== 'none')) svg.inlineInk = true;
+        }
         if (name === 'class') for (const c of value.split(/\s+/)) svg.class.add(c);
         if (name === 'id') svg.id.add(value);
       }
@@ -92,6 +95,23 @@ function measured(facts, textMetrics, fonts) {
   try { return textMetrics.resolveBoxes({x: {text: {font: {family, size, lineHeight, weight}, content: facts.text, ...(facts.lang ? {lang: facts.lang} : {}), ...(wrap === 'normal' && facts.overflowWrap && facts.overflowWrap !== 'normal' ? {overflowWrap: facts.overflowWrap} : {})}, wrap}}).x; } catch { return null; }
 }
 const paintsByHeight = /background(?:-image)?\s*:[^;]*(?:url\(|gradient\()|mask(?:-image)?\s*:|border-image\s*:/i;
+
+// These paints can be visible above an element whose border box is below the fold.
+const inkProperty = /^(?:(?:-webkit-)?(?:box-shadow|filter)|outline(?:-style|-width|-offset)?|text-shadow)$/i;
+function paintsOutsideBox(decl) {
+  if (decl.type !== 'decl' || !inkProperty.test(decl.prop)) return false;
+  const value = decl.value.trim().toLowerCase();
+  if (/^(?:none|initial)$/.test(value)) return false;
+  if (/box-shadow$/i.test(decl.prop) && !/(?:var|env|attr)\(/.test(value)) {
+    return !postcss.list.comma(value).every(shadow => postcss.list.space(shadow).includes('inset'));
+  }
+  return true;
+}
+
+function inlinePaintsOutsideBox(style) {
+  if (!style || !/shadow|outline|filter/i.test(style)) return false;
+  try { return postcss.parse(style).nodes.some(paintsOutsideBox); } catch { return true; }
+}
 
 export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, explain = false, name = 'page', textMetrics, fonts, ...options} = {}) {
   if (typeof css !== 'string') throw new TypeError('css is required');
@@ -184,6 +204,30 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, e
       }
     }
   }
+  // An outer shadow, outline or filter can reach the viewport from below it. Preserve its
+  // source subtree (the shape being painted) and preceding flow boxes (the source position).
+  // This also covers below-fold sources that would move upwards if an earlier rule were deferred.
+  const inkRules = new Set();
+  let anyInkTarget = false;
+  sheet.walkDecls(decl => {
+    if (!paintsOutsideBox(decl)) return;
+    const rule = decl.parent;
+    if (rule.type !== 'rule' || /^(?:-webkit-)?keyframes$/i.test(rule.parent?.name) ||
+        (svg.tag.size && /:has\(/i.test(rule.selector))) anyInkTarget = true;
+    else inkRules.add(rule);
+  });
+  const inkSelectors = [...inkRules];
+  const inkInSVG = svg.inlineInk || inkSelectors.some(mayUseSVG);
+  const insideInk = new Set();
+  let lastInk = -1;
+  for (const [i, box] of treeBoxes.entries()) {
+    if (anyInkTarget || insideInk.has(box[PARENT]) || inlinePaintsOutsideBox(box.inlineStyle) || (box.tag === 'svg' && inkInSVG) ||
+        inkSelectors.some(rule => ruleMatch(rule, box) !== false)) {
+      insideInk.add(box);
+      lastInk = i;
+    }
+  }
+  for (let i = 0; i <= lastInk; i++) mark(treeBoxes[i], 'its size or position can affect paint extending outside a border box');
   // Ancestors of a critical element are critical (their rules size and paint it).
   for (const box of [...critical.keys()]) for (let a = box[PARENT]; a; a = a[PARENT]) mark(a, 'an ancestor of a critical element');
   const criticalBoxes = [...critical.keys()];
