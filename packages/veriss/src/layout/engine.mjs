@@ -412,6 +412,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   }
   for (const rule of rules) rule.layerName = rule.layer === null ? undefined : layers[rule.layer];
   const bounded = values => { spend(values.length); if (values.length > 512) throw new Error('Layout state limit exceeded'); return values; };
+  // The regions an out-of-flow child leaves behind, each once: its scrollbar frames (or any other variant of its own
+  // layout) come back as endings of the same region, and the parent's layout continues per ending, so a duplicate
+  // would lay out every later sibling and ancestor again (once per frame of every absolute scroller on the way up).
+  const regionKey = r => `${r.vertices.map(v => `${exact(v.x)},${exact(v.y)}`).join(' ')}|${r.constraints.map(c => `${exact(c.slack.x)},${exact(c.slack.y)},${exact(c.slack.b)},${c.strict ? 1 : 0}`).join(' ')}`;
+  const distinctRegions = regions => { const seen = new Set(); return regions.filter(r => { const k = regionKey(r); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
   // Table cells do not overflow their height: the row grows with the content (not modeled), so it is Unknown there.
   function cellGrows(available, required, box, region) {
@@ -1582,7 +1587,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const byHeight = item => String(item.style.bottom ?? 'auto') !== 'auto' || ['top', 'block-size', 'min-block-size', 'max-block-size'].some(key => /%/.test(String(item.style[key] ?? '')));
         if (stretchedRow && outOfFlow.some(byHeight) && endings.some(r => clip(r, times(blockSize, minusOne), false))) throw flexUnknown(`${box.label}: a row flex may stretch it to a height of 0, where WebKit places its absolute children by its content height (Chromium and Firefox by 0)`);
         const finalAncestors = [...parents, { ...ancestors.at(-1), block: contentBlock, paddingBlock: diff(blockSize, scalar(add(px(style['border-top']), px(style['border-bottom'])))) }];
-        for (const item of outOfFlow) endings = bounded(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit, startAligned(item) ? (contentOrigin ?? null) : undefined)));
+        for (const item of outOfFlow) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit, startAligned(item) ? (contentOrigin ?? null) : undefined))));
         return endings;
       };
       if (columnBasis) state.children = state.children.map(columnShares);
@@ -4301,7 +4306,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         origin:cs.shift ? offset(contentOrigin,sum(sum(sum(sum(trackStart(cs.values,columnGap,item.start),cs.shift.lead),times(cs.shift.extra,q(item.start))),scalar(marginOf(item, 'left'))),autoLead),sum(sum(trackStart(rs.values,rowGap,item.row),blockLead),scalar(marginOf(item, 'top')))) : null,
                         tracks: { inline: childColumns(item), block: trackSlice(rs.values, rowGap, box, item.row, item.rowSpan) },
                         fitInline: (box.contract?.overflow ?? 'fit') === 'fit', fitBlock: (box.contract?.overflowBlock ?? 'fit') === 'fit' }, r, finalAncestors, item.inherited ?? style, emit).map(result => result.region)));
-                      for (const item of children.children.filter(child=>child.style.position==='absolute')) endings = bounded(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit)));
+                      for (const item of children.children.filter(child=>child.style.position==='absolute')) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit))));
                       for (const r of endings) results.push(finish(box, style, r, inline, contentInline, blockSize, contentBlock, available, parents, emit));
                     }
                   }
