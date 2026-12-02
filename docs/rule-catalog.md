@@ -280,7 +280,7 @@ React・Vue・Svelte の adapter がコンポーネントを状態ごとの箱�
 
 | コード | 何が理由で検査しないか |
 |---|---|
-| `U_LAYOUT_CSS` / `U_LAYOUT_SELECTOR` / `U_LAYOUT_QUERY` / `U_LAYOUT_LAYER` / `U_LAYOUT_VARIABLE` / `U_LAYOUT_VARIABLE_CYCLE` | 扱わない CSS: 外部の `@import`、`::first-letter`・`::first-line`、配置を変える `:focus`・`:link` の規則、ブロック容器の段組み、`mix-blend-mode`、`::-webkit-scrollbar`、`em` の query、循環する変数 |
+| `U_LAYOUT_CSS` / `U_LAYOUT_SELECTOR` / `U_LAYOUT_QUERY` / `U_LAYOUT_LAYER` / `U_LAYOUT_VARIABLE` / `U_LAYOUT_VARIABLE_CYCLE` | 扱わない CSS: 外部の `@import`、`::first-letter`・`::first-line`、配置を変える `:focus`・`:link` の規則、ブロック容器の段組み、`mix-blend-mode`、`::-webkit-scrollbar`、`em` の query、循環する変数。扱わない値の宣言(`contain: layout`、`clip-path: circle()` など)は、それが当たって同じプロパティのカスケードに勝つ箱でだけ Unknown にする(後に書かれた・`!important` の・詳細度の高い同じプロパティの宣言に負けるものはブラウザーも使わないので理由にしない) |
 | `U_LAYOUT_ATTRIBUTE` / `U_LAYOUT_STRUCTURAL` | 属性の値や兄弟の位置に頼るセレクタ(状態や結合子を含む `:nth-child(… of S)` など) |
 | `U_LAYOUT_INLINE` / `U_LAYOUT_TEXT_METRICS` / `U_LAYOUT_TEXT_FONT` / `U_LAYOUT_INTRINSIC` / `U_TEXT_NOT_MEASURED` | 文字の行: 行を高くする画像・`vertical-align`、大きさや family の違う inline、bidi の混ざった rtl、測っていない文字 |
 | `U_LAYOUT_TABLE` / `U_LAYOUT_LEGEND` | 表の自動配置(中身で決まる列幅)、collapse の共有の線、`visibility: collapse`、fieldset の legend |

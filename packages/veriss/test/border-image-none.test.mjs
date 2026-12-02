@@ -11,8 +11,9 @@ test('border-image: none changes nothing; an image stays Unknown', () => {
     assert.equal(run(css).status, 'verified', css);
   for (const css of ['.a{border-image:url(a.png) 30}', '.a{border-image-source:linear-gradient(red, blue)}', '.a{border-image-width:4px}'])
     assert.equal(run(css).status, 'unknown', css);
-  // none is dropped as a no-op, so it does not override an earlier image: that one stays the cascaded declaration
-  // (Unknown, conservative); an image over none wins and stays Unknown.
-  assert.equal(run('.a{border-image:url(a.png) 30}.a{border-image:none}').status, 'unknown');
+  // A later none wins the cascade for border-image, so the earlier image is never used (verified); an image over none
+  // wins and stays Unknown. A shorthand none does not hide an earlier longhand (another property): still Unknown.
+  assert.equal(run('.a{border-image:url(a.png) 30}.a{border-image:none}').status, 'verified');
+  assert.equal(run('.a{border-image-width:4px}.a{border-image:none}').status, 'unknown');
   assert.equal(run('.a{border-image:none}.a{border-image:url(a.png) 30}').status, 'unknown');
 });
