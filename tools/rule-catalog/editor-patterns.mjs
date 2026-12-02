@@ -53,7 +53,9 @@ export function buildEditorPatterns(dir, source) {
     read('index.html')
       .replace('<!--CHOICES-->', choices.join('\n'))
       .replace('<!--DESCRIPTIONS-->', descriptions.join('\n'))
-      .replace('<!--CONTOURS-->', contours()),
+      .replace('<!--CONTOURS-->', contours())
+      .replace('<!--DIAL-MARKS-->', Array.from({length: 9}, (_, i) =>
+        `<path d="M0 -55v-10" transform="rotate(${-120 + i * 30})"/>`).join('')),
   );
   for (const file of ['style.css', 'lab.mjs', 'program.mjs']) copyFileSync(join(src, file), join(out, file));
   const req = createRequire(join(source, 'package.json'));

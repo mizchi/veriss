@@ -6,7 +6,7 @@
 <script type="module" src="lab.mjs"></script></head>
 <body><header><div class="wrap"><a href="../../../" class="brand">▥ veriss <small>/ Motion Lab</small></a><a href="../">NIGHT RELAY ↗</a></div></header>
 <main class="wrap"><div class="mast"><h1 lang="en">Signal Atlas<span>.</span></h1>
-<p>6種類の動きを、同じ時間軸で観測する。</p></div>
+<p>10種類の動きを、同じ時間軸で観測する。</p></div>
 <div class="workbench"><nav aria-label="モーションパターン"><!--CHOICES--></nav>
 <section id="scope" data-mode="type" aria-label="観測窓" data-anchor>
 <div class="scope-head"><span id="medium">HTML / CSS</span><span id="position">0 ms</span></div>
@@ -17,12 +17,46 @@
 <div class="scene bands"><div class="band farband">NIGHT<span>104.8 FM</span></div><div class="band nearband">DAY<span>87.6 FM</span></div></div>
 <div class="scene array"><canvas width="720" height="380"></canvas></div>
 <div class="scene object"><canvas width="720" height="380"></canvas></div>
+<div class="scene iris">
+  <div class="panorama"><div class="night-land"></div><div class="day-land"></div></div>
+</div>
+<div class="scene waveform">
+  <svg class="instrument" viewBox="0 0 320 180">
+    <defs><pattern id="chart-grid" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M 12 0 H 0 V 12" fill="none" stroke="#b6bb9d"/></pattern></defs>
+    <rect x="8" y="18" width="304" height="144" rx="5" fill="#e9eacb"/>
+    <rect x="8" y="18" width="304" height="144" fill="url(#chart-grid)"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <defs><path id="pulse-line" pathLength="100" d="M20 99 H41 L50 94 55 101 63 99 70 109 78 49 85 136 93 85 100 99 H132 L144 91 150 99 160 109 169 37 177 141 188 80 197 99 H222 L231 94 240 99 247 105 255 64 262 126 272 89 281 99 H300"/></defs>
+      <use href="#pulse-line" stroke="#afb2a1" stroke-width="2"/>
+      <use class="pulse-ink" href="#pulse-line" stroke-dasharray="100 100"/>
+    </g>
+  </svg>
+</div>
+<div class="scene route">
+  <svg class="instrument" viewBox="0 0 320 180">
+    <g fill="none" stroke="#51716c"><ellipse cx="165" cy="90" rx="135" ry="62"/><ellipse cx="165" cy="90" rx="88" ry="62"/><path d="M30 90 H300 M45 59 H282 M45 121 H282"/></g>
+    <path class="flight-path" d="M32 125 C50 139 87 140 107 99 S143 28 170 46 S204 151 245 118 Q272 91 291 48" fill="none" stroke="#95dfd2" stroke-width="2" stroke-dasharray="3 4"/>
+    <g fill="#233a38" stroke="#d3f779" stroke-width="3"><circle cx="32" cy="125" r="5"/><circle cx="291" cy="48" r="6"/></g>
+    <g class="aircraft"><path d="M14 0 L-10 -9 -6 0 -10 9 Z" fill="#ff916e" stroke="#162a29" stroke-width="2"/><circle r="2" fill="#fff1d0"/></g>
+  </svg>
+</div>
+<div class="scene dial">
+  <svg class="instrument" viewBox="0 0 320 180">
+    <g transform="translate(160 92)">
+      <circle r="76" fill="#152726" stroke="#749487" stroke-width="2"/>
+      <circle r="63" fill="#293e39" stroke="#729687"/>
+      <g stroke="#dbdfb6" stroke-width="3"><!--DIAL-MARKS--></g>
+      <circle r="46" fill="#385149" stroke="#77917a" stroke-width="2"/>
+      <g class="dial-pointer"><path d="M-6 6 L-2 -51 2 -51 6 6 Z" fill="#ff916e"/><circle r="11" fill="#d3f779" stroke="#172424" stroke-width="3"/></g>
+    </g>
+  </svg>
+</div>
 </div><div class="scroll-port" tabindex="0" role="region" aria-label="縦にスクロールして再生位置を変更" hidden><div></div></div></div>
 <div class="transport" data-anchor><button id="play" type="button" aria-label="再生">▶ 再生</button><label><span>再生位置</span><input type="range" min="0" max="1400" step="1" value="0" id="seek"></label></div>
 </section></div>
 <section class="readout" data-anchor><div class="descriptions"><!--DESCRIPTIONS--></div>
 <dl><div><dt>検査の範囲</dt><dd id="coverage">CSS + 実測</dd></div><div><dt>ページ CLS</dt><dd id="cls">—</dd></div><div><dt>最大変位</dt><dd><span id="drift">—</span> px</dd></div></dl></section>
 <p id="state" role="status">準備中</p>
-<details><summary>検査条件と移植元</summary><p>CSS の4例は、配信時と同じ遅延・時間・イージングのキーフレームを、後続要素のある配置で幅320〜1920pxにわたって検証します。アニメーションは固定した観測窓内の transform と opacity に限定します。カードの再配置は、確保済みの枠の中で移動を描きます。</p><p>Three.js と JS オブジェクトの2例では、固定寸法の canvas 内の描画を実測します。Three.js のインスタンスは CPU で投影し、Canvas 2D に描画します。全例でページの CLS と、選択から再生・シーク中の操作部の位置・寸法の最大変化を照合します。モーション軽減時は静止画を表示します。</p>
-<p><a href="https://animejs.com/editor">Anime.js Editor の公開作例</a>をもとに、受信局の素材で再構成しました。<a href="https://animejs.com/documentation/editor/editing-values/stagger">スタガー</a>、<a href="https://animejs.com/documentation/editor/timeline-editing/time-positions">時間配置</a>。</p></details>
+<details><summary>検査条件と移植元</summary><p>CSS キーフレームを使う5例は、配信時と同じ遅延・時間・イージングのキーフレームを、後続要素のある配置で幅320〜1920pxにわたって検証します。アニメーションは固定した観測窓内の transform と opacity に限定します。カードの再配置は、確保済みの枠の中で移動を描きます。</p><p>Three.js と JS オブジェクトの2例では、固定寸法の canvas 内の描画を実測します。Three.js のインスタンスは CPU で投影し、Canvas 2D に描画します。円形の絞り、波形の筆記、曲線に沿う飛行の3例は、CSS と SVG の描画をブラウザーで実測します。全例でページの CLS と、選択から再生・シーク中の操作部の位置・寸法の最大変化を照合します。モーション軽減時は静止画を表示します。</p>
+<p><a href="https://animejs.com/editor">Anime.js Editor の公開作例</a>から6例を再構成し、受信局を題材に4例を追加しました。<a href="https://animejs.com/documentation/editor/editing-values/stagger">スタガー</a>、<a href="https://animejs.com/documentation/editor/timeline-editing/time-positions">時間配置</a>。</p></details>
 <noscript>再生と計測には JavaScript が必要です。</noscript></main></body></html>

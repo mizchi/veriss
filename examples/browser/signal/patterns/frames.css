@@ -30,3 +30,8 @@
   from { transform: translateY(90%) rotate(12deg); opacity: .25; }
   to { transform: translateY(-4%) rotate(-5deg); opacity: 1; }
 }
+
+@keyframes detent {
+  from { transform: rotate(-120deg); }
+  to { transform: rotate(120deg); }
+}

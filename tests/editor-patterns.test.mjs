@@ -4,14 +4,15 @@ import { readFileSync } from 'node:fs';
 import { compilePatterns } from '../tools/rule-catalog/editor-patterns.mjs';
 import { patterns, duration, meterAt } from '../examples/browser/signal/patterns/program.mjs';
 
-test('the exact timings shipped to the six example scenes have explicit coverage', () => {
+test('the exact timings shipped to the example scenes have explicit coverage', () => {
   const src = 'examples/browser/signal/patterns/';
   const sheet = (name) => readFileSync(src + name, 'utf8');
   const compiled = compilePatterns(sheet('style.css'), sheet('frames.css'));
-  assert.equal(patterns.length, 6);
+  assert.equal(patterns.length, 10);
+  assert.equal(new Set(patterns.map(p => p.id)).size, patterns.length);
   assert.deepEqual(
     patterns.filter((p) => !p.tracks.length).map((p) => p.id),
-    ['instances', 'object'],
+    ['instances', 'object', 'iris', 'waveform', 'route'],
   );
   for (const pattern of patterns)
     for (const t of pattern.tracks) {

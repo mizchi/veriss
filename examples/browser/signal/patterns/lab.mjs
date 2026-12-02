@@ -15,6 +15,22 @@ const monitor = observeLayoutShifts({
   },
 });
 const lens = document.querySelector('.object canvas');
+const daylight = document.querySelector('.day-land');
+const ink = document.querySelector('.pulse-ink');
+const flightPath = document.querySelector('.flight-path');
+const aircraft = document.querySelector('.aircraft');
+let routeLength;
+
+function drawFlight(progress) {
+  // The path is fixed in viewBox coordinates. Measure it after the scene is visible.
+  routeLength ??= flightPath.getTotalLength();
+  const distance = routeLength * progress;
+  const position = flightPath.getPointAtLength(distance);
+  const before = flightPath.getPointAtLength(Math.max(0, distance - 0.5));
+  const after = flightPath.getPointAtLength(Math.min(routeLength, distance + 0.5));
+  const heading = Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI;
+  aircraft.setAttribute('transform', `translate(${position.x} ${position.y}) rotate(${heading})`);
+}
 let selected,
   effects = [],
   time = 0,
@@ -68,8 +84,12 @@ function drawLens(t) {
 function render(ms, fromScroll = false) {
   time = Math.max(0, Math.min(duration, ms));
   for (const a of effects) a.currentTime = time;
-  if (selected.id === 'instances') drawArray?.(time / duration);
-  if (selected.id === 'object') drawLens(time / duration);
+  const progress = time / duration;
+  if (selected.id === 'iris') daylight.style.clipPath = `circle(${4 + 70 * progress}% at 50% 50%)`;
+  if (selected.id === 'waveform') ink.style.strokeDashoffset = String(100 * (1 - progress));
+  if (selected.id === 'route') drawFlight(progress);
+  if (selected.id === 'instances') drawArray?.(progress);
+  if (selected.id === 'object') drawLens(progress);
   seek.value = Math.round(time);
   el('position').textContent = Math.round(time) + ' ms';
   if (selected.id === 'scroll' && !fromScroll) {

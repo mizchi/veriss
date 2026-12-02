@@ -1,3 +1,4 @@
+import {PNG} from 'pngjs';
 import {test, expect} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:http';
@@ -114,7 +115,7 @@ test('the live meter catches a deliberately shifted control without a user-input
   }
 });
 
-test('Signal Atlas seeks all six scenes without moving the controls',async ({page},testInfo) => {
+test('Signal Atlas seeks the six editor studies without moving the controls',async ({page},testInfo) => {
   test.slow();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -203,4 +204,138 @@ test('Signal Atlas keeps the peak of a transient shift after the control returns
   expect(Number(await page.locator('#drift').textContent())).toBeGreaterThanOrEqual(24);
   if(await page.evaluate(()=>PerformanceObserver.supportedEntryTypes.includes('layout-shift')))
     await expect(page.locator('#state')).toContainText('CLS 予算超過');
+});
+
+// Raster invalidation can change edge antialiasing on a previously occupied tile.
+function changedPixelFraction(a, b) {
+  expect([b.width, b.height]).toEqual([a.width, a.height]);
+  let changed = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    const delta = Math.abs(a.data[i] - b.data[i]) +
+      Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]);
+    if (delta > 60) changed++;
+  }
+  return changed / (a.width * a.height);
+}
+
+for (const id of ['iris', 'waveform', 'route', 'dial']) {
+  test('Signal Atlas renders and reverses the ' + id + ' instrument', async ({page}) => {
+    test.slow();
+    let finalFrame;
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({width, height: 900});
+      await page.goto(url + 'examples/signal/patterns/#' + id);
+      const scope = page.locator('#scope');
+      await expect(scope).toHaveAttribute('data-mode', id);
+      await expect(page.locator('#coverage')).toHaveText(id === 'dial' ? 'CSS + 実測' : '描画を実測');
+      await page.locator('#play').evaluate(button => button.click());
+      await expect(page.locator('#state')).toHaveText('再生中');
+      await expect(page.locator('#state')).toHaveText('停止中');
+      const frames = [];
+      for (const ms of [0, 700, 1400, 700]) {
+        await page.locator('#seek').evaluate((slider, ms) => {
+          slider.value = ms;
+          slider.dispatchEvent(new Event('input'));
+        }, ms);
+        frames.push(PNG.sync.read(await page.locator('.plot').screenshot()));
+      }
+      for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) {
+        expect(changedPixelFraction(frames[a], frames[b])).toBeGreaterThan(0.001);
+      }
+      expect(changedPixelFraction(frames[1], frames[3])).toBeLessThan(0.0005);
+      finalFrame = frames[2];
+      await expect(page.locator('#state')).toHaveText('停止中');
+      await expect(page.locator('#drift')).toHaveText('0');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await expect(page.locator('#play')).toBeDisabled();
+    await expect(page.locator('#seek')).toBeDisabled();
+    await expect(page.locator('#state')).toContainText('静止表示');
+    expect(await page.locator('.plot').evaluate(p => p.getAnimations({subtree:true}).length)).toBe(0);
+    const still = PNG.sync.read(await page.locator('.plot').screenshot());
+    expect(changedPixelFraction(still, finalFrame)).toBeLessThan(0.0005);
+  });
+}
+
+
+test('Signal Atlas instruments follow the clip, stroke, tangent and detent positions', async ({page}) => {
+  for (const id of ['iris', 'waveform', 'route', 'dial']) {
+    await page.goto(url + 'examples/signal/patterns/#' + id);
+    const samples = await page.evaluate(id => {
+      const slider = document.querySelector('#seek');
+      return [0, 174, 175, 700, 1399, 1400, 175].map(ms => {
+        slider.value = ms;
+        slider.dispatchEvent(new Event('input'));
+        if (id === 'iris') return parseFloat(getComputedStyle(document.querySelector('.day-land')).clipPath.slice(7));
+        if (id === 'waveform') return parseFloat(getComputedStyle(document.querySelector('.pulse-ink')).strokeDashoffset);
+        if (id === 'dial') {
+          const matrix = new DOMMatrix(getComputedStyle(document.querySelector('.dial-pointer')).transform);
+          return Math.atan2(matrix.b, matrix.a) * 180 / Math.PI;
+        }
+        const path = document.querySelector('.flight-path');
+        const length = path.getTotalLength();
+        const at = ms / 1400 * length;
+        const point = path.getPointAtLength(at);
+        const next = path.getPointAtLength(Math.min(at + 1, length));
+        const prev = path.getPointAtLength(Math.max(at - 1, 0));
+        const {a, b, e, f} = document.querySelector('.aircraft').transform.baseVal.consolidate().matrix;
+        const angle = Math.atan2(next.y - prev.y, next.x - prev.x);
+        return {distance: Math.hypot(e - point.x, f - point.y), alignment: a * Math.cos(angle) + b * Math.sin(angle)};
+      });
+    }, id);
+    expect(samples[2]).toEqual(samples[6]);
+    if (id === 'route') {
+      for (const sample of samples) {
+        expect(sample.distance).toBeLessThan(0.01);
+        expect(sample.alignment).toBeGreaterThan(0.999);
+      }
+    } else {
+      const times = [0, 174, 175, 700, 1399, 1400, 175];
+      times.forEach((ms, i) => {
+        const expected = id === 'iris' ? 4 + ms / 20 : id === 'waveform' ? 100 - ms / 14 : -120 + 30 * Math.floor(ms / 175);
+        expect(samples[i]).toBeCloseTo(expected, 3);
+      });
+    }
+  }
+});
+
+test('Signal Atlas seeded switches and seeks keep the responsive breakpoint stable', async ({page}) => {
+  for (const width of [320, 699, 700, 701, 1920]) {
+    await page.setViewportSize({width, height: 900});
+    await page.goto(url + 'examples/signal/patterns/#iris');
+    await expect(page.locator('#state')).toHaveText('停止中');
+    const result = await page.evaluate(async width => {
+      let seed = 20261202 + width;
+      function randomInt(n) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return Math.floor(seed / 0x100000000 * n);
+      }
+      const supported = PerformanceObserver.supportedEntryTypes.includes('layout-shift');
+      let rawShift = 0, peak = 0;
+      function collect(entries) {
+        for (const entry of entries) if (!entry.hadRecentInput) rawShift += entry.value;
+      }
+      const observer = supported ? new PerformanceObserver(list => collect(list.getEntries())) : null;
+      observer?.observe({type:'layout-shift', buffered:true});
+      const frame = () => new Promise(done => requestAnimationFrame(done));
+      const choices = ['iris', 'waveform', 'route', 'dial'];
+      const slider = document.querySelector('#seek');
+      for (let i = 0; i < 16; i++) {
+        const id = choices[i < 4 ? i : randomInt(4)];
+        document.querySelector('[data-choice="' + id + '"]').click();
+        for (let j = 0; j < 3; j++) {
+          slider.value = randomInt(1401);
+          slider.dispatchEvent(new Event('input'));
+          await frame(); await frame();
+          peak = Math.max(peak, Number(document.querySelector('#drift').textContent));
+        }
+      }
+      if (observer) { collect(observer.takeRecords()); observer.disconnect(); }
+      return {rawShift: supported ? rawShift : null, peak, overflow:document.documentElement.scrollWidth - width};
+    }, width);
+    if (result.rawShift !== null) expect(result.rawShift).toBe(0);
+    expect(result.peak).toBe(0);
+    expect(result.overflow).toBe(0);
+  }
 });

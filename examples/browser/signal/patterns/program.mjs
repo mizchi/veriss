@@ -55,6 +55,23 @@ export const patterns = [
     note: '受信周波数とゲインを補間し、ゲインに合わせてレンズの間隔と色を変える。',
     tracks: [],
   },
+  {
+    id: 'iris', label: '絞りを開く', medium: 'CLIP PATH', title: '稜線に昇る太陽',
+    note: '夜の風景に丸い窓を開き、同じ稜線の朝焼けをのぞく。', tracks: [],
+  },
+  {
+    id: 'waveform', label: '波形の筆記', medium: 'SVG STROKE', title: '記録紙を走る波形',
+    note: '薄い記録線をなぞって、受信したパルスを左から右へ描く。', tracks: [],
+  },
+  {
+    id: 'route', label: '経路をたどる', medium: 'SVG PATH', title: '中継局間の飛行',
+    note: '機体が曲線に沿って一定の速さで進み、機首を進行方向に向ける。', tracks: [],
+  },
+  {
+    id: 'dial', label: '段階式ダイヤル', medium: 'CSS STEPS', title: '選局ノブのクリック',
+    note: '針は175msごとに次の目盛りへ跳び、目盛りと目盛りの間では静止する。',
+    tracks: [track('detent', '.dial-pointer', duration, 0, 'steps(8,end)')],
+  },
 ];
 export function meterAt(progress) {
   const t = Math.min(1, Math.max(0, progress));
