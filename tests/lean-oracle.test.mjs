@@ -3,27 +3,18 @@
 // and against the engine (its affine boxes evaluated at the width). Skipped where Lean (elan) is not installed.
 import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {existsSync} from 'node:fs';
-import {homedir} from 'node:os';
-import {join} from 'node:path';
 import {analyzeHTML} from '../packages/veriss/src/html.mjs';
 import {spec, toCSS, toHTML} from '../models/layout/spec.mjs';
 import {boxesAt, close} from '../models/layout/solve.mjs';
-import {randomGrid, randomFlex} from '../models/layout/random.mjs';
+import {randomGrid, randomFlex, randomGrid2, randomFlex2} from '../models/layout/random.mjs';
+
+import {leanOracle, frac, eqFrac as eq} from '../models/lean/oracle.mjs';
 
 after(close);
-const project = new URL('../models/lean/', import.meta.url).pathname;
-const lake = ['lake', join(homedir(), '.elan/bin/lake')].find(p => spawnSync(p, ['--version']).status === 0);
-const built = lake && spawnSync(lake, ['build', 'l1'], {cwd: project, encoding: 'utf8', env: {...process.env, PATH: `${join(homedir(), '.elan/bin')}:${process.env.PATH}`}}).status === 0;
-const oracle = process.env.L1_ORACLE ?? join(project, '.lake/build/bin/l1');
-const lean = cases => JSON.parse(spawnSync(oracle, [], {input: JSON.stringify(cases), encoding: 'utf8', maxBuffer: 1 << 28}).stdout);
-const frac = s => { const [n, d = '1'] = String(s).split('/'); return [BigInt(n), BigInt(d)]; };
-const eq = ([a, b], [c, d]) => a * d === c * b;
+const {skip, run: lean} = leanOracle();
 const exact = ({n, d}) => [BigInt(n), BigInt(d)];
 // Many widths: a mistake in how items shrink shows only where some (not all) are shrinking.
 const widths = [0, 37, 120.5, 200, 260, 333, 400, 480, 560, 640, 800, 1280];
-const skip = !built && 'Lean (elan) is not installed: models/lean is not built';
 
 for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex]]) test(`Lean = Z3 reference (${kind}, 200 random configurations x ${widths.length} widths)`, {skip}, async () => {
   const configs = Array.from({length: 200}, (_, i) => make(i + 1));
@@ -51,15 +42,15 @@ const holds = (row, w, h) => { const inside = (r, v) => { const lo = frac(r.minE
     const ge = (x, y) => x[0] * y[1] >= y[0] * x[1], gt = (x, y) => x[0] * y[1] > y[0] * x[1];
     return (r.minInclusive ? ge([a, b], lo) : gt([a, b], lo)) && (r.maxInclusive ? ge(hi, [a, b]) : gt(hi, [a, b])); };
   return inside(row.range, w) && (!row.heightRange || inside(row.heightRange, h)) && (row.region?.constraints ?? []).every(c => { const [n, d] = at(c, w, h); return c.strict ? n * d > 0n : n * d >= 0n; }); };
-for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex]]) test(`Lean = engine (${kind}, 60 random configurations)`, {skip}, () => {
+for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex], ['grid stage 2', randomGrid2], ['flex stage 2', s => randomFlex2(s)], ['flex max', s => randomFlex2(s, {max: true})], ['flex wrap', s => randomFlex2(s, {max: true, wrap: true})]]) test(`Lean = engine (${kind}, 60 random configurations)`, {skip}, () => {
   const ws = [1, 37, 120.5, 200, 260, 333, 400, 480, 560, 640, 720, 799];
   const configs = Array.from({length: 60}, (_, i) => make(i + 1));
   const out = lean(configs.flatMap(config => ws.map(W => ({config, W}))));
-  let compared = 0; const misses = [];
+  let compared = 0, unknown = 0; const misses = [];
   for (const [i, config] of configs.entries()) {
     const report = analyzeHTML(`<html lang="en"><body>${toHTML(config)}</body></html>`, {name: 'P', viewport: {min: 1, max: 800, height: {min: 600, max: 900}},
       css: `*{margin:0;padding:0;border:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}${toCSS(config)}`});
-    if (report.status === 'unknown') continue;
+    if (report.status === 'unknown') { unknown++; continue; }
     for (const [j, W] of ws.entries()) {
       const w = frac(String(W * 2)), w2 = [w[0], 2n], h = [700n, 1n];
       config.items.forEach((_, k) => {
@@ -72,5 +63,14 @@ for (const [kind, make] of [['grid', randomGrid], ['flex', randomFlex]]) test(`L
     }
   }
   assert.equal(misses.slice(0, 5).join('\n'), '');
-  assert.ok(compared > 200, `compared ${compared}`);
+  assert.ok(compared > 200, `compared ${compared} boxes (${unknown} configurations Unknown)`);
+});
+
+// The wrap family must reach multi-line layouts (some item after the first starts a line at x = 0 below the first line),
+// otherwise it only repeats 'flex max'.
+test('flex wrap family reaches multi-line layouts', {skip}, () => {
+  const configs = Array.from({length: 60}, (_, i) => randomFlex2(i + 1, {max: true, wrap: true}));
+  const out = lean(configs.flatMap(config => widths.map(W => ({config, W}))));
+  const multi = out.filter(boxes => Array.isArray(boxes) && new Set(boxes.map(b => b.y)).size > 1 && boxes.some((b, k) => k > 0 && frac(b.x)[0] === 0n));
+  assert.ok(multi.length > 50, `multi-line layouts: ${multi.length}`);
 });

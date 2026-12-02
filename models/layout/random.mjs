@@ -35,3 +35,17 @@ export function randomFlex(seed) {
   return { display: 'flex', height: 60, gap: pick(r, [0, 8, 10]), justify: pick(r, ['flex-start', 'flex-end', 'center', 'space-between', 'space-around', 'space-evenly']),
     alignItems: 'stretch', items };
 }
+// Stage 2 (models/lean is the reference): the stage-1 configurations of the same seed, with item edges (and, by
+// feature, max-width and flex-wrap) from a second stream, so a seed stays replayable.
+const sides = (r, values) => Array.from({ length: 4 }, () => pick(r, values));
+const frame = r => ({ margin: sides(r, [0, 0, 2, 5]), padding: sides(r, [0, 0, 3]), border: sides(r, [0, 1, 2]),
+  boxSizing: pick(r, ['content-box', 'border-box']) });
+export function randomGrid2(seed) {
+  const c = randomGrid(seed), r = rng(seed ^ 0x2f6b);
+  return { ...c, items: c.items.map(it => ({ ...it, ...frame(r) })) };
+}
+export function randomFlex2(seed, { max = false, wrap = false } = {}) {
+  const c = randomFlex(seed), r = rng(seed ^ 0x2f6b);
+  const items = c.items.map(it => ({ ...it, ...frame(r), ...(max && r() < 0.5 ? { max: int(r, 0, 25) * 10 } : {}) }));
+  return { ...c, items, ...(wrap ? { wrap: 'wrap', alignContent: pick(r, ['stretch', 'flex-start']), height: pick(r, [60, 200]) } : {}) };
+}
