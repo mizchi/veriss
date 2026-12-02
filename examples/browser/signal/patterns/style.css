@@ -105,4 +105,6 @@ details { max-width:80ch; } summary { cursor:pointer; font-weight:750; } details
 }
 .day-land::after { background: #40534a; }
 .pulse-ink { stroke: #a43c34; stroke-width: 3.5; }
-.dial-pointer { transform-box: view-box; transform-origin: 0 0; transform: rotate(120deg); }
+.dial-body { position: relative; height: 82%; aspect-ratio: 1; max-width: 90%; }
+.dial-body svg { display: block; width: 100%; height: 100%; }
+.dial-pointer { position: absolute; inset: 0; transform: rotate(120deg); }

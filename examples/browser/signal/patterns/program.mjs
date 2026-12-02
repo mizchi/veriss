@@ -1,5 +1,6 @@
 // One clock shared by playback, seek, scroll, the CSS compiler and browser tests.
 export const duration = 1400;
+export const dialSteps = 8;
 const track = (name, target, ms, delay = 0, ease = 'linear') => ({ name, target, ms, delay, ease });
 export const patterns = [
   {
@@ -70,7 +71,7 @@ export const patterns = [
   {
     id: 'dial', label: '段階式ダイヤル', medium: 'CSS STEPS', title: '選局ノブのクリック',
     note: '針は175msごとに次の目盛りへ跳び、目盛りと目盛りの間では静止する。',
-    tracks: [track('detent', '.dial-pointer', duration, 0, 'steps(8,end)')],
+    tracks: [track('detent', '.dial-pointer', duration, 0, `steps(${dialSteps},end)`)],
   },
 ];
 export function meterAt(progress) {

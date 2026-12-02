@@ -1,5 +1,5 @@
 import { observeLayoutShifts } from '../../runtime.mjs';
-import { duration, meterAt, patterns } from './program.mjs';
+import { dialSteps, duration, meterAt, patterns } from './program.mjs';
 
 const el = (id) => document.getElementById(id);
 const scope = el('scope'),
@@ -83,7 +83,15 @@ function drawLens(t) {
 }
 function render(ms, fromScroll = false) {
   time = Math.max(0, Math.min(duration, ms));
-  for (const a of effects) a.currentTime = time;
+  let effectTime = time;
+  if (selected.id === 'dial') {
+    // Sample inside each constant interval. WebKit can round a seek exactly at
+    // a steps() boundary down to the previous detent. Seek past the active
+    // interval at the end so the forwards fill resolves to the final keyframe.
+    const interval = duration / dialSteps;
+    effectTime = time === duration ? duration + 1 : (Math.floor(time / interval) + 0.5) * interval;
+  }
+  for (const a of effects) a.currentTime = effectTime;
   const progress = time / duration;
   if (selected.id === 'iris') daylight.style.clipPath = `circle(${4 + 70 * progress}% at 50% 50%)`;
   if (selected.id === 'waveform') ink.style.strokeDashoffset = String(100 * (1 - progress));

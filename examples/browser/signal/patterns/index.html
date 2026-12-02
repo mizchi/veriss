@@ -41,15 +41,15 @@
   </svg>
 </div>
 <div class="scene dial">
-  <svg class="instrument" viewBox="0 0 320 180">
-    <g transform="translate(160 92)">
+  <div class="dial-body">
+    <svg viewBox="-80 -80 160 160">
       <circle r="76" fill="#152726" stroke="#749487" stroke-width="2"/>
       <circle r="63" fill="#293e39" stroke="#729687"/>
       <g stroke="#dbdfb6" stroke-width="3"><!--DIAL-MARKS--></g>
       <circle r="46" fill="#385149" stroke="#77917a" stroke-width="2"/>
-      <g class="dial-pointer"><path d="M-6 6 L-2 -51 2 -51 6 6 Z" fill="#ff916e"/><circle r="11" fill="#d3f779" stroke="#172424" stroke-width="3"/></g>
-    </g>
-  </svg>
+    </svg>
+    <div class="dial-pointer"><svg viewBox="-80 -80 160 160"><path d="M-6 6 L-2 -51 2 -51 6 6 Z" fill="#ff916e"/><circle r="11" fill="#d3f779" stroke="#172424" stroke-width="3"/></svg></div>
+  </div>
 </div>
 </div><div class="scroll-port" tabindex="0" role="region" aria-label="縦にスクロールして再生位置を変更" hidden><div></div></div></div>
 <div class="transport" data-anchor><button id="play" type="button" aria-label="再生">▶ 再生</button><label><span>再生位置</span><input type="range" min="0" max="1400" step="1" value="0" id="seek"></label></div>

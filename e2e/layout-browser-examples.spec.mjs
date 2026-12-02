@@ -264,7 +264,7 @@ test('Signal Atlas instruments follow the clip, stroke, tangent and detent posit
     await page.goto(url + 'examples/signal/patterns/#' + id);
     const samples = await page.evaluate(id => {
       const slider = document.querySelector('#seek');
-      return [0, 174, 175, 700, 1399, 1400, 175].map(ms => {
+      return [0, 174, 175, 700, 1399, 1400, 175, 349, 350, 524, 525, 699, 874, 875, 1049, 1050, 1224, 1225].map(ms => {
         slider.value = ms;
         slider.dispatchEvent(new Event('input'));
         if (id === 'iris') return parseFloat(getComputedStyle(document.querySelector('.day-land')).clipPath.slice(7));
@@ -291,7 +291,7 @@ test('Signal Atlas instruments follow the clip, stroke, tangent and detent posit
         expect(sample.alignment).toBeGreaterThan(0.999);
       }
     } else {
-      const times = [0, 174, 175, 700, 1399, 1400, 175];
+      const times = [0, 174, 175, 700, 1399, 1400, 175, 349, 350, 524, 525, 699, 874, 875, 1049, 1050, 1224, 1225];
       times.forEach((ms, i) => {
         const expected = id === 'iris' ? 4 + ms / 20 : id === 'waveform' ? 100 - ms / 14 : -120 + 30 * Math.floor(ms / 175);
         expect(samples[i]).toBeCloseTo(expected, 3);
