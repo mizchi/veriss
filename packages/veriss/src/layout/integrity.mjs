@@ -83,7 +83,9 @@ function textExtents(row) {
   return [...fits.yes.map(region => ({ region, extent: place(sum(start, times(diff(row.content.inline, width), q(factor)))) })),
     ...fits.no.map(region => ({ region, extent: place(start) }))];
 }
-const isParent = (parent, child) => child.path.startsWith(parent.path + '/') && !child.path.slice(parent.path.length + 1).includes('/');
+// (Rows of the page laid out with and without the root's scrollbar ($frame, set by the engine's viewportFrames) are
+// different layouts of the same boxes: a box is compared with its parent in the same one.)
+const isParent = (parent, child) => child.path.startsWith(parent.path + '/') && !child.path.slice(parent.path.length + 1).includes('/') && parent.$frame === child.$frame;
 
 export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, protrusion = 'all', ranges }) {
   const findings = [], warnings = [], exempted = [];

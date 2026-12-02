@@ -17,7 +17,9 @@ test('100vw on a scrolling page with a classic scrollbar', () => {
   assert.equal(run('.hero{width:100vw}', overlay).status, 'verified');
   assert.deepEqual(warned(run('.hero{width:100%}', classic)), []);
   assert.equal(run('.hero{width:100%}', classic).status, 'verified');
-  // overflow-y: auto is checked in both scrollbar frames whatever the content height (a conservative model), so a page
-  // that fits, which has no scrollbar in a browser, is reported too: a known over-approximation.
-  assert.equal(analyzeHTML('<html lang="en"><body><div class="hero"></div></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}html{overflow-y:auto}html,body{${g}}.hero{height:100px;width:100vw}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, scrollbars: classic}).status, 'violated');
+  // overflow-y: auto shows the scrollbar only where the page is taller than the viewport: a page that fits has none
+  // (as in a browser), so its 100vw box fits (root-scrollbar.test.mjs).
+  const short = analyzeHTML('<html lang="en"><body><div class="hero"></div></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}html{overflow-y:auto}html,body{${g}}.hero{height:100px;width:100vw}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, scrollbars: classic});
+  assert.equal(short.status, 'verified');
+  assert.deepEqual(warned(short), []);
 });
