@@ -750,6 +750,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // The layout is Unknown there; the style-only walk (readingStyles) still reads the box and its descendants, with
         // its declared insets and sizes (no inset-derived size it does not model).
         if (undecided && !readingStyles) throw Object.assign(new Error(undecided), { code: 'U_LAYOUT_CSS', box });
+        // width: fit-content between two insets is sized against the room both leave (CSS Sizing 3 §3.2), not
+        // over-constrained as a px width is: not modeled. (With one inset it is the shrink-to-fit width, below.)
+        if (set('left') && set('right') && String(style['inline-size']) === 'fit-content' && !readingStyles) throw Object.assign(new Error(`${box.label}: width: fit-content with both left and right is sized against the room between them, which is not modeled`), { code: 'U_LAYOUT_CSS', box });
         if (!undecided) {
           const rtl = (containerDirection ?? style.direction) === 'rtl';
           sized(rtl ? 'right' : 'left', rtl ? 'left' : 'right', 'inline-size', ['left', 'right']);
@@ -1521,7 +1524,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       state.children.forEach((child, index) => {
         const st = child.style;
         let align; try { align = crossAlignment(style['align-items'], st['align-self']); } catch { return; }
-        if (align === 'stretch' || st['inline-size'] !== 'auto' || String(st['aspect-ratio'] ?? 'auto') !== 'auto' || !['visible', 'clip'].includes(st['overflow-x']) || ['inline-size', 'size'].includes(st['container-type'])) return;
+        // width: fit-content is the same shrink-to-fit width, and a width that is not auto is not stretched (CSS
+        // Flexbox 1 §9.4 step 11: stretch then aligns it as flex-start).
+        const fitWidth = st['inline-size'] === 'fit-content';
+        if (fitWidth && align === 'stretch') align = zero;
+        if (align === 'stretch' || (st['inline-size'] !== 'auto' && !fitWidth) || String(st['aspect-ratio'] ?? 'auto') !== 'auto' || !['visible', 'clip'].includes(st['overflow-x']) || ['inline-size', 'size'].includes(st['container-type'])) return;
         if (!['auto', '0', '0px'].includes(String(st['min-inline-size'])) && !pxLength.test(String(st['min-inline-size']))) return;
         const margin = side => ['0', '0px'].includes(String(st[`margin-${side}`])) ? zero : pxLength.test(String(st[`margin-${side}`])) ? px(st[`margin-${side}`]) : null;
         const left = margin('left'), right = margin('right');
@@ -1557,7 +1564,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           const wide = partition(s.region, diff(availableWidth, scalar(max)), '>=');
           return [...wide.yes.map(r => rewrite(s, r, { 'inline-size': atMax })), ...wide.no.flatMap(r => {
             const between = partition(r, diff(availableWidth, scalar(min)), '>');
-            return [...between.yes.map(r2 => rewrite(s, r2, { 'align-self': 'stretch' })), ...between.no.map(r2 => rewrite(s, r2, { 'inline-size': atMin }))];
+            return [...between.yes.map(r2 => rewrite(s, r2, { 'align-self': 'stretch', 'inline-size': 'auto' })), ...between.no.map(r2 => rewrite(s, r2, { 'inline-size': atMin }))];
           })];
         }));
       });
@@ -3638,8 +3645,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         }
         // Shrink-to-fit (CSS 2 §10.3.7): an absolute or fixed box with one inline inset and an auto width is its
         // max-content width (clamped by its max- and min-width) where that fits the room the inset leaves; where it may
-        // not, Unknown. (Measured in Chromium, Firefox and WebKit.)
-        if (style.position === 'absolute' && style['inline-size'] === 'auto' && available.containingBlock && !box.pseudo
+        // not, Unknown. (Measured in Chromium, Firefox and WebKit.) width: fit-content with one inset is that same width
+        // (CSS Sizing 3 §3.2: against the room the inset leaves); with both it is Unknown (see sized above).
+        if (style.position === 'absolute' && ['auto', 'fit-content'].includes(String(style['inline-size'])) && available.containingBlock && !box.pseudo
           && ['left', 'right'].filter(side => style[side] !== undefined && style[side] !== 'auto').length === 1) {
           const sizes = frAutoMinimums(box, style, state.region, parents, true, 'shrink-to-fit');
           const set = ['left', 'right'].find(side => style[side] !== undefined && style[side] !== 'auto');
@@ -3678,9 +3686,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           if (!['auto', '0', '0px'].includes(String(style['min-inline-size'])) || String(style['max-inline-size'] ?? 'none') !== 'none') throw Object.assign(new Error(`${box.label}: the shrink-to-fit width of an inline-level box with its own min-width or max-width is not modeled`), { code: 'U_LAYOUT_GEOMETRY', box });
           style = { ...style, 'inline-size': 'fit-content' };
         }
+        // Its own px min-width and max-width apply to the keyword's width as to any width: max-width first, then
+        // min-width (min wins). fit-content, min(max-content, max(min-content, available)), capped by M is
+        // min(H, max(min-content, available)) with H = min(max-content, M): an auto width clamped to
+        // [min(min-content, H), H]; a min-width m raises both ends to at least m. (Measured in Chromium, Firefox and
+        // WebKit, content-box too.) A bound in another unit stays Unknown.
         const intrinsicKeyword = String(style['inline-size']);
+        const pxBound = key => { const v = String(style[key] ?? 'none'); return ['auto', 'none', '0', '0px'].includes(v) || /^\d+(?:\.\d+)?px$/.test(v); };
         if (['fit-content', 'min-content', 'max-content'].includes(intrinsicKeyword) && !box.pseudo && (style.display === 'block' || style.$inlineLevel) && ['static', 'relative'].includes(style.position)
-          && ['block', 'flow-root'].includes(String(parents.at(-1)?.style.display)) && ['auto', '0', '0px'].includes(String(style['min-inline-size'])) && String(style['max-inline-size'] ?? 'none') === 'none'
+          && ['block', 'flow-root'].includes(String(parents.at(-1)?.style.display)) && pxBound('min-inline-size') && pxBound('max-inline-size')
           && !['inline-size', 'size'].includes(String(style['container-type']))) {
           const sizes = frAutoMinimums(box, style, state.region, parents, true, 'shrink-to-fit');
           const edges = ['left', 'right'].flatMap(side => [style[`padding-${side}`], style[`border-${side}`]]).map(v => v === 'ua' || v === undefined || v === '0' ? zero : px(v)).reduce(add, zero);
@@ -3690,9 +3704,23 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
             if (text === null) throw Object.assign(new Error(`${box.label}: its ${intrinsicKeyword} width ${exact(value)}px is not a finite decimal`), { code: 'U_LAYOUT_GEOMETRY', box: box.label, path: box.path });
             return `${text}px`;
           };
-          const max = cmp(sizes.max, sizes.min) > 0 ? sizes.max : sizes.min;
-          style = intrinsicKeyword === 'fit-content' ? { ...style, 'inline-size': 'auto', 'min-inline-size': declare(sizes.min), 'max-inline-size': declare(max) }
-            : { ...style, 'inline-size': declare(intrinsicKeyword === 'min-content' ? sizes.min : max) };
+          // A px bound as a border-box width (never below the padding and border), or null.
+          const bound = key => {
+            const v = String(style[key] ?? 'none');
+            if (['auto', 'none'].includes(v)) return null;
+            const b = ['0', '0px'].includes(v) ? zero : px(v), outer = style['box-sizing'] === 'content-box' ? add(b, edges) : b;
+            return cmp(outer, edges) < 0 ? edges : outer;
+          };
+          const atMost = bound('max-inline-size'), atLeast = bound('min-inline-size');
+          const lower = (a, b) => cmp(a, b) < 0 ? a : b, upper = (a, b) => cmp(a, b) > 0 ? a : b;
+          const clampBounds = v => { let w = atMost ? lower(v, atMost) : v; if (atLeast) w = upper(w, atLeast); return w; };
+          const max = upper(sizes.max, sizes.min);
+          if (intrinsicKeyword === 'fit-content') {
+            const high = atMost ? lower(max, atMost) : max;
+            let low = lower(sizes.min, high), top = high;
+            if (atLeast) { low = upper(low, atLeast); top = upper(top, atLeast); }
+            style = { ...style, 'inline-size': 'auto', 'min-inline-size': declare(low), 'max-inline-size': declare(top) };
+          } else style = { ...style, 'inline-size': declare(clampBounds(intrinsicKeyword === 'min-content' ? sizes.min : max)), 'min-inline-size': 'auto', 'max-inline-size': 'none' };
         }
         if (!validate(style, box, state.region, emit, available, parents.at(-1)?.style ?? null, parents)) continue;
         // A fieldset's first legend is rendered in its block-start border (HTML §15.3.13): it is not a

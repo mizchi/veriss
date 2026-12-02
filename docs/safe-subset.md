@@ -53,6 +53,8 @@ veriss が判定できる形で書くための規約である。エンジンが�
 - 意図して重ねる箱は、`position: absolute` か、grid の同じ領域に置いたうえで、重なりを宣言する
   (宣言のない重なりは `E_LAYOUT_OVERLAP`)。
 
+- 中身の幅にそろえる箱(`width: fit-content` / `min-content` / `max-content`)は、block の流れの中に置き、`min-width` / `max-width` を書くなら px にする(I18)。column の flex の item と、inset が片方だけの absolute の箱の `width: fit-content` も判定できる。left と right の両方を書いた absolute の箱、grid の item、`fit-content(<長さ>)` は Unknown になる。
+
 ## 2. 寸法
 
 - 長さは px、%、viewport 単位、`rem` / `em`(既定のフォントサイズで解決する)、`calc()`(演算子の両側に空白)。

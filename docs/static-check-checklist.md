@@ -624,8 +624,14 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - [x] **I18. `width: fit-content` / `min-content` / `max-content`**: ボタンを中身の幅にそろえる書き方で、どの幅も Unknown にしていた。
   block の流れの中の block は、min-content と max-content がその幅、fit-content が min(max-content, max(min-content, 使える幅))
   (CSS Sizing 3 §3.2)。中身で大きさの決まる親(flex の item)へは、auto の幅と同じく min-content と max-content を渡す。
-  3 ブラウザーで 500 / 150 / 50px を実測して一致(content-box も同じ)。自分の min-width か max-width がある場合
-  (clamp の入れ子の順が変わる)は Unknown のまま(auto margins で寄せる場合は I19)。
+  3 ブラウザーで 500 / 150 / 50px を実測して一致(content-box も同じ)。
+  追記: 自分の px の min-width / max-width も扱う(以前は Unknown)。幅のキーワードの値に max-width、次に min-width を掛ける
+  (min が勝つ)。fit-content は H = min(max-content, max-width) として、使える幅を [min(min-content, H), H] に clamp したもの、
+  min-width はその両端を下から持ち上げる。column の flex の item の `width: fit-content`(伸長しない。stretch は flex-start になる)と、
+  inset が片方だけの absolute の箱の `width: fit-content`(auto の shrink-to-fit と同じ幅)も配置する。3 ブラウザーで矩形を比べて一致
+  (`e2e/layout-fit-content.spec.mjs`)。% の min-width / max-width、bounds と auto margins の組(I19 は bounds なしに限る)、
+  left と right の両方がある absolute の fit-content、`fit-content(<長さ>)` の幅、`max-width: fit-content`、grid の item の
+  fit-content は Unknown のまま。
 - [x] **I19. `width: fit-content` を auto margins で寄せる**: `.f { width: fit-content; margin: 0 auto }` で中央に寄せる書き方を、
   auto margins は px か % の幅に限っていたので Unknown にしていた。I18 の block の流れの中の block では、auto margins が使った幅の
   残り(fit-content と max-content は max-content の幅、min-content は min-content の幅を引いたもの)を取り、両方 auto なら半分ずつ、
