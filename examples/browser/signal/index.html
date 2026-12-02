@@ -45,6 +45,7 @@
     <div><dt>操作部の最大変位</dt><dd><span id="drift">—</span> <small>px</small></dd></div></dl>
   </section>
   <p id="status" role="status">計測を準備中</p>
+  <p class="more"><a href="patterns/">10種類のモーションを再生・検証する →</a></p>
   <details><summary>何を保証しているか</summary>
     <p>配信するキーフレームをビルド時に veriss で後続要素のある配置に適用し、幅 320〜1920 CSS px で検証します。演出が変更できるのは装飾レイヤーの transform と opacity のみです。観測局の絵は固定領域内にクリップします。</p>
     <p>CLS はこのページを開いてからの累積値です。操作直後の移動は CLS の対象外になりうるため、演出中は画面と操作部の位置・寸法も毎フレーム照合します。端末の「視差効果を減らす」が有効な場合は即時に切り替えます。</p>

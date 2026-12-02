@@ -1,0 +1,37 @@
+@keyframes reveal {
+  from { transform: translateY(80%); opacity: .14; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes tilt {
+  from { transform: perspective(440px) rotateX(58deg) rotateZ(-18deg); }
+  to { transform: perspective(440px) rotateX(16deg) rotateZ(12deg); }
+}
+@keyframes trace {
+  from { transform: scale(.35); opacity: .18; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes exchange {
+  0% { transform: translateX(0) rotate(-4deg); }
+  40% { transform: translateX(51%) translateY(-17%) rotate(-12deg); }
+  78% { transform: translateX(108%) rotate(4deg); }
+  100% { transform: translateX(100%) rotate(0); }
+}
+@keyframes returning {
+  0% { transform: translateX(0); }
+  40% { transform: translateX(-51%) translateY(20%) rotate(10deg); }
+  78% { transform: translateX(-108%) rotate(-4deg); }
+  100% { transform: translateX(-100%) rotate(-4deg); }
+}
+@keyframes nearband {
+  from { transform: translateY(25%) rotate(-8deg); }
+  to { transform: translateY(-125%) rotate(9deg); }
+}
+@keyframes farband {
+  from { transform: translateY(90%) rotate(12deg); opacity: .25; }
+  to { transform: translateY(-4%) rotate(-5deg); opacity: 1; }
+}
+
+@keyframes detent {
+  from { transform: rotate(-120deg); }
+  to { transform: rotate(120deg); }
+}

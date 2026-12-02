@@ -115,3 +115,5 @@ details p { margin: 8px 0; }
   .brand span { display: none; }
   .telemetry dt { font-size: 11px; }
 }
+
+.more { margin: 8px 0 16px; font-weight: 650; }

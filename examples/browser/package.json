@@ -1,0 +1,7 @@
+{
+  "name": "veriss-browser-examples",
+  "private": true,
+  "type": "module",
+  "devDependencies": { "esbuild": "0.28.2" },
+  "dependencies": { "three": "0.187.0" }
+}
