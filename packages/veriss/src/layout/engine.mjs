@@ -1626,7 +1626,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           // min(the width, its content's min-content width) (§4.5); only the min-content width is measured. Where it is
           // not known, the item keeps the old model (a minimum at most its base, Unknown if it would shrink) and the
           // reason is kept for that Unknown. (An item that does not shrink never reaches its minimum: not measured.)
-          const specifiedMinimum = main === 'inline' && autoBasis && cmp(q(String(child.style['flex-shrink'])), zero) > 0 && /^\d+(?:\.\d+)?(?:px|%)$/.test(String(child.style['inline-size'])) && child.style['min-inline-size'] === 'auto'
+          // (A px basis with a px width: its minimum min(the width, the content) may exceed the base, so it is measured
+          // whether or not the item shrinks.)
+          const pxBasisWidth = /^\d+(?:\.\d+)?px$/.test(String(child.style['flex-basis'])) && /^\d+(?:\.\d+)?px$/.test(String(child.style['inline-size']));
+          const specifiedMinimum = main === 'inline' && ((autoBasis && cmp(q(String(child.style['flex-shrink'])), zero) > 0 && /^\d+(?:\.\d+)?(?:px|%)$/.test(String(child.style['inline-size']))) || pxBasisWidth) && child.style['min-inline-size'] === 'auto'
             && ['visible', 'clip'].includes(child.style['overflow-x']) && ['visible', 'clip'].includes(child.style['overflow-y']) && !['inline-size', 'size'].includes(child.style['container-type']) && (child.style['aspect-ratio'] ?? 'auto') === 'auto'
             && (child.box.text || child.box.children.length);
           let contentSizes = contentSized ? frAutoMinimums(child.box, child.style, state.region, [...parents, { box, style }], /%$/.test(String(child.style['flex-basis'])) || pxBasis ? 'min' : ['visible', 'clip'].includes(child.style['overflow-x']) ? true : 'max') : null, minimumUnknown = null;

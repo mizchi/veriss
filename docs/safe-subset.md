@@ -38,6 +38,7 @@ veriss が判定できる形で書くための規約である。エンジンが�
     箱と containing block の間に clip する祖先を挟まない(その祖先は箱を clip しないので、判定が難しくなる)。
 - flex の item には、主軸の大きさを書く(px か % の `width` / `flex-basis`、または `flex: 1` のように basis 0 で伸ばす)。
   - px か % の `width` の item は、既定の `flex-shrink: 1` と `min-width: auto` のままでよい。行が縮むときの最小幅は min(`width`, 中身の min-content 幅)(css-flexbox §4.5)。中身の min-content 幅が分かる(px 幅の箱、幅の契約のあるテキスト(`white-space: nowrap` のラベルなど)、それらを並べた flex 行)なら、veriss は縮む行も判定する。分からない中身では、行が縮まない(item の合計が container に収まる)ときだけ判定でき、縮む行は Unknown になる。中身より小さく縮ませたい item には `min-width: 0` を書く(はみ出す文字は `overflow: hidden` と `text-overflow: ellipsis` で切る)。
+  - px の `flex-basis` と px の `width` を両方書いた item(`min-width: auto`)も判定できる。基準は basis、最小幅は min(`width`, 中身の min-content 幅)(`max-width` で抑える)。`width` が basis より大きいと最小幅が基準を超えうるので、縮まない item でも中身の min-content 幅が分かる必要がある。`width` が % だと Unknown。
   - 縮む % の item の重み(shrink × 内側の大きさ P·W − e)は、どの item も e / P が同じ(同じ % に同じ padding と border など)なら判定できる。違うと重みが幅で変わるので Unknown。
   - % の `width` / `flex-basis` に px の `max-width` を組み合わせた item(中央寄せの最大幅の容器 `width: 100%; max-width: 1280px; margin: 0 auto`)は判定できる。`max-width` を % にすると Unknown になる。
   - `flex-basis: auto` で幅も auto の item は、中身の大きさで決まる。veriss がそれを求められるのは、テキストの寸法が分かる葉の箱など一部だけで、それ以外は Unknown になる(`flex-basis: auto with an auto width uses the content size`)。`overflow: hidden` の item(縦横とも hidden か clip か visible)も、基準は中身の max-content 幅で、最小幅は 0。`overflow: auto` / `scroll` はスクロールバーの幅が入りうるので Unknown。

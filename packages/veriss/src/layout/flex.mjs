@@ -140,7 +140,9 @@ export function flexItem(style, { empty = false, axis = 'inline', contentSizes }
   else unknown(`flex-basis ${basis} is outside the subset`);
   // A non-auto flex-basis replaces the main size; the size still feeds the automatic minimum (the specified size
   // suggestion, §4.5), which is outside the subset. Without it the size does nothing (W_LAYOUT_DECLARATION_INERT).
-  if (basis !== 'auto' && style[n.size] !== 'auto' && automatic) unknown(`An item with both flex-basis and ${n.label} and an automatic minimum is outside the subset (the ${n.label} caps the content-based minimum); set ${n.minLabel}`);
+  // A px basis with a px width on a row: the minimum is min(the width, the content's min-content width) (below).
+  const pxBasisWidth = axis === 'inline' && /^\d+(?:\.\d+)?px$/.test(String(basis)) && /^\d+(?:\.\d+)?px$/.test(String(style[n.size]));
+  if (basis !== 'auto' && style[n.size] !== 'auto' && automatic && !pxBasisWidth) unknown(`An item with both flex-basis and ${n.label} and an automatic minimum is outside the subset (the ${n.label} caps the content-based minimum); set ${n.minLabel}`);
   const item = { grow, shrink, edges: own, autoStart, autoEnd, automaticBelowBase: false };
   if (base === 'content') {
     // The block content size is both the flex base size and the automatic minimum.
@@ -172,6 +174,18 @@ export function flexItem(style, { empty = false, axis = 'inline', contentSizes }
     const specified = item.maximum !== undefined && cmp(item.maximum, item.base) < 0 ? item.maximum : item.base;
     const content = cmp(contentSizes.min, specified) < 0 ? contentSizes.min : specified;
     item.minimum = cmp(content, own) < 0 ? own : content;
+  }
+  // A px basis with a px width: the width is the specified size suggestion (capped by max-width), and the minimum is
+  // min(it, the content's min-content width), which may exceed the base (then the item never goes below it, shrinking
+  // or not). Unmeasured content is safe only where the width is at most the base and the item never shrinks.
+  else if (pxBasisWidth) {
+    const width = outer(px(style[n.size]), own, contentBox);
+    const specified = item.maximum !== undefined && cmp(item.maximum, width) < 0 ? item.maximum : width;
+    if (contentSizes?.min !== undefined) {
+      const content = cmp(contentSizes.min, specified) < 0 ? contentSizes.min : specified;
+      item.minimum = cmp(content, own) < 0 ? own : content;
+    } else if (cmp(specified, item.base) <= 0) { item.minimum = own; item.automaticBelowBase = true; }
+    else unknown(`The automatic minimum of a flex item whose ${n.label} exceeds its flex-basis depends on its content; set ${n.minLabel}`);
   }
   else if (basis === 'auto') {
     // min(content size, specified size) ≤ the base: safe while it never shrinks.
