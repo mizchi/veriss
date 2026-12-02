@@ -8,6 +8,8 @@ on:
       - docs/rule-catalog/**
       - tools/rule-catalog/**
       - examples/browser/**
+      - packages/svelte-adapter/**
+      - packages/adapter-core/**
       - packages/veriss/bin/comparison.mjs
       - packages/veriss/src/**
       - packages/veriss/package.json
@@ -31,7 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: pnpm --filter veriss --filter veriss-browser-examples install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter veriss --filter veriss-browser-examples... install --frozen-lockfile --ignore-scripts
       - run: node tools/rule-catalog/build-page.mjs _site
       - name: Fetch the fuzz history
         run: |

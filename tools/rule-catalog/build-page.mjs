@@ -57,5 +57,5 @@ mkdirSync(join(outDir, 'img'), {recursive: true});
 for (const f of readdirSync(join(docs, 'rule-catalog'))) if (f.endsWith('.png')) copyFileSync(join(docs, 'rule-catalog', f), join(outDir, 'img', f));
 writeFileSync(join(outDir, 'index.html'), tpl.replace('<!--HEADER-->', siteHeader('')).replace('<!--PATTERNS-->', renderPatterns(sections)).replace('<!--NAV-->', sections.map(s => `<a href="#${s.id}">${inline(s.t)}</a>`).join('')).replace('<!--BODY-->', body));
 for (const f of ['catalog.css', 'catalog.mjs', 'fit.mjs']) copyFileSync(join(here, f), join(outDir, f));
-buildDemo(outDir);
+await buildDemo(outDir);
 console.log(`${outDir}/index.html: ${sections.length} sections`);
