@@ -1,0 +1,78 @@
+// One inline-level box alone in a block (checklist I22), placed on its line by text-align center, right or end, and an
+// inline-block whose only child is a block of text: every rectangle the analysis decides is the browser's, in
+// Chromium, Firefox and WebKit (packages/veriss/test/lone-inline-level-align.test.mjs).
+import {test, expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+
+const fonts = new URL('../packages/veriss/text-metrics/fixtures/', import.meta.url);
+const face = `@font-face{font-family:"Roboto";src:url(data:font/ttf;base64,${readFileSync(new URL('roboto-variable.ttf', fonts)).toString('base64')})}`;
+const reset = '*{box-sizing:border-box;margin:0;padding:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}body{font-family:Roboto;font-weight:400}';
+const num = t => { const [n, d = '1'] = String(t ?? '0').split('/'); return Number(n) / Number(d); };
+const holds = (r, w) => (r.minInclusive === false ? w > r.min : w >= r.min) && (r.maxInclusive === false ? w < r.max : w <= r.max);
+// WebKit rounds positions to 1/64px (LayoutUnit); text the model measures may be up to 1/4px wider in Firefox.
+const textSlack = 0.25;
+let metrics;
+test.beforeAll(async () => { metrics = await loadTextMetrics({fonts: {Roboto: {file: new URL('roboto-variable.ttf', fonts).pathname}}}); });
+const font = (size, lineHeight) => ({family: 'Roboto', size, lineHeight, weight: 400});
+
+async function compare(page, {html, css, widths, boxes, expected, slack = textSlack}) {
+  const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, metrics.resolveOptions({name: 'Case', css: reset + css, viewport: {min: Math.min(...widths), max: Math.max(...widths), height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], boxes}));
+  expect(report.status, JSON.stringify(report.diagnostics.filter(d => d.severity !== 'info').map(d => d.message))).toBe(expected);
+  let compared = 0;
+  for (const width of widths) {
+    await page.setViewportSize({width, height: 600});
+    await page.setContent(`<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${face}${reset}${css}</style></head><body>${html}</body></html>`);
+    await page.evaluate(() => document.fonts.ready);
+    const rows = report.sizes.filter(s => s.rect && holds(s.range, width) && !s.box.includes('::') && s.path.split('/').slice(1).every(seg => /^\d+$/.test(seg)));
+    for (const row of rows) {
+      const indices = row.path.split('/').slice(2).map(Number);
+      const browser = await page.evaluate(indices => { let node = document.body; for (const i of indices) node = node.children[i]; const r = node.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }, indices);
+      const model = ['inlineStart', 'blockStart', 'inlineSize', 'blockSize'].map(k => num(row.rect[k].constant) + width * num(row.rect[k].coefficient));
+      for (const k of [0, 1, 2, 3]) expect(Math.abs(model[k] - browser[k]), `${row.box} ${['x', 'y', 'width', 'height'][k]} at ${width}: model ${model[k]}, browser ${browser[k]}`).toBeLessThanOrEqual(slack);
+      compared++;
+    }
+  }
+  expect(compared).toBeGreaterThan(0);
+}
+
+const save = {text: {font: font(14, 20), content: 'Save'}, wrap: 'one-line'};
+const button = '.p{font-size:16px;line-height:24px}.c{font-size:14px;line-height:20px;padding:6px 12px;border:1px solid #000}';
+const lone = inner => `<div class="p">${inner}</div><div class="n" style="height:10px"></div>`;
+const cases = [
+  ...['right', 'end', 'center'].map(align => ({name: `inline-block, text-align ${align}`, css: `${button}.p{text-align:${align}}.c{display:inline-block}`, html: lone('<div class="c">Save</div>'), boxes: {'.c': save}, expected: 'verified'})),
+  {name: 'inline-flex with a text item, text-align right', css: `${button}.p{text-align:right}.c{display:inline-flex;align-items:center;height:34px;padding:0 12px}.t{display:block}`, html: lone('<div class="c"><span class="t">Save</span></div>'), boxes: {'.t': save}, expected: 'verified'},
+  {name: 'a px-wide box wider than the line is start-aligned', css: `${button}.p{text-align:right}.c{display:inline-block;width:400px}`, html: lone('<div class="c">Save</div>'), boxes: {'.c': save}, expected: 'violated'},
+  {name: 'a px-wide box, centred', css: `${button}.p{text-align:center}.c{display:inline-block;width:300px}`, html: lone('<div class="c">Save</div>'), boxes: {'.c': save}, expected: 'verified'},
+  {name: 'inline-block around a block of text, text-align right', css: `${button}.p{text-align:right}.c{display:inline-block}.t{display:block}`, html: lone('<div class="c"><p class="t">Save</p></div>'), boxes: {'.t': save}, expected: 'verified'},
+  {name: 'inline-block around a clipped block of text', css: `${button}.c{display:inline-block}.t{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`, html: lone('<div class="c"><p class="t">Save</p></div>'), boxes: {'.t': {...save, wrap: 'nowrap'}}, expected: 'verified'},
+  {name: 'inline-block around two lines of text', css: `${button}.c{display:inline-block;width:60px}.t{display:block}`, html: lone('<div class="c"><p class="t">Save it</p></div>'), boxes: {'.t': {text: {font: font(14, 20), content: 'Save it'}, wrap: 'normal'}}, expected: 'verified'},
+  // The strut in the text's own font and line-height (no padding): the line is the box's height.
+  // (Firefox sets this 32-glyph name 0.26px wider than the text model: the right-aligned box starts that much earlier.)
+  {name: 'strut in the text font, line-height 2.8, text-align right', slack: 0.5, css: '.p{font-size:14px;line-height:2.8;text-align:right}.c{display:inline-block}', html: lone('<div class="c"><p class="t">Sample Advertising | Taro Yamada</p></div>'), boxes: {'.t': {text: {font: font(14, 39.2), content: 'Sample Advertising | Taro Yamada'}, wrap: 'normal'}}, expected: 'verified'},
+];
+for (const c of cases) test(`${c.name}: rectangles match the browser`, async ({page}) => { await compare(page, {...c, widths: [320, 360, 500, 800]}); });
+
+// An admin dashboard's header: a logo, and a flex row of menu items on the right; the first item is the account name,
+// an inline-block around a paragraph, right-aligned in its list item. A long name wraps to a second line, taller than
+// the 81px header (violated, and the browser's rectangles); kept on one line of at most 220px with an ellipsis it fits
+// (verified; below about 740px the menu no longer fits beside the logo's 300px).
+const headerHtml = '<header class="header"><h1 class="logo">Campaign Manager</h1><ul class="menu">'
+  + '<li class="account"><div class="box"><p class="acct">Sample Advertising Holdings International | Taro Yamada</p></div></li>'
+  + '<li class="info"><div class="box"><p class="ln">Notice</p></div></li><li class="item"><a class="lg" href="/gallery">Gallery</a></li><li class="item"><a class="lh" href="/help">Help</a></li></ul></header>';
+const headerCss = 'body{font-size:14px;line-height:1.4}ul{list-style:none}.header{display:flex;justify-content:space-between;min-width:600px;height:81px;padding:20px;line-height:2.8;border-bottom:1px solid #ddd}'
+  + '.logo{font-size:15px;font-weight:400;line-height:40px;min-width:300px;height:40px;white-space:nowrap}.menu{display:flex;justify-content:flex-end;min-width:280px;text-align:right}.menu>li{margin:0 0 0 22px}.menu>li:first-child{margin:0}'
+  + '.menu>li>.box{display:inline-block}.item{display:flex}.menu a{color:#555;text-decoration:none;white-space:nowrap}';
+const headerFix = '.acct{max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}';
+const headerBoxes = wrap => {
+  const t = (content, size, lh, w) => ({text: {font: font(size, lh), content, lang: 'en'}, wrap: w});
+  return {'.logo': t('Campaign Manager', 15, 40, 'nowrap'), '.acct': t('Sample Advertising Holdings International | Taro Yamada', 14, 39.2, wrap),
+    '.ln': t('Notice', 14, 39.2, 'normal'), '.lg': t('Gallery', 14, 39.2, 'nowrap'), '.lh': t('Help', 14, 39.2, 'nowrap')};
+};
+test('admin dashboard header: a long account name wraps past the header (violated)', async ({page}) => {
+  await compare(page, {html: headerHtml, css: headerCss, boxes: headerBoxes('normal'), widths: [640, 800, 1024, 1280], expected: 'violated'});
+});
+test('admin dashboard header fixed with nowrap and an ellipsis: verified', async ({page}) => {
+  await compare(page, {html: headerHtml, css: headerCss + headerFix, boxes: headerBoxes('nowrap'), widths: [760, 800, 1024, 1280], expected: 'verified'});
+});

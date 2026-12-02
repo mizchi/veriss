@@ -3345,9 +3345,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   }
   // Checklist I22: a block container whose only in-flow content is one inline-level box (inline-block, inline-flex or
   // inline-grid: a button in a div). The box is alone on one line: it starts at the content edge (text-align start or
-  // left, ltr) and is shrink-to-fit wide (solve lays it out as its block-level display with width: fit-content). The
+  // left, ltr), or moves by text-align center, right or end (laid out as auto margins: see lineAligned), and is
+  // shrink-to-fit wide (solve lays it out as its block-level display with width: fit-content). The
   // line is as tall as the box where the block's strut (its font's ascent and descent at its line-height) fits above
-  // and below the box's baseline, the baseline of its text. Measured in Chromium, Firefox and WebKit (840 combinations
+  // and below the box's baseline, the baseline of its text (or of the one block of text inside an inline-block). Measured in Chromium, Firefox and WebKit (840 combinations
   // of the block's font size and line-height, the text's font size, line-height and weight, and padding, for each of
   // inline-block, inline-flex and inline-grid shapes, in Roboto and in a Japanese font with a tall ascent): where the
   // strut fits with 0.5px to spare (unrounded font metrics) the block is the box's height in all three; within 0.2px
@@ -3356,12 +3357,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // size). A box with no text, or overflow other than visible, has its baseline at its bottom edge, under which the
   // strut's descent hangs by amounts browsers round differently (38, 39 and 37.891px under a 34px box): Unknown.
   // Returns why the line is not modeled, or null where it is.
+  const lineAligned = ['center', 'right', 'end'];
   function loneInlineLevel(box, style, kid, region, ancestors) {
     const ks = kid.style, display = ks.$inlineDisplay;
     const reject = why => { throw Object.assign(new Error(why), { $lone: true }); };
     try {
       if (!['inline-block', 'inline-flex', 'inline-grid'].includes(display)) reject('its line layout is not modeled');
-      if (style.direction !== 'ltr' || !['start', 'left'].includes(String(style['text-align']))) reject(`it is placed on its line by text-align: ${style['text-align']}${style.direction !== 'ltr' ? ` (${style.direction})` : ''}, which is not modeled`);
+      // text-align center, right or end moves it by that share of the line's free space, and a box wider than the line
+      // is start-aligned (CSS Text 3 §6.1; measured): what auto margins do to a fit-content block (intrinsicAuto), where
+      // its horizontal margins are 0. With margins the line aligns its margin box and start-aligns it once the margin box
+      // overflows, which auto margins do not: Unknown.
+      const align = String(style['text-align']);
+      if (style.direction !== 'ltr' || !['start', 'left', ...lineAligned].includes(align)) reject(`it is placed on its line by text-align: ${style['text-align']}${style.direction !== 'ltr' ? ` (${style.direction})` : ''}, which is not modeled`);
+      if (lineAligned.includes(align) && ['margin-left', 'margin-right'].some(k => !['0', '0px'].includes(String(ks[k])))) reject(`with text-align: ${align} its horizontal margins (${ks['margin-left']}, ${ks['margin-right']}) move it on its line in a way that is not modeled`);
       if (!['normal', 'nowrap'].includes(String(style['white-space']))) reject(`white-space: ${style['white-space']} keeps the whitespace around it on the line, which is not modeled`);
       if (['margin-left', 'margin-right'].some(k => String(ks[k]) === 'auto')) reject('its auto inline margins are 0 on a line, which is not modeled');
       // container-type: inline-size or size contains its inline size: its shrink-to-fit width ignores its content
@@ -3386,14 +3394,34 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       let text, top, bottom;
       if (display === 'inline-grid') reject('the baseline of an inline-grid box is not modeled');
       if (display === 'inline-block') {
-        // An inline-block's baseline is its last line's: here its own text (the box is a text leaf).
-        if (!kid.box.text || (kid.box.children ?? []).length) reject('its baseline is not the baseline of its own text (an inline-block with text and no child boxes is modeled)');
+        // An inline-block's baseline is its last line's: its own text (the box is a text leaf), or the text of its only
+        // child, a block in flow with no vertical margins (a div around a paragraph). Above that text's last line are its
+        // earlier lines, so the room above is at least that of its first; below it, the edges of the child and the box.
+        const single = !kid.box.text && (kid.box.children ?? []).length === 1 ? kid.box.children[0] : null;
+        if (!(kid.box.text && !(kid.box.children ?? []).length) && !single) reject('its baseline is not the baseline of its own text (an inline-block with text and no child boxes, or with one block of text, is modeled)');
         if (ks['overflow-x'] !== 'visible' || ks['overflow-y'] !== 'visible') reject(`with overflow ${ks['overflow-x']} its baseline is its bottom margin edge, under which the strut hangs by amounts browsers round differently`);
         if (!['normal', 'start', 'flex-start', 'stretch'].includes(String(ks['align-content']))) reject(`align-content: ${ks['align-content']} moves its text`);
-        text = kid.box; top = edge(ks, 'top', kid.box.label);
-        const h = fixedHeight(ks, kid.box.label), L = q(String(text.contract?.font?.lineHeight ?? 0));
-        if (h && !oneLine(text.contract)) reject('in a box of fixed height its last line is known only for text on one line');
-        bottom = h ? sub(sub(h, top), L) : edge(ks, 'bottom', kid.box.label);
+        const h = fixedHeight(ks, kid.box.label);
+        if (single) {
+          text = single;
+          const list = styles(text, region, [...ancestors, { box: kid.box, style: ks, names: [] }], ks, false, true);
+          if (new Set(list.map(x => JSON.stringify(x.style))).size !== 1) reject(`${text.label}'s styles change across the viewport range`);
+          const ts = list[0].style;
+          if (!text.text || (text.children ?? []).length || text.pseudo || !['block', 'flow-root'].includes(String(ts.display)) || !['static', 'relative'].includes(ts.position) || ts.float !== 'none') reject(`${text.label} is not a block of text in flow`);
+          // A child that clips (hidden, clip) still gives the box its text's baseline (measured in Chromium, Firefox and
+          // WebKit); one that scrolls (auto, scroll) may take a scrollbar's room: not modeled.
+          if (['overflow-x', 'overflow-y'].some(k => !['visible', 'hidden', 'clip'].includes(String(ts[k])))) reject(`${text.label} has overflow ${ts['overflow-x']} ${ts['overflow-y']}, which is not modeled for the baseline`);
+          if (['top', 'bottom'].some(side => !['0', '0px'].includes(String(ts[`margin-${side}`])))) reject(`${text.label} has vertical margins, which are not modeled for the baseline`);
+          if (!autoHeight(ts)) reject(`${text.label} has its own height, which is not modeled for the baseline`);
+          if (h) reject('in a box of fixed height the last line of its child is not modeled');
+          top = add(edge(ks, 'top', kid.box.label), edge(ts, 'top', text.label));
+          bottom = add(edge(ts, 'bottom', text.label), edge(ks, 'bottom', kid.box.label));
+        } else {
+          text = kid.box; top = edge(ks, 'top', kid.box.label);
+          const L = q(String(text.contract?.font?.lineHeight ?? 0));
+          if (h && !oneLine(text.contract)) reject('in a box of fixed height its last line is known only for text on one line');
+          bottom = h ? sub(sub(h, top), L) : edge(ks, 'bottom', kid.box.label);
+        }
       } else {
         // An inline-flex box's baseline is its first item's (no item is baseline-aligned): one text item, in a row.
         if (kid.box.text || (kid.box.children ?? []).length !== 1) reject('its baseline is not that of one text item (an inline-flex box with one child box holding text is modeled)');
@@ -3431,8 +3459,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const textAbove = half(font.lineHeight, metrics.ascent, metrics.descent), textBelow = sub(q(String(font.lineHeight)), textAbove);
       const strutAbove = half(strut.lineHeight, strut.ascent, strut.descent), strutBelow = sub(q(String(strut.lineHeight)), strutAbove);
       const spare = q(strut.exact ? 1 : 2);
-      const roomAbove = sub(add(top, textAbove), strutAbove), roomBelow = sub(add(bottom, textBelow), strutBelow);
-      if (cmp(roomAbove, spare) < 0 || cmp(roomBelow, spare) < 0)
+      // The strut in the text's own font (family, size, weight and line-height): both are rounded the same way, so with
+      // no edge above or below the text the line is the box's height in all three browsers (measured: 126 sizes and
+      // line-heights, an inline-block's own text, a block of text in it and an inline-flex item). Between 0 and the
+      // spare the box's rounded baseline may move apart from the strut's: the spare holds there as elsewhere.
+      const same = strut.exact && Math.abs(strut.lineHeight - font.lineHeight) < 1e-9 && strut.weight === (font.weight ?? 400);
+      const roomAbove = same ? top : sub(add(top, textAbove), strutAbove), roomBelow = same ? bottom : sub(add(bottom, textBelow), strutBelow);
+      const fits = room => cmp(room, spare) >= 0 || (same && cmp(room, zero) === 0);
+      if (!fits(roomAbove) || !fits(roomBelow))
         reject(`the strut of ${box.label} (its font at line-height ${strut.lineHeight}px) reaches within ${number(spare)}px of ${kid.box.label}'s edges around its baseline (${number(roomAbove)}px to spare above, ${number(roomBelow)}px below): the line may be taller than the box, by amounts browsers round differently`);
       return null;
     } catch (error) { if (error.$lone) return error.message; throw error; }
@@ -3994,6 +4028,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     for (const child of flow) if (child.style.$inlineLevel) {
                       const why = flow.length === 1 ? loneInlineLevel(box, style, child, children.region, ancestors) : 'its line layout is not modeled';
                       if (why) throw Object.assign(new Error(`${child.box.label} is inline-level inside the block container ${box.label}: ${why} (give it display: block, or make ${box.label} a grid or flex container)`), { code: 'U_LAYOUT_INLINE', box: child.box, region: children.region });
+                      // text-align center, right or end: laid out as auto margins on its block-level display (loneInlineLevel
+                      // admits it with no horizontal margins), which take the free space and none of it when negative.
+                      const align = String(style['text-align']);
+                      if (lineAligned.includes(align)) {
+                        const index = children.children.indexOf(child);
+                        children.children[index] = { ...child, style: { ...child.style, 'margin-left': 'auto', 'margin-right': align === 'center' ? 'auto' : '0px', $lineAligned: true } };
+                        flow[flow.indexOf(child)] = children.children[index];
+                      }
                     }
                     // Grid placement and self-alignment do nothing in block flow: laid out as auto, reported as inert.
                     // (justify-self is not inert: Chromium aligns block-level boxes by it — measured — which is not modeled.)
@@ -4135,7 +4177,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   // would shrink to fit its content: Unknown.
                   const autoMargins = item => ['margin-left', 'margin-right'].some(key => item.style[key] === 'auto');
                   // In block flow an auto width fills the area, max-inline-size caps it, and the auto margins center it.
-                  const blockFill = item => style.$blockFlow && String(item.style['inline-size']) === 'auto' && /^(?:none|\d+(?:\.\d+)?px)$/.test(String(item.style['max-inline-size']));
+                  const blockFill = item => style.$blockFlow && !item.style.$inlineLevel && String(item.style['inline-size']) === 'auto' && /^(?:none|\d+(?:\.\d+)?px)$/.test(String(item.style['max-inline-size']));
                   // An intrinsic width keyword on a block in block flow (sized by the box itself, see "An intrinsic width
                   // keyword" above): its auto margins take the free space left of its used width — max-content for
                   // fit-content and max-content, min-content for min-content — and none of it when that is negative (the box
@@ -4144,7 +4186,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   // in Chromium and Firefox). ltr only. (Measured in Chromium, Firefox and WebKit, also with content-box.)
                   const intrinsicAuto = item => {
                     const st = item.style;
-                    return style.$blockFlow && ['fit-content', 'min-content', 'max-content'].includes(String(st['inline-size'])) && !item.box.pseudo && st.display === 'block'
+                    // (An inline-level box alone on its line, aligned by text-align, is shrink-to-fit: fit-content.)
+                    const keyword = st.$lineAligned && String(st['inline-size']) === 'auto' ? 'fit-content' : String(st['inline-size']);
+                    return style.$blockFlow && ['fit-content', 'min-content', 'max-content'].includes(keyword) && !item.box.pseudo && (st.display === 'block' || st.$lineAligned)
                       && ['static', 'relative'].includes(st.position) && ['block', 'flow-root'].includes(String(ancestors.at(-1)?.style.display)) && ['auto', '0', '0px'].includes(String(st['min-inline-size']))
                       && String(st['max-inline-size'] ?? 'none') === 'none' && !['inline-size', 'size'].includes(String(st['container-type'])) && ['left', 'right'].every(side => ['auto', '0', '0px'].includes(String(st[`margin-${side}`]))) && style.direction !== 'rtl';
                   };
