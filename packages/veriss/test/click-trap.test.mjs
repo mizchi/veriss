@@ -69,6 +69,27 @@ test('an overlay showing a frame and no way out of its own: the way out may be i
   assert.match(unknown.message, /\.f/);
 });
 
+// The frame is the layer itself (an ad slot's iframe absolutely positioned over the slot's link): its content is not
+// analysed, so the way out may be inside it.
+test('a frame that is itself the covering layer may hold the way out (Unknown)', () => {
+  const r = page('', '.slot{position:relative;display:block;height:180px}.f{position:absolute;top:0;left:0;width:100%;height:100%;border:0;z-index:100}.sl{position:absolute;top:0;left:0;right:0;bottom:0;display:block;color:#000;background:#fff}',
+    {host: '<main><div class="slot"><iframe class="f" title="Advertisement" src="https://example.com/ad"></iframe><a class="sl" href="/lp">ad</a></div><a class="l" href="/a">First</a><a class="m" href="/b">Second</a></main>', boxes: {'.sl': line}});
+  assert.equal(find(r, 'E_A11Y_CLICK_TRAP').length, 0, JSON.stringify(find(r, 'E_A11Y_CLICK_TRAP').map(d => d.message)));
+  const [unknown] = find(r, 'U_A11Y_CLICK_TRAP');
+  assert.ok(unknown, JSON.stringify(r.diagnostics.map(d => d.code)));
+  assert.equal(unknown.box, '.f');
+  assert.deepEqual(unknown.covered, ['.sl']);
+  assert.ok(unknown.frame);
+  assert.match(unknown.message, /\.f is a frame, whose content is not analysed/);
+  // The cover still paints over the link: an occlusion either way.
+  assert.ok(find(r, 'E_A11Y_OCCLUDED').some(d => d.box === '.sl'));
+  // At opacity 0 the frame paints nothing: an invisible blocker, not a trap.
+  const hidden = page('', '.slot{position:relative;display:block;height:180px}.f{position:absolute;top:0;left:0;width:100%;height:100%;border:0;z-index:100;opacity:0}.sl{position:absolute;top:0;left:0;right:0;bottom:0;display:block;color:#000;background:#fff}',
+    {host: '<main><div class="slot"><iframe class="f" title="Advertisement" src="https://example.com/ad"></iframe><a class="sl" href="/lp">ad</a></div><a class="l" href="/a">First</a><a class="m" href="/b">Second</a></main>', boxes: {'.sl': line}});
+  assert.equal(find(hidden, 'U_A11Y_CLICK_TRAP').length, 0);
+  assert.equal(find(hidden, 'E_A11Y_CLICK_TRAP').length, 0);
+});
+
 test('an overlay whose frame is at opacity 0 is a trap: an invisible frame is no way out', () => {
   const r = page('<div class="ov"><iframe class="f" title="Advertisement" src="https://example.com/ad"></iframe></div>', overlay + '.f{display:block;position:absolute;top:100px;left:10px;width:300px;height:250px;border:0;opacity:0}');
   assert.equal(find(r, 'U_A11Y_CLICK_TRAP').length, 0);

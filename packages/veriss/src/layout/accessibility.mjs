@@ -110,7 +110,7 @@ import { exact, number } from './linear.mjs';
 import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height } from './region.mjs';
 import { languageTag } from './text-font.mjs';
 import { q, add, mul, cmp, div } from './linear.mjs';
-import { intersect } from './integrity.mjs';
+import { intersect, subtract } from './integrity.mjs';
 import { createContrast, unplacedContrast, large } from '../rules/contrast.mjs';
 
 export const accessibilityRules = ['accessible-name', 'text-contrast', 'occluded-target', 'target-overlap', 'visual-order', 'hidden-focusable',
@@ -154,29 +154,7 @@ const weight = value => value === 'bold' ? 700 : /^\d+$/.test(String(value)) ? N
 const normalize = text => String(text).toLowerCase().replace(/\s+/g, ' ').trim();
 
 // --- tree order and regions -----------------------------------------------
-const segments = path => path.split('/');
-const isAncestor = (a, b) => b.startsWith(a + '/');
-const related = (a, b) => a === b || isAncestor(a, b) || isAncestor(b, a);
-/** Pre-order tree comparison of two paths. */
-function treeOrder(a, b) {
-  const x = segments(a), y = segments(b);
-  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return (Number(x[i]) || 0) - (Number(y[i]) || 0);
-  return x.length - y.length;
-}
-const negate = constraint => ({ slack: times(constraint.slack, q(-1)), strict: !constraint.strict });
-/** region \ cut, as convex pieces. */
-function subtract(region, cut) {
-  if (!intersect(region, cut)) return [region];
-  const pieces = [];
-  let rest = region;
-  for (const constraint of cut.constraints) {
-    const outside = negate(constraint), piece = rest && clip(rest, outside.slack, outside.strict);
-    if (piece) pieces.push(piece);
-    rest = rest && clip(rest, constraint.slack, constraint.strict);
-    if (!rest) break;
-  }
-  return pieces;
-}
+import { paintOrder, opaqueBackground, isAncestor, related, parentPath, treeOrder, willStack, createsContext } from './paint-order.mjs';
 const right = row => sum(row.origin.inline, row.inline), bottom = row => sum(row.origin.block, row.block);
 const below = (region, value, limit) => region && clip(region, diff(limit, value), true); // value < limit
 const atMost = (region, value, limit) => region && clip(region, diff(limit, value)); // value <= limit
@@ -354,13 +332,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   contrastRules.caretHidden(geometry);
 
   // occluded-target: a hit-testable box from a later paint layer covers a target.
-  const layer = row => { for (let p = row.path; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') { const r = everything.find(g => g.path === p); if (r && r.position !== 'static') return p; } return null; };
-  // Stacking contexts (CSS 2 Appendix E): a box with an integer z-index, opacity below 1, or isolation: isolate paints
-  // with its descendants as one layer of its parent context: negative z, then in-flow boxes, then z 0/auto layers
-  // (tree order), then positive z. Two boxes compare inside their deepest common context, by the layers that hold them
-  // there; inside one layer the tree-order rules below apply.
-  const rowAt = path => everything.find(g => g.path === path);
-  const parentPath = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+  const { rowAt, layer, contexts, layerIn, paintsAbove } = paintOrder(everything);
   // The page does not scroll for the user: overflow hidden / clip on html (both axes; it goes to the viewport) with a
   // body that does not clip. Measured with the wheel and PageDown in Chromium, Firefox and WebKit (html hidden or clip
   // never scrolls; a body that clips under a visible html does not either, but the layout leaves that Unknown).
@@ -370,33 +342,6 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     && bodyRows.every(row => row.overflowY === 'visible' && row.overflowX === 'visible');
   const stillWhy = stillPage ? `the page does not scroll (overflow: ${rootRows[0].overflowY} on ${rootRows[0].box.label})` : '';
   const inFixed = row => { for (let p = row.path; p; p = parentPath(p)) { const r = rowAt(p); if (r?.fixed || r?.sticky) return true; } return false; };
-  // Also (measured in Chromium) position: fixed and sticky with z-index auto, a backdrop filter, and will-change naming
-  // a property that would make one: a descendant's z-index does not escape them.
-  const willStack = /(?:^|,\s*)(?:transform|translate|rotate|scale|opacity|filter|backdrop-filter|perspective|isolation|mix-blend-mode|clip-path|mask|contain)(?:\s*,|$)/;
-  const createsContext = r => (r.zIndex !== null && r.zIndex !== undefined) || !opaqueValue(r.paint.opacity) || r.paint.isolation === 'isolate' || Boolean(r.paint.preserve3d) || (r.paint.transform ?? 'none') !== 'none'
-    || r.position === 'fixed' || Boolean(r.sticky) || Boolean(r.paint.stacks) || (r.paint.backdropFilter ?? 'none') !== 'none' || (r.paint.filter ?? 'none') !== 'none' || willStack.test(r.paint.willChange ?? 'auto');
-  const contexts = row => { const out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsContext(r)) out.unshift(r); } return out; };
-  // The nearest positioned ancestor-or-self strictly inside `within` (a context path, or '' for the root).
-  const layerIn = (row, within) => { for (let p = row.path; p && p !== within; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') return p; } return null; };
-  const keyIn = (row, representative, within) => {
-    if (representative) { const z = representative.zIndex ?? 0; return { tier: z < 0 ? 1 : z > 0 ? 4 : 3, z, path: representative.path, context: true }; }
-    const l = layerIn(row, within);
-    return l ? { tier: 3, z: 0, path: l } : { tier: 2, z: 0, path: row.path };
-  };
-  const paintsAbove = (cover, above, target, own) => {
-    const ca = contexts(cover), cb = contexts(target);
-    let k = 0; while (k < ca.length && k < cb.length && ca[k] === cb[k]) k++;
-    const within = k ? ca[k - 1].path : '';
-    const a = keyIn(cover, ca[k], within), b = keyIn(target, cb[k], within);
-    if (a.context || b.context) return a.tier !== b.tier ? a.tier > b.tier : a.z !== b.z ? a.z > b.z : treeOrder(a.path, b.path) > 0;
-    if (k) { // both in the same context: the tree-order rules, with layers taken inside it
-      const la = layerIn(cover, within), lb = layerIn(target, within);
-      if (!la) return !lb && treeOrder(cover.path, target.path) > 0;
-      return !(lb && (isAncestor(la, lb) || la === lb || treeOrder(la, lb) < 0));
-    }
-    if (!above) return !own && treeOrder(cover.path, target.path) > 0;
-    return !(own && (isAncestor(above, own) || above === own || treeOrder(above, own) < 0));
-  };
   // Why a box makes a stacking context, for the message.
   const contextReasons = r => [
     ...(r.zIndex !== null && r.zIndex !== undefined ? [`z-index ${r.zIndex}`] : []), ...(r.position === 'fixed' ? ['position: fixed'] : []), ...(r.sticky ? ['position: sticky'] : []),
@@ -470,6 +415,22 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     return out;
   };
   const occlusionRows = everything.map(located).filter(Boolean);
+  // A box that looks clickable (W_A11Y_CLICK_LOOK): cursor: pointer set on it (not inherited), with no focus, no
+  // interactive role, and no control or label around it. Its click handler is outside the tree, but the pointer cursor
+  // says it has one, so a box over it that takes the pointer is an occlusion as for a control (an ad's close div).
+  const looksClickable = row => {
+    if (row.box.pseudo || row.paint.cursor !== 'pointer' || row.chain?.at(-2)?.cursor === 'pointer') return false;
+    const box = row.box;
+    if (interactive(row) || box.focusable === true || box.focusable === 'dynamic' || box.tabIndex >= 0 || ['label', 'summary', 'option'].includes(box.tag)) return false;
+    for (let p = parentPath(row.path); p; p = parentPath(p)) { const a = treeBoxes.get(p); if (a && (interactive({ box: a }) || a.tag === 'label')) return false; }
+    return true;
+  };
+  // Where a box lies inside another (both edges on both axes): with a control placed on a clickable surface (a close
+  // button on a card or on an ad's click-to-play overlay), it is part of that surface's design, not a cover of it.
+  const within = (outer, inner, region) => {
+    let r = atMost(region, outer.origin.inline, inner.origin.inline); r = atMost(r, right(inner), right(outer));
+    r = atMost(r, outer.origin.block, inner.origin.block); return atMost(r, bottom(inner), bottom(outer));
+  };
   const targets = placed.filter(row => interactive(row) && visible(row) && !inertAt(row) && !userScrolled(row));
   // inert-shown: an inert control that nothing paints over looks clickable, but takes no click: the click
   // reaches whatever is under it. (An inert page behind a modal's backdrop is covered there, and not reported.)
@@ -540,8 +501,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   const hitTargets = new Set(targets);
   // occluded-target and invisible-blocker: every located box (inside an overflow: clip box too, and at scroll offset 0
   // inside a scroll container), each cover counted only where both are under the pointer (visibleOverlap).
-  for (const target of occlusionRows.filter(row => interactive(row) && visible(row) && !inertAt(row))) {
+  for (const target of occlusionRows.filter(row => (interactive(row) || looksClickable(row)) && visible(row) && !inertAt(row))) {
     const own = layer(target);
+    // A box that only looks clickable is named so in the finding (its click handler is not in the tree).
+    const look = interactive(target) ? {} : { clickLook: true };
+    const lookNote = interactive(target) ? '' : ` (${target.box.label} has cursor: pointer, so it is taken to handle clicks)`;
     // Every cover counts where it covers: one cover's region is not another's (the first found used to end the
     // search, which lost the region where only a later cover overlaps; found by the occlusion fuzz).
     let reported = [];
@@ -553,7 +517,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       .flatMap(cover => {
         const pieces = visibleOverlap(target, cover);
         if (pieces === null) { report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', `${cover.box.label} may cover ${target.box.label}, but a box that clips one of them has no known position (it is inside a scroll container): whether it covers it is not checked`, target, overlap(target, cover), { rule: 'occluded-target', cover: cover.path }); return []; }
-        return pieces.map(region => ({ cover, region }));
+        // A box that only looks clickable is not covered where a control (or another box that looks clickable) lies
+        // inside it: that is a control placed on the surface. Any other cover (a frame, a picture) still takes its clicks.
+        const placedOn = look.clickLook && (inControl(cover) || looksClickable(cover));
+        return pieces.flatMap(region => { if (!placedOn) return [region]; const inside = within(target, cover, region); return inside ? subtract(region, inside) : [region]; }).map(region => ({ cover, region }));
       });
     // (The click-trap rule reads the pairs of the hit-testable boxes: not those a user scrolls, at scroll offset 0.)
     if (hitTargets.has(target)) for (const c of coversOf(target)) coverPairs.push({ target, ...c });
@@ -576,7 +543,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
         for (const piece of parts) {
           const over = [...new Set(covers.filter(c => intersect(c.region, piece)).map(c => c.cover))];
           const top = topmost(over);
-          if (!ownStretch(top, target) && !unplacedPaint(top)) { report(findings, 'E_A11Y_INVISIBLE_BLOCKER', 'error', blockerMessage(target, top), target, piece, { rule: 'invisible-blocker', cover: top.path, why: paintsNothing(top) }); continue; }
+          if (!ownStretch(top, target) && !unplacedPaint(top)) { report(findings, 'E_A11Y_INVISIBLE_BLOCKER', 'error', blockerMessage(target, top) + lookNote, target, piece, { rule: 'invisible-blocker', cover: top.path, why: paintsNothing(top), ...look }); continue; }
           occluded.push(piece);
         }
         for (const piece of occluded) {
@@ -584,7 +551,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
           const others = [...new Set(covers.filter(c => c.cover !== cover && intersect(c.region, piece)).map(c => c.cover))];
           const also = others.length ? `; ${others.map(c => c.box.label).join(', ')} ${others.length > 1 ? 'are' : 'is'} over it there too` : '';
           const still = stillPage && inFixed(cover) && !inFixed(target) ? `; ${stillWhy}, so scrolling cannot free it` : '';
-          report(findings, 'E_A11Y_OCCLUDED', 'error', occludedMessage(target, cover) + also + still, target, piece, { rule: 'occluded-target', cover: cover.path, ...(others.length ? { alsoCoveredBy: others.map(c => c.path) } : {}) });
+          report(findings, 'E_A11Y_OCCLUDED', 'error', occludedMessage(target, cover) + also + still + lookNote, target, piece, { rule: 'occluded-target', cover: cover.path, ...(others.length ? { alsoCoveredBy: others.map(c => c.path) } : {}), ...look });
         }
       }
       reported.push(region);
@@ -937,7 +904,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
 
   // text-obscured: a text box entirely under a later painted, fully opaque box (an overlay or badge laid over it) can't
   // be read. Translucent covers (alpha or opacity below 1) are left to the contrast rules.
-  const opaque = row => { const c = parseColor(row.paint.backgroundColor); return c && c.a >= 1 && row.paint.backgroundImage === 'none' && opaqueValue(row.paint.opacity ?? '1') && row.chain.every(layer => opaqueValue(layer.opacity ?? '1')); };
+  const opaque = opaqueBackground;
   for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo)) {
     const own = layer(target);
     for (const cover of placed) {
@@ -1992,12 +1959,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   }
 
   // text-spacing, inline axis: a fixed single-line string grows by letter-spacing 0.12em per character
-  // and word-spacing 0.16em per space; a clipping box narrower than that cuts it.
+  // and word-spacing 0.16em per space; a clipping box narrower than that cuts it. Only where the text fits at normal
+  // spacing: where the box already cuts it (W_LAYOUT_TRUNCATED, clipped-content), SC 1.4.12 loses nothing more.
   for (const row of geometry.filter(row => row.box.contract?.font && row.box.contract.textMetrics?.kind === 'content' && row.box.contract.wrap === 'nowrap' && row.overflow === 'clip' && visible(row))) {
     const text = row.box.contract.textMetrics.text ?? '', size = row.box.contract.font.size;
     const extra = 0.12 * size * [...text].length + 0.16 * size * (text.match(/ /g) ?? []).length;
     const needed = Math.ceil((row.box.contract.minInlineSize + extra) * 64) / 64;
-    const failed = below(row.region, row.content.inline, scalar(q(needed)));
+    const fits = atMost(row.region, scalar(q(row.box.contract.minInlineSize)), row.content.inline);
+    const failed = below(fits, row.content.inline, scalar(q(needed)));
     if (failed) report(findings, 'E_A11Y_TEXT_SPACING', 'error', `${row.box.label} clips its text with letter-spacing 0.12em and word-spacing 0.16em (needs ${needed}px)`, row, failed, { rule: 'text-spacing', axis: 'inline', required: needed });
   }
 
@@ -2146,9 +2115,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
 
   // clickable-look: a pointer cursor set on this element (not inherited) promises a click target;
   // without focus or an interactive role a keyboard cannot reach it (any click handler is outside the tree).
-  for (const row of geometry.filter(row => row.paint.cursor === 'pointer' && row.chain?.at(-2)?.cursor !== 'pointer' && visible(row) && !hiddenFrom(row.path))) {
+  for (const row of geometry.filter(row => looksClickable(row) && visible(row) && !hiddenFrom(row.path))) {
     const box = row.box;
-    if (interactive(row) || box.focusable === true || box.focusable === 'dynamic' || box.tabIndex >= 0 || ['label', 'summary', 'option'].includes(box.tag) || ancestorsOf(row.path).some(a => interactive({ box: a }) || a.tag === 'label')) continue;
     report(warnings, 'W_A11Y_CLICK_LOOK', 'warning', `${box.label} has cursor: pointer but is neither focusable nor an interactive role; if it handles clicks, keyboard users cannot reach it`, row, row.region, { rule: 'clickable-look' });
   }
   // list-style-semantics: WebKit (VoiceOver) exposes a list without markers as no list, unless role=list (outside nav).
@@ -2515,8 +2483,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       entry.pieces.push(...minus(pieces, entry.pieces));
       entry.covered.set(target.path, target);
     }
-    // Candidates: controls, focusable boxes, boxes that look clickable, and frames.
-    const candidate = (row, layerRow) => !row.box.pseudo && row.path !== layerRow.path && visible(row) && (interactive(row) || takesFocus(row) || ownPointer(row) || isFrame(row));
+    // Candidates: controls, focusable boxes, boxes that look clickable, and frames. A layer that is itself a frame (an
+    // ad's iframe positioned over its slot) is one: its content is not analysed, so the way out may be inside it.
+    const candidate = (row, layerRow) => !row.box.pseudo && (row.path !== layerRow.path || isFrame(row)) && visible(row) && (interactive(row) || takesFocus(row) || ownPointer(row) || isFrame(row));
+    const inLayer = (row, layerRow) => row.path === layerRow.path || isAncestor(layerRow.path, row.path);
     // By row, not path: rows of one path differ by region, and a candidate placed at some widths is not at others.
     const hitRows = new Set(hitPlaced);
     // Judges one layer: where none of the candidates is a way out over the pieces, an error (or Unknown where a frame
@@ -2547,7 +2517,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       for (const exit of exits) trapped = minus(trapped, exit.where);
       for (const { row, where } of frames) {
         const maybe = meet(trapped, where);
-        for (const piece of maybe) report(unknowns, 'U_A11Y_CLICK_TRAP', 'unknown', `${how.lead(named)}, and nothing ${how.scope} that the analysis can see is a way out (${reasons}); but ${layerRow.box.label} shows ${row.box.label}, whose content is not analysed: the way out may be inside it`, layerRow, piece, { ...extra, frame: row.path });
+        for (const piece of maybe) report(unknowns, 'U_A11Y_CLICK_TRAP', 'unknown', `${how.lead(named)}, and nothing ${how.scope} that the analysis can see is a way out (${reasons}); but ${row.path === layerRow.path ? `${layerRow.box.label} is a frame` : `${layerRow.box.label} shows ${row.box.label}`}, whose content is not analysed: the way out may be inside it`, layerRow, piece, { ...extra, frame: row.path });
         trapped = minus(trapped, where);
       }
       for (const row of unplaced) {
@@ -2560,9 +2530,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     for (const entry of byLayer.values()) {
       const { layerRow, covered } = entry;
       // In the layer, or painted above it where they overlap it.
-      const inside = hitPlaced.filter(row => candidate(row, layerRow) && isAncestor(layerRow.path, row.path));
+      const inside = hitPlaced.filter(row => candidate(row, layerRow) && inLayer(row, layerRow));
       // Candidates in the layer whose position is not known (inside a box that scrolls): one may be the way out.
-      const unplaced = geometry.filter(row => candidate(row, layerRow) && isAncestor(layerRow.path, row.path) && !hitRows.has(row) && row.region);
+      const unplaced = geometry.filter(row => candidate(row, layerRow) && inLayer(row, layerRow) && !hitRows.has(row) && row.region);
       const above = hitPlaced.filter(row => candidate(row, layerRow) && !related(row.path, layerRow.path) && !covered.has(row.path) && paintsAbove(row, layer(row), layerRow, layer(layerRow)) && overlap(row, layerRow))
         .map(row => ({ ...row, region: overlap(row, layerRow) }));
       const inFlow = [...covered.values()].some(t => !pinnedFixed(t).length);

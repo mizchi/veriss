@@ -120,6 +120,7 @@ CLS の計算にも最適化にも寄与しない。アクセシビリティの�
 > - `img` の `width`/`height` 属性を、ブラウザと同じく幅と高さの既定値、および `aspect-ratio: auto w / h` として扱う。CSS の `aspect-ratio` も扱う。幅が決まれば、高さを比で計算する。6 つの書き方の大きさが、3 つの幅で Chromium と一致した。
 > - 静的な画像の大きさを、`images` option(`{src: {width, height}}`)で渡せる。ファイルの header から大きさを読む `lib/image-size.mjs`(PNG・GIF・JPEG・WebP・SVG)を追加した。
 >   - 大きさを予約していない `img` は `E_LAYOUT_IMAGE_UNRESERVED` になる。読み込み後の配置はファイルの比で計算し、加えるべき `width`/`height` を示す。
+>   - ただし、大きさが中身によらない箱(高さが確定し、幅も確定するか block flow の block-level の箱)のただ一つの中身である `img` は、読み込んでもどの箱も動かないので報告しない(箱からのはみ出しは配置の検査が報告する)。箱の中の兄弟、文字、生成内容があるとき、または箱の大きさが中身で決まるときは報告する。読み込みの前後の箱の位置を Chromium・Firefox・WebKit で照合した(`e2e/layout-cls-facts.spec.mjs`)。
 >   - 予約した比がファイルと違う `img` は `E_LAYOUT_IMAGE_RATIO` になる。
 >   - ファイルの大きさが分からない予約なしの `img` は Unknown になる。
 >   - 3 つの変種で、静的な判定と Chromium の CLS の有無が一致した。

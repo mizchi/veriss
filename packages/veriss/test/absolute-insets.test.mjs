@@ -228,8 +228,8 @@ test('an absolute grid child with an aligned static position keeps its style che
 });
 
 // The ad idiom: a fixed overlay with a box centred in it by negative margins; the accessibility checks see the overlay.
-// (The translate centres the painted box only: its layout box still reaches past the overlay, E_LAYOUT_ABSOLUTE_END,
-// which the margins do not; the accessibility verdicts are the same.)
+// (The translate centres the painted box only: its layout box still reaches past the overlay, but what is painted stays
+// in the viewport, so neither is an E_LAYOUT_ABSOLUTE_END; the accessibility verdicts are the same.)
 test('a box centred by negative margins in a fixed overlay keeps the accessibility verdicts', () => {
   const css = m => `body{margin:0} .p{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:44px} .go{display:block;width:44px;height:44px;background:#246;border:0;padding:0} .ov{position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:9;background:#000} .bx{position:absolute;top:50%;left:50%;width:300px;height:250px;${m};background:#ffe}`;
   const codes = m => { const r = analyzeHTML('<body><div class=p><button class=go aria-label=Go></button></div><div class=ov><div class=bx></div></div></body>', {name: 'P', css: css(m), viewport: {min: 375, max: 375, height: {min: 667, max: 667}}, accessibility: true}); return [r.status, [...new Set([...r.diagnostics, ...(r.accessibility?.warnings ?? [])].filter(d => d.severity !== 'info' && /_A11Y_/.test(d.code)).map(d => d.code))].sort()]; };

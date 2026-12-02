@@ -20,7 +20,7 @@ veriss はすでに border box の位置と寸法を viewport の affine 式と�
 | --- | --- | --- | --- |
 | `page-overflow-x` | `E_LAYOUT_PAGE_OVERFLOW` | clip / scroll の祖先を持たない box の右端 > viewport 幅 | error |
 | `container-protrusion` | `E_LAYOUT_PROTRUSION` | 子の border box が親の padding box を出る(absolute は除く) | error |
-| `text-collision` | `E_LAYOUT_TEXT_COLLISION` | テキストの描かれる範囲どうしの開区間の交差。absolute の box が関わる場合は免除として記録 | error |
+| `text-collision` | `E_LAYOUT_TEXT_COLLISION` | テキストの描かれる範囲どうしの開区間の交差。absolute の box が関わる場合は免除として記録。上に描かれる側の文字が不透明な背景(自身か祖先、下の文字を含まない positioned な層にあり、下の文字より上に描かれ、上の文字の範囲を含む)の上にある所は、下の文字が覆われているだけなので遮蔽(`cover` 付き)として免除に記録する | error |
 | `target-undersized` | `E_LAYOUT_TARGET_SIZE` | button / a の幅か高さが `targetSize`(既定24px、WCAG 2.2 SC 2.5.8)未満 | error |
 | `clipped-content` / `text-clipped` | `W_LAYOUT_CLIPPED` | 契約が許した溢れが、overflow hidden / clip の container で実際に切れる | 警告 |
 | `nested-scroll` | `W_LAYOUT_NESTED_SCROLL` | 実際にスクロールする box の中で、内側の box もスクロールする | 警告 |
@@ -57,6 +57,7 @@ box 自身が overflow を切る場合は padding box との共通部分にす�
 両方の範囲と切り取りの区間の全ての対の交差を条件にする。契約のない text は border box で判定する(安全側)。
 
 vlmkit と同じく、absolute の box が関わる重なりは意図的なオーバーレイとして `report.integrity.exempted` に理由付きで残し、エラーにしない。
+包含ブロックからはみ出すだけで、切られず、スクロールも増やさない absolute の box も同じく `exempted`(`rule: 'absolute-overhang'`)に残す(判定は [layout-checking](../layout-checking.md) の「包含ブロックからはみ出す absolute」)。
 
 ## vlmkit との違い
 
@@ -71,7 +72,7 @@ vlmkit と同じく、absolute の box が関わる重なりは意図的なオ�
 | 検査 | 内容 |
 | --- | --- |
 | `packages/veriss/test/integrity.test.mjs` | opt-in、契約で溢れを許した行のページ溢れと突出の正確な閾値、absolute のラベルの衝突、24px の target、clip と入れ子スクロールの警告 |
-| `e2e/layout-integrity.spec.mjs` | 8構成を vlmkit 0.24.0 で 1280/768/375px に検査し、規則ごとに静的な区間と一致することを確認。免除は両側で検出として数え、vlmkit の text-clipped は clipped-content として扱う。フォント契約のあるテキスト(Roboto subset)は text-collision も一致を要求し、契約のない text は「vlmkit が報告するなら静的も報告」のみ |
+| `e2e/layout-integrity.spec.mjs` | 8構成を vlmkit 0.24.0 で 1280/768/375px に検査し、規則ごとに静的な区間と一致することを確認。免除は両側で検出として数え、vlmkit の text-clipped は clipped-content として扱う。フォント契約のあるテキスト(Roboto subset)は text-collision も一致を要求し、契約のない text は「vlmkit が報告するなら静的も報告」のみ。描画順(ポップオーバーの不透明な背景)と字形の範囲は `e2e/layout-text-collision-paint.spec.mjs` が画素で確かめる(文字を `color: transparent` にして字形の交差する矩形の画素が変わるか) |
 
 結果は `evals/results/layout-integrity/report.json` に残る。
 

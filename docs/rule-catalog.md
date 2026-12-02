@@ -155,12 +155,13 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 |---|---|---|
 | `E_LAYOUT_ITEM_SIZE` / `E_LAYOUT_TRACKS` / `E_LAYOUT_CONTENT` / `E_LAYOUT_FIT` | 項目・トラック・中身が割り当てより大きい(幅と高さ) | 検査可(grid・flex・block、測った文字) |
 | `E_LAYOUT_PAGE_OVERFLOW` | viewport の幅をはみ出す | 検査可 |
-| `E_LAYOUT_PROTRUSION` / `E_LAYOUT_OVERLAP` / `E_LAYOUT_TEXT_COLLISION` | 親からの突き出し、箱・文字の重なり | 検査可 |
-| `E_LAYOUT_ABSOLUTE_START` / `_END` / `_ALLOCATION` / `_CLIPPED` | 絶対配置の箱が包含ブロックの外に出る、`overflow: hidden` で切られるメニュー | 検査可 |
+| `E_LAYOUT_PROTRUSION` / `E_LAYOUT_OVERLAP` / `E_LAYOUT_TEXT_COLLISION` | 親からの突き出し、箱・文字の重なり(文字は両方が見える所だけ: 上に描かれる文字が不透明な背景の上にあり、その背景が下の文字を覆う所は遮蔽として免除に記録し `E_A11Y_TEXT_OBSCURED` に任せる。重なりは字形のある範囲で見る: content box、1 行(`white-space: nowrap`)なら行の高さだけ) | 検査可 |
+| `E_LAYOUT_ABSOLUTE_START` / `_END` / `_ALLOCATION` / `_CLIPPED` | 絶対配置の箱が包含ブロックからはみ出した結果の害: `overflow: hidden` / `clip` の包含ブロックかその祖先に切られる(`_CLIPPED`)、中身の収まる容器かページをスクロールさせる、またはスクロール範囲を 24px より広げる(`_END`、横スクロール・余分なスクロールバー)、ページかスクロールコンテナの始端より前に出て届かない(`_START`)。切る・スクロールする祖先(なければ viewport)を `container` に示す。切られず、スクロールも増やさないはみ出し(ドロップダウン、カーソル線)は報告しない(integrity では `exempted`) | 検査可 |
 | `E_LAYOUT_TABLE_WIDTH` / `E_LAYOUT_WRAP` / `E_LAYOUT_OVERFLOW_POLICY` | 表の幅、契約(contract)と CSS の折り返し・overflow の食い違い | 検査可 |
 | `E_LAYOUT_FLOAT` / `E_LAYOUT_CONTAINER` | float と、解析しない種類の容器 | 拒否(その中は検査しない、と報告) |
 | `W_LAYOUT_FIXED_TRACKS` / `W_LAYOUT_LONG_WORD` / `W_LAYOUT_VW_SCROLLBAR` / `W_LAYOUT_FULL_WIDTH_MARGIN` / `W_LAYOUT_CONTENT_BOX_FULL` | はみ出しの原因になりやすい書き方(px だけのトラック、長い単語、`100vw`、`width: 100%` と margin) | 検査可 |
 | `W_LAYOUT_CLIPPED` / `W_LAYOUT_TRUNCATED` / `W_LAYOUT_LINE_CLAMPED` | `overflow: clip`・省略記号・行数制限で切られる文字 | 検査可 |
+| `W_LAYOUT_ABSOLUTE_SCROLL_GROWTH` | 絶対配置の箱が、すでにスクロールする容器かページの範囲を 24px 以内だけ広げる(行の終わりを数 px 越えるカーソル線) | 検査可 |
 | `W_LAYOUT_SCROLL_NEVER` / `W_LAYOUT_NESTED_SCROLL` / `W_LAYOUT_CONTAINER_COLLAPSE` / `W_LAYOUT_GRID_AREA_UNKNOWN` / `W_LAYOUT_ABSOLUTE_PAGE` / `W_LAYOUT_MARKER_HIDDEN` / `W_LAYOUT_INLINE_GAP` / `W_LAYOUT_IMAGE_BASELINE_GAP` | スクロールしない容器、入れ子のスクロール、幅 0 の query 容器、知らない区画名、ページに対する absolute、隠れるマーカー、inline-block の隙間、画像の下の隙間 | 検査可 |
 | `W_LAYOUT_HEIGHT_FIXED_TEXT` / `W_LAYOUT_LINE_HEIGHT_FIXED` / `W_LAYOUT_ROOT_FONT_FIXED` / `W_LAYOUT_FONT_ZOOM` / `W_LAYOUT_CONTROL_FONT` | 文字の大きさを変えると壊れる書き方 | 検査可 |
 | `W_LAYOUT_PHYSICAL_IN_RTL` / `W_LAYOUT_VH_TOOLBAR` / `W_LAYOUT_SAFE_AREA` / `W_LAYOUT_INPUT_ZOOM` / `W_LAYOUT_HYPHENS_NO_LANG` / `W_LAYOUT_BALANCE_LINES` / `W_TEXT_DYNAMIC_UNBOUNDED` | rtl の物理プロパティ、モバイルの `vh`、safe area、iOS のズーム、lang のない `hyphens`、6 行を超える `balance`、上限のない動的な文 | 検査可 |
@@ -170,7 +171,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 | コード | 検出すること | 判定 |
 |---|---|---|
 | `E_SVG_BOUNDS` / `U_SVG_BOUNDS` | インラインSVGの塗り・線が指定矩形を越える。省略時は各viewBox | 一部（HTMLの `inlineSVG` オプション。複雑な描画はUnknown） |
-| `E_LAYOUT_IMAGE_UNRESERVED` / `E_LAYOUT_IMAGE_RATIO` | 幅・高さ(か aspect-ratio)のない画像、ファイルと違う縦横比 | 検査可(ファイルの大きさは `images` で渡す) |
+| `E_LAYOUT_IMAGE_UNRESERVED` / `E_LAYOUT_IMAGE_RATIO` | 幅・高さ(か aspect-ratio)のない画像(大きさが中身によらない箱のただ一つの中身は、読み込んでも何も動かないので除く)、ファイルと違う縦横比 | 検査可(ファイルの大きさは `images` で渡す) |
 | `W_LAYOUT_IMAGE_DISTORTED` / `W_LAYOUT_IMAGE_UPSCALED` / `W_LAYOUT_MEDIA_NO_MAX` | 引き伸ばされる画像・canvas(F71)、ファイルより大きく描く画像、`max-width` のない画像 | 検査可 |
 | `W_LAYOUT_SIZES_MISSING` / `W_LAYOUT_SIZES_SMALL` / `W_LAYOUT_SOURCE_SHADOWED` | `sizes` のない srcset、実際の幅より小さい `sizes`、順番で負ける `<source>` | 一部(動的な srcset・media は Unknown) |
 | `W_LAYOUT_SVG_UNSIZED` / `W_LAYOUT_EMBED_NO_RATIO` / `W_LAYOUT_LAZY_IN_VIEWPORT` | 大きさのない svg、縦横比のない iframe、最初の画面の `loading="lazy"` | 検査可 |
@@ -214,13 +215,14 @@ css-lint は `--images <file.json>`)で渡す。`images` にないファイル�
 | コード | 検出すること | 判定 |
 |---|---|---|
 | `E_A11Y_CONTRAST` / `E_A11Y_STATE_CONTRAST` / `E_A11Y_PLACEHOLDER_CONTRAST` / `E_A11Y_ICON_CONTRAST` / `E_A11Y_FIELD_BOUNDARY` / `E_A11Y_LINK_IN_TEXT` | 文字・状態・placeholder・アイコン・欄の境界・文中リンクのコントラスト | 一部(読めない色・画像の背景は `U_A11Y_CONTRAST` など) |
-| `E_A11Y_OCCLUDED` / `E_A11Y_TEXT_OBSCURED` / `E_A11Y_TEXT_START_OBSCURED` / `E_A11Y_TEXT_LINE_OBSCURED` / `E_A11Y_TARGET_OVERLAP` / `E_A11Y_BEHIND_BACKGROUND` | 後から描かれる箱に覆われるボタン・文字、重なるターゲット、背景の後ろに回る箱(stacking context に閉じ込められた z-index は文言で示す。開いた `aria-modal` のダイアログの外は報告しない。何も描かない箱が覆う組は次の行の `E_A11Y_INVISIBLE_BLOCKER`) | 一部(回転した箱・スクロール容器の中は `U_A11Y_ROTATED_COVER`・`U_A11Y_SCROLLED_COVER`) |
+| `E_A11Y_OCCLUDED` / `E_A11Y_TEXT_OBSCURED` / `E_A11Y_TEXT_START_OBSCURED` / `E_A11Y_TEXT_LINE_OBSCURED` / `E_A11Y_TARGET_OVERLAP` / `E_A11Y_BEHIND_BACKGROUND` | 後から描かれる箱に覆われるボタン・文字、重なるターゲット、背景の後ろに回る箱(覆われる側には、自分に `cursor: pointer` を持つ非セマンティックな箱(`W_A11Y_CLICK_LOOK` の対象。広告の×の div やクリック層)も含め、finding に `clickLook: true` を付ける。その箱の内側に収まる操作部品や別の `cursor: pointer` の箱は、面の上に置いた部品として覆いに数えない。click-trap の「ページの操作部品」には数えない。stacking context に閉じ込められた z-index は文言で示す。開いた `aria-modal` のダイアログの外は報告しない。何も描かない箱が覆う組は次の行の `E_A11Y_INVISIBLE_BLOCKER`) | 一部(回転した箱・スクロール容器の中は `U_A11Y_ROTATED_COVER`・`U_A11Y_SCROLLED_COVER`) |
 | `E_A11Y_INVISIBLE_BLOCKER` | 何も描かない箱(opacity 0、または背景・枠・文字・画像・置換内容のどれもない)が、見えている操作部品の上でクリックを受ける(透明な全面の click-catcher、opacity 0 の iframe)。描く箱が上にない区間では、その組を `E_A11Y_OCCLUDED` の代わりにこのコードで報告する(二重には出さない)。覆いが部品の一部で、その部品が対象を含む箱(カード)に張られている場合(stretched link の `::after`)はクリックがカードの部品に届くので `E_A11Y_OCCLUDED` のまま。fixed の部品や、ページ全体に張られた透明なリンク(広告のクリック乗っ取り)はこのコード。何も描かない fixed の箱の下をスクロールで通る流れの中の部品も、重なるスクロール位置(`scrolled`)を付けてこのコード(ページがスクロールしないときは出さない) | 検査可(Chromium の `elementFromPoint` と、当たった要素が何も描かないことを照合) |
-| `E_A11Y_CLICK_TRAP` / `U_A11Y_CLICK_TRAP` | ページの操作部品を覆い切る層(覆う箱の、部品を含まない最も外側の positioned な祖先)に、見えて操作できる部品が中にも上にもない(出口がない)。覆われた部品の数と名前、出口の候補ごとの理由(何も描かない・opacity 0・`pointer-events: none`・フォーカスも role もない・覆われている)を示す。描く iframe(など中が見えないもの)があれば出口がその中にありうるので Unknown。何も描かない覆い(閉じるボタンの上の透明なリンク)も出口を塞ぐ。ページの部品が `inert` で、`inert` でない層が見えているときも、`inert` の外に出口がなければこのコード(`inert` の部品は覆われたのと同じ)。fixed の層の下の流れの中の部品は、スクロールで抜けられないときだけ数える: 層が viewport 全体を覆う区間、ページがスクロールしないとき(html が `overflow: hidden` / `clip`、または中身が viewport より低い)、いちばん下までスクロールしても部品が層の下に残る区間 | 一部(スクロールで層の下から抜けられる組は数えない。描かない層は `E_A11Y_INVISIBLE_BLOCKER` に任せる。スクロールする箱の中の候補は位置が分からないので Unknown。`overflow: hidden` の層の中身はスクロール位置 0 の配置で判定する) |
+| `E_A11Y_CLICK_TRAP` / `U_A11Y_CLICK_TRAP` | ページの操作部品を覆い切る層(覆う箱の、部品を含まない最も外側の positioned な祖先)に、見えて操作できる部品が中にも上にもない(出口がない)。覆われた部品の数と名前、出口の候補ごとの理由(何も描かない・opacity 0・`pointer-events: none`・フォーカスも role もない・覆われている)を示す。描く iframe(など中が見えないもの)があれば出口がその中にありうるので Unknown。層そのものが iframe のとき(広告枠の上に positioned で重なる iframe)も同じ。何も描かない覆い(閉じるボタンの上の透明なリンク)も出口を塞ぐ。ページの部品が `inert` で、`inert` でない層が見えているときも、`inert` の外に出口がなければこのコード(`inert` の部品は覆われたのと同じ)。fixed の層の下の流れの中の部品は、スクロールで抜けられないときだけ数える: 層が viewport 全体を覆う区間、ページがスクロールしないとき(html が `overflow: hidden` / `clip`、または中身が viewport より低い)、いちばん下までスクロールしても部品が層の下に残る区間 | 一部(スクロールで層の下から抜けられる組は数えない。描かない層は `E_A11Y_INVISIBLE_BLOCKER` に任せる。スクロールする箱の中の候補は位置が分からないので Unknown。`overflow: hidden` の層の中身はスクロール位置 0 の配置で判定する) |
 | `E_A11Y_FOCUS_VISIBLE` / `E_A11Y_FOCUS_CONTRAST` / `E_A11Y_FOCUS_AREA` / `W_A11Y_FOCUS_APPEARANCE` / `W_A11Y_FOCUS_TRANSPARENT` / `W_A11Y_FOCUS_RING_CLIPPED` / `W_A11Y_FORCED_COLORS_FOCUS` | 消えたフォーカスの印、薄い・細い・切られるフォーカスリング | 検査可 |
 | `E_A11Y_FOCUS_OBSCURED` / `E_A11Y_FOCUS_OFFSCREEN` / `E_A11Y_FOCUS_CLIPPED` / `E_A11Y_FOCUS_CLIPPED_AWAY` / `E_A11Y_FOCUS_SCROLLED_UNDER` / `E_A11Y_HOVER_ONLY` / `E_A11Y_CONTENTS_FOCUS` | フォーカスした要素が隠れる・画面外・固定バーの下、ホバーだけで出る中身 | 一部(`:focus` で動く位置は `U_A11Y_FOCUS_POSITION`) |
 | `E_A11Y_TARGET_SIZE` / `E_LAYOUT_TARGET_SIZE` | 24×24px(AAA は 44px)に届かないターゲット | 検査可 |
-| `E_A11Y_TEXT_RESIZE` / `E_A11Y_TEXT_SPACING` / `E_A11Y_REFLOW` / `E_A11Y_PAGE_CLIPPED` / `E_A11Y_ORIENTATION` | 文字 200%、字間・行間の拡大、320px のリフロー、切られるページ、向きで消える本文 | 検査可 |
+| `E_A11Y_TEXT_RESIZE` / `E_A11Y_REFLOW` / `E_A11Y_PAGE_CLIPPED` / `E_A11Y_ORIENTATION` | 文字 200%、320px のリフロー、切られるページ、向きで消える本文 | 検査可 |
+| `E_A11Y_TEXT_SPACING` | 字間・語間・行間の拡大(SC 1.4.12)で新たに切られる文字。1 行の固定文字列(nowrap で clip)は、通常の字間では入るが拡大後に入らない幅の区間だけを報告する。通常の字間ですでに切られている区間は `W_LAYOUT_TRUNCATED`(省略記号)・`W_LAYOUT_CLIPPED` が持つので重ねて報告しない | 検査可 |
 | `E_A11Y_FIXED_HIDES` / `E_A11Y_FIXED_HIDES_PART` / `E_A11Y_PAGE_START_UNREACHABLE` / `E_A11Y_SCROLL_START_UNREACHABLE` / `E_A11Y_SCROLL_END_COVERED` / `W_A11Y_FRAGMENT_UNDER_BAR` / `W_A11Y_BAR_COVERED` / `W_A11Y_BAR_TRANSPARENT` | 固定バーに隠れる本文、スクロールで届かない先頭・末尾、#id の着地点 | 一部(viewport の scroll-padding が外にあると Unknown) |
 | `E_A11Y_FLASH` / `E_A11Y_BLINK` / `W_A11Y_MOTION` / `W_A11Y_TRANSITION_MOTION` / `W_A11Y_SMOOTH_SCROLL` | 1 秒に 3 回を超える点滅、止められない動き、reduced-motion で止まらない動き | 一部(色の読めないアニメーションは `U_A11Y_FLASH`) |
 | `E_A11Y_POINTER_DISABLED` / `E_A11Y_TOUCH_ZOOM` / `E_A11Y_META_VIEWPORT` / `E_A11Y_CHECKED_INDICATOR` / `E_A11Y_CONTROL_HIDDEN` | 押せないボタン、ズームを止める書き方、checked で見た目の変わらない部品、`display: none` の欄 | 検査可 |
@@ -279,13 +281,13 @@ React・Vue・Svelte の adapter がコンポーネントを状態ごとの箱�
 
 | コード | 何が理由で検査しないか |
 |---|---|
-| `U_LAYOUT_CSS` / `U_LAYOUT_SELECTOR` / `U_LAYOUT_QUERY` / `U_LAYOUT_LAYER` / `U_LAYOUT_VARIABLE` / `U_LAYOUT_VARIABLE_CYCLE` | 扱わない CSS: 外部の `@import`、`::first-letter`・`::first-line`、配置を変える `:focus`・`:link` の規則、ブロック容器の段組み、`mix-blend-mode`、`::-webkit-scrollbar`、`em` の query、循環する変数 |
+| `U_LAYOUT_CSS` / `U_LAYOUT_SELECTOR` / `U_LAYOUT_QUERY` / `U_LAYOUT_LAYER` / `U_LAYOUT_VARIABLE` / `U_LAYOUT_VARIABLE_CYCLE` | 扱わない CSS: 外部の `@import`、`::first-letter`・`::first-line`、配置を変える `:focus`・`:link` の規則、ブロック容器の段組み、`mix-blend-mode`、`::-webkit-scrollbar`、`em` の query、循環する変数。扱わない値の宣言(`contain: layout`、`clip-path: circle()` など)は、それが当たって同じプロパティのカスケードに勝つ箱でだけ Unknown にする(後に書かれた・`!important` の・詳細度の高い同じプロパティの宣言に負けるものはブラウザーも使わないので理由にしない) |
 | `U_LAYOUT_ATTRIBUTE` / `U_LAYOUT_STRUCTURAL` | 属性の値や兄弟の位置に頼るセレクタ(状態や結合子を含む `:nth-child(… of S)` など) |
 | `U_LAYOUT_INLINE` / `U_LAYOUT_TEXT_METRICS` / `U_LAYOUT_TEXT_FONT` / `U_LAYOUT_INTRINSIC` / `U_TEXT_NOT_MEASURED` | 文字の行: 行を高くする画像・`vertical-align`、大きさや family の違う inline、bidi の混ざった rtl、測っていない文字 |
 | `U_LAYOUT_TABLE` / `U_LAYOUT_LEGEND` | 表の自動配置(中身で決まる列幅)、collapse の共有の線、`visibility: collapse`、fieldset の legend |
 | `U_LAYOUT_ROUNDING` | 足りない幅が 1/16px 以内で、ブラウザーの配置の丸め(Firefox は 1/60px、Chromium と WebKit は 1/64px)によっては溢れが描かれない |
 | `U_LAYOUT_FLEX` / `U_LAYOUT_GRID_FR` / `U_LAYOUT_GRID_SHRINK` / `U_LAYOUT_SUBGRID` / `U_LAYOUT_AXES` | 縮む項目どうしの重みが一定でない flex、中身の幅が分からない fr、subgrid の一部 |
-| `U_LAYOUT_POSITIONED` / `U_LAYOUT_POSITIONED_OWNER` / `U_LAYOUT_FIXED_CONTAINED` / `U_LAYOUT_ABSOLUTE_ALLOCATION` / `U_LAYOUT_DIALOG` / `U_LAYOUT_POPOVER` | `%` や rtl の relative オフセット、閉じ込められた fixed、描かれる閉じた dialog・popover |
+| `U_LAYOUT_POSITIONED` / `U_LAYOUT_POSITIONED_OWNER` / `U_LAYOUT_FIXED_CONTAINED` / `U_LAYOUT_ABSOLUTE_ALLOCATION` / `U_LAYOUT_ABSOLUTE_OVERHANG` / `U_LAYOUT_DIALOG` / `U_LAYOUT_POPOVER` | `%` や rtl の relative オフセット、閉じ込められた fixed、スクロール位置 0 でも位置の決まらない、はみ出した絶対配置の箱、描かれる閉じた dialog・popover |
 | `U_LAYOUT_ELEMENT` / `U_LAYOUT_IMAGE` / `U_LAYOUT_PSEUDO` / `U_LAYOUT_HTML` / `U_LAYOUT_STRUCTURE` | 大きさの adapter のない要素(`<br>` など)、動的な srcset、ファイルの大きさが分からず属性の比で大きさが決まる img(`images` か `trustImageAttributes` で渡す)、配置を変える擬似要素、文字と子要素の混在 |
 | `U_LAYOUT_SCROLLBAR` / `U_LAYOUT_BROWSER` / `U_LAYOUT_PROFILE` / `U_LAYOUT_OPTIONS` | スクロールバーの環境が宣言されていない、ブラウザーで測り方が違う文字、プラットフォームで違うフォームの部品の UA の padding(`ua: 'webkit'`)、知らない設定 |
 | `U_LAYOUT_GEOMETRY` / `U_LAYOUT_ANCESTOR` / `U_LAYOUT_COVERAGE` / `U_LAYOUT_LIMIT` / `U_LAYOUT_SOLVER` / `U_LAYOUT_NOT_ANALYZED` | 扱わない長さ(`min-content` の行など)、祖先が Unknown、領域を覆いきれない、上限超過・timeout、CSS の誤りで配置を止めた状態 |

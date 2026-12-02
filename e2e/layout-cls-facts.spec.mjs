@@ -4,6 +4,7 @@
 import {test, expect} from '@playwright/test';
 import {analyzeHTML} from '../packages/veriss/src/html.mjs';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
+import {PNG} from 'pngjs';
 // Outside Chromium: skip tests whose oracle only Chromium has, expect failures where the browser's CSS baseline differs.
 test.beforeEach(({}, testInfo) => applyBrowserBaseline(testInfo));
 // The Chrome DevTools Protocol exists in Chromium only: elsewhere the test is skipped where it needs it.
@@ -76,6 +77,34 @@ test('static image reservation checks agree with Chromium layout shifts', async 
     const predicted = report.diagnostics.some(d => /^E_LAYOUT_IMAGE_/.test(d.code));
     const measured = await shifts(page, `<style>${css}</style>${html}`);
     expect(measured.score > 0, `${attrs || 'no attributes'}: static ${predicted}, Chromium ${measured.score}`).toBe(predicted);
+  }
+});
+
+// An unreserved img alone in a box of fixed size: when the file arrives no box moves (box positions before and after
+// the load, so the oracle is every browser's, not Chromium's Layout Instability API). A sibling below it in the box, or
+// a box whose height follows the image, does move: there E_LAYOUT_IMAGE_UNRESERVED stays.
+test('an unreserved image in a box of fixed size: E_LAYOUT_IMAGE_UNRESERVED holds exactly where a box moves on load', async ({page}) => {
+  const big = (() => { const p = new PNG({width: 640, height: 360}); p.data.fill(128); return PNG.sync.write(p); })();
+  const base = '*{margin:0;padding:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.v{overflow:hidden;width:300px;height:170px}.v img{display:block}.t,.in{height:20px;background:#ccc}';
+  const img = '<img src="/v/poster.png" alt="">';
+  await page.setViewportSize({width: 880, height: 800});
+  for (const [inner, css] of [[img, ''], [img, '.v{overflow:visible}'], [img, '.v{width:auto}'], [`${img}<div class="in"></div>`, ''], [img, '.v{height:auto}'],
+    [img, 'main{display:grid;grid-template-columns:auto;justify-content:start}.v{width:auto;overflow:visible}']]) {
+    const html = `<html lang="en"><body><main><div class="v">${inner}</div><div class="t"></div></main></body></html>`;
+    const report = analyzeHTML(html, {name: 'P', css: base + css, viewport: {min: 880, max: 880, height: {min: 800, max: 800}}, images: {'/v/poster.png': {width: 640, height: 360}}});
+    expect(report.status === 'unknown', `${css}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    const predicted = report.diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED');
+    let release; const arrived = new Promise(r => release = r);
+    await page.unrouteAll();
+    await page.route('**/v/poster.png', async route => { await arrived; await route.fulfill({body: big, contentType: 'image/png'}); });
+    await page.route('http://cls.test/', route => route.fulfill({contentType: 'text/html', body: `<!doctype html>${html.replace('<body>', `<head><style>${base + css}</style></head><body>`)}`}));
+    await page.goto('http://cls.test/', {waitUntil: 'domcontentloaded'});
+    const rects = () => page.evaluate(() => [...document.querySelectorAll('.v, .t, .in')].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(','); }));
+    const before = await rects();
+    release();
+    await page.waitForFunction(() => document.querySelector('img').naturalWidth > 0);
+    const after = await rects();
+    expect(String(before) !== String(after), `${inner} ${css}: static ${predicted}, before ${before} after ${after}`).toBe(predicted);
   }
 });
 

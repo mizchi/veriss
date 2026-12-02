@@ -201,6 +201,16 @@ const statePaint = /^(?:z-index|color|clip|clip-path|background(?:-.*)?|border-(
 // An element that is the containing block of its fixed (and absolute) descendants: a transform, a backdrop filter,
 // transform-style: preserve-3d (not on an inline box; even where a grouping property flattens it, measured in Chromium,
 // Firefox and WebKit), or will-change naming a property that would make one.
+// The properties (as written) that some unmodeled declaration of the sheet writes: only their cascade is followed.
+const contestedCache = new WeakMap();
+function contestedProperties(rules) {
+  // (Keyed by the list and its length: the engine appends the style attributes' rules to the sheet's list.)
+  const cached = contestedCache.get(rules);
+  if (cached?.length === rules.length) return cached.set;
+  const set = new Set(rules.flatMap(rule => rule.declarations.filter(d => d.write).map(d => d.write.property)));
+  contestedCache.set(rules, { length: rules.length, set });
+  return set;
+}
 /** The declaration that makes the element contain its fixed descendants, as text (for messages). */
 export const fixedContainer = style => (style.transform ?? 'none') !== 'none' ? `transform: ${style.transform}` : style['transform-style'] === 'preserve-3d' && style.display !== 'inline' ? 'transform-style: preserve-3d'
   : (style.filter ?? 'none') !== 'none' ? `filter: ${style.filter}` : (style['backdrop-filter'] ?? 'none') !== 'none' ? `backdrop-filter: ${style['backdrop-filter']}` : `will-change: ${style['will-change']}`;
@@ -1209,7 +1219,10 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
         if (candidates.every(Boolean)) { rules.push(markRule(candidates, `State selector rules may only change paint (color, background, outline, box-shadow, text-decoration); ${node.selector} changes layout`, node, contexts, layer, filename, preferences, 'layout')); continue; }
       }
       if (!stateGeometry && !checkedMark && !stateLayout && selectors.some(selector => selector.state) && node.nodes.some(d => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase()))) { problem('U_LAYOUT_SELECTOR', `State selector rules may only change paint (color, background, outline, box-shadow, text-decoration); ${node.selector} changes layout`, node.source.start.line); continue; }
-      const declarations = []; let unmodeled;
+      // writes: every declaration that takes part in the cascade, by the property as written, in source order. An
+      // unmodeled declaration (one the analysis cannot read) is Unknown only where it wins this cascade for its property
+      // (computeStyle): where a later or more important declaration of the same property wins, the browser never uses it.
+      const declarations = [], writes = []; let unmodeled;
       const authored=node.nodes.filter(declaration=>declaration.type==='decl');
       // Rules that declare content at all (also a value not read here, such as attr()): F9 does not call them content-less.
       if (authored.some(d => d.prop.toLowerCase() === 'content')) contentRules.push(selectors);
@@ -1342,7 +1355,10 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
           const expression=custom || /var\(/i.test(declaration.value) ? variableValue(declaration.value) : undefined;
           const pending=!custom && expression?.references.length ? {property,expression} : undefined;
           if(custom && !customName(property)) throw Object.assign(new Error('Use unescaped ASCII custom-property names'),{code:'U_LAYOUT_VARIABLE'});
-          for (const [name, value] of custom ? [[property,declaration.value]] : expand(property,pending ? 'initial' : declaration.value)) {
+          const longhands = custom ? [[property,declaration.value]] : expand(property,pending ? 'initial' : declaration.value);
+          // revert-layer may roll back to an earlier declaration, so it is not counted as overriding one.
+          if (!custom && !/^\s*revert-layer\s*$/i.test(declaration.value)) writes.push({ property, important: declaration.important ? 1 : 0 });
+          for (const [name, value] of longhands) {
             // A logical inline side (padding-inline-start, margin-inline, inset-inline-end, …) is stored as its ltr
             // physical side; `flip` is the side it means in an rtl box (computeStyle picks it once the direction is known).
             const flip = logicalFlip(property, name);
@@ -1351,12 +1367,14 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
         } catch (error) {
           // Not modeled: Unknown where the rule applies (computeStyle), not for the whole page — a site-wide stylesheet
           // has rules for elements this page does not have, and they style nothing here.
-          declarations.push({ property: '$unmodeled', unmodeled: error.message, code: error.code ?? 'U_LAYOUT_CSS', file: filename, line: declaration.source.start.line });
+          const write = declaration.prop.startsWith('--') ? undefined : { property: declaration.prop.toLowerCase(), important: declaration.important ? 1 : 0 };
+          if (write) writes.push(write);
+          declarations.push({ property: '$unmodeled', unmodeled: error.message, code: error.code ?? 'U_LAYOUT_CSS', file: filename, line: declaration.source.start.line, ...(write ? { write } : {}) });
           // Kept for the checks that read the written value (F133: a container query unit the layout does not model).
           if (/\d(?:cqw|cqi|cqh|cqb)\b/i.test(declaration.value)) (unmodeled ??= []).push({ property: declaration.prop.toLowerCase(), specified: declaration.value.trim(), file: filename, line: declaration.source.start.line, selector: node.selector });
         }
       }
-      rules.push({ selectors, contexts, declarations, ...(unmodeled ? { unmodeled } : {}), layer, file: filename, line: node.source.start.line, ...(preferences.length ? { preferences } : {}), ...(stateGeometry ? { stateGeometry: true } : {}), ...(stateLayout && node.nodes.some(d => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase())) ? { stateLayout: true, ...(hoverLayout ? { hoverLayout: true } : {}), ...(activeLayout ? { activeLayout: true } : {}) } : {}) });
+      rules.push({ selectors, contexts, declarations, writes, ...(unmodeled ? { unmodeled } : {}), layer, file: filename, line: node.source.start.line, ...(preferences.length ? { preferences } : {}), ...(stateGeometry ? { stateGeometry: true } : {}), ...(stateLayout && node.nodes.some(d => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase())) ? { stateLayout: true, ...(hoverLayout ? { hoverLayout: true } : {}), ...(activeLayout ? { activeLayout: true } : {}) } : {}) });
     }
   };
   // F125: em and rem in a media query are the browser's default font size (16px unless the user changed it), not the
@@ -1637,6 +1655,9 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   // The declarations not modeled that apply here (kept apart from values, whose objects are pending substitutions), and
   // whether a rule the analysis cannot read may repaint the box.
   const unmodeled = [];
+  // The unmodeled declarations that match, and the winner of the cascade over the properties they write (by the
+  // property as written): one applies only where it is that winner.
+  const applied = [], written = new Map(), contested = contestedProperties(rules);
   const droppedImages = [];
   let paintUnmodeled = false;
   const conditions = rule => rule.contexts.length ? {conditions: rule.contexts.map(c => ({kind: c.kind, ...(c.name ? {name: c.name} : {}), params: c.params, css: c.css}))} : {};
@@ -1651,12 +1672,18 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     }
     for (const selector of rule.selectors) {
       if (!matches(selector, box, state)) continue;
+      for (const write of rule.writes ?? []) {
+        if (!contested.has(write.property)) continue;
+        const layer = rule.layer === null ? (write.important ? -Infinity : Infinity) : write.important ? -rule.layer : rule.layer;
+        const rank = [write.important, rule.attached ? 1 : 0, layer, ...selector.specificity, selector.scope ? -scopeProximity(selector, box, state) : -Infinity];
+        if (!written.has(write.property) || greaterRank(rank, written.get(write.property).rank)) written.set(write.property, { rank, write });
+      }
       for (const declaration of rule.declarations) {
         // Not modeled: the declaration is dropped from the style, and the layout of this box is Unknown (the style checks
         // still read the rest).
         if (declaration.paintUnmodeled) { paintUnmodeled = true; continue; }
         if (declaration.droppedImage) { droppedImages.push({ ...declaration.droppedImage, selector: selector.source, file: declaration.file, line: declaration.line }); continue; }
-        if (declaration.unmodeled) { if (!unmodeled.some(u => u.line === declaration.line && u.message === declaration.unmodeled)) unmodeled.push({ message: declaration.unmodeled, code: declaration.code, file: declaration.file, line: declaration.line }); continue; }
+        if (declaration.unmodeled) { const entry = { message: declaration.unmodeled, code: declaration.code, file: declaration.file, line: declaration.line }; if (declaration.write) applied.push({ entry, write: declaration.write }); else if (!unmodeled.some(u => u.line === entry.line && u.message === entry.message)) unmodeled.push(entry); continue; }
         const layer = rule.layer === null ? (declaration.important ? -Infinity : Infinity) : declaration.important ? -rule.layer : rule.layer;
         // The style attribute (element-attached) wins over every selector and layer, below only importance (Cascade 5).
         // Scope proximity (Cascade 6 §6.6): after specificity, the nearer scope root wins; unscoped is farthest.
@@ -1679,6 +1706,8 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
       }
     }
   }
+  for (const { entry, write } of applied)
+    if ((written.get(write.property)?.write ?? write) === write && !unmodeled.some(u => u.line === entry.line && u.message === entry.message)) unmodeled.push(entry);
   // revert-layer (CSS Cascade 5 §7.3): roll the property back to the best declaration of an earlier layer (rank[2] is the
   // layer; unlayered declarations are the implicit last layer, Infinity, so there it rolls back to the explicit layers —
   // measured in Chromium, Firefox and WebKit). With nothing earlier it is revert (the UA value).

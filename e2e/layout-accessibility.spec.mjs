@@ -2530,6 +2530,27 @@ test('click traps and invisible blockers match hit testing and what the browser 
   }
 });
 
+// A frame that is itself the covering layer (an ad's iframe positioned over its slot's link): the browser gives the
+// link's click to the frame, and the frame's own document can hold the way out (here a close button that takes the
+// click inside it), which the analysis does not see: U_A11Y_CLICK_TRAP, not E_A11Y_CLICK_TRAP.
+test('a frame that is itself the covering layer may hold the way out (Unknown, not a trap)', async ({page}) => {
+  const viewport = {min: 320, max: 800, height: {min: 600, max: 900}};
+  const css = '*{box-sizing:border-box;margin:0}body{display:block;background:#fff;color:#000}main{display:block}.slot{position:relative;display:block;height:180px}.f{position:absolute;top:0;left:0;width:100%;height:100%;border:0;z-index:100}.sl{position:absolute;top:0;left:0;right:0;bottom:0;display:block;color:#000;background:#fff;font-size:16px;line-height:20px;font-family:sans-serif}';
+  const html = `<html lang="en"><body><main><div class="slot"><iframe class="f" title="Advertisement" srcdoc="<button id='x' style='width:44px;height:44px'>x</button>"></iframe><a class="sl" href="/lp">ad</a></div></main></body></html>`;
+  const report = analyzeHTML(html, {name: 'P', viewport, accessibility: true, boxes: {'.sl': {minInlineSize: 20, maxInlineSize: 20, intrinsicBlockSize: 20}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], css});
+  expect(report.diagnostics.map(d => d.code)).not.toContain('E_A11Y_CLICK_TRAP');
+  expect(report.diagnostics.filter(d => d.code === 'U_A11Y_CLICK_TRAP').map(d => [d.box, d.covered])).toContainEqual(['.f', ['.sl']]);
+  expect(report.diagnostics.some(d => d.code === 'E_A11Y_OCCLUDED' && d.box === '.sl')).toBe(true);
+  await page.setViewportSize({width: 800, height: 800});
+  await page.setContent(`<!doctype html>${html.replace('<body>', `<head><style>${css}</style></head><body>`)}`);
+  // The link's click goes to the frame.
+  expect(await page.evaluate(() => { const r = document.querySelector('.sl').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className; })).toBe('f');
+  // Inside the frame, a control shows and takes the click: a way out the page's own analysis cannot see.
+  const close = page.frameLocator('.f').locator('#x');
+  await expect(close).toBeVisible();
+  expect(await close.evaluate(b => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; })).toBe(true);
+});
+
 // A positioned box inside an overflow: hidden box that paints under the controls: it is drawn and hit-tested above them
 // (a positioned layer), so it takes their clicks. The analysis lays the page out at scroll offset 0 for it.
 test('a cover inside an overflow: hidden box that itself paints under the controls', async ({page}) => {
@@ -2546,6 +2567,31 @@ test('a cover inside an overflow: hidden box that itself paints under the contro
     const hit = await page.evaluate(() => ['.l', '.m'].map(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className; }));
     expect(hit, extra || 'transparent').toEqual(code ? ['c', 'c'] : ['l', 'm']);
     expect(reported, extra || 'transparent').toEqual(code ? [`${code} .l`, `${code} .m`] : []);
+  }
+});
+
+// A box with its own cursor: pointer (it looks clickable: an ad's close div, a click layer) is a hit target like a
+// control. Where the static rule reports it covered, the browser's hit test at its middle lands on the cover; where a
+// control or another pointer box lies on it (a close button on a click-to-play overlay), nothing is reported.
+test('cursor: pointer boxes: the occlusion verdicts agree with the hit test', async ({page}) => {
+  const viewport = {min: 320, max: 800, height: {min: 600, max: 900}};
+  const base = '*{box-sizing:border-box;margin:0}body{display:block;background:#fff}main{display:block}.box{position:relative;height:250px;background:#000}';
+  const cases = [
+    // [name, markup, css, the pointer box, the box hit at its middle, reported]
+    ['close under the overlay', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:10000;background:rgba(0,0,0,.8);cursor:pointer}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'ov', ['E_A11Y_OCCLUDED .x']],
+    ['close above the overlay', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:1000;background:rgba(0,0,0,.8);cursor:pointer}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'x', []],
+    ['a frame over a click layer', '<div class="box"><iframe class="f" title="ad" src="about:blank"></iframe><div class="k"></div></div>', '.f{position:absolute;left:0;top:0;width:100%;height:100%;border:0;z-index:100}.k{position:absolute;inset:0;cursor:pointer}', '.k', 'f', ['E_A11Y_OCCLUDED .k']],
+    ['a transparent layer over the close div', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:10000}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'ov', ['E_A11Y_INVISIBLE_BLOCKER .x']],
+  ];
+  await page.setViewportSize({width: 800, height: 800});
+  for (const [name, markup, extra, target, hitClass, expected] of cases) {
+    const html = `<html lang="en"><body><main>${markup}</main></body></html>`, css = base + extra;
+    const report = analyzeHTML(html, {name: 'P', viewport, accessibility: true, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], css});
+    const reported = [...new Set(report.diagnostics.filter(d => ['E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_OCCLUDED'].includes(d.code)).map(d => `${d.code} ${d.box}`))].sort();
+    await page.setContent(`<!doctype html>${html.replace('<body>', `<head><style>${css}</style></head><body>`)}`);
+    const hit = await page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className; }, target);
+    expect(hit, name).toBe(hitClass);
+    expect(reported, name).toEqual(expected);
   }
 });
 
