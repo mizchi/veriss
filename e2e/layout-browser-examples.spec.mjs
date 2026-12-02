@@ -113,3 +113,94 @@ test('the live meter catches a deliberately shifted control without a user-input
     expect(Number(await page.locator('#cls').textContent())).toBeGreaterThan(0);
   }
 });
+
+test('Signal Atlas seeks all six scenes without moving the controls',async ({page},testInfo) => {
+  test.slow();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const results = [];
+  for (const width of [360,768,1280]) {
+    await page.setViewportSize({width,height:900});
+    await page.goto(url+'examples/signal/patterns/');
+    await expect(page.locator('#state')).toHaveText('停止中');
+    for (const id of ['type','contour','layout','scroll','instances','object']) {
+      await page.locator('[data-choice="'+id+'"]').evaluate(b=>b.click());
+      await expect(page.locator('#state')).toHaveText('再生中');
+      await expect(page.locator('#state')).toHaveText('停止中');
+      const frames = await page.evaluate(async (id) => {
+        const seek = document.querySelector('#seek');
+        const targets = {type:'.sheet:nth-child(2) .strip',contour:'.terrain',layout:'.tile-a',scroll:'.nearband'};
+        const samples=[];
+        for (const ms of [0,700,1400,700]) {
+          seek.value = ms; seek.dispatchEvent(new Event('input',{bubbles:true}));
+          await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          if (targets[id]) samples.push(getComputedStyle(document.querySelector(targets[id])).transform);
+          else {
+            const canvas=document.querySelector((id==='instances'?'.array':'.object')+' canvas');
+            samples.push(canvas.toDataURL());
+          }
+        }
+        return {repeatable:samples[1] === samples[3], distinct:new Set(samples).size, cls: document.querySelector('#cls').textContent, drift:document.querySelector('#drift').textContent,
+          supported:PerformanceObserver.supportedEntryTypes.includes('layout-shift'), tracks:document.querySelector('#scope').getAnimations({subtree:true}).length};
+      },id);
+      expect(frames.distinct).toBe(3);
+      expect(frames.repeatable).toBe(true);
+      expect(frames.tracks).toBe(({type:3,contour:8,layout:2,scroll:2,instances:0,object:0})[id]);
+      expect(frames.drift).toBe('0');
+      expect(frames.cls).toBe(frames.supported?'0.0000':'未対応');
+      results.push({width,id,...frames});
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  expect(errors).toEqual([]);
+  await testInfo.attach('motion-samples',{body:JSON.stringify(results),contentType:'application/json'});
+});
+
+test('Signal Atlas checks stagger offsets, native scrolling, interrupted playback and reduced motion',async ({page}) => {
+  await page.goto(url+'examples/signal/patterns/#type');
+  const delays = await page.locator('.strip').evaluateAll(nodes=>nodes.map(n=>n.getAnimations()[0].effect.getTiming().delay));
+  expect(delays).toEqual([0,170,340]);
+  await page.locator('#seek').evaluate(s=>{s.value=170;s.dispatchEvent(new Event('input'));});
+  const opacity = await page.locator('.strip').evaluateAll(nodes=>nodes.map(n=>Number(getComputedStyle(n).opacity)));
+  expect(opacity[0]).toBeGreaterThan(opacity[1]);expect(opacity[1]).toBeCloseTo(opacity[2],4);
+  await page.locator('[data-choice=layout]').evaluate(b=>b.click());
+  // At 78% the card passes its destination, then settles at exactly one reserved slot.
+  for (const [ms, distance] of [[938, 1.08], [1400, 1]]) {
+    const offset = await page.evaluate(ms => {
+      const slider = document.querySelector('#seek');
+      slider.value = ms;
+      slider.dispatchEvent(new Event('input'));
+      const tile = getComputedStyle(document.querySelector('.tile-a'));
+      return new DOMMatrix(tile.transform).m41 / parseFloat(tile.width);
+    }, ms);
+    expect(offset).toBeCloseTo(distance, 3);
+  }
+  await page.locator('[data-choice=scroll]').evaluate(b=>b.click());
+  await page.getByRole('button',{name:'停止',exact:true}).click();
+  const port = page.locator('.scroll-port');
+  for (const fraction of [.75,.25]) {
+    await port.evaluate((e,f)=>{e.scrollTop=f*(e.scrollHeight-e.clientHeight)},fraction);
+    await expect.poll(async()=>Math.abs(Number(await page.locator('#seek').inputValue())-1400*fraction)).toBeLessThan(4);
+  }
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(page.locator('#play')).toBeDisabled();
+  await expect(page.locator('#scope')).toHaveAttribute('data-mode','scroll');
+  expect(await page.locator('#scope').evaluate(e=>e.getAnimations({subtree:true}).length)).toBe(0);
+  await page.locator('[data-choice=instances]').click();
+  await expect(page.locator('#state')).toContainText('静止表示');
+  await expect(page.locator('#coverage')).toHaveText('描画を実測');
+});
+
+test('Signal Atlas keeps the peak of a transient shift after the control returns',async ({page}) => {
+  await page.goto(url+'examples/signal/patterns/#type');
+  await page.locator('[data-choice=contour]').evaluate(b=>b.click());
+  await page.locator('.transport').evaluate(async e=>{
+    e.style.position='relative';e.style.top='24px';
+    for(let n=0;n<5;n++) await new Promise(requestAnimationFrame);
+    e.style.top='';
+  });
+  await expect(page.locator('#state')).toContainText('変位を検出');
+  expect(Number(await page.locator('#drift').textContent())).toBeGreaterThanOrEqual(24);
+  if(await page.evaluate(()=>PerformanceObserver.supportedEntryTypes.includes('layout-shift')))
+    await expect(page.locator('#state')).toContainText('CLS 予算超過');
+});

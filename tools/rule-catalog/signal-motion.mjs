@@ -9,7 +9,7 @@ const probe = '<main class="rack"><div class="effect"></div><div class="anchor">
 const geometry = '*{margin:0;box-sizing:border-box}.rack{display:grid;grid-template-columns:minmax(0,1fr)}.effect,.anchor{height:64px}';
 const viewport = {min: 320, max: 1920, height: {min: 400, max: 1200}};
 
-export function verifyMotion(stationCSS, motionCSS) {
+export function verifyMotion(stationCSS, motionCSS, timings) {
   const still = postcss.parse(stationCSS);
   still.walkAtRules(/^(?:import|(?:-\w+-)?keyframes)$/i, rule => { throw Error('Unexpected @' + rule.name + ' in station.css'); });
   still.walkDecls(/^(?:-(?:webkit|moz)-)?(?:animation|transition)(?:-|$)/i, decl => { throw Error('Unexpected ' + decl.prop + ' in station.css'); });
@@ -20,8 +20,12 @@ export function verifyMotion(stationCSS, motionCSS) {
     const name = rule.params;
     if (checked.some(frame => frame.name === name)) throw Error('Duplicate keyframes: ' + name);
     const animation = name + ' 1150ms cubic-bezier(.22,.7,.23,1) both';
-    const report = analyzeHTML(probe, {name, viewport, css: geometry + rule.toString() + '.effect{animation:' + animation + '}'});
-    if (report.status !== 'verified') throw Error(name + ': ' + report.status + ' ' + report.diagnostics.map(d => d.code).join(', '));
+    const shorthands = timings ? timings.get(name) : new Set([animation]);
+    if (!shorthands?.size) throw Error('Unbound keyframes: ' + name);
+    for (const shorthand of shorthands) {
+      const report = analyzeHTML(probe, {name, viewport, css: geometry + rule.toString() + '.effect{animation:' + shorthand + '}'});
+      if (report.status !== 'verified') throw Error(name + ': ' + report.status + ' ' + report.diagnostics.map(d => d.code).join(', '));
+    }
     // Even a height change which happens to leave this probe in place is outside the demo's contract.
     for (const step of rule.nodes ?? []) {
       if (step.type !== 'rule' || !step.nodes.length) throw Error('Expected a keyframe step in ' + name);
@@ -29,7 +33,7 @@ export function verifyMotion(stationCSS, motionCSS) {
         if (d.type !== 'decl' || !['opacity','transform'].includes(d.prop) || d.important) throw Error('Unsupported keyframe declaration: ' + (d.prop ?? d.type));
       }
     }
-    checked.push({name, status: report.status, animation});
+    checked.push({name, status: 'verified', animation: shorthands.values().next().value, timings: [...shorthands]});
   }
   if (checked.length === 0) throw Error('No keyframes to verify');
   return checked;
