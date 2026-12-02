@@ -205,8 +205,8 @@
           <div class="schedule-strip" data-anchor="schedule">
             <div class="schedule-line"><b>受付締切 {arrival(plan.deadline)}</b><span>{arrived && stopIndex === 2 ? '到着' : '到着予定'} {arrival(plan.eta)}</span></div>
             <div class="time-rail" aria-hidden="true">
-              {#each plan.legs as leg}
-                <i class={'leg ' + leg.phase} style:clip-path={'inset(0 ' + (100 - railPercent(leg.end)) + '% 0 ' + railPercent(leg.start) + '%)'}></i>
+              {#each plan.motion.segments as leg}
+                <i class={'leg ' + leg.tag} style:clip-path={'inset(0 ' + (100 - railPercent(leg.end)) + '% 0 ' + railPercent(leg.start) + '%)'}></i>
               {/each}
               <i class="cutoff" style:transform={'translateX(' + railPercent(plan.deadline) + '%)'}></i>
               <i class="playhead" style:transform={'translateX(' + railPercent(minute) + '%)'}></i>
@@ -247,6 +247,7 @@
         </section>
         <details class="inspection-scope"><summary>検査範囲と対象要素</summary>
           <p>印刷ボタンの保存前後と装飾のキーフレームはビルド時に検査します。操作中は経路票・ボタン・見本棚の位置と大きさを各フレームで比較します。画面サイズの変更時は再計測が必要です。CLS はブラウザーが報告した値です。</p>
+          <p>距離と待機は <code>veriss/motion</code> の同じ時間軸から読み取ります。<a href="../signal/patterns/#object">受信機で並行トラックを試す</a></p>
           <p>最大変位の要素 <code data-drift-target>{readings.target || '—'}</code></p>
           {#if readings.sources.length}<p>直近の CLS で動いた要素 <code data-shift-source>{readings.sources.join('、')}</code></p>{/if}
         </details>

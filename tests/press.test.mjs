@@ -71,7 +71,7 @@ test('dispatch schedules preserve the shared road, hold at the bridge and price 
         if (extra) assert.equal(sampleTrip(plan, via.minutes + 2).phase, 'load');
       }
       if (extra) {
-        const hold = bridge.legs.find(l => l.phase === 'wait');
+        const hold = bridge.motion.segments.find(l => l.tag === 'wait');
         assert.ok(hold);
         assert.deepEqual(sampleTrip(bridge, hold.start), sampleTrip(bridge, hold.end - 0.01));
         assert.equal(sampleTrip(bridge, hold.end).phase, 'ride');

@@ -1,3 +1,4 @@
+import {createMotionTrack} from 'veriss/motion';
 import {measurePath} from './trip.mjs';
 
 // Minutes after the 22:10 collection. River traffic closes the crossings to couriers.
@@ -16,27 +17,27 @@ export function planDelivery(plate, lane, extra) {
   const departure = via.minutes + (extra ? loadMinutes : 0);
   const crossing = departure + plate.toBridge;
   const wait = direct ? bridgeWait(crossing) : 0;
-  const eta = plate.stops.at(-1).minutes + (departure - via.minutes) + (direct ? wait : 3);
-  const legs = [];
-  function leg(phase, start, end, from, to) {
-    if (end > start) legs.push({phase, start, end, from: distances[from], to: distances[to]});
-  }
-  leg('ride', 0, via.minutes, 0, via.vertex);
-  leg('load', via.minutes, departure, via.vertex, via.vertex);
+  const remaining = plate.stops.at(-1).minutes - via.minutes;
+  const steps = [
+    {tag: 'ride', duration: via.minutes, to: distances[via.vertex]},
+    {tag: 'load', duration: departure - via.minutes},
+  ];
   if (direct) {
-    leg('ride', departure, crossing, via.vertex, plate.bridgeVertex);
-    leg('wait', crossing, crossing + wait, plate.bridgeVertex, plate.bridgeVertex);
-    leg('ride', crossing + wait, eta, plate.bridgeVertex, last);
+    steps.push(
+      {tag: 'ride', duration: plate.toBridge, to: distances[plate.bridgeVertex]},
+      {tag: 'wait', duration: wait},
+      {tag: 'ride', duration: remaining - plate.toBridge, to: distances[last]},
+    );
   } else {
-    leg('ride', departure, eta, via.vertex, last);
+    steps.push({tag: 'ride', duration: remaining + 3, to: distances[last]});
   }
+  const motion = createMotionTrack(0, steps);
+  const eta = motion.duration;
   const stops = [plate.stops[0], via, {...plate.stops[2], vertex: last, minutes: eta}];
-  return {path, distances, stops, legs, eta, wait, departure, deadline: plate.deadline};
+  return {path, distances, stops, motion, eta, wait, departure, deadline: plate.deadline};
 }
 
 export function sampleTrip(plan, minute) {
-  if (minute >= plan.eta) return {distance: plan.distances.at(-1), phase: 'arrived'};
-  const leg = plan.legs.find(l => minute < l.end);
-  const t = Math.max(0, (minute - leg.start) / (leg.end - leg.start));
-  return {distance: leg.from + (leg.to - leg.from) * t, phase: leg.phase};
+  const {value, tag, done} = plan.motion.sample(minute);
+  return {distance: value, phase: done ? 'arrived' : tag};
 }
