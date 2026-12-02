@@ -512,3 +512,81 @@ test('layout diff reproduces the exact change range and both repairs from the Pa
   await expect.poll(() => rect(1)).toEqual(await rect(0));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('Prism Press switches all plates and inks, stores proofs and samples stable controls', async ({page}) => {
+  test.slow();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  for (const width of [320, 760, 1280]) {
+    await page.setViewportSize({width, height: 900});
+    await page.goto(url + 'examples/press/');
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    const names = await page.locator('[data-plate="orbit"]').evaluate(async el => {
+      el.click();
+      await Promise.resolve();
+      return document.querySelector('.impression').getAnimations({subtree:true}).map(a => a.animationName).sort();
+    });
+    expect(names).toEqual(['pass', 'screen']);
+    const snapshots = new Set();
+    for (const plate of ['orbit', 'fold', 'echo']) {
+      await page.locator('[data-plate="' + plate + '"]').evaluate(el => el.click());
+      for (const ink of ['cobalt', 'plum', 'pine']) {
+        const select = page.locator('[data-ink="' + ink + '"]');
+        await select.evaluate(el => el.click());
+        await expect(select).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('[data-drift]')).toHaveText('0 px');
+        snapshots.add(await page.locator('canvas').evaluate(canvas => {
+          const bytes = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          let hash = 0;
+          for (let i = 0; i < bytes.length; i += 64) hash = (hash * 31 + bytes[i]) | 0;
+          return hash;
+        }));
+      }
+    }
+    expect(snapshots.size).toBe(9);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const cls = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
+    await expect(page.locator('[data-cls]')).toHaveText(cls ? '0.0000' : '未対応');
+  }
+  const print = page.locator('[data-anchor="print"]');
+  async function checkLabel() {
+    const box = await print.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return {width: range.getBoundingClientRect().width, lines: range.getClientRects().length, height: el.getBoundingClientRect().height};
+    });
+    expect(box.width).toBeLessThanOrEqual(184);
+    expect(box.lines).toBe(1);
+    expect(box.height).toBe(52);
+  }
+  await checkLabel();
+  await print.click();
+  await expect(print).toBeDisabled();
+  await checkLabel();
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  await page.reload();
+  const proof = page.getByRole('button', {name: 'Echo・Pine の見本を開く'});
+  await proof.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-plate="echo"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-ink="pine"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(print).toBeDisabled();
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  expect(errors).toEqual([]);
+});
+
+test('Prism Press detects a moving control and honors reduced motion', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto(url + 'examples/press/');
+  await page.addStyleTag({content: '.plate[data-plate="fold"][aria-pressed="true"]{transform:translateX(12px)}'});
+  await page.locator('[data-plate="fold"]').click();
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+  expect(await page.locator('.impression').evaluate(el => el.getAnimations({subtree:true}).length)).toBe(0);
+  await page.locator('.inspection summary').click();
+  await expect(page.locator('.inspection code')).toHaveText('fold');
+  await page.getByRole('button', {name: /反例を試す/}).click();
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+  await expect(page.locator('.inspection code')).toHaveText('print');
+  await page.getByRole('button', {name: /元に戻す/}).click();
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+});
