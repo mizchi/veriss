@@ -188,6 +188,18 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      svelte:
+        specifier: 5.57.2
+        version: 5.57.2
+      veriss:
+        specifier: workspace:*
+        version: link:../../packages/veriss
+      veriss-adapter-core:
+        specifier: workspace:*
+        version: link:../../packages/adapter-core
+      veriss-svelte:
+        specifier: workspace:*
+        version: link:../../packages/svelte-adapter
 
   examples/linaria:
     devDependencies:
