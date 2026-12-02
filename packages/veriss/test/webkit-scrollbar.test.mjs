@@ -90,3 +90,29 @@ test('the viewport: a universal or html / body ::-webkit-scrollbar rule is read 
   }
   assert.deepEqual(viewport(page('::-webkit-scrollbar{display:none}')), [0, 15]);
 });
+
+// Regression (perf): an absolute scroll container (overflow-y: scroll, a viewport-relative height) with an absolute
+// sheet inside, under html > body > main. Each scrollbar frame of the scroller came back as an ending of the same
+// region from the out-of-flow layout of its parent, so every ancestor re-laid out its subtree once per duplicate
+// (16 copies of the scroller here, minutes on a 1024–1920 × 700–1200 domain). The bare rule sets only a width:
+// the webkit-scrollbar cases end at once with U_LAYOUT_SCROLLBAR on the scroller; the plain cases are checked in full.
+test('an absolute scroller under html > body: each scrollbar frame is laid out once (time budget)', () => {
+  const row = '<div class="row"><div class="line"></div><div class="line"></div></div>';
+  const html = `<main><div class="pane"><div class="sheet"><div class="head"></div>${row.repeat(3)}<div class="slot"><iframe title="slot" src="about:blank"></iframe></div>${row.repeat(3)}</div></div></main>`;
+  const css = 'html,body{margin:0;padding:0}.pane{width:calc(100% - 300px);height:calc(100vh - 110px);position:absolute;left:280px;top:90px;overflow-y:scroll}'
+    + '.sheet{width:100%;position:absolute;left:0;top:0}.head{height:50px}.row{max-width:1000px;margin:25px auto;padding:0 45px}.line{height:10px;margin-bottom:12px}'
+    + '.slot iframe{display:block;width:970px;height:250px;border:0}'
+    + '.pane::-webkit-scrollbar{width:10px}.pane::-webkit-scrollbar-track{background:transparent}.pane::-webkit-scrollbar-thumb{background:#aaa}';
+  const started = performance.now();
+  const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: `*{box-sizing:border-box}${css}`,
+    viewport: {min: 1024, max: 1100, height: {min: 700, max: 710}}, scrollbars: [overlay, classic], boxes: {'.pane': {overflowBlock: 'scroll'}}});
+  const elapsed = performance.now() - started;
+  // Generous: well under a second once each frame is laid out once (it took tens of seconds before).
+  assert.ok(elapsed < 5000, `took ${Math.round(elapsed)} ms`);
+  assert.equal(r.status, 'unknown');
+  assert.deepEqual(unknown(r).map(u => u.split(' ').slice(0, 2).join(' ')), ['U_LAYOUT_SCROLLBAR .pane', 'U_LAYOUT_SCROLLBAR .pane']);
+  assert.deepEqual([...new Set(r.diagnostics.filter(d => d.code === 'U_LAYOUT_SCROLLBAR').map(d => d.scrollbarProfile))].sort(), ['classic+webkit-scrollbar', 'overlay+webkit-scrollbar']);
+  // One row per scrollbar frame of the scroller and case, not one per duplicate layout.
+  const rows = r.scrollbars.filter(s => s.box === '.pane').map(s => JSON.stringify(s));
+  assert.equal(rows.length, new Set(rows).size);
+});
