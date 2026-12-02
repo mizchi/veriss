@@ -6,7 +6,7 @@
   {#if saved}
     <button class="print" type="button" disabled data-anchor="print">刷り見本を保存済み ✓</button>
   {:else}
-    <button class="print" type="button" onclick={onprint} data-anchor="print">この版を刷る ↗</button>
+    <button class="print" type="button" onclick={onprint} data-anchor="print">この経路票を刷る ↗</button>
   {/if}
 </div>
 

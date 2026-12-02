@@ -31,3 +31,15 @@ test('a broken component reports its compiler code and source location during th
   writeFileSync(join(source, 'press/PrintAction.svelte'), '<script>\n let broken = ;\n</script>');
   await assert.rejects(buildPress(join(source, 'out'), source), /PrintAction.*2:\d+.*js_parse_error/s);
 });
+
+test('the courier and printed clock follow the same legs in either direction', async () => {
+  const {measurePath, locateCourier, routeMinute} = await import('../examples/browser/press/trip.mjs');
+  const path = [[0,0], [6,8], [36,8]];
+  const stops = [{vertex:0, minutes:0}, {vertex:1, minutes:4}, {vertex:2, minutes:10}];
+  const lengths = measurePath(path);
+  assert.deepEqual(lengths, [0,10,40]);
+  for (const [distance, vertex, x, y, minute] of [[40,2,36,8,10], [25,1,21,8,7], [10,1,6,8,4], [5,0,3,4,2], [0,0,0,0,0]]) {
+    assert.deepEqual(locateCourier(path, lengths, distance), {vertex, x, y});
+    assert.equal(routeMinute(stops, lengths, distance), minute);
+  }
+});
