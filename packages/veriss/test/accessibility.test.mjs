@@ -768,6 +768,13 @@ test('text-spacing: letter 0.12em and word 0.16em spacing widen clipped single-l
   const tree = page([{tag: 'p', classes: ['t'], text: true}]);
   assert.deepEqual(find(run(tree, css(45), {boxes: {'.t': contract}}), 'E_A11Y_TEXT_SPACING').map(d => d.axis), ['inline']);
   assert.equal(find(run(tree, css(48), {boxes: {'.t': contract}}), 'E_A11Y_TEXT_SPACING').length, 0);
+  // Already cut at normal spacing (40px text in 30px): SC 1.4.12 loses nothing more; W_LAYOUT_TRUNCATED / the
+  // clipping rules own that loss, so text-spacing does not repeat it as an error.
+  assert.equal(find(run(tree, css(30), {boxes: {'.t': contract}}), 'E_A11Y_TEXT_SPACING').length, 0);
+  // A fluid box: the error covers only the window where the text fits at normal spacing (≥ 40px) but not spaced (< 47.609375px).
+  const fluid = pageCSS('.page { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40px; background: #fff; color: #000; }\n.t { font-family: "Noto Sans JP"; font-size: 10px; line-height: 20px; font-weight: 400; white-space: nowrap; overflow: hidden; }\n');
+  const window = find(run(tree, fluid, {boxes: {'.t': contract}, viewport: {min: 20, max: 100, height: domain.height}}), 'E_A11Y_TEXT_SPACING');
+  assert.deepEqual(window.map(d => [d.range.minExact, d.range.minInclusive, d.range.maxExact, d.range.maxInclusive]), [['40', true, '3047/64', false]]);
 });
 
 test('hover-only: a control that hover reveals must also show on focus', () => {

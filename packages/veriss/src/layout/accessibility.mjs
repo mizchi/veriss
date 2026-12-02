@@ -1959,12 +1959,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   }
 
   // text-spacing, inline axis: a fixed single-line string grows by letter-spacing 0.12em per character
-  // and word-spacing 0.16em per space; a clipping box narrower than that cuts it.
+  // and word-spacing 0.16em per space; a clipping box narrower than that cuts it. Only where the text fits at normal
+  // spacing: where the box already cuts it (W_LAYOUT_TRUNCATED, clipped-content), SC 1.4.12 loses nothing more.
   for (const row of geometry.filter(row => row.box.contract?.font && row.box.contract.textMetrics?.kind === 'content' && row.box.contract.wrap === 'nowrap' && row.overflow === 'clip' && visible(row))) {
     const text = row.box.contract.textMetrics.text ?? '', size = row.box.contract.font.size;
     const extra = 0.12 * size * [...text].length + 0.16 * size * (text.match(/ /g) ?? []).length;
     const needed = Math.ceil((row.box.contract.minInlineSize + extra) * 64) / 64;
-    const failed = below(row.region, row.content.inline, scalar(q(needed)));
+    const fits = atMost(row.region, scalar(q(row.box.contract.minInlineSize)), row.content.inline);
+    const failed = below(fits, row.content.inline, scalar(q(needed)));
     if (failed) report(findings, 'E_A11Y_TEXT_SPACING', 'error', `${row.box.label} clips its text with letter-spacing 0.12em and word-spacing 0.16em (needs ${needed}px)`, row, failed, { rule: 'text-spacing', axis: 'inline', required: needed });
   }
 

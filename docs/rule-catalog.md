@@ -220,7 +220,8 @@ css-lint は `--images <file.json>`)で渡す。`images` にないファイル�
 | `E_A11Y_FOCUS_VISIBLE` / `E_A11Y_FOCUS_CONTRAST` / `E_A11Y_FOCUS_AREA` / `W_A11Y_FOCUS_APPEARANCE` / `W_A11Y_FOCUS_TRANSPARENT` / `W_A11Y_FOCUS_RING_CLIPPED` / `W_A11Y_FORCED_COLORS_FOCUS` | 消えたフォーカスの印、薄い・細い・切られるフォーカスリング | 検査可 |
 | `E_A11Y_FOCUS_OBSCURED` / `E_A11Y_FOCUS_OFFSCREEN` / `E_A11Y_FOCUS_CLIPPED` / `E_A11Y_FOCUS_CLIPPED_AWAY` / `E_A11Y_FOCUS_SCROLLED_UNDER` / `E_A11Y_HOVER_ONLY` / `E_A11Y_CONTENTS_FOCUS` | フォーカスした要素が隠れる・画面外・固定バーの下、ホバーだけで出る中身 | 一部(`:focus` で動く位置は `U_A11Y_FOCUS_POSITION`) |
 | `E_A11Y_TARGET_SIZE` / `E_LAYOUT_TARGET_SIZE` | 24×24px(AAA は 44px)に届かないターゲット | 検査可 |
-| `E_A11Y_TEXT_RESIZE` / `E_A11Y_TEXT_SPACING` / `E_A11Y_REFLOW` / `E_A11Y_PAGE_CLIPPED` / `E_A11Y_ORIENTATION` | 文字 200%、字間・行間の拡大、320px のリフロー、切られるページ、向きで消える本文 | 検査可 |
+| `E_A11Y_TEXT_RESIZE` / `E_A11Y_REFLOW` / `E_A11Y_PAGE_CLIPPED` / `E_A11Y_ORIENTATION` | 文字 200%、320px のリフロー、切られるページ、向きで消える本文 | 検査可 |
+| `E_A11Y_TEXT_SPACING` | 字間・語間・行間の拡大(SC 1.4.12)で新たに切られる文字。1 行の固定文字列(nowrap で clip)は、通常の字間では入るが拡大後に入らない幅の区間だけを報告する。通常の字間ですでに切られている区間は `W_LAYOUT_TRUNCATED`(省略記号)・`W_LAYOUT_CLIPPED` が持つので重ねて報告しない | 検査可 |
 | `E_A11Y_FIXED_HIDES` / `E_A11Y_FIXED_HIDES_PART` / `E_A11Y_PAGE_START_UNREACHABLE` / `E_A11Y_SCROLL_START_UNREACHABLE` / `E_A11Y_SCROLL_END_COVERED` / `W_A11Y_FRAGMENT_UNDER_BAR` / `W_A11Y_BAR_COVERED` / `W_A11Y_BAR_TRANSPARENT` | 固定バーに隠れる本文、スクロールで届かない先頭・末尾、#id の着地点 | 一部(viewport の scroll-padding が外にあると Unknown) |
 | `E_A11Y_FLASH` / `E_A11Y_BLINK` / `W_A11Y_MOTION` / `W_A11Y_TRANSITION_MOTION` / `W_A11Y_SMOOTH_SCROLL` | 1 秒に 3 回を超える点滅、止められない動き、reduced-motion で止まらない動き | 一部(色の読めないアニメーションは `U_A11Y_FLASH`) |
 | `E_A11Y_POINTER_DISABLED` / `E_A11Y_TOUCH_ZOOM` / `E_A11Y_META_VIEWPORT` / `E_A11Y_CHECKED_INDICATOR` / `E_A11Y_CONTROL_HIDDEN` | 押せないボタン、ズームを止める書き方、checked で見た目の変わらない部品、`display: none` の欄 | 検査可 |

@@ -81,7 +81,7 @@ box tree の DOM 事実だけを入力にし、違反は viewport の区間(領�
 | orientation | main が片方の向き(`(orientation: landscape/portrait)`)でだけ描画されない、または main(か main を含む箱)が片方の向きでだけ 1/4 回転(`rotate(±90deg)`)して横倒しに表示される(SC 1.3.4) | E_A11Y_ORIENTATION |
 | focus-visible | フォーカス時に何も変わらない:作者が outline を消し、box-shadow・色・背景も変わらない(SC 2.4.7)。作者が outline-style を指定しなければ UA の focus ring があるとする | E_A11Y_FOCUS_VISIBLE |
 | state-contrast | `:hover`・`:focus` の色での文字のコントラスト | E_A11Y_STATE_CONTRAST |
-| text-spacing | フォント由来の契約を持ち clip する text が、line-height を 1.5 × font-size にすると同じ行数でも入らない(SC 1.4.12。字間・語間の拡大は行を増やすだけなので確定した違反)。1行の固定文字列は letter-spacing 0.12em × 文字数と word-spacing 0.16em × 空白数だけ幅が増え、clip する box より広くなれば違反(inline 軸) | E_A11Y_TEXT_SPACING |
+| text-spacing | フォント由来の契約を持ち clip する text が、line-height を 1.5 × font-size にすると同じ行数でも入らない(SC 1.4.12。字間・語間の拡大は行を増やすだけなので確定した違反)。1行の固定文字列は letter-spacing 0.12em × 文字数と word-spacing 0.16em × 空白数だけ幅が増え、clip する box より広くなれば違反(inline 軸)。ただし通常の字間で入る区間(box の幅 ≥ 文字列の幅)に限る: すでに切られている区間では 1.4.12 で失われる文字はなく、`W_LAYOUT_TRUNCATED` / clipped-content が持つ | E_A11Y_TEXT_SPACING |
 | hover-only | 基本の状態で隠れた(opacity 0 か visibility hidden)control が `:hover` で現れ、focus では現れない(SC 2.1.1・1.4.13) | E_A11Y_HOVER_ONLY |
 | clickable-look | `cursor: pointer` をその要素で(継承ではなく)指定したのに、フォーカスも interactive な role もない(SC 2.1.1。click handler は木の外なので警告) | W_A11Y_CLICK_LOOK |
 | list-style-semantics | role のない ul/ol の li が全て `list-style-type: none`(WebKit/VoiceOver は list として読まない。nav の中は除く) | W_A11Y_LIST_STYLE |
