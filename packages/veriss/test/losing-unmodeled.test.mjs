@@ -25,13 +25,14 @@ test('the unsupported declaration still makes the layout Unknown where it wins',
 
 test('a losing unsupported declaration is dropped for any property, not only contain', () => {
   for (const css of [
-    '.a{clip-path:circle(40%)}.a{clip-path:none}',
-    '.a.a{clip-path:circle(40%)}.a{clip-path:none !important}',
+    '.a{clip-path:circle(40%) circle(20%)}.a{clip-path:none}',
+    '.a.a{clip-path:circle(40%) circle(20%)}.a{clip-path:none !important}',
     '.a{mix-blend-mode:multiply}.a{mix-blend-mode:normal}',
     '.a{contain:layout;contain:none}',
   ]) assert.deepEqual(unknown(run(css)), [], css);
   // And where it wins, each is still Unknown.
-  for (const css of ['.a{clip-path:none}.a{clip-path:circle(40%)}', '.a{mix-blend-mode:normal}.a{mix-blend-mode:multiply}'])
+  // (clip-path: circle(40%) only paints, so it is no reason for the layout; a value the browser drops stays Unknown.)
+  for (const css of ['.a{clip-path:none}.a{clip-path:circle(40%) circle(20%)}', '.a{mix-blend-mode:normal}.a{mix-blend-mode:multiply}'])
     assert.equal(run(css).status, 'unknown', css);
 });
 

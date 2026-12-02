@@ -256,6 +256,15 @@ const linearAny = (maps, value) => {
   if (m.slice(10).some(v => Math.abs(v) > 1e-12)) throw new Error(`Unsupported transform: ${value} (an em or rem translation with a rotation by an angle that is not a quarter turn is not modeled)`);
   return `linear-any(${m.map(v => { const t = (Math.round(v * 1e6) / 1e6).toFixed(6).replace(/\.?0+$/, ''); return t === '-0' || t === '' ? '0' : t; }).join(' ')})`;
 };
+// clip-path grammar (CSS Masking 1 §3.1): url(), or at most one basic shape and at most one geometry box.
+const clipShapes = /^(?:inset|circle|ellipse|polygon|path|rect|xywh|shape)\(/, clipBoxes = /^(?:margin-box|border-box|padding-box|content-box|fill-box|stroke-box|view-box)$/;
+const balanced = text => { let depth = 0; for (const ch of text) { if (ch === '(') depth++; else if (ch === ')' && --depth < 0) return false; } return depth === 0; };
+function clipPathSyntax(value) {
+  if (!balanced(value)) return false;
+  if (/^url\(.*\)$/.test(value)) return true;
+  const parts = postcss.list.space(value), shapes = parts.filter(p => clipShapes.test(p) && p.endsWith(')')), boxes = parts.filter(p => clipBoxes.test(p));
+  return parts.length > 0 && shapes.length + boxes.length === parts.length && shapes.length <= 1 && boxes.length <= 1;
+}
 function expand(property, value) {
   property = aliases[property] ?? property;
   property = insets[property] ?? property;
@@ -295,8 +304,10 @@ function expand(property, value) {
     if (parts.length !== 1) throw new Error(`Unsupported ${property}: ${value}`);
     return [[property, value]];
   }
-  // clip / clip-path: only "everything clipped away" (the visually-hidden pattern) and no clipping are modeled; a partial
-  // clip changes what is visible in ways the rules do not follow.
+  // clip / clip-path paint and hit-test only (CSS Masking 1 §3): the layout never reads them. "Everything clipped
+  // away" (the visually-hidden pattern) is 'empty' and no clipping is auto / none. A partial clip-path the browser
+  // takes is kept as written, which the accessibility and integrity rules read as an Unknown where it applies (what it
+  // lets show is not modeled); a partial clip is not modeled.
   if (property === 'clip') {
     if (wide.has(value) || value === 'auto') return [[property, value]];
     const m = /^rect\(\s*([^,\s]+)[\s,]+([^,\s]+)[\s,]+([^,\s]+)[\s,]+([^,\s)]+)\s*\)$/.exec(value);
@@ -309,8 +320,10 @@ function expand(property, value) {
   if (property === 'clip-path') {
     if (wide.has(value) || value === 'none') return [[property, value]];
     const m = /^inset\(\s*(\d+(?:\.\d+)?)%\s*\)$/.exec(value);
-    if (!m || Number(m[1]) < 50) throw new Error(`Unsupported clip-path: ${value} (only inset(50%) or more is modeled)`);
-    return [[property, 'empty']];
+    if (m && Number(m[1]) >= 50) return [[property, 'empty']];
+    // <clip-source> | [<basic-shape> || <geometry-box>]: what the browser takes (a value it drops stays Unknown).
+    if (!clipPathSyntax(value)) throw new Error(`Unsupported clip-path: ${value}`);
+    return [[property, value]];
   }
   if (property==='scrollbar-color') return [];
   if (property === 'all') {

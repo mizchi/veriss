@@ -281,7 +281,7 @@ React・Vue・Svelte の adapter がコンポーネントを状態ごとの箱�
 
 | コード | 何が理由で検査しないか |
 |---|---|
-| `U_LAYOUT_CSS` / `U_LAYOUT_SELECTOR` / `U_LAYOUT_QUERY` / `U_LAYOUT_LAYER` / `U_LAYOUT_VARIABLE` / `U_LAYOUT_VARIABLE_CYCLE` | 扱わない CSS: 外部の `@import`、`::first-letter`・`::first-line`、配置を変える `:focus`・`:link` の規則、ブロック容器の段組み、`mix-blend-mode`、`::-webkit-scrollbar`、`em` の query、循環する変数。扱わない値の宣言(`contain: layout`、`clip-path: circle()` など)は、それが当たって同じプロパティのカスケードに勝つ箱でだけ Unknown にする(後に書かれた・`!important` の・詳細度の高い同じプロパティの宣言に負けるものはブラウザーも使わないので理由にしない) |
+| `U_LAYOUT_CSS` / `U_LAYOUT_SELECTOR` / `U_LAYOUT_QUERY` / `U_LAYOUT_LAYER` / `U_LAYOUT_VARIABLE` / `U_LAYOUT_VARIABLE_CYCLE` | 扱わない CSS: 外部の `@import`、`::first-letter`・`::first-line`、配置を変える `:focus`・`:link` の規則、ブロック容器の段組み、`mix-blend-mode`、`::-webkit-scrollbar`、`em` の query、循環する変数。扱わない値の宣言(`contain: layout` など)は、それが当たって同じプロパティのカスケードに勝つ箱でだけ Unknown にする(後に書かれた・`!important` の・詳細度の高い同じプロパティの宣言に負けるものはブラウザーも使わないので理由にしない) |
 | `U_LAYOUT_ATTRIBUTE` / `U_LAYOUT_STRUCTURAL` | 属性の値や兄弟の位置に頼るセレクタ(状態や結合子を含む `:nth-child(… of S)` など) |
 | `U_LAYOUT_INLINE` / `U_LAYOUT_TEXT_METRICS` / `U_LAYOUT_TEXT_FONT` / `U_LAYOUT_INTRINSIC` / `U_TEXT_NOT_MEASURED` | 文字の行: 行を高くする画像・`vertical-align`、大きさや family の違う inline、bidi の混ざった rtl、測っていない文字 |
 | `U_LAYOUT_TABLE` / `U_LAYOUT_LEGEND` | 表の自動配置(中身で決まる列幅)、collapse の共有の線、`visibility: collapse`、fieldset の legend |
@@ -292,6 +292,7 @@ React・Vue・Svelte の adapter がコンポーネントを状態ごとの箱�
 | `U_LAYOUT_SCROLLBAR` / `U_LAYOUT_BROWSER` / `U_LAYOUT_PROFILE` / `U_LAYOUT_OPTIONS` | スクロールバーの環境が宣言されていない、ブラウザーで測り方が違う文字、プラットフォームで違うフォームの部品の UA の padding(`ua: 'webkit'`)、知らない設定 |
 | `U_LAYOUT_GEOMETRY` / `U_LAYOUT_ANCESTOR` / `U_LAYOUT_COVERAGE` / `U_LAYOUT_LIMIT` / `U_LAYOUT_SOLVER` / `U_LAYOUT_NOT_ANALYZED` | 扱わない長さ(`min-content` の行など)、祖先が Unknown、領域を覆いきれない、上限超過・timeout、CSS の誤りで配置を止めた状態 |
 | `U_A11Y_*`(約 30) | 動的な aria・alt・role・label、モデル化しない色、回転・スクロールの中の覆い、決まらない `:focus` の配置 |
+| `U_A11Y_CLIPPED` / `U_LAYOUT_TEXT_CLIPPED` | 一部だけを切り取る `clip-path`(`polygon()`・`inset()`・`circle()`・`url()` など)。描画とヒットテストだけを変え、配置は変えない(CSS Masking 1 §3)ので、配置はそのまま検査する。切り取られる箱(とその子孫)が何かを覆うという判定(`E_A11Y_OCCLUDED`・`E_A11Y_FOCUS_OBSCURED`・`E_A11Y_CLICK_TRAP`・`E_A11Y_TARGET_OVERLAP` など)と、その中のターゲットの見える大きさ、文字の重なり(`E_LAYOUT_TEXT_COLLISION`)だけを、切り取りが当たるところで Unknown にする(元のコードは `was`)。切り取りは描く範囲を減らすだけなので、「覆われない」という判定はそのまま成り立つ。`clip-path: inset(50%)` 以上と空の `clip: rect()` は従来どおり視覚的に隠した箱。`clip-path` は重ね合わせの文脈を作る |
 
 配置が Unknown でも、box の style だけで決まる警告(1〜5、11 の多く)は出る(F11)。上の表の画像(セレクタ・ブラウザー差)は、
 配置が Unknown のまま警告が出ている例でもある。
