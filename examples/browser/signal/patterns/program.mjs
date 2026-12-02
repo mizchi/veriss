@@ -1,3 +1,5 @@
+import {createMotionTrack} from 'veriss/motion';
+
 // One clock shared by playback, seek, scroll, the CSS compiler and browser tests.
 export const duration = 1400;
 export const dialSteps = 8;
@@ -53,7 +55,7 @@ export const patterns = [
     label: '数値から描画',
     medium: 'JS OBJECT',
     title: '受信機の分解図',
-    note: '受信周波数とゲインを補間し、ゲインに合わせてレンズの間隔と色を変える。',
+    note: '周波数を先に合わせ、300ms 遅れてゲインを上げる。周波数が止まってからもレンズは開き続ける。',
     tracks: [],
   },
   {
@@ -74,7 +76,15 @@ export const patterns = [
     tracks: [track('detent', '.dial-pointer', duration, 0, `steps(${dialSteps},end)`)],
   },
 ];
+export const irisRadius = createMotionTrack(4, [{duration, to: 74}]);
+export const strokeOffset = createMotionTrack(100, [{duration, to: 0}]);
+const frequency = createMotionTrack(88, [{duration: 900, to: 108}]);
+const gain = createMotionTrack(0, [{duration: 300}, {duration: duration - 300, to: 1, easing: 'smoothstep'}]);
+export const detents = createMotionTrack(0, Array.from({length: dialSteps}, (_, i) => ({
+  duration: duration / dialSteps, to: i + 1, easing: 'step-end',
+})));
+
 export function meterAt(progress) {
-  const t = Math.min(1, Math.max(0, progress));
-  return { frequency: 88 + 20 * t, gain: t * t * (3 - 2 * t) };
+  const time = progress * duration;
+  return {frequency: frequency.sample(time).value, gain: gain.sample(time).value};
 }
