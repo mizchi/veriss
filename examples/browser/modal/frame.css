@@ -1,0 +1,12 @@
+:root { color-scheme: light dark; font: 100%/1.5 system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { display: grid; grid-template-columns: minmax(0, 1fr); }
+body { margin: 0; color: CanvasText; background: Canvas; }
+main { padding: 20px; }
+main h1 { margin: 0; font-size: 18px; }
+main p { margin: 0; padding-block: 10px; border-bottom: 1px solid GrayText; }
+dialog { width: 172px; max-width: 96%; padding: 14px; border: 2px solid #26735b; border-radius: 8px; color: CanvasText; background: Canvas; }
+dialog::backdrop { background: rgb(20 32 29 / 46%); }
+dialog h2 { margin: 0; font-size: 16px; }
+dialog p { margin: 3px 0 10px; }
+dialog button { padding: 4px 12px; font: inherit; background: #145942; color: white; border: 0; border-radius: 4px; }
