@@ -21,6 +21,11 @@ test('the Pages build publishes the catalog, comparison specimens and a real pac
   assert.ok(read('examples/index.html').includes('href="modal/"'));
   assert.ok(index.includes('href="examples/diff/"'));
   assert.ok(read('examples/index.html').includes('href="diff/"'));
+  assert.ok(index.includes('href="examples/press/"'));
+  assert.ok(read('examples/index.html').includes('href="press/"'));
+  assert.match(read('examples/press/index.html'), /src="\.\/app\.mjs"/);
+  assert.ok(read('examples/press/app.css').includes('.print'));
+  assert.match(read('examples/press/studio.css'), /animation:screen 420ms/);
   const diff = JSON.parse(read('examples/diff/results.json'));
   assert.deepEqual(diff.variants.head.shots,[{width:400,height:140}]);
   assert.equal(diff.variants['breakpoint-408'].status,'equal');

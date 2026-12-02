@@ -90,3 +90,15 @@ test('a broken reference is caught by the engine comparison (the comparison is n
   assert.notEqual(broken, s.smt);
   assert.notEqual(await differs(s, row, 0, `${broken}\n${s.facts.map(f => `(assert ${f})`).join('\n')}`), null);
 });
+
+test('L1 reference: stage-2 fields are outside the Z3 reference (models/lean is their reference)', () => {
+  const grid = randomGrid(3), flex = randomFlex(3);
+  const withItem = (c, field) => ({...c, items: c.items.map((it, k) => k === 0 ? {...it, ...field} : it)});
+  const cases = [
+    withItem(grid, {margin: [1, 0, 0, 0]}), withItem(grid, {padding: [0, 2, 0, 0]}), withItem(grid, {border: [0, 0, 1, 0]}),
+    withItem(grid, {boxSizing: 'content-box'}),
+    withItem(flex, {margin: [0, 0, 0, 3]}), withItem(flex, {max: 50}),
+    {...flex, wrap: 'wrap'}, {...flex, alignContent: 'flex-start'},
+  ];
+  for (const c of cases) assert.throws(() => spec(c), e => e.code === 'OUTSIDE_L1', JSON.stringify(c));
+});
