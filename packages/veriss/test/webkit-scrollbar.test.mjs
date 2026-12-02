@@ -82,11 +82,11 @@ test('the viewport: a universal or html / body ::-webkit-scrollbar rule is read 
   const html = '<main class="page"><div class="tall"></div></main>';
   const page = (css, scrollbars = [classic]) => run(`html{overflow-y:auto}.tall{height:2000px}${css}`, {html, scrollbars, boxes: {}});
   const viewport = r => [...new Set((r.scrollbars ?? []).filter(s => s.viewport).map(s => s.inlineSize))].sort((x, y) => x - y);
-  assert.deepEqual(viewport(page('')), [0, 15]);
+  assert.deepEqual(viewport(page('')), [15]);
   for (const css of ['::-webkit-scrollbar{width:6px;height:6px}', 'html::-webkit-scrollbar{width:6px;height:6px}', 'body::-webkit-scrollbar{width:6px;height:6px}']) {
     const r = page(css);
     assert.deepEqual(unknown(r), [], css);
-    assert.deepEqual(viewport(r), [0, 6, 15], css);
+    assert.deepEqual(viewport(r), [6, 15], css);
   }
   assert.deepEqual(viewport(page('::-webkit-scrollbar{display:none}')), [0, 15]);
 });
