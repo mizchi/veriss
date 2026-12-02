@@ -332,7 +332,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   contrastRules.caretHidden(geometry);
 
   // occluded-target: a hit-testable box from a later paint layer covers a target.
-  const { rowAt, layer, contexts, layerIn, paintsAbove } = paintOrder(everything);
+  const { rowAt, layer, contexts, layerIn, paintsAbove, paintsOverText } = paintOrder(everything);
   // The page does not scroll for the user: overflow hidden / clip on html (both axes; it goes to the viewport) with a
   // body that does not clip. Measured with the wheel and PageDown in Chromium, Firefox and WebKit (html hidden or clip
   // never scrolls; a body that clips under a visible html does not either, but the layout leaves that Unknown).
@@ -872,8 +872,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     for (const cover of placed) {
       if (related(cover.path, target.path) || !visible(cover) || !seen(cover)) continue;
       // A zero-size box is reported by focus-area, not as obscured.
+      // A focusable box with text stays seen where its text paints over the cover (a later in-flow block's background).
       const above = layer(cover);
-      if (!paintsAbove(cover, above, target, own)) continue;
+      if (!paintsAbove(cover, above, target, own) || (target.box.text && !paintsOverText(cover, target))) continue;
       let region = intersect(target.region, cover.region);
       region = below(below(region, scalar(0), target.inline), scalar(0), target.block);
       region = atMost(region, cover.origin.inline, target.origin.inline); region = atMost(region, cover.origin.block, target.origin.block);
@@ -909,7 +910,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     const own = layer(target);
     for (const cover of placed) {
       if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
-      if (!paintsAbove(cover, layer(cover), target, own)) continue;
+      // (Its text, not its box: a later in-flow block's background paints under it.)
+      if (!paintsOverText(cover, target)) continue;
       let region = intersect(target.region, cover.region);
       region = below(below(region, scalar(0), target.inline), scalar(0), target.block);
       region = atMost(region, cover.origin.inline, target.origin.inline); region = atMost(region, cover.origin.block, target.origin.block);
@@ -929,7 +931,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     const done = [];
     for (const cover of placed) {
       if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
-      if (!paintsAbove(cover, layer(cover), target, own)) continue;
+      if (!paintsOverText(cover, target)) continue;
       let region = intersect(target.region, cover.region);
       region = below(below(region, scalar(0), target.inline), scalar(0), target.block);
       // The cover holds [x, x + 2] × [y − 1, y + 1].
@@ -969,7 +971,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       const word = metrics.minContent !== undefined ? q(String(Math.ceil(metrics.minContent * 1e6) / 1e6)) : null;
       for (const cover of placed) {
         if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
-        if (!paintsAbove(cover, layer(cover), target, layer(target))) continue;
+        if (!paintsOverText(cover, target)) continue;
         let base = intersect(target.region, cover.region);
         // The first line band [y, y + lineHeight] and the cover overlap by at least 1px.
         base = atMost(base, sum(cover.origin.block, scalar(onePx)), sum(y, scalar(lineHeight))); base = atMost(base, sum(y, scalar(onePx)), bottom(cover));
