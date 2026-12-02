@@ -415,6 +415,22 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     return out;
   };
   const occlusionRows = everything.map(located).filter(Boolean);
+  // A box that looks clickable (W_A11Y_CLICK_LOOK): cursor: pointer set on it (not inherited), with no focus, no
+  // interactive role, and no control or label around it. Its click handler is outside the tree, but the pointer cursor
+  // says it has one, so a box over it that takes the pointer is an occlusion as for a control (an ad's close div).
+  const looksClickable = row => {
+    if (row.box.pseudo || row.paint.cursor !== 'pointer' || row.chain?.at(-2)?.cursor === 'pointer') return false;
+    const box = row.box;
+    if (interactive(row) || box.focusable === true || box.focusable === 'dynamic' || box.tabIndex >= 0 || ['label', 'summary', 'option'].includes(box.tag)) return false;
+    for (let p = parentPath(row.path); p; p = parentPath(p)) { const a = treeBoxes.get(p); if (a && (interactive({ box: a }) || a.tag === 'label')) return false; }
+    return true;
+  };
+  // Where a box lies inside another (both edges on both axes): with a control placed on a clickable surface (a close
+  // button on a card or on an ad's click-to-play overlay), it is part of that surface's design, not a cover of it.
+  const within = (outer, inner, region) => {
+    let r = atMost(region, outer.origin.inline, inner.origin.inline); r = atMost(r, right(inner), right(outer));
+    r = atMost(r, outer.origin.block, inner.origin.block); return atMost(r, bottom(inner), bottom(outer));
+  };
   const targets = placed.filter(row => interactive(row) && visible(row) && !inertAt(row) && !userScrolled(row));
   // inert-shown: an inert control that nothing paints over looks clickable, but takes no click: the click
   // reaches whatever is under it. (An inert page behind a modal's backdrop is covered there, and not reported.)
@@ -485,8 +501,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   const hitTargets = new Set(targets);
   // occluded-target and invisible-blocker: every located box (inside an overflow: clip box too, and at scroll offset 0
   // inside a scroll container), each cover counted only where both are under the pointer (visibleOverlap).
-  for (const target of occlusionRows.filter(row => interactive(row) && visible(row) && !inertAt(row))) {
+  for (const target of occlusionRows.filter(row => (interactive(row) || looksClickable(row)) && visible(row) && !inertAt(row))) {
     const own = layer(target);
+    // A box that only looks clickable is named so in the finding (its click handler is not in the tree).
+    const look = interactive(target) ? {} : { clickLook: true };
+    const lookNote = interactive(target) ? '' : ` (${target.box.label} has cursor: pointer, so it is taken to handle clicks)`;
     // Every cover counts where it covers: one cover's region is not another's (the first found used to end the
     // search, which lost the region where only a later cover overlaps; found by the occlusion fuzz).
     let reported = [];
@@ -498,7 +517,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       .flatMap(cover => {
         const pieces = visibleOverlap(target, cover);
         if (pieces === null) { report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', `${cover.box.label} may cover ${target.box.label}, but a box that clips one of them has no known position (it is inside a scroll container): whether it covers it is not checked`, target, overlap(target, cover), { rule: 'occluded-target', cover: cover.path }); return []; }
-        return pieces.map(region => ({ cover, region }));
+        // A box that only looks clickable is not covered where a control (or another box that looks clickable) lies
+        // inside it: that is a control placed on the surface. Any other cover (a frame, a picture) still takes its clicks.
+        const placedOn = look.clickLook && (inControl(cover) || looksClickable(cover));
+        return pieces.flatMap(region => { if (!placedOn) return [region]; const inside = within(target, cover, region); return inside ? subtract(region, inside) : [region]; }).map(region => ({ cover, region }));
       });
     // (The click-trap rule reads the pairs of the hit-testable boxes: not those a user scrolls, at scroll offset 0.)
     if (hitTargets.has(target)) for (const c of coversOf(target)) coverPairs.push({ target, ...c });
@@ -521,7 +543,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
         for (const piece of parts) {
           const over = [...new Set(covers.filter(c => intersect(c.region, piece)).map(c => c.cover))];
           const top = topmost(over);
-          if (!ownStretch(top, target) && !unplacedPaint(top)) { report(findings, 'E_A11Y_INVISIBLE_BLOCKER', 'error', blockerMessage(target, top), target, piece, { rule: 'invisible-blocker', cover: top.path, why: paintsNothing(top) }); continue; }
+          if (!ownStretch(top, target) && !unplacedPaint(top)) { report(findings, 'E_A11Y_INVISIBLE_BLOCKER', 'error', blockerMessage(target, top) + lookNote, target, piece, { rule: 'invisible-blocker', cover: top.path, why: paintsNothing(top), ...look }); continue; }
           occluded.push(piece);
         }
         for (const piece of occluded) {
@@ -529,7 +551,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
           const others = [...new Set(covers.filter(c => c.cover !== cover && intersect(c.region, piece)).map(c => c.cover))];
           const also = others.length ? `; ${others.map(c => c.box.label).join(', ')} ${others.length > 1 ? 'are' : 'is'} over it there too` : '';
           const still = stillPage && inFixed(cover) && !inFixed(target) ? `; ${stillWhy}, so scrolling cannot free it` : '';
-          report(findings, 'E_A11Y_OCCLUDED', 'error', occludedMessage(target, cover) + also + still, target, piece, { rule: 'occluded-target', cover: cover.path, ...(others.length ? { alsoCoveredBy: others.map(c => c.path) } : {}) });
+          report(findings, 'E_A11Y_OCCLUDED', 'error', occludedMessage(target, cover) + also + still + lookNote, target, piece, { rule: 'occluded-target', cover: cover.path, ...(others.length ? { alsoCoveredBy: others.map(c => c.path) } : {}), ...look });
         }
       }
       reported.push(region);
@@ -2091,9 +2113,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
 
   // clickable-look: a pointer cursor set on this element (not inherited) promises a click target;
   // without focus or an interactive role a keyboard cannot reach it (any click handler is outside the tree).
-  for (const row of geometry.filter(row => row.paint.cursor === 'pointer' && row.chain?.at(-2)?.cursor !== 'pointer' && visible(row) && !hiddenFrom(row.path))) {
+  for (const row of geometry.filter(row => looksClickable(row) && visible(row) && !hiddenFrom(row.path))) {
     const box = row.box;
-    if (interactive(row) || box.focusable === true || box.focusable === 'dynamic' || box.tabIndex >= 0 || ['label', 'summary', 'option'].includes(box.tag) || ancestorsOf(row.path).some(a => interactive({ box: a }) || a.tag === 'label')) continue;
     report(warnings, 'W_A11Y_CLICK_LOOK', 'warning', `${box.label} has cursor: pointer but is neither focusable nor an interactive role; if it handles clicks, keyboard users cannot reach it`, row, row.region, { rule: 'clickable-look' });
   }
   // list-style-semantics: WebKit (VoiceOver) exposes a list without markers as no list, unless role=list (outside nav).

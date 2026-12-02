@@ -2549,6 +2549,31 @@ test('a cover inside an overflow: hidden box that itself paints under the contro
   }
 });
 
+// A box with its own cursor: pointer (it looks clickable: an ad's close div, a click layer) is a hit target like a
+// control. Where the static rule reports it covered, the browser's hit test at its middle lands on the cover; where a
+// control or another pointer box lies on it (a close button on a click-to-play overlay), nothing is reported.
+test('cursor: pointer boxes: the occlusion verdicts agree with the hit test', async ({page}) => {
+  const viewport = {min: 320, max: 800, height: {min: 600, max: 900}};
+  const base = '*{box-sizing:border-box;margin:0}body{display:block;background:#fff}main{display:block}.box{position:relative;height:250px;background:#000}';
+  const cases = [
+    // [name, markup, css, the pointer box, the box hit at its middle, reported]
+    ['close under the overlay', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:10000;background:rgba(0,0,0,.8);cursor:pointer}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'ov', ['E_A11Y_OCCLUDED .x']],
+    ['close above the overlay', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:1000;background:rgba(0,0,0,.8);cursor:pointer}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'x', []],
+    ['a frame over a click layer', '<div class="box"><iframe class="f" title="ad" src="about:blank"></iframe><div class="k"></div></div>', '.f{position:absolute;left:0;top:0;width:100%;height:100%;border:0;z-index:100}.k{position:absolute;inset:0;cursor:pointer}', '.k', 'f', ['E_A11Y_OCCLUDED .k']],
+    ['a transparent layer over the close div', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:10000}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'ov', ['E_A11Y_INVISIBLE_BLOCKER .x']],
+  ];
+  await page.setViewportSize({width: 800, height: 800});
+  for (const [name, markup, extra, target, hitClass, expected] of cases) {
+    const html = `<html lang="en"><body><main>${markup}</main></body></html>`, css = base + extra;
+    const report = analyzeHTML(html, {name: 'P', viewport, accessibility: true, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], css});
+    const reported = [...new Set(report.diagnostics.filter(d => ['E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_OCCLUDED'].includes(d.code)).map(d => `${d.code} ${d.box}`))].sort();
+    await page.setContent(`<!doctype html>${html.replace('<body>', `<head><style>${css}</style></head><body>`)}`);
+    const hit = await page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className; }, target);
+    expect(hit, name).toBe(hitClass);
+    expect(reported, name).toEqual(expected);
+  }
+});
+
 // Scrolling and fixed covers: a fixed box that paints nothing catches clicks on the in-flow controls that scroll under
 // it (E_A11Y_INVISIBLE_BLOCKER with the scroll offsets), and a fixed sheet over in-flow controls of a page whose root is
 // overflow: hidden is a click trap (the user cannot scroll them free).
