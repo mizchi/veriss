@@ -28,6 +28,7 @@ const LAYOUT_ROUNDING = scalar('0.0625');
 import {textFontMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText} from './text-font.mjs';
 import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
 import {judgeIntegrity, intersect } from './integrity.mjs';
+import { judgeOverhangs } from './overhang.mjs';
 import {judgeAccessibility, judgeContrastUnplaced, accessibilityRules, accessibilityProfiles, ruleTier, paintFacts} from './accessibility.mjs';
 import {fact, sizeChain, sizeProperties, trackProperties, contractFact, explanation} from './explain.mjs';
 import {phrasingTags} from '../tree.mjs';
@@ -230,7 +231,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const carouselIn = box => /^carousel$/i.test(String(box.aria?.['aria-roledescription'] ?? '').trim()) || (box.children ?? []).some(carouselIn);
   // Each re-layout below gets its own copy of it: analyzeBoxTree writes into the tree it is given (layout contracts,
   // parent links), so a second re-layout from one shared copy found the first one's contracts already set.
-  const pristine = (options.accessibility || options.integrity || /:hover|:active|@(?:-webkit-)?keyframes|@starting-style/i.test(String(options.css ?? '')) || inlineSheets.length || carouselIn(root)) && preferences.every(p => p.startsWith('hover-at:')) ? structuredClone(root) : null;
+  // (overflow: an absolute box hanging out of its containing block inside a scroll container is judged at scroll offset 0.)
+  const overflowIn = box => /overflow/i.test(String(box.inlineStyle ?? '')) || (box.children ?? []).some(overflowIn);
+  const pristine = (options.accessibility || options.integrity || /:hover|:active|@(?:-webkit-)?keyframes|@starting-style|overflow/i.test(String(options.css ?? '')) || inlineSheets.length || carouselIn(root) || overflowIn(root)) && preferences.every(p => p.startsWith('hover-at:')) ? structuredClone(root) : null;
   // The untransformed re-layout (CSS transforms removed): the layout boxes, which is what a layout shift compares.
   const untransformed = preferences.includes('untransformed');
   let sawTransform = false;
@@ -250,7 +253,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const initial = rectangle(domain, { min: q(h.min), max: q(h.max) });
   const diagnostics = [...inputDiagnostics], findings = [], checks = [], policies = [], sizes = [], queries = [], queryFacts = [], sourceUse = new Map(), subgrids = [], scrollbars = [], invalidSubstitutions = [];
   // Live geometry and waived obligations for the opt-in integrity rules.
-  const geometry = [], waived = [];
+  const geometry = [], waived = [], overhangs = [];
   // Paint facts of the options.ancestors chain (html, body, …) for the accessibility rules.
   let ancestorPaint = [];
   let work = 0;
@@ -1946,6 +1949,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const where = style.position === 'absolute' ? 'an absolute box' : ['grid', 'inline-grid'].includes(parentStyle?.display) ? 'a grid item' : null;
       if (where && (ownSelf || fromItems) && !available.justifyHandled) throw Object.assign(new Error(`${box.label}: justify alignment ${ownSelf ? `justify-self: ${style['justify-self']}` : `justify-items: ${parentStyle['justify-items']} (from its parent)`} of ${where} is not modeled`), { code: 'U_LAYOUT_CSS', box });
     }
+    // An absolute box against a positioned ancestor or the initial containing block (not a fixed box: the viewport).
+    const hangsOut = Boolean(available.containingBlock && available.containingBlock.path !== 'viewport');
     if (emit) {
       const self = [...parents, { box, style }];
       const offered = axis => () => parents.length ? [...trackProperties(axis).map(property => fact(parents.at(-1).box, parents.at(-1).style, property)),
@@ -1959,7 +1964,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // at its own width, so its fit is checked against its area (fitArea): at center or end it overflows the area as at start.
       // At center or end the end margin may not stick out either (fitStartsInside): moving the box back by it puts its start
       // outside the area (measured: 100px + margin-right 20px at end of a 100px column is at -20 in all three browsers).
-      obligation(available.marginEnd && cmp(available.marginEnd.inline, zero) > 0 && !available.fitStartsInside ? sum(available.fitArea ?? available.inline, scalar(available.marginEnd.inline)) : available.fitArea ?? available.inline, inline, box, region, 'E_LAYOUT_ITEM_SIZE', 'inline', available.fitInline !== false, item('inline'));
+      // An absolute box wider than its containing block (a 430px popover under a 150px menu item) hangs out of it: that
+      // hides nothing by itself; where it hangs out is judged by its consequences (judgeOverhangs), as on the block axis.
+      if (!hangsOut) obligation(available.marginEnd && cmp(available.marginEnd.inline, zero) > 0 && !available.fitStartsInside ? sum(available.fitArea ?? available.inline, scalar(available.marginEnd.inline)) : available.fitArea ?? available.inline, inline, box, region, 'E_LAYOUT_ITEM_SIZE', 'inline', available.fitInline !== false, item('inline'));
       // A text domain reports how many characters still fit at the witness.
       const domain = contract.textMetrics?.kind === 'domain' ? offeredInline => ({ text: { maxLength: contract.textMetrics.maxLength, fitsUpTo: fittingLength(contract.textMetrics, offeredInline), widest: contract.textMetrics.widest } }) : undefined;
       // A one-line text cut with an ellipsis (text-overflow: ellipsis, overflow hidden or clip, nowrap) is intended
@@ -1992,8 +1999,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // An absolute box taller than its containing block (a dropdown under a short field) hangs out of it: that hides
         // nothing by itself (clipping and page overflow are checked on their own), so there is no block-size obligation
         // against a positioned ancestor or the initial containing block. A fixed box taller than the viewport keeps it.
-        const hangs = available.containingBlock && available.containingBlock.path !== 'viewport';
-        if (available.block && !hangs) {
+        if (available.block && !hangsOut) {
           obligation(available.marginEnd ? sum(available.block, scalar(available.marginEnd.block)) : available.block, blockSize, box, region, 'E_LAYOUT_ITEM_SIZE', 'block', available.fitBlock !== false && !viewportScrolls, item('block'));
           // Waived only because the viewport scrolls: the page scroll, which moves no box at scroll position 0.
           if (viewportScrolls && available.fitBlock !== false) checks.at(-1).pageScroll = true;
@@ -2013,8 +2019,16 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (origin) for (const [axis, dimension] of [['inline',inline],['block',blockSize]]) {
           // Against a containing block that clips on this axis, reaching past it is the box being cut off.
           const cut = containing.clips && containing.clips[axis === 'inline' ? 'x' : 'y'];
-          obligation(origin[axis], scalar(0), box, region, cut ? 'E_LAYOUT_ABSOLUTE_CLIPPED' : 'E_LAYOUT_ABSOLUTE_START', axis);
-          obligation(containing[axis], sum(origin[axis],dimension), box, region, cut ? 'E_LAYOUT_ABSOLUTE_CLIPPED' : 'E_LAYOUT_ABSOLUTE_END', axis);
+          if (cut) {
+            obligation(origin[axis], scalar(0), box, region, 'E_LAYOUT_ABSOLUTE_CLIPPED', axis);
+            obligation(containing[axis], sum(origin[axis],dimension), box, region, 'E_LAYOUT_ABSOLUTE_CLIPPED', axis);
+            continue;
+          }
+          // Hanging out of a containing block that does not clip it is an authored overlay; the consequences (an ancestor
+          // that clips or scrolls it, the page) are judged once the layout is done (judgeOverhangs).
+          if (!emit) continue;
+          for (const [side, failed] of [['start', clip(region, diff(scalar(0), origin[axis]), true)], ['end', clip(region, diff(sum(origin[axis], dimension), containing[axis]), true)]])
+            if (failed) overhangs.push({ box, path: box.path, axis, side, region: failed, containingPath: containing.path, containingLabel: parents.find(p => p.box?.path === containing.path)?.box.label ?? (containing.path === 'initial' ? 'the initial containing block' : containing.path) });
         }
         if (origin) positioned = {origin:{inline:affine(origin.inline),block:affine(origin.block)},containingBlock:{path:containing.path,inline:affine(containing.inline),block:affine(containing.block)}};
       }
@@ -4317,6 +4331,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const open = boxes.find(box => !box.pseudo && note.selectors.some(sel => matches(sel, box, new Set([`::${sel.pseudoElement}`, ...(sel.state ? [sel.state] : [])])) && !firstInert.has(`${box.path}|${sel.source}`)));
     if (open) unknown('U_LAYOUT_SELECTOR', `${note.selector} restyles the first letter or line of ${open.label}, which is not modeled`, note.line, open, note.file);
   }
+  // Absolute boxes hanging out of their containing blocks: errors only where that is clipped, scrolls or leaves the page.
+  const overhang = judgeOverhangs({ geometry, overhangs }, { block, ranges });
+  findings.push(...overhang.findings);
+  layoutWarnings.push(...overhang.warnings);
   // Preserve compact one-dimensional diagnostics; 2-D regions retain correlated constraints.
   findings.sort((a, b) => a.signature.localeCompare(b.signature) || a.range.min - b.range.min);
   const merged = [];
@@ -4326,11 +4344,28 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     else merged.push({ ...finding });
   }
   diagnostics.push(...merged.map(({ signature, ...finding }) => finding));
+  // An overhang inside a scroll container (no position in this pass): judged in the layout at scroll offset 0, where
+  // positions inside scroll containers are exact (and clipping does not depend on the scroll offset).
+  if (overhang.deferred.length) {
+    const paths = new Set(overhang.deferred.map(entry => entry.path)), codes = new Set(['E_LAYOUT_ABSOLUTE_START', 'E_LAYOUT_ABSOLUTE_END', 'E_LAYOUT_ABSOLUTE_CLIPPED']);
+    let zero = null;
+    if (pristine && !preferences.includes('scroll-zero')) try { zero = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined, accessibility: undefined }, scrollbarProfile, budget, inlineSheets, [], [...preferences, 'scroll-zero']); } catch { zero = null; }
+    const undecided = !zero || zero.diagnostics.some(d => d.code === 'U_LAYOUT_ABSOLUTE_OVERHANG' || (d.severity === 'unknown' && paths.has(d.path)));
+    if (undecided) for (const path of paths) {
+      const entry = overhang.deferred.find(e => e.path === path);
+      if (!diagnostics.some(d => d.code === 'U_LAYOUT_ABSOLUTE_OVERHANG' && d.path === path)) diagnostics.push({ code: 'U_LAYOUT_ABSOLUTE_OVERHANG', severity: 'unknown', box: entry.box.label, path, source: entry.box.source, axis: entry.axis,
+        message: `${entry.box.label} hangs out of its containing block ${entry.containingLabel} inside a clipping or scrolling ancestor, and its position there is not known: whether that ancestor cuts it off or scrolls for it is not decided`, ...ranges(entry.region) });
+    }
+    else {
+      diagnostics.push(...zero.diagnostics.filter(d => codes.has(d.code) && paths.has(d.path) && d.containingBlock !== undefined).map(d => ({ ...d, scrollOffset: 0 })));
+      layoutWarnings.push(...(zero.layoutWarnings ?? []).filter(w => w.code === 'W_LAYOUT_ABSOLUTE_SCROLL_GROWTH' && paths.has(w.path)));
+    }
+  }
   let integrityWarnings = [], integrityExempted = [], accessibilityWarnings = [], accessibilityNotes = [], accessibilityExempted = [];
   if (options.integrity && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant && !diagnostics.some(d => d.severity === 'unknown')) {
     const judged = judgeIntegrity({ geometry, waived }, { block, targetSize: options.integrity.targetSize ?? 24, protrusion: options.integrity.protrusion ?? 'all', ranges });
     diagnostics.push(...judged.findings);
-    integrityWarnings = judged.warnings; integrityExempted = judged.exempted;
+    integrityWarnings = judged.warnings; integrityExempted = [...judged.exempted, ...overhang.exempted];
   }
   // The UA canvas and text colors when the caller states them (defaultColors), unless a dark scheme may apply.
   const uaDefaultColors = options.defaultColors && !preferences.includes('prefers-color-scheme:dark') && !rules.some(rule => rule.declarations.some(d => d.property === 'color-scheme' && /dark/.test(String(d.value)))) ? { canvas: '#ffffff', canvastext: '#000000' } : null;

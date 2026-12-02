@@ -156,11 +156,12 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 | `E_LAYOUT_ITEM_SIZE` / `E_LAYOUT_TRACKS` / `E_LAYOUT_CONTENT` / `E_LAYOUT_FIT` | 項目・トラック・中身が割り当てより大きい(幅と高さ) | 検査可(grid・flex・block、測った文字) |
 | `E_LAYOUT_PAGE_OVERFLOW` | viewport の幅をはみ出す | 検査可 |
 | `E_LAYOUT_PROTRUSION` / `E_LAYOUT_OVERLAP` / `E_LAYOUT_TEXT_COLLISION` | 親からの突き出し、箱・文字の重なり(文字は両方が見える所だけ: 上に描かれる文字が不透明な背景の上にあり、その背景が下の文字を覆う所は遮蔽として免除に記録し `E_A11Y_TEXT_OBSCURED` に任せる。重なりは字形のある範囲で見る: content box、1 行(`white-space: nowrap`)なら行の高さだけ) | 検査可 |
-| `E_LAYOUT_ABSOLUTE_START` / `_END` / `_ALLOCATION` / `_CLIPPED` | 絶対配置の箱が包含ブロックの外に出る、`overflow: hidden` で切られるメニュー | 検査可 |
+| `E_LAYOUT_ABSOLUTE_START` / `_END` / `_ALLOCATION` / `_CLIPPED` | 絶対配置の箱が包含ブロックからはみ出した結果の害: `overflow: hidden` / `clip` の包含ブロックかその祖先に切られる(`_CLIPPED`)、中身の収まる容器かページをスクロールさせる、またはスクロール範囲を 24px より広げる(`_END`、横スクロール・余分なスクロールバー)、ページかスクロールコンテナの始端より前に出て届かない(`_START`)。切る・スクロールする祖先(なければ viewport)を `container` に示す。切られず、スクロールも増やさないはみ出し(ドロップダウン、カーソル線)は報告しない(integrity では `exempted`) | 検査可 |
 | `E_LAYOUT_TABLE_WIDTH` / `E_LAYOUT_WRAP` / `E_LAYOUT_OVERFLOW_POLICY` | 表の幅、契約(contract)と CSS の折り返し・overflow の食い違い | 検査可 |
 | `E_LAYOUT_FLOAT` / `E_LAYOUT_CONTAINER` | float と、解析しない種類の容器 | 拒否(その中は検査しない、と報告) |
 | `W_LAYOUT_FIXED_TRACKS` / `W_LAYOUT_LONG_WORD` / `W_LAYOUT_VW_SCROLLBAR` / `W_LAYOUT_FULL_WIDTH_MARGIN` / `W_LAYOUT_CONTENT_BOX_FULL` | はみ出しの原因になりやすい書き方(px だけのトラック、長い単語、`100vw`、`width: 100%` と margin) | 検査可 |
 | `W_LAYOUT_CLIPPED` / `W_LAYOUT_TRUNCATED` / `W_LAYOUT_LINE_CLAMPED` | `overflow: clip`・省略記号・行数制限で切られる文字 | 検査可 |
+| `W_LAYOUT_ABSOLUTE_SCROLL_GROWTH` | 絶対配置の箱が、すでにスクロールする容器かページの範囲を 24px 以内だけ広げる(行の終わりを数 px 越えるカーソル線) | 検査可 |
 | `W_LAYOUT_SCROLL_NEVER` / `W_LAYOUT_NESTED_SCROLL` / `W_LAYOUT_CONTAINER_COLLAPSE` / `W_LAYOUT_GRID_AREA_UNKNOWN` / `W_LAYOUT_ABSOLUTE_PAGE` / `W_LAYOUT_MARKER_HIDDEN` / `W_LAYOUT_INLINE_GAP` / `W_LAYOUT_IMAGE_BASELINE_GAP` | スクロールしない容器、入れ子のスクロール、幅 0 の query 容器、知らない区画名、ページに対する absolute、隠れるマーカー、inline-block の隙間、画像の下の隙間 | 検査可 |
 | `W_LAYOUT_HEIGHT_FIXED_TEXT` / `W_LAYOUT_LINE_HEIGHT_FIXED` / `W_LAYOUT_ROOT_FONT_FIXED` / `W_LAYOUT_FONT_ZOOM` / `W_LAYOUT_CONTROL_FONT` | 文字の大きさを変えると壊れる書き方 | 検査可 |
 | `W_LAYOUT_PHYSICAL_IN_RTL` / `W_LAYOUT_VH_TOOLBAR` / `W_LAYOUT_SAFE_AREA` / `W_LAYOUT_INPUT_ZOOM` / `W_LAYOUT_HYPHENS_NO_LANG` / `W_LAYOUT_BALANCE_LINES` / `W_TEXT_DYNAMIC_UNBOUNDED` | rtl の物理プロパティ、モバイルの `vh`、safe area、iOS のズーム、lang のない `hyphens`、6 行を超える `balance`、上限のない動的な文 | 検査可 |
@@ -286,7 +287,7 @@ React・Vue・Svelte の adapter がコンポーネントを状態ごとの箱�
 | `U_LAYOUT_TABLE` / `U_LAYOUT_LEGEND` | 表の自動配置(中身で決まる列幅)、collapse の共有の線、`visibility: collapse`、fieldset の legend |
 | `U_LAYOUT_ROUNDING` | 足りない幅が 1/16px 以内で、ブラウザーの配置の丸め(Firefox は 1/60px、Chromium と WebKit は 1/64px)によっては溢れが描かれない |
 | `U_LAYOUT_FLEX` / `U_LAYOUT_GRID_FR` / `U_LAYOUT_GRID_SHRINK` / `U_LAYOUT_SUBGRID` / `U_LAYOUT_AXES` | 縮む項目どうしの重みが一定でない flex、中身の幅が分からない fr、subgrid の一部 |
-| `U_LAYOUT_POSITIONED` / `U_LAYOUT_POSITIONED_OWNER` / `U_LAYOUT_FIXED_CONTAINED` / `U_LAYOUT_ABSOLUTE_ALLOCATION` / `U_LAYOUT_DIALOG` / `U_LAYOUT_POPOVER` | `%` や rtl の relative オフセット、閉じ込められた fixed、描かれる閉じた dialog・popover |
+| `U_LAYOUT_POSITIONED` / `U_LAYOUT_POSITIONED_OWNER` / `U_LAYOUT_FIXED_CONTAINED` / `U_LAYOUT_ABSOLUTE_ALLOCATION` / `U_LAYOUT_ABSOLUTE_OVERHANG` / `U_LAYOUT_DIALOG` / `U_LAYOUT_POPOVER` | `%` や rtl の relative オフセット、閉じ込められた fixed、スクロール位置 0 でも位置の決まらない、はみ出した絶対配置の箱、描かれる閉じた dialog・popover |
 | `U_LAYOUT_ELEMENT` / `U_LAYOUT_IMAGE` / `U_LAYOUT_PSEUDO` / `U_LAYOUT_HTML` / `U_LAYOUT_STRUCTURE` | 大きさの adapter のない要素(`<br>` など)、動的な srcset、ファイルの大きさが分からず属性の比で大きさが決まる img(`images` か `trustImageAttributes` で渡す)、配置を変える擬似要素、文字と子要素の混在 |
 | `U_LAYOUT_SCROLLBAR` / `U_LAYOUT_BROWSER` / `U_LAYOUT_PROFILE` / `U_LAYOUT_OPTIONS` | スクロールバーの環境が宣言されていない、ブラウザーで測り方が違う文字、プラットフォームで違うフォームの部品の UA の padding(`ua: 'webkit'`)、知らない設定 |
 | `U_LAYOUT_GEOMETRY` / `U_LAYOUT_ANCESTOR` / `U_LAYOUT_COVERAGE` / `U_LAYOUT_LIMIT` / `U_LAYOUT_SOLVER` / `U_LAYOUT_NOT_ANALYZED` | 扱わない長さ(`min-content` の行など)、祖先が Unknown、領域を覆いきれない、上限超過・timeout、CSS の誤りで配置を止めた状態 |

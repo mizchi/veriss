@@ -57,6 +57,7 @@ box 自身が overflow を切る場合は padding box との共通部分にす�
 両方の範囲と切り取りの区間の全ての対の交差を条件にする。契約のない text は border box で判定する(安全側)。
 
 vlmkit と同じく、absolute の box が関わる重なりは意図的なオーバーレイとして `report.integrity.exempted` に理由付きで残し、エラーにしない。
+包含ブロックからはみ出すだけで、切られず、スクロールも増やさない absolute の box も同じく `exempted`(`rule: 'absolute-overhang'`)に残す(判定は [layout-checking](../layout-checking.md) の「包含ブロックからはみ出す absolute」)。
 
 ## vlmkit との違い
 
