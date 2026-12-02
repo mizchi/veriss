@@ -8,6 +8,7 @@ on:
       - docs/rule-catalog/**
       - tools/rule-catalog/**
       - examples/browser/**
+      - packages/veriss/bin/comparison.mjs
       - packages/veriss/src/**
       - packages/veriss/package.json
       - package.json

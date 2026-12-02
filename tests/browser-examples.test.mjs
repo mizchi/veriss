@@ -19,6 +19,11 @@ test('the Pages build publishes the catalog, comparison specimens and a real pac
   assert.match(read('examples/index.html'), /id="spa-skeleton"/);
   assert.ok(index.includes('href="examples/modal/"'));
   assert.ok(read('examples/index.html').includes('href="modal/"'));
+  assert.ok(index.includes('href="examples/diff/"'));
+  assert.ok(read('examples/index.html').includes('href="diff/"'));
+  const diff = JSON.parse(read('examples/diff/results.json'));
+  assert.deepEqual(diff.variants.head.shots,[{width:400,height:140}]);
+  assert.equal(diff.variants['breakpoint-408'].status,'equal');
   const modal = read('examples/modal/index.html');
   for (const [id, code] of [['position', 'W_CSS_DIALOG_NOT_CENTRED'], ['closed', 'W_LAYOUT_DIALOG_CLOSED_SHOWN']]) {
     assert.ok(index.includes(`href="examples/modal/#${id}"><code>${code}</code>`));

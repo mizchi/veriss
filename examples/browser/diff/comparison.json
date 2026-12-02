@@ -1,0 +1,12 @@
+{
+  "html": "toolbar.html",
+  "before": ["common.css", "base.css"],
+  "after": ["common.css", "head.css"],
+  "targets": ["save"],
+  "viewport": {"min": 360, "max": 450, "height": 140},
+  "boxes": "boxes.json",
+  "candidates": [
+    {"name": "gap-8", "css": ["common.css", "head.css", "compact.css"]},
+    {"name": "breakpoint-408", "css": ["common.css", "base.css"]}
+  ]
+}

@@ -17,6 +17,10 @@ For an unreleased commit, depend on it from git (pnpm), pinned to a commit:
 
 The built text-metrics module (`text-metrics/_build/.../font_ffi.js`) is committed, so a consumer needs no MoonBit toolchain.
 
+## Compare two stylesheets
+
+`veriss diff comparison.json` or `diffLayout` from `veriss/diff` compares selected IDs over a continuous width range at a fixed height. It reports exact layout-change intervals, reproducible widths, and the fit of each proposed fix. [Manifest, limits and VRT capture](https://github.com/mizchi/veriss/blob/main/docs/layout-diff.md)
+
 ## Verify static HTML
 
 ```js

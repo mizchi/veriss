@@ -906,8 +906,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (box.text) throw new Error('Automatic text height needs an intrinsicBlockSize contract');
     return [{ region, value: scalar(0) }];
   }
+  const hiddenBoxes = [];
+  function recordHidden(box, region, emit) {
+    if (options.reportHiddenBoxes && emit && !box.pseudo) hiddenBoxes.push({path:box.path, ...ranges(region)});
+  }
   function validate(style, box, region, emit, available = {}, parentStyle = null, parents = []) {
-    if (style.display === 'none') return false;
+    if (style.display === 'none') { recordHidden(box, region, emit); return false; }
     if(box.whitespace && !['normal','nowrap'].includes(style['white-space'])) throw new Error('Preserved whitespace needs explicit text geometry from the input adapter');
     // A px height on text whose font-size follows the user's default font size: a larger default makes the text
     // taller than the box, which then overflows it or clips it (min-height grows, so it is fine).
@@ -3725,7 +3729,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   states = bounded(states.flatMap(s => styles(child, s.region, ancestors, inheritedStyle, false).flatMap(c => {
                     if (child.tableCell || child.tableCaption) c = { ...c, style: tablePlacement(child, c.style) };
                     if (child.tablePart && ['table-row-group', 'table-header-group', 'table-footer-group', 'table-row'].includes(c.style.display)) c = { ...c, style: { ...c.style, display: 'contents' } };
-                    if (c.style.display === 'none') return [{ region: c.region, children: s.children }];
+                    if (c.style.display === 'none') {
+                      recordHidden(child, c.region, emit);
+                      return [{ region: c.region, children: s.children }];
+                    }
                     // F53: in block flow, an in-flow box's auto margin-top / margin-bottom are 0 (CSS 2.2 §10.6.3; measured in
                     // Chromium, Firefox and WebKit, also in a flow-root or overflow: hidden parent): no vertical centring.
                     if (style.$blockFlow && !['absolute', 'fixed'].includes(c.style.position) && !c.style.$fixed && c.style.display !== 'contents') {
@@ -4953,6 +4960,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       ...(trustedImageAttributes.size ? [`trustImageAttributes: the width/height attributes of ${[...trustedImageAttributes].slice(0, 3).join(', ')}${trustedImageAttributes.size > 3 ? ` and ${trustedImageAttributes.size - 3} more` : ''} are taken as their files' sizes (the layout before the files load); a file of another ratio changes the height when it loads.`] : []),
       ...(rules.some(rule=>rule.declarations.some(d=>d.expression || d.pending)) ? ['Custom properties are unregistered; unknown external inheritance and cycles through fallback references prevent verification when used by geometry.'] : [])],
     styleSources: styleSources.map(({ kind, file }) => ({ kind, file })), diagnostics, policies, checks, sizes, queries, subgrids,
+    ...(options.reportHiddenBoxes ? {hiddenBoxes} : {}),
     elements:boxes.map(({path,tag,id,classes,owner,targets,targetIdentity})=>({path,tag,...(id ? {id} : {}),classes,owner,...(targets?.length ? {targets} : {}),...(targetIdentity ? {targetIdentity} : {})})),
     ...(boxes.some(box=>box.layoutContracts?.length) ? {layoutBindings:boxes.flatMap(box=>(box.layoutContracts ?? []).map(declaration=>({path:box.path,declaration})))} : {}),
     ...(geometry.some(row => row.bounds) ? { inlineBounds: geometry.filter(row => row.bounds).flatMap(row => row.bounds.map(piece => ({ box: row.box.label, path: row.path, ...ranges(piece.region), ...(block ? { regionConstraints: serialize(piece.region).constraints } : {}),

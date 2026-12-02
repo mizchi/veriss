@@ -21,7 +21,7 @@ export function analyzeInput(tree,options,adapterDiagnostics=[]) {
   if(!configuration.scrollbars && !configuration.devicePixelRatios) return report;
   // Each device pixel ratio is a case like a scrollbar profile: rows carry it, and a finding in every case is kept per case.
   const tag=(row,i)=>({...row,...(configuration.scrollbars ? {scrollbarProfile:configuration.scrollbars[Math.floor(i/ratios.length)].name} : {}),...(configuration.devicePixelRatios ? {devicePixelRatio:ratios[i%ratios.length]} : {})});
-  for(const key of ['diagnostics','policies','checks','sizes','queries','subgrids','elements','scrollbars','layoutBindings']) {
+  for(const key of ['diagnostics','policies','checks','sizes','queries','subgrids','elements','hiddenBoxes','scrollbars','layoutBindings']) {
     if(!reports.some(r=>r[key])) continue;
     report[key]=reports.flatMap((r,i)=>(r[key] ?? []).map(row=>tag(row,i)));
   }

@@ -1,0 +1,5 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, .host, .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); }
+.host { container-type: inline-size; background: #f1e6d8; }
+.toolbar { margin: 0 12px; gap: 16px; grid-template-columns: 184px; background: #e3eee8; }
+.toolbar button { display: block; width: 184px; height: 36px; min-width: 0; appearance: none; border: 0; font: 16px/24px system-ui; background: #295a49; color: white; }

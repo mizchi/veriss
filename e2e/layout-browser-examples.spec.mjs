@@ -471,3 +471,44 @@ test('modal preview reproduces the position and closed-state warnings in native 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
+
+test('layout diff reproduces the exact change range and both repairs from the Pages report', async ({page}, testInfo) => {
+  test.slow();
+  await page.setViewportSize({width:390,height:850});
+  await page.goto(url + 'examples/diff/?variant=head&width=390');
+  const result = page.locator('#comparison');
+  const frame = index => page.locator('.stage iframe').nth(index).contentFrame();
+  const rect = index => frame(index).locator('#save').evaluate(el => {
+    const button = el.getBoundingClientRect(), toolbar = el.parentElement.getBoundingClientRect();
+    return {x:button.x,y:button.y,overflow:Math.max(0,button.right-toolbar.right)};
+  });
+  await expect(result).toContainText('390px での保存ボタンの矩形：一致');
+  expect(await rect(0)).toEqual(await rect(1));
+  await page.locator('#witness').click();
+  await expect(page).toHaveURL(/width=400/);
+  await expect(result).toContainText('矩形：差あり');
+  expect(await rect(0)).toEqual({x:12,y:52,overflow:0});
+  expect(await rect(1)).toEqual({x:212,y:0,overflow:8});
+  for (const [i, side] of ['base','head'].entries()) {
+    const body = await page.locator('.stage iframe').nth(i).screenshot();
+    await testInfo.attach('400px-'+side,{body,contentType:'image/png'});
+  }
+  await page.reload();
+  await expect(page.locator('#value')).toHaveText('400 px');
+  for (const [width, changed, overflow] of [[399,false,0],[407,true,1],[408,false,0],[430,false,0]]) {
+    await page.locator('#width').fill(String(width));
+    await expect(result).toContainText('矩形：' + (changed ? '差あり' : '一致'));
+    const [base,head] = await Promise.all([rect(0),rect(1)]);
+    expect(head.overflow).toBe(overflow);
+    expect(head.x !== base.x || head.y !== base.y).toBe(changed);
+  }
+  await page.locator('#variant').selectOption('gap-8');
+  await expect(result).toContainText('矩形：差あり');
+  await expect(result).toContainText('配置検査：収まる');
+  await expect.poll(() => rect(1)).toEqual({x:204,y:0,overflow:0});
+  await page.locator('#variant').selectOption('breakpoint-408');
+  await expect(result).toContainText('矩形：一致');
+  await expect(page.locator('#witness')).toBeDisabled();
+  await expect.poll(() => rect(1)).toEqual(await rect(0));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
