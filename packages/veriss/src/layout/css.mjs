@@ -212,9 +212,9 @@ function contestedProperties(rules) {
   return set;
 }
 /** The declaration that makes the element contain its fixed descendants, as text (for messages). */
-export const fixedContainer = style => (style.transform ?? 'none') !== 'none' ? `transform: ${style.transform}` : style['transform-style'] === 'preserve-3d' && style.display !== 'inline' ? 'transform-style: preserve-3d'
+export const fixedContainer = style => /\b(?:layout|paint)\b/.test(style.contain ?? 'none') ? `contain: ${style.contain}` : (style.transform ?? 'none') !== 'none' ? `transform: ${style.transform}` : style['transform-style'] === 'preserve-3d' && style.display !== 'inline' ? 'transform-style: preserve-3d'
   : (style.filter ?? 'none') !== 'none' ? `filter: ${style.filter}` : (style['backdrop-filter'] ?? 'none') !== 'none' ? `backdrop-filter: ${style['backdrop-filter']}` : `will-change: ${style['will-change']}`;
-export const containsFixed = style => Boolean(style) && ((style.transform ?? 'none') !== 'none' || (style.filter ?? 'none') !== 'none' || (style['transform-style'] === 'preserve-3d' && style.display !== 'inline') || (style['backdrop-filter'] ?? 'none') !== 'none' || /(?:^|,\s*)(?:transform|translate|rotate|scale|filter|backdrop-filter|perspective)(?:\s*,|$)/.test(style['will-change'] ?? 'auto'));
+export const containsFixed = style => Boolean(style) && (/\b(?:layout|paint)\b/.test(style.contain ?? 'none') || (style.transform ?? 'none') !== 'none' || (style.filter ?? 'none') !== 'none' || (style['transform-style'] === 'preserve-3d' && style.display !== 'inline') || (style['backdrop-filter'] ?? 'none') !== 'none' || /(?:^|,\s*)(?:transform|translate|rotate|scale|filter|backdrop-filter|perspective)(?:\s*,|$)/.test(style['will-change'] ?? 'auto'));
 // Declarations that only act together with another property of the same element (checklist F15, F16): the property
 // they need, and the computed value at which they do nothing. (Not inherited, so they act on this element only.)
 export const dependentProperty = {
@@ -667,6 +667,16 @@ function expand(property, value) {
   // object-position is kept so the engine can tell an inert one (object-fit: fill, F39) apart.
   if (property === 'object-position') return [['object-position', wide.has(value.trim()) ? value.trim() : value.trim().toLowerCase()]];
   if (/^(?:object-position|font-palette|user-select|-webkit-user-select|accent-color|-webkit-font-smoothing|-moz-osx-font-smoothing|-webkit-tap-highlight-color|print-color-adjust|-webkit-print-color-adjust|color-adjust|overflow-anchor|image-rendering|text-decoration-skip-ink|overscroll-behavior(?:-[xy]|-inline|-block)?|scroll-snap-(?:type|align|stop)|view-transition-name|view-transition-class|interpolate-size|anchor-name|anchor-scope|quotes|counter-(?:reset|increment|set)|-webkit-touch-callout|backface-visibility|-webkit-backface-visibility|text-underline-position|font-optical-sizing|font-kerning)$/.test(property)) return [];
+  // contain (CSS Containment 2 §3): style changes nothing laid out here (counters and quotes are scoped); layout and
+  // paint map onto modeled features (computeStyle, containsFixed: the containing block of absolute and fixed
+  // descendants, a stacking context, an independent formatting context; paint also clips as overflow: clip does).
+  // content is layout paint style. size, inline-size and strict (size) size the box as if it were empty: Unknown.
+  if (property === 'contain') {
+    if (wide.has(value)) return [[property, value]];
+    const words = value === 'content' ? ['layout', 'paint', 'style'] : value === 'none' ? [] : postcss.list.space(value);
+    if (!words.length && value !== 'none' || new Set(words).size !== words.length || !words.every(w => ['layout', 'paint', 'style'].includes(w))) throw new Error(`Unsupported contain: ${value} (it changes line breaking, shaping, containing blocks or paint, which are not modeled)`);
+    return [[property, ['layout', 'paint'].filter(w => words.includes(w)).join(' ') || 'none']];
+  }
   // Accepted only at values that leave line breaking, shaping, containing blocks and painting as modeled; any other
   // value changes what is checked, so it stays Unknown.
   const neutral = {
@@ -674,7 +684,7 @@ function expand(property, value) {
     'font-variant-numeric': ['normal'], 'font-variant-ligatures': ['normal'], 'font-feature-settings': ['normal'], 'font-variation-settings': ['normal'], 'text-rendering': ['auto'],
     'box-decoration-break': ['slice'], '-webkit-box-decoration-break': ['slice'], 'field-sizing': ['fixed'],
     'text-size-adjust': ['none', '100%'], '-webkit-text-size-adjust': ['none', '100%'],
-    'mix-blend-mode': ['normal'], contain: ['none', 'style'], perspective: ['none'],
+    'mix-blend-mode': ['normal'], perspective: ['none'],
   };
   // white-space and the text-wrap shorthand both write text-wrap-mode (CSS Text 4): each also sets it, so the cascade
   // picks the later or more specific one, and computeStyle folds the mode back into white-space.
@@ -1542,7 +1552,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     'column-gap': 'normal', 'column-span': 'none', 'grid-template-areas': 'none', 'grid-column': 'auto', 'grid-row': 'auto',
     'background-color': 'transparent', 'background-image': 'none',
     'outline-style': 'none', 'outline-width': 'medium', 'outline-color': 'currentcolor', 'outline-offset': '0', 'box-shadow': 'none',
-    hyphens: inherited.hyphens ?? 'manual', 'tab-size': inherited['tab-size'] ?? '8', '-moz-tab-size': inherited['-moz-tab-size'] ?? '8', 'object-fit': 'fill', 'object-position': '50% 50%', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': inherited['text-wrap-mode'] ?? 'white-space', 'text-wrap-style': inherited['text-wrap-style'] ?? 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', clip: 'auto', 'clip-path': 'none', ...Object.fromEntries(['margin', 'padding'].flatMap(kind => ['top', 'right', 'bottom', 'left'].map(side => [`scroll-${kind}-${side}`, kind === 'padding' ? 'auto' : '0']))), 'color-scheme': inherited['color-scheme'] ?? 'normal', cursor: inherited.cursor ?? 'auto', 'list-style-type': inherited['list-style-type'] ?? 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s',
+    hyphens: inherited.hyphens ?? 'manual', 'tab-size': inherited['tab-size'] ?? '8', '-moz-tab-size': inherited['-moz-tab-size'] ?? '8', 'object-fit': 'fill', 'object-position': '50% 50%', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': inherited['text-wrap-mode'] ?? 'white-space', 'text-wrap-style': inherited['text-wrap-style'] ?? 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', clip: 'auto', 'clip-path': 'none', contain: 'none', ...Object.fromEntries(['margin', 'padding'].flatMap(kind => ['top', 'right', 'bottom', 'left'].map(side => [`scroll-${kind}-${side}`, kind === 'padding' ? 'auto' : '0']))), 'color-scheme': inherited['color-scheme'] ?? 'normal', cursor: inherited.cursor ?? 'auto', 'list-style-type': inherited['list-style-type'] ?? 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s',
     'table-layout': 'auto', // HTML UA: table { border-collapse: separate; border-spacing: 2px } (a UA rule on table, not inherited from above).
     'border-collapse': box.tag === 'table' ? 'separate' : inherited['border-collapse'] ?? 'separate', 'border-spacing': box.tag === 'table' ? '2px' : inherited['border-spacing'] ?? '0', 'caption-side': inherited['caption-side'] ?? 'top', 'empty-cells': 'show',
     // HTML UA: thead, tbody, tfoot, tr { vertical-align: middle } and td, th { vertical-align: inherit }.
@@ -1978,6 +1988,17 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     (values.$overflowPromoted ??= []).push({ property: key, written: own, other, source: sources[key] });
   if (!nonscroll(y)) values['overflow-x'] = x === 'visible' ? 'auto' : x === 'clip' ? 'hidden' : x;
   if (!nonscroll(x)) values['overflow-y'] = y === 'visible' ? 'auto' : y === 'clip' ? 'hidden' : y;
+  // contain: layout / paint. Not on a non-atomic inline box (no effect there, CSS Containment 2 §3.2) nor on internal
+  // table boxes other than cells (not modeled); on html and body containment also stops the overflow propagation to the
+  // viewport, which is not modeled. paint clips the contents at the padding box as overflow: clip does (a box that is
+  // not a scroll container keeps its scrolling overflow; one that is already clips them).
+  if (!box.pseudo && String(values.contain ?? 'none') !== 'none' && !['none', 'contents'].includes(String(values.display))) {
+    const atomic = ['img', 'video', 'canvas', 'iframe', 'svg', 'input', 'button', 'select', 'textarea', 'embed', 'object'].includes(box.tag);
+    if (values.display === 'inline' && !atomic && !blockified) values.contain = 'none';
+    else if (box.documentRoot || ['html', 'body'].includes(box.tag) || /^table-(?!cell)/.test(String(values.display)) || ['tr', 'thead', 'tbody', 'tfoot', 'col', 'colgroup'].includes(box.tag))
+      throw new Error(`Unsupported contain: ${values.contain} on ${box.tag} (it changes line breaking, shaping, containing blocks or paint, which are not modeled)`);
+    else if (/\bpaint\b/.test(values.contain)) for (const key of ['overflow-x', 'overflow-y']) if (values[key] === 'visible') values[key] = 'clip';
+  }
   // F68: input[type=hidden] { display: none !important } (UA): no author display shows it (measured in Chromium, Firefox
   // and WebKit, even with !important).
   if (!box.pseudo && box.tag === 'input' && box.inputType === 'hidden') { if (sources.display && values.display !== 'none') values.$hiddenInputDisplay = values.display; values.display = 'none'; }
