@@ -490,7 +490,7 @@
       "file": "carousel.svelte",
       "framework": "svelte",
       "intent": "Horizontal carousel of product slides with previous/next buttons over the edges.",
-      "status": "violated",
+      "status": "verified",
       "expected": [
         {
           "code": "E_A11Y_TARGET_SIZE",
@@ -2550,7 +2550,7 @@
       "file": "sticky-dropdown.svelte",
       "framework": "svelte",
       "intent": "A sticky header with an account dropdown that should open over the page.",
-      "status": "violated",
+      "status": "verified",
       "expected": [
         {
           "code": "E_A11Y_OCCLUDED",
