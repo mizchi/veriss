@@ -2530,6 +2530,27 @@ test('click traps and invisible blockers match hit testing and what the browser 
   }
 });
 
+// A frame that is itself the covering layer (an ad's iframe positioned over its slot's link): the browser gives the
+// link's click to the frame, and the frame's own document can hold the way out (here a close button that takes the
+// click inside it), which the analysis does not see: U_A11Y_CLICK_TRAP, not E_A11Y_CLICK_TRAP.
+test('a frame that is itself the covering layer may hold the way out (Unknown, not a trap)', async ({page}) => {
+  const viewport = {min: 320, max: 800, height: {min: 600, max: 900}};
+  const css = '*{box-sizing:border-box;margin:0}body{display:block;background:#fff;color:#000}main{display:block}.slot{position:relative;display:block;height:180px}.f{position:absolute;top:0;left:0;width:100%;height:100%;border:0;z-index:100}.sl{position:absolute;top:0;left:0;right:0;bottom:0;display:block;color:#000;background:#fff;font-size:16px;line-height:20px;font-family:sans-serif}';
+  const html = `<html lang="en"><body><main><div class="slot"><iframe class="f" title="Advertisement" srcdoc="<button id='x' style='width:44px;height:44px'>x</button>"></iframe><a class="sl" href="/lp">ad</a></div></main></body></html>`;
+  const report = analyzeHTML(html, {name: 'P', viewport, accessibility: true, boxes: {'.sl': {minInlineSize: 20, maxInlineSize: 20, intrinsicBlockSize: 20}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], css});
+  expect(report.diagnostics.map(d => d.code)).not.toContain('E_A11Y_CLICK_TRAP');
+  expect(report.diagnostics.filter(d => d.code === 'U_A11Y_CLICK_TRAP').map(d => [d.box, d.covered])).toContainEqual(['.f', ['.sl']]);
+  expect(report.diagnostics.some(d => d.code === 'E_A11Y_OCCLUDED' && d.box === '.sl')).toBe(true);
+  await page.setViewportSize({width: 800, height: 800});
+  await page.setContent(`<!doctype html>${html.replace('<body>', `<head><style>${css}</style></head><body>`)}`);
+  // The link's click goes to the frame.
+  expect(await page.evaluate(() => { const r = document.querySelector('.sl').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className; })).toBe('f');
+  // Inside the frame, a control shows and takes the click: a way out the page's own analysis cannot see.
+  const close = page.frameLocator('.f').locator('#x');
+  await expect(close).toBeVisible();
+  expect(await close.evaluate(b => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; })).toBe(true);
+});
+
 // A positioned box inside an overflow: hidden box that paints under the controls: it is drawn and hit-tested above them
 // (a positioned layer), so it takes their clicks. The analysis lays the page out at scroll offset 0 for it.
 test('a cover inside an overflow: hidden box that itself paints under the controls', async ({page}) => {

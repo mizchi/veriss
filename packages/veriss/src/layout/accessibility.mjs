@@ -2483,8 +2483,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       entry.pieces.push(...minus(pieces, entry.pieces));
       entry.covered.set(target.path, target);
     }
-    // Candidates: controls, focusable boxes, boxes that look clickable, and frames.
-    const candidate = (row, layerRow) => !row.box.pseudo && row.path !== layerRow.path && visible(row) && (interactive(row) || takesFocus(row) || ownPointer(row) || isFrame(row));
+    // Candidates: controls, focusable boxes, boxes that look clickable, and frames. A layer that is itself a frame (an
+    // ad's iframe positioned over its slot) is one: its content is not analysed, so the way out may be inside it.
+    const candidate = (row, layerRow) => !row.box.pseudo && (row.path !== layerRow.path || isFrame(row)) && visible(row) && (interactive(row) || takesFocus(row) || ownPointer(row) || isFrame(row));
+    const inLayer = (row, layerRow) => row.path === layerRow.path || isAncestor(layerRow.path, row.path);
     // By row, not path: rows of one path differ by region, and a candidate placed at some widths is not at others.
     const hitRows = new Set(hitPlaced);
     // Judges one layer: where none of the candidates is a way out over the pieces, an error (or Unknown where a frame
@@ -2515,7 +2517,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       for (const exit of exits) trapped = minus(trapped, exit.where);
       for (const { row, where } of frames) {
         const maybe = meet(trapped, where);
-        for (const piece of maybe) report(unknowns, 'U_A11Y_CLICK_TRAP', 'unknown', `${how.lead(named)}, and nothing ${how.scope} that the analysis can see is a way out (${reasons}); but ${layerRow.box.label} shows ${row.box.label}, whose content is not analysed: the way out may be inside it`, layerRow, piece, { ...extra, frame: row.path });
+        for (const piece of maybe) report(unknowns, 'U_A11Y_CLICK_TRAP', 'unknown', `${how.lead(named)}, and nothing ${how.scope} that the analysis can see is a way out (${reasons}); but ${row.path === layerRow.path ? `${layerRow.box.label} is a frame` : `${layerRow.box.label} shows ${row.box.label}`}, whose content is not analysed: the way out may be inside it`, layerRow, piece, { ...extra, frame: row.path });
         trapped = minus(trapped, where);
       }
       for (const row of unplaced) {
@@ -2528,9 +2530,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     for (const entry of byLayer.values()) {
       const { layerRow, covered } = entry;
       // In the layer, or painted above it where they overlap it.
-      const inside = hitPlaced.filter(row => candidate(row, layerRow) && isAncestor(layerRow.path, row.path));
+      const inside = hitPlaced.filter(row => candidate(row, layerRow) && inLayer(row, layerRow));
       // Candidates in the layer whose position is not known (inside a box that scrolls): one may be the way out.
-      const unplaced = geometry.filter(row => candidate(row, layerRow) && isAncestor(layerRow.path, row.path) && !hitRows.has(row) && row.region);
+      const unplaced = geometry.filter(row => candidate(row, layerRow) && inLayer(row, layerRow) && !hitRows.has(row) && row.region);
       const above = hitPlaced.filter(row => candidate(row, layerRow) && !related(row.path, layerRow.path) && !covered.has(row.path) && paintsAbove(row, layer(row), layerRow, layer(layerRow)) && overlap(row, layerRow))
         .map(row => ({ ...row, region: overlap(row, layerRow) }));
       const inFlow = [...covered.values()].some(t => !pinnedFixed(t).length);
