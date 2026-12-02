@@ -1,0 +1,8 @@
+@keyframes screen {
+  from { transform: translateX(-110%) skewX(-19deg); opacity: 1; }
+  to { transform: translateX(140%) skewX(-19deg); opacity: 0; }
+}
+@keyframes pass {
+  from { transform: scaleY(1); opacity: .85; }
+  to { transform: scaleY(0); opacity: 0; }
+}

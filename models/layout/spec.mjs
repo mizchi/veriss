@@ -28,9 +28,17 @@ const times = (k, v) => `(* ${num(k)} ${num(v)})`;
 const outOfSubset = message => { throw Object.assign(new Error(`outside L1: ${message}`), { code: 'OUTSIDE_L1' }); };
 const px = (v, what) => { if (typeof v !== 'number' || v < 0) outOfSubset(`${what} must be a px length`); return v; };
 
+// Stage 2 (padding, border, margin, max-width, flex-wrap) has the Lean definition (models/lean) as its only reference.
+const STAGE2_ITEM = ['margin', 'padding', 'border', 'boxSizing', 'max'], STAGE2_CONTAINER = ['wrap', 'alignContent'];
+const rejectStage2 = c => {
+  for (const key of STAGE2_CONTAINER) if (key in c) outOfSubset(`${key} is stage 2 (models/lean is its reference)`);
+  (c.items ?? []).forEach((it, k) => { for (const key of STAGE2_ITEM) if (key in it) outOfSubset(`item ${k}: ${key} is stage 2 (models/lean is its reference)`); });
+};
+
 // Grid. config: { columns: [{px}|{fr}], rows: [{px}], columnGap, rowGap,
 //   items: [{ column: [a, b], row: [a, b], width: 'auto'|px, height: 'auto'|px, justify, align }] }
 export function gridSpec(c) {
+  rejectStage2(c);
   const lines = [];
   const def = (name, body) => lines.push(`(declare-const ${name} Real)`, `(assert (= ${name} ${body}))`);
   const defB = (name, body) => lines.push(`(declare-const ${name} Bool)`, `(assert (= ${name} ${body}))`);
@@ -78,6 +86,7 @@ export function gridSpec(c) {
 // Flex, row, nowrap. config: { height, gap, justify, alignItems,
 //   items: [{ basis, grow, shrink, min, height: 'auto'|px, align }] }
 export function flexSpec(c) {
+  rejectStage2(c);
   const lines = [], facts = [];
   const def = (name, body) => lines.push(`(declare-const ${name} Real)`, `(assert (= ${name} ${body}))`);
   const defB = (name, body) => lines.push(`(declare-const ${name} Bool)`, `(assert (= ${name} ${body}))`);
@@ -181,13 +190,20 @@ export function namespaced(s, prefix) {
 // The CSS a configuration means (for the browsers and the engine). Items carry the classes i0, i1, …
 export function toCSS(c) {
   const len = v => `${v}px`;
+  // Stage 2 (models/lean): an item's edges. box-sizing is written whenever an edge is, so the page's reset does not decide it.
+  const edges = it => [
+    it.margin && `margin:${it.margin.map(len).join(' ')}`,
+    it.padding && `padding:${it.padding.map(len).join(' ')}`,
+    it.border && `border-style:solid;border-width:${it.border.map(len).join(' ')}`,
+    (it.margin || it.padding || it.border || it.boxSizing) && `box-sizing:${it.boxSizing ?? 'content-box'}`,
+  ].filter(Boolean).map(s => `;${s}`).join('');
   if (c.display === 'grid') {
     const css = [`.c{display:grid;grid-template-columns:${c.columns.map(t => 'px' in t ? len(t.px) : `minmax(0,${t.fr}fr)`).join(' ')};grid-template-rows:${c.rows.map(t => len(t.px)).join(' ')};column-gap:${len(c.columnGap ?? 0)};row-gap:${len(c.rowGap ?? 0)}}`];
-    c.items.forEach((it, k) => css.push(`.i${k}{grid-column:${it.column[0]}/${it.column[1]};grid-row:${it.row[0]}/${it.row[1]};justify-self:${it.justify ?? 'stretch'};align-self:${it.align ?? 'stretch'}${it.width !== undefined && it.width !== 'auto' ? `;width:${len(it.width)}` : ''}${it.height !== undefined && it.height !== 'auto' ? `;height:${len(it.height)}` : ''}}`));
+    c.items.forEach((it, k) => css.push(`.i${k}{grid-column:${it.column[0]}/${it.column[1]};grid-row:${it.row[0]}/${it.row[1]};justify-self:${it.justify ?? 'stretch'};align-self:${it.align ?? 'stretch'}${it.width !== undefined && it.width !== 'auto' ? `;width:${len(it.width)}` : ''}${it.height !== undefined && it.height !== 'auto' ? `;height:${len(it.height)}` : ''}${edges(it)}}`));
     return css.join('');
   }
-  const css = [`.c{display:flex;flex-direction:row;flex-wrap:nowrap;height:${len(c.height)};column-gap:${len(c.gap ?? 0)};justify-content:${c.justify ?? 'flex-start'};align-items:${c.alignItems ?? 'stretch'}}`];
-  c.items.forEach((it, k) => css.push(`.i${k}{flex:${it.grow ?? 0} ${it.shrink ?? 1} ${len(it.basis)};min-width:${len(it.min ?? 0)}${it.align ? `;align-self:${it.align}` : ''}${it.height !== undefined && it.height !== 'auto' ? `;height:${len(it.height)}` : ''}}`));
+  const css = [`.c{display:flex;flex-direction:row;flex-wrap:${c.wrap ?? 'nowrap'}${c.wrap === 'wrap' ? `;align-content:${c.alignContent ?? 'stretch'}` : ''};height:${len(c.height)};column-gap:${len(c.gap ?? 0)};justify-content:${c.justify ?? 'flex-start'};align-items:${c.alignItems ?? 'stretch'}}`];
+  c.items.forEach((it, k) => css.push(`.i${k}{flex:${it.grow ?? 0} ${it.shrink ?? 1} ${len(it.basis)};min-width:${len(it.min ?? 0)}${it.align ? `;align-self:${it.align}` : ''}${it.height !== undefined && it.height !== 'auto' ? `;height:${len(it.height)}` : ''}${it.max !== undefined ? `;max-width:${len(it.max)}` : ''}${edges(it)}}`));
   return css.join('');
 }
 // data-id names an item across two states (an item inserted before it changes its index, not its id).
