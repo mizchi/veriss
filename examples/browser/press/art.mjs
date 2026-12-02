@@ -1,71 +1,99 @@
-// Three inked surfaces built from a shared rectangular mesh. Sort the faces
-// back to front so the overprinting and occlusion are identical at every DPI.
+// One fictional city, shared by the three delivery slips. Map coordinates are
+// in a 600 × 288 print area. A stop indexes its actual vertex on the route.
+const depot = [65, 217];
 export const plates = [
-  {id: 'orbit', name: 'Orbit', jp: '軌道', number: '01', description: 'ねじれた軌道が交差する'},
-  {id: 'fold', name: 'Fold', jp: '折層', number: '02', description: '蛇腹のリボンが折り重なる'},
-  {id: 'echo', name: 'Echo', jp: '残響', number: '03', description: '等高線が波紋のように広がる'},
+  {
+    id: 'orbit', name: 'Orbit', jp: '港湾便', number: '01', mission: '灯台へ海図を届ける',
+    path: [depot, [127,217], [174,170], [269,170], [295,196], [392,196], [434,238], [531,238]],
+    stops: [{name:'印刷所', vertex:0, minutes:0}, {name:'水門', vertex:3, minutes:7}, {name:'灯台', vertex:7, minutes:18}],
+  },
+  {
+    id: 'fold', name: 'Fold', jp: '劇場便', number: '02', mission: '劇場へ台本を届ける',
+    path: [depot, [103,179], [103,133], [162,74], [233,74], [278,119], [335,119], [399,55], [451,55]],
+    stops: [{name:'印刷所', vertex:0, minutes:0}, {name:'中央広場', vertex:3, minutes:5}, {name:'劇場', vertex:8, minutes:14}],
+  },
+  {
+    id: 'echo', name: 'Echo', jp: '丘陵便', number: '03', mission: '天文台へ星図を届ける',
+    path: [depot, [143,217], [210,150], [286,150], [336,100], [389,100], [438,149], [505,149], [544,110]],
+    stops: [{name:'印刷所', vertex:0, minutes:0}, {name:'東橋', vertex:4, minutes:8}, {name:'天文台', vertex:8, minutes:21}],
+  },
 ];
 export const inks = [
-  {id: 'cobalt', name: 'Cobalt', field: '#3434bb', light: '#dfff69'},
+  {id: 'cobalt', name: 'Cobalt', field: '#303491', light: '#e4ff68'},
   {id: 'plum', name: 'Plum', field: '#743150', light: '#ffcc92'},
-  {id: 'pine', name: 'Pine', field: '#145b53', light: '#a8f8db'},
+  {id: 'pine', name: 'Pine', field: '#145b53', light: '#b8ffdd'},
 ];
-const tau = 2 * Math.PI;
-function surface(id, u, v) {
-  const a = u * tau, b = v * tau;
-  if (id === 'echo') {
-    const r = 0.25 + v * 1.02;
-    return [r * Math.cos(a), r * Math.sin(a), 0.23 * Math.cos(18 * r - 3 * a) + 0.42 * (1 - v)];
-  }
-  if (id === 'fold') {
-    const t = (u - 0.5) * 5.7;
-    const w = (v - 0.5) * 0.66;
-    return [0.40 * t + w * Math.sin(1.9 * t), 0.66 * Math.sin(1.85 * t) + w * Math.cos(t),
-      0.64 * Math.cos(1.85 * t) + w * Math.sin(t)];
-  }
-  // A tube around the torus-knot centreline, using the radial direction and
-  // the tangent to construct the tube's local frame.
-  const r = 0.74 + 0.31 * Math.cos(3 * a);
-  const z = 0.39 * Math.sin(3 * a);
-  const slope = 1.17 * Math.cos(3 * a);
-  const len = Math.hypot(2 * r, slope);
-  const h = 0.245 * Math.cos(b), s = 0.245 * Math.sin(b);
-  return [(r + h) * Math.cos(2 * a) - s * Math.sin(2 * a) * slope / len,
-    (r + h) * Math.sin(2 * a) + s * Math.cos(2 * a) * slope / len, z - s * 2 * r / len];
+export function arrival(minutes) {
+  const total = 22 * 60 + 10 + minutes;
+  return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
 }
 
-export function drawPlate(canvas, id, ink) {
+function trace(ctx, points) {
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const point of points.slice(1)) ctx.lineTo(...point);
+}
+function stroke(ctx, path, color, width) {
+  trace(ctx, path);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function city(ctx, ink) {
+  const paper = '#fff7e6';
+  ctx.fillStyle = ink.field;
+  ctx.fillRect(0, 0, 600, 288);
+  // Group building footprints into blocks and leave avenues between them.
+  ctx.save();
+  ctx.rotate(-0.17);
+  ctx.fillStyle = paper;
+  for (let row = 0; row < 12; row++) for (let col = -2; col < 19; col++) {
+    const x = col * 42 + (row % 3) * 4, y = row * 37 - 10;
+    const alley = (row + col) % 4 === 0 ? 10 : 5;
+    ctx.globalAlpha = 0.13;
+    ctx.fillRect(x, y, 33, 27);
+    ctx.globalAlpha = 0.20;
+    ctx.fillRect(x+2, y+2, 16, 20);
+    ctx.fillRect(x+19, y+alley, 12, 23-alley);
+  }
+  ctx.restore();
+  const river = [[355,-30],[334,20],[347,66],[332,110],[302,140],[294,160],[273,188],[259,239],[205,300]];
+  ctx.lineJoin = 'round';
+  stroke(ctx, river, paper, 34);
+  stroke(ctx, river, '#29263f', 31);
+  ctx.save();
+  ctx.setLineDash([8,7]);
+  stroke(ctx, river, '#817c98', 1);
+  ctx.restore();
+  // The roads and bridges match the alignments used by all three couriers.
+  for (const route of plates) {
+    stroke(ctx, route.path, '#211d31', 10);
+    stroke(ctx, route.path, '#a39bb1', 3);
+  }
+}
+
+export function drawPlate(canvas, route, ink) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const rows = id === 'echo' ? 76 : 112, cols = id === 'orbit' ? 14 : 18;
-  const points = Array.from({length: rows + 1}, (_, i) =>
-    Array.from({length: cols + 1}, (_, j) => {
-      const [x,y,z] = surface(id, i / rows, j / cols);
-      const pitch = id === 'echo' ? 0.9 : 0.62;
-      const h = y * Math.cos(pitch) - z * Math.sin(pitch);
-      const depth = y * Math.sin(pitch) + z * Math.cos(pitch);
-      const scale = 169 * (1 + depth * 0.055);
-      return [250 + scale * (x * 0.966 - h * 0.259), 198 - scale * (x * 0.259 + h * 0.966), depth];
-    }));
-  const faces = [];
-  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-    const p = [points[i][j], points[i+1][j], points[i+1][j+1], points[i][j+1]];
-    const shade = (p[1][0]-p[0][0]) * (p[3][1]-p[0][1]) - (p[1][1]-p[0][1]) * (p[3][0]-p[0][0]);
-    const stripe = (id === 'echo' ? j : i) % (id === 'fold' ? 8 : 5);
-    const dark = '#1a1429', paper = '#fff4d9';
-    const color = shade < 0 ? (stripe === 0 ? ink.light : dark) : (stripe === 0 ? dark : stripe === 1 ? paper : ink.light);
-    faces.push({p, color, depth: p.reduce((sum, point) => sum + point[2], 0) / 4});
-  }
-  ctx.setTransform(canvas.width / 500, 0, 0, canvas.height / 396, 0, 0);
-  ctx.clearRect(0, 0, 500, 396);
-  ctx.lineWidth = 0.9;
-  for (const {p, color} of faces.sort((a,b) => a.depth - b.depth)) {
+  ctx.setTransform(canvas.width / 600, 0, 0, canvas.height / 288, 0, 0);
+  city(ctx, ink);
+  ctx.lineCap = 'round';
+  stroke(ctx, route.path, '#1e192a', 14);
+  stroke(ctx, route.path, ink.light, 8);
+  route.stops.forEach((stop, i) => {
+    const [x,y] = route.path[stop.vertex];
     ctx.beginPath();
-    ctx.moveTo(p[0][0],p[0][1]);
-    for (const [x,y] of p.slice(1)) ctx.lineTo(x,y);
-    ctx.closePath();
-    ctx.fillStyle = ctx.strokeStyle = color;
+    ctx.arc(x, y, 16, 0, 2 * Math.PI);
+    ctx.fillStyle = i === 2 ? ink.light : '#fff7e6';
     ctx.fill();
+    ctx.strokeStyle = '#211c2a';
+    ctx.lineWidth = 3;
     ctx.stroke();
-  }
+    ctx.fillStyle = '#211c2a';
+    ctx.font = 'bold 20px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i+1), x, y+1);
+  });
 }

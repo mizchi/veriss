@@ -10,7 +10,7 @@ Unknown is never turned into success: what the model does not cover is reported 
 
 [Tune the NIGHT RELAY receiver](https://mizchi.github.io/veriss/examples/signal/) to see CSS keyframes checked at build time and the CLS and control positions measured during playback. [Open Signal Atlas](https://mizchi.github.io/veriss/examples/signal/patterns/) to scrub ten motion studies and compare their layout stability.
 
-[Print a poster in PRISM PRESS](https://mizchi.github.io/veriss/examples/press/). This Svelte 5 app checks the two states of its print button and the decorative keyframes at build time. Switch plates and inks to measure position changes and native CLS, save a proof, or open the inspection panel to try a 12 px counterexample. [Source and development commands](examples/browser/press/README.md).
+[Print a night courier route in PRISM PRESS](https://mizchi.github.io/veriss/examples/press/). This Svelte 5 app checks the two states of its print button and the decorative keyframes at build time. Switch plates and inks to measure position changes and native CLS, save a proof, or try a 12 px counterexample and compare the measured outlines. [Source and development commands](examples/browser/press/README.md).
 
 ## Packages
 
