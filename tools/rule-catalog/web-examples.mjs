@@ -3,6 +3,7 @@ import {join} from 'node:path';
 import {buildEditorPatterns} from './editor-patterns.mjs';
 import {buildLayoutDiff} from './layout-diff.mjs';
 import {buildModalPreview} from './modal-preview.mjs';
+import {buildPress} from './press.mjs';
 import {buildSignal} from './signal-motion.mjs';
 import {fileURLToPath} from 'node:url';
 import {generateSkeleton, packSkeleton} from '../../packages/veriss/src/skeleton.mjs';
@@ -43,10 +44,10 @@ export function renderPatterns(sections) {
     }).join('');
     return `<article class="case" id="case-${id}" data-panel="${id}"><h3>${title}</h3><p class="case-lead">${lead}</p><div class="pair">${figures}</div><a class="rule-link" href="#${sections[role - 1].id}">関連する検査ルールを見る →</a></article>`;
   }).join('');
-  return `<div class="explorer"><nav class="choices" aria-label="症状を選択">${menu}<a href="examples/modal/">モーダルの表示を比べる</a><a href="examples/diff/">CSS 差分の反例を開く</a></nav><div class="panels">${articles}</div></div>`;
+  return `<div class="explorer"><nav class="choices" aria-label="症状を選択">${menu}<a href="examples/modal/">モーダルの表示を比べる</a><a href="examples/diff/">CSS 差分の反例を開く</a><a href="examples/press/">PRISM PRESS · Svelte 印刷室</a></nav><div class="panels">${articles}</div></div>`;
 }
 
-export function buildDemo(out) {
+export async function buildDemo(out) {
   const dir = join(out, 'examples');
   mkdirSync(dir, {recursive: true});
   const page = (inner, style = css) => `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>読み込み比較用の記事</title>${style ? '<style>' + style + '</style>' : ''}</head><body>${inner}</body></html>`;
@@ -59,6 +60,7 @@ export function buildDemo(out) {
   for (const f of ['frame.mjs', 'lab.mjs']) copyFileSync(join(exampleDir, f), join(dir, f));
   buildLayoutDiff(dir, exampleDir, siteHeader('../../'));
   buildModalPreview(dir, exampleDir, siteHeader('../../'));
+  await buildPress(dir, exampleDir);
   buildSignal(dir, exampleDir);
   buildEditorPatterns(dir, exampleDir);
   const tpl = readFileSync(join(exampleDir, 'index.html'), 'utf8');

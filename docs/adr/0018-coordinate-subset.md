@@ -1,6 +1,6 @@
 # ADR-0018: 座標計算サブセットの再定義と、Z3 による独立した仕様
 
-状態: 提案(第一段を実装)
+状態: 提案(第一段を実装。第二段は Lean だけ)
 
 ## 背景
 
@@ -81,9 +81,89 @@ border box の位置と大きさが `W` の区分線形な式で一意に決ま�
 
 ### 第二段以降(この ADR の範囲外として記録)
 
-文字を含む項目(ADR-0010 の幅の区間)、padding・border・margin、`%` と `calc()`、`flex-wrap: wrap`(行の分け方が W の区間で変わる)、
-column、`max-width`(伸びるときの凍結)、Grid の auto-placement・名前つきの線と領域・暗黙のトラック・`auto` の行、subgrid。
-engine はこれらの一部をすでに扱う。仕様に足すときは、同じく三つの照合を通す。
+文字を含む項目(ADR-0010 の幅の区間)、`%` と `calc()`、column、Grid の auto-placement・名前つきの線と領域・暗黙のトラック・`auto` の行、
+subgrid、負の値の margin・padding・border、`flex-basis` が負。
+engine はこれらの一部をすでに扱う。仕様に足すときは、同じく三つの照合を通す。第二段の項目の margin・padding・border、Flex の
+`max-width`、`flex-wrap: wrap` は次の節で Lean に足した。
+
+## 第二段(Lean だけが参照)
+
+第二段は Lean(`models/lean/`)だけが定義する。Z3 の参照仕様(`models/layout/spec.mjs`)はこれらのフィールドを持つ設定を拒否する
+(`tests/layout-spec.test.mjs`)。第一段の設定には何も変わらず、Lean = Z3 の比較は第二段の後も通る。
+
+### 受け付ける値
+
+| 性質 | L1(第二段)で受け付ける値 |
+|---|---|
+| 項目の `margin` / `padding` / `border` | 4 辺(上・右・下・左)の `<px>`、各 0 以上(Grid・Flex 共通) |
+| 項目の `box-sizing` | `content-box`(既定)・`border-box`。`width` / `height` / `flex-basis` / `min-width` / `max-width` の読み方が変わる |
+| Flex 項目の `max-width` | `<px>`(`none` が既定)。文字列は外 |
+| Flex コンテナの `flex-wrap` | `nowrap`(既定)・`wrap` |
+| Flex コンテナの `align-content` | `stretch`(既定)・`flex-start`(`wrap` のときだけ効く) |
+
+`width: auto` の項目は `stretch` のときだけ L1(それ以外は中身の大きさで決まるので外)。
+
+### 式(一行ずつ)
+
+- 箱の大きさ(CSS Box Sizing §3.1): `content-box` は指定値が内容 box、`border-box` は内容 box = `max(0, 指定値 − (padding + border))`。
+  border box = 内容 box + padding + border
+- Grid(領域 `A`、margin `m₀`・`m₁`、padding + border `pb`): `auto` かつ `stretch` は `w = max(pb, A − m₀ − m₁)`、`x = x₀ + m₀`。
+  指定値は border box `s` を margin box ごと置く: start・stretch は `x₀ + m₀`、center は `x₀ + m₀ + (A − (m₀ + s + m₁))/2`、
+  end は `x₀ + A − m₁ − s`。center・end は `m₀ + s + m₁ ≤ A` のときだけ L1
+- Flex の外側の大きさ(§9.7 1): 外側 = 内容 + padding + border + margin。凍結の手順の空き `free` は外側の大きさで数える。
+  縮める重みは `shrink × 内容 box の basis`(外側の大きさではない。§9.7 4.c)
+- Flex の clamp(§9.2 3・§9.7 4.d): `clamp(v) = max(min, min(v, max))`。min が max を超えるときは min が勝つ(CSS 2.1 §10.4)。
+  border-box の min は内容 box に直すと `max(0, min − (padding + border))`。つまり border box は padding + border を下回らない(content-box の min はそのまま)
+- 違反の合計 `Σ(clamp(target) − target)`: 0 なら全部を凍結、正なら min に動かされた項目、負なら max に動かされた項目を凍結(§9.7 4.e)。
+  この符号の分岐を外して clamp された項目をすべて凍結すると誤りになる
+- 行の分け方(§9.3 5): 項目を順に行へ入れ、`行の使用量 + gap + 外側の仮の主軸の大きさ ≤ W` の間は同じ行。行には最低 1 項目。
+  gap は行の分け方に数える(CSS Box Alignment §8.1)。各行は第一段と同じ手順で別々に解く。`gap` は column-gap のみで、行どうしに隙間はない
+- 行の交差軸(§9.4 8): 行の高さ = 行の項目の外側の仮の交差軸の大きさの最大。`align-content: stretch` は余った高さを行に等分、
+  `flex-start` は上から積む。高さが足りないとき `stretch` は `flex-start` と同じ(Flexbox §8.4)なので、位置は L1 に残る
+- 交差軸の項目(§9.6): `stretch` は行の高さから交差軸の margin を引いた大きさ(padding + border を下回らない)
+
+### 三つの照合
+
+1. 手計算(`tests/lean-cases.test.mjs`): Grid G1–G3、Flex F1–F3・M1–M6(max と凍結)・R1–R3(wrap)、L1 の外の設定を拒否するケース
+2. Lean = engine(`tests/lean-oracle.test.mjs`): 第二段の Grid・Flex、Flex の max、wrap をランダムな設定 × 複数の幅で、engine の領域の式をその幅で
+   評価して比べる(複数行になった設定があることも確かめる)
+3. Lean = ブラウザー(`e2e/layout-lean.spec.mjs`): 同じ生成器の設定を Chromium・Firefox・WebKit で描いて比べる
+
+許容差は、大きさが 0.05px、k 番目(0 始まり)の項目の位置が `0.05px + k/64` まで。WebKit は配った空き(space-evenly など)を 1/64px に
+切り下げ、その切り下げが行に沿って足し合わさるため(「flex max」の種 6、W 640 で Lean 548.8333、WebKit 548.78125。切り下げた和にちょうど一致)。
+
+### 壊した oracle が落ちたこと
+
+`L1_ORACLE` に誤りを入れた版を渡して、比較が空振りでないことを確かめた。
+
+- `distribute` の縮める量の掛け方が border-box で誤っていた版: Flex 第二段が engine と 3 ブラウザーで落ちる
+- `place` の stretch から padding + border の下限を外した版: Grid 第二段が落ちる(`place_auto_ge_pb` の証明もコンパイルできなくなる)
+- clamp された項目を違反の符号に関わらずすべて凍結した版: 「flex max」が engine と 3 ブラウザーで落ちる(手計算 M4 も落ちる)
+- 行の分け方から gap を外した版: 「flex wrap」が落ちる(engine は種 2 の W 120.5、ブラウザーは種 2 の W 120)
+
+### 照合で見つかったこと
+
+- **engine の不具合(直した)**: Flex 項目の min-width が max-width を超えるとき、engine は max に clamp していた。CSS 2.1 §10.4 と 3 ブラウザーでは min が勝つ。
+  最小の例: コンテナ 200px、`.i0{flex:0 1 180px}`、`.i1{flex:2 1 190px;min-width:50px;max-width:40px}` で、ブラウザーと Lean は 150/50、engine は 160/40 だった。
+  直した: §9.7 の行の解決(`resolveFlexLine`)の入口で、定数の max が定数の min より小さい項目の実効の max を min にする。4.d–e で max を
+  超えた目標は min に clamp され、そこで凍結される(`packages/veriss/test/flex-min-over-max.test.mjs`)。この設定を「flex max」と「flex wrap」の
+  engine との比較から除いていたのも外した。wrap の行分けの仮説サイズは、もとから min が勝っていた
+- **oracle の実行**: 以前は elan に既定のツールチェーンがないと、Lean の oracle の実行が黙って飛ばされていた(`lake --version` を `models/lean` の外で
+  実行していたため)。`models/lean` の中で実行するように直した。飛ばすのは Lean がないときだけで、ビルドの失敗はエラーになる
+
+### 証明
+
+`freeSpace_nonneg`・`frUnit_nonneg`・`sum_sizes`・`columns_fill`・`resolveLoop_items` は第一段から残した。足したもの:
+
+- `place_auto_ge_pb`・`place_auto_fills`: `auto` の border box は padding + border を下回らず、margin box が収まるなら領域をちょうど埋める
+- `resolve_within`(`resolve_ge_min` を置き換え): どの項目も min 以上、min ≤ max なら max 以下、min > max なら min ちょうど
+- `step_progress`・`resolveLoop_all_frozen`(と補題): 凍結の手順は 1 周ごとに少なくとも 1 項目を凍結し、項目数 + 1 周でどれも凍結される
+- `sumBy_append`・`breakLines_flatten`・`breakLines_fit`: 行を連結すると入力に戻る(並べ替えも欠落もない)。2 項目目以降は行からはみ出さない
+
+`sorry` なし。`#print axioms` は `propext`・`Classical.choice`・`Quot.sound` だけ。
+
+L1 の外として `Main.lean` が拒否するもの: 負の margin・padding・border、負の `flex-basis`・`min-width`・`max-width`、文字列の `max-width`、
+`auto` の大きさと `stretch` 以外の揃えの組み合わせ。
 
 ## 検証
 
@@ -95,7 +175,7 @@ engine はこれらの一部をすでに扱う。仕様に足すときは、同�
 
 `models/lean/`(Lean 4.36、Mathlib なし)に三つ目の定義を置いた。Flex は §9.7 の凍結の手順そのもので書き、Z3 の仕様(結果の性質)と
 独立にした。証明した性質: fr の空きと単位が負にならない、固定のトラックが収まり fr の和が 1 以上ならトラックと gap が幅をちょうど
-埋める、凍結の手順が項目を入れ替えない、どの項目も min を下回らない。実行ファイルを oracle にして、Z3 の仕様と(有理数で厳密に)、
+埋める、凍結の手順が項目を入れ替えない、どの項目も min を下回らない(第二段の証明 `resolve_within` などは「第二段」の節)。実行ファイルを oracle にして、Z3 の仕様と(有理数で厳密に)、
 engine と(領域の式をその幅で評価して)、ランダムな設定 × 12 の幅で一致することを確かめた(`tests/lean-oracle.test.mjs`)。
 
 **照合の不具合の修正**: ランダムな設定を作る乱数(xorshift32)が、小さな種で最初にとても小さな値を出していた。そのため、Flex の設定は
