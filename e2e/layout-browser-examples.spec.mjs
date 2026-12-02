@@ -428,3 +428,46 @@ test('Signal Atlas keyboard focus stays visible on selected and idle controls in
     }
   }
 });
+
+test('modal preview reproduces the position and closed-state warnings in native dialogs', async ({page}) => {
+  for (const width of [390, 1100]) {
+    await page.setViewportSize({width, height: 850});
+    await page.goto(url);
+    await page.getByRole('link', {name: 'モーダルの表示を比べる'}).click();
+    const position = page.locator('#position');
+    const closed = page.locator('#closed');
+    const dialogs = section => ['修正前', '修正後'].map(side =>
+      section.frameLocator('iframe[title$="' + side + '"]').locator('dialog'));
+    const [misplaced, centred] = dialogs(position);
+    const [lingering, hidden] = dialogs(closed);
+    await position.getByRole('button', {name: '両方を開く'}).click();
+    await expect(misplaced).toBeVisible();
+    await expect(centred).toBeVisible();
+    const bounds = dialog => dialog.evaluate(el => {
+      const {x, y, width, height} = el.getBoundingClientRect();
+      return {x, y, dx: x + width / 2 - innerWidth / 2, dy: y + height / 2 - innerHeight / 2};
+    });
+    expect(await bounds(misplaced)).toMatchObject({x: 0, y: 0});
+    const {dx, dy} = await bounds(centred);
+    expect(Math.abs(dx)).toBeLessThanOrEqual(1);
+    expect(Math.abs(dy)).toBeLessThanOrEqual(1);
+    await position.getByRole('button', {name: '両方を閉じる'}).click();
+    await expect(misplaced).toBeHidden();
+    await expect(centred).toBeHidden();
+    for (let i = 0; i < 2; i++) {
+      await closed.getByRole('button', {name: '両方を開く'}).click();
+      for (const dialog of [lingering, hidden]) expect(await dialog.evaluate(el => el.matches(':modal'))).toBe(true);
+      await closed.getByRole('button', {name: '両方を閉じる'}).click();
+      await expect(lingering).not.toHaveAttribute('open', '');
+      await expect(lingering).toBeVisible();
+      await expect(hidden).toBeHidden();
+      await expect(closed.getByRole('status').first()).toHaveText('閉じているのに表示');
+    }
+    await position.getByRole('button', {name: '両方を開く'}).click();
+    await centred.locator('button').focus();
+    await page.keyboard.press('Escape');
+    await expect(centred).toBeHidden();
+    await expect(position.getByRole('status').last()).toHaveText('閉じている・非表示');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});

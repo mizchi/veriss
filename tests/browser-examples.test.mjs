@@ -17,6 +17,14 @@ test('the Pages build publishes the catalog, comparison specimens and a real pac
   assert.match(index, /E_A11Y_CONTRAST/);
   assert.match(index, /id="13-検査しないものunknown"/);
   assert.match(read('examples/index.html'), /id="spa-skeleton"/);
+  assert.ok(index.includes('href="examples/modal/"'));
+  assert.ok(read('examples/index.html').includes('href="modal/"'));
+  const modal = read('examples/modal/index.html');
+  for (const [id, code] of [['position', 'W_CSS_DIALOG_NOT_CENTRED'], ['closed', 'W_LAYOUT_DIALOG_CLOSED_SHOWN']]) {
+    assert.ok(index.includes(`href="examples/modal/#${id}"><code>${code}</code>`));
+    assert.ok(modal.includes(`id="${id}"`));
+    assert.ok(modal.includes(code));
+  }
   assert.match(index, /href="examples\/signal\/"/);
   assert.match(read('examples/index.html'), /href="signal\/"/);
   assert.match(read('examples/signal/index.html'), /3 <small>keyframes/);

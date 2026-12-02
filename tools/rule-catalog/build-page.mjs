@@ -1,6 +1,7 @@
 // Builds the web page of docs/rule-catalog.md (published to GitHub Pages by .github/workflows/pages.yml).
 //   node tools/rule-catalog/build-page.mjs <out dir>     writes <out>/index.html and <out>/img/*.png
 import {buildDemo, renderPatterns, siteHeader} from './web-examples.mjs';
+import {modalLinks} from './modal-preview.mjs';
 import {readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
@@ -9,7 +10,7 @@ const outDir = process.argv[2] ?? '_site';
 const md = readFileSync(join(docs, 'rule-catalog.md'), 'utf8');
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const inline = s => esc(s)
-  .replace(/`([^`]+)`/g, (m, c) => `<code>${c}</code>`)
+  .replace(/`([^`]+)`/g, (m, c) => modalLinks.has(c) ? `<a href="${modalLinks.get(c)}"><code>${c}</code></a>` : `<code>${c}</code>`)
   .replace(/(^|[\s:])(https:\/\/[^\s<)]+)/g, '$1<a href="$2">$2</a>')
   .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   .replace(/\[([^\]]+)\]\(#([^)]+)\)/g, '<a href="#$2">$1</a>')

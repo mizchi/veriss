@@ -1,6 +1,7 @@
 import {readFileSync, writeFileSync, mkdirSync, copyFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {buildEditorPatterns} from './editor-patterns.mjs';
+import {buildModalPreview} from './modal-preview.mjs';
 import {buildSignal} from './signal-motion.mjs';
 import {fileURLToPath} from 'node:url';
 import {generateSkeleton, packSkeleton} from '../../packages/veriss/src/skeleton.mjs';
@@ -41,7 +42,7 @@ export function renderPatterns(sections) {
     }).join('');
     return `<article class="case" id="case-${id}" data-panel="${id}"><h3>${title}</h3><p class="case-lead">${lead}</p><div class="pair">${figures}</div><a class="rule-link" href="#${sections[role - 1].id}">関連する検査ルールを見る →</a></article>`;
   }).join('');
-  return `<div class="explorer"><nav class="choices" aria-label="症状を選択">${menu}</nav><div class="panels">${articles}</div></div>`;
+  return `<div class="explorer"><nav class="choices" aria-label="症状を選択">${menu}<a href="examples/modal/">モーダルの表示を比べる</a></nav><div class="panels">${articles}</div></div>`;
 }
 
 export function buildDemo(out) {
@@ -55,6 +56,7 @@ export function buildDemo(out) {
   writeFileSync(join(dir, 'frame.html'), page(header + '<main data-skeleton-outlet></main><template id="content">' + content + '</template><template id="footer">' + footer + '</template><script type="module" src="frame.mjs"></script>'));
   for (const f of ['runtime.mjs', 'skeleton-unpack.mjs', 'skeleton-vocabulary.mjs']) copyFileSync(join(runtimeDir, f), join(dir, f));
   for (const f of ['frame.mjs', 'lab.mjs']) copyFileSync(join(exampleDir, f), join(dir, f));
+  buildModalPreview(dir, exampleDir, siteHeader('../../'));
   buildSignal(dir, exampleDir);
   buildEditorPatterns(dir, exampleDir);
   const tpl = readFileSync(join(exampleDir, 'index.html'), 'utf8');
