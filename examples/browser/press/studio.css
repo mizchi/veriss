@@ -87,7 +87,7 @@ h2 { font-size: 17px; line-height: 1.4; }
 .inspection dl>div { min-height: 22px; }
 .inspection details { margin-left: auto; max-width: 400px; font-size: 12px; }
 .inspection summary { cursor: pointer; }
-.inspection p { margin-top: 8px; line-height: 1.7; }
+.inspection p { overflow-wrap: anywhere; margin-top: 8px; line-height: 1.7; }
 .experiment { display: block; margin-block: 8px; padding: 8px 12px; min-height: 36px; background: var(--sheet); border: 1px solid var(--ink); }
 .output.displaced { position: relative; left: 12px; }
 @media(max-width: 759px) {

@@ -7,7 +7,10 @@ export function createPressMonitor(root, update) {
     return [r.left + scrollX, r.top + scrollY, r.width, r.height];
   });
   let frame = 0, baseline, width, height, maximum = 0, target = '', version = 0;
-  const cls = observeLayoutShifts({onShift: event => update({cls: event.cls})});
+  const cls = observeLayoutShifts({onShift(event) {
+    const sources = event.sources.map(source => source.selector).filter(Boolean);
+    update({cls: event.cls, sources: [...new Set(sources)]});
+  }});
   update({cls: cls.cls});
   function sample() {
     const current = bounds();

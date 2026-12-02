@@ -9,7 +9,7 @@
   let plate = $state(plates[0]), ink = $state(inks[0]), edition = $state(0);
   let displaced = $state(false);
   let shelf = $state({}), notice = $state(''), monitor;
-  let readings = $state({busy: false, drift: null, cls: null, target: ''});
+  let readings = $state({busy: false, drift: null, cls: null, target: '', sources: []});
   const saved = $derived(shelf[plate.id] === ink.id);
 
   onMount(() => {
@@ -85,7 +85,7 @@
               <i style:--swatch={k.field} aria-hidden="true"></i>{k.name}
             </button>{/each}</div>
         </section>
-        <div class="output" class:displaced><PrintAction {saved} onprint={print}/>
+        <div id="print-command" class="output" class:displaced><PrintAction {saved} onprint={print}/>
           <p class="notice" role="status">{notice || '各版の最新の刷り見本を保存できます。'}</p>
         </div>
         <section class="rack" aria-labelledby="shelf-title" data-anchor="shelf">
@@ -104,7 +104,9 @@
       <dl><div><dt>操作中の最大変位</dt><dd data-drift>{readings.busy ? '計測中' : readings.drift === null ? '未計測' : Number(readings.drift.toFixed(2)) + ' px'}</dd></div>
       <div><dt>ページの CLS</dt><dd data-cls>{readings.cls === null ? '未対応' : readings.cls.toFixed(4)}</dd></div></dl>
       <details><summary>検査範囲</summary><p>印刷ボタンの未保存・保存済みを veriss-svelte で解析し、装飾のキーフレームをビルド時に検査します。実行時は版面・操作部・見本棚の位置とサイズを各フレームで比較します。画面サイズが変わるとその測定は破棄します。CLS はブラウザーが報告した値です。</p>
-        <button class="experiment" type="button" aria-pressed={displaced} onclick={() => change(() => { displaced = !displaced; })}>{displaced ? '印刷ボタンを元に戻す' : '反例を試す（印刷ボタンを 12 px 移動）'}</button>{#if readings.target}<p>最大変位の要素 <code>{readings.target}</code></p>{/if}</details>
+        <button class="experiment" type="button" aria-pressed={displaced} onclick={() => change(() => { displaced = !displaced; })}>{displaced ? '印刷ボタンを元に戻す' : '反例を試す（印刷ボタンを 12 px 移動）'}</button>{#if readings.target}<p>最大変位の要素 <code data-drift-target>{readings.target}</code></p>{/if}
+        {#if readings.sources.length}<p>直近の CLS で動いた要素 <code data-shift-source>{readings.sources.join('、')}</code></p>{/if}
+      </details>
     </section>
   </main>
 </div>

@@ -583,10 +583,26 @@ test('Prism Press detects a moving control and honors reduced motion', async ({p
   await expect(page.locator('[data-drift]')).toHaveText('12 px');
   expect(await page.locator('.impression').evaluate(el => el.getAnimations({subtree:true}).length)).toBe(0);
   await page.locator('.inspection summary').click();
-  await expect(page.locator('.inspection code')).toHaveText('fold');
+  await expect(page.locator('[data-drift-target]')).toHaveText('fold');
   await page.getByRole('button', {name: /反例を試す/}).click();
   await expect(page.locator('[data-drift]')).toHaveText('12 px');
-  await expect(page.locator('.inspection code')).toHaveText('print');
+  await expect(page.locator('[data-drift-target]')).toHaveText('print');
   await page.getByRole('button', {name: /元に戻す/}).click();
   await expect(page.locator('[data-drift]')).toHaveText('12 px');
+});
+
+test('Prism Press identifies native CLS sources for a delayed print-command shift', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await page.goto(url + 'examples/press/');
+  const supported = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
+  await page.locator('.inspection details').evaluate(el => { el.open = true; });
+  await page.locator('.experiment').evaluate(el => el.click());
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+  if (supported) {
+    await expect(page.locator('[data-shift-source]')).toContainText('#print-command');
+    expect(Number(await page.locator('[data-cls]').textContent())).toBeGreaterThan(0);
+  } else {
+    await expect(page.locator('[data-cls]')).toHaveText('未対応');
+    await expect(page.locator('[data-shift-source]')).toHaveCount(0);
+  }
 });
