@@ -48,11 +48,11 @@ export function createPressMonitor(root, update) {
         height = innerHeight;
       } else sample();
       update({busy: true, outline: null});
-      return () => {
+      return (movement = Promise.resolve()) => {
         if (run !== version) return;
         const animations = root.querySelector('.impression').getAnimations({subtree: true});
         let finished = false;
-        Promise.allSettled(animations.map(a => a.finished)).then(() => { finished = true; });
+        Promise.allSettled([movement, ...animations.map(a => a.finished)]).then(() => { finished = true; });
         const step = () => {
           if (run !== version) return;
           if (width !== innerWidth || height !== innerHeight) {
