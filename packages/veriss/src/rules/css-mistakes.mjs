@@ -8,7 +8,7 @@
 export function createCssMistakes({ report, facts, tools }) {
   const { warnings: layoutWarnings, unknown, diagnostics, ranges } = report;
   const { rules, firstPseudo, contentRules, radiusRules, keyframeNames, dependentDeclarations, userSelectNone, transitionSizes, styles, unreadContainers = [] } = facts;
-  const { containsFixed, matches, PARENT, droppedOf, droppedPairs, droppedValue, transitionsOf, animationsOf, dependentProperty, ignoringSiblings, directionality, langMatches, asEditable, readWriteKnown, optionalDivergent, optionalDivergence, requiredCapable, asFormField, placeholderField, focusable: focusableBox } = tools;
+  const { containsFixed, visuallyHidden, matches, PARENT, droppedOf, droppedPairs, droppedValue, transitionsOf, animationsOf, dependentProperty, ignoringSiblings, directionality, langMatches, asEditable, readWriteKnown, optionalDivergent, optionalDivergence, requiredCapable, asFormField, placeholderField, focusable: focusableBox } = tools;
   const neverRendered = new Set(['template', 'script', 'style', 'link', 'meta']);
   // F37: a box ::first-letter / ::first-line selects, and the boxes proven to have none (not a block container).
   const firstInert = new Set();
@@ -454,7 +454,13 @@ export function createCssMistakes({ report, facts, tools }) {
     // and the box stays (CSS 2 §10.1, CSS Overflow 3 §3; measured in Chromium, Firefox and WebKit). Structural: insets do
     // not matter. Only overflow auto / scroll (a container the user scrolls); html's overflow, and body's while html's is
     // visible, scroll the viewport, which moves the initial containing block too. The layout stays Unknown.
-    if (!box.pseudo && style.position === 'absolute' && !style.$fixed && style.display !== 'none') {
+    // A box that is not seen cannot visibly come loose: visually hidden (sr-only: 1px with its overflow hidden, an empty
+    // clip, clip-path: inset(50%) or more), visibility: hidden, or opacity 0 on it or an ancestor (an opacity-0 box still
+    // takes the pointer, but nothing visible stays behind), or an ancestor clipped to nothing by clip-path.
+    const transparent = st => /^(?:0|0?\.0+|0%)$/.test(String(st?.opacity ?? '1').trim());
+    if (!box.pseudo && style.position === 'absolute' && !style.$fixed && style.display !== 'none'
+      && !visuallyHidden(style) && !['hidden', 'collapse'].includes(String(style.visibility)) && !transparent(style)
+      && !(ancestors ?? []).some(a => transparent(a.style) || a.style?.['clip-path'] === 'empty')) {
       const chain = ancestors ?? [];
       const contains = st => Boolean(st) && (String(st.position ?? 'static') !== 'static' || containsFixed(st) || String(st.perspective ?? 'none') !== 'none'
         || /\b(?:layout|paint|strict|content)\b/.test(String(st.contain ?? 'none')) || ['size', 'inline-size'].includes(String(st['container-type'] ?? 'normal')));

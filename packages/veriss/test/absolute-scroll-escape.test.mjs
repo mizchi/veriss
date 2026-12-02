@@ -43,3 +43,33 @@ test('the initial containing block outside a scroll container is a warning too',
   const found = escapes(tree('.panel{position:static}', {rows: 1}));
   assert.deepEqual(found.map(w => [w.box, w.scroller, w.containingBlock]), [['.toggle', '.list', 'the page']]);
 });
+
+// A visually hidden box (the sr-only pattern) cannot visibly come loose when the list scrolls: nothing of it is seen.
+// A responsive data table's header row is the common case: thead { position: absolute; width: 1px; height: 1px;
+// overflow: hidden; clip: rect(0 0 0 0) } inside a scrolling wrapper whose table is not positioned.
+const table = css => analyzeHTML(`<html lang="en"><body><main><div class="panel"><div class="wrap"><table><thead><tr><th>Name</th><th>Size</th></tr></thead><tbody>${
+  Array.from({length: 4}, (_, i) => `<tr><td>file${i}</td><td>${i}kB</td></tr>`).join('')}</tbody></table></div></div></main></body></html>`, {
+  name: 'T', viewport: {min: 320, max: 800, height: {min: 480, max: 900}},
+  css: `*{box-sizing:border-box;margin:0}.panel{position:relative;width:300px}.wrap{overflow-x:auto}${css}`,
+});
+
+test('a visually hidden table header (sr-only) inside a scroll container is not reported', () => {
+  assert.deepEqual(escapes(table('thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:-1px;white-space:nowrap}')), []);
+  assert.deepEqual(escapes(table('thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}')), []);
+  assert.deepEqual(escapes(table('thead{position:absolute;clip-path:inset(50%)}')), []);
+});
+
+test('a box that is not seen (visibility: hidden, opacity: 0) is not reported', () => {
+  assert.deepEqual(escapes(tree('.toggle{visibility:hidden}', {rows: 1})), []);
+  assert.deepEqual(escapes(tree('.toggle{opacity:0}', {rows: 1})), []);
+  assert.deepEqual(escapes(tree('.toggle{clip-path:inset(50%)}', {rows: 1})), []);
+  // A transparent row hides its box too.
+  assert.deepEqual(escapes(tree('.row{opacity:0}', {rows: 1})), []);
+});
+
+test('a small box that is still seen is reported', () => {
+  // A 1x1 dot without overflow hidden or a clip is visible: it comes loose like any other.
+  assert.deepEqual(escapes(tree('.toggle{width:1px;height:1px;background:red}', {rows: 1})).map(w => w.box), ['.toggle']);
+  // The table header without the clip is seen.
+  assert.deepEqual(escapes(table('thead{position:absolute}')).map(w => w.box.split('@')[0]), ['thead']);
+});
