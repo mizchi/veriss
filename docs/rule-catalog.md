@@ -155,7 +155,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 |---|---|---|
 | `E_LAYOUT_ITEM_SIZE` / `E_LAYOUT_TRACKS` / `E_LAYOUT_CONTENT` / `E_LAYOUT_FIT` | 項目・トラック・中身が割り当てより大きい(幅と高さ) | 検査可(grid・flex・block、測った文字) |
 | `E_LAYOUT_PAGE_OVERFLOW` | viewport の幅をはみ出す | 検査可 |
-| `E_LAYOUT_PROTRUSION` / `E_LAYOUT_OVERLAP` / `E_LAYOUT_TEXT_COLLISION` | 親からの突き出し、箱・文字の重なり | 検査可 |
+| `E_LAYOUT_PROTRUSION` / `E_LAYOUT_OVERLAP` / `E_LAYOUT_TEXT_COLLISION` | 親からの突き出し、箱・文字の重なり(文字は両方が見える所だけ: 上に描かれる文字が不透明な背景の上にあり、その背景が下の文字を覆う所は遮蔽として免除に記録し `E_A11Y_TEXT_OBSCURED` に任せる。重なりは字形のある範囲で見る: content box、1 行(`white-space: nowrap`)なら行の高さだけ) | 検査可 |
 | `E_LAYOUT_ABSOLUTE_START` / `_END` / `_ALLOCATION` / `_CLIPPED` | 絶対配置の箱が包含ブロックの外に出る、`overflow: hidden` で切られるメニュー | 検査可 |
 | `E_LAYOUT_TABLE_WIDTH` / `E_LAYOUT_WRAP` / `E_LAYOUT_OVERFLOW_POLICY` | 表の幅、契約(contract)と CSS の折り返し・overflow の食い違い | 検査可 |
 | `E_LAYOUT_FLOAT` / `E_LAYOUT_CONTAINER` | float と、解析しない種類の容器 | 拒否(その中は検査しない、と報告) |

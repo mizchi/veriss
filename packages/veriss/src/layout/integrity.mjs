@@ -6,7 +6,7 @@
 //
 //   page-overflow-x      → E_LAYOUT_PAGE_OVERFLOW   a box's right edge passes the viewport
 //   container-protrusion → E_LAYOUT_PROTRUSION      a child leaves its parent's padding box
-//   text-collision       → E_LAYOUT_TEXT_COLLISION  two text boxes intersect
+//   text-collision       → E_LAYOUT_TEXT_COLLISION  two texts cross where both show
 //   target-undersized    → E_LAYOUT_TARGET_SIZE     a button/link is smaller than the target size
 //   clipped-content      → W_LAYOUT_CLIPPED         a waived overflow is cut by hidden/clip (warning)
 //   nested-scroll        → W_LAYOUT_NESTED_SCROLL   a scrolling box inside a scrolling box (warning)
@@ -16,16 +16,50 @@
 // the browser, where clipped content cannot reach the page edge.
 import { q, exact, number } from './linear.mjs';
 import { scalar, width, sum, diff, times, evaluate, sample, clip, partition } from './region.mjs';
+import { paintOrder, opaqueBackground, isAncestor } from './paint-order.mjs';
 
 export function intersect(a, b) {
   let region = a;
   for (const constraint of b.constraints) { region = region && clip(region, constraint.slack, constraint.strict); if (!region) return null; }
   return region;
 }
+const negate = constraint => ({ slack: times(constraint.slack, q(-1)), strict: !constraint.strict });
+/** region \ cut, as convex pieces. */
+export function subtract(region, cut) {
+  if (!intersect(region, cut)) return [region];
+  const pieces = [];
+  let rest = region;
+  for (const constraint of cut.constraints) {
+    const outside = negate(constraint), piece = rest && clip(rest, outside.slack, outside.strict);
+    if (piece) pieces.push(piece);
+    rest = rest && clip(rest, constraint.slack, constraint.strict);
+    if (!rest) break;
+  }
+  return pieces;
+}
 const below = (region, value, limit) => region && clip(region, diff(limit, value), true); // value < limit
 const right = row => sum(row.origin.inline, row.inline);
 const bottom = row => sum(row.origin.block, row.block);
+const atMost = (region, value, limit) => region && clip(region, diff(limit, value)); // value <= limit
 const box = row => ({ inline: [[row.origin.inline, right(row)]], block: [[row.origin.block, bottom(row)]], basis: 'border-box' });
+const pxValue = value => /^\d+(?:\.\d+)?px$/.test(String(value)) ? q(String(value).slice(0, -2)) : null;
+/**
+ * Where the glyphs of a text leaf without a font-derived line lie: its content box (text is laid out there, not in the
+ * padding or the border). One line (white-space: nowrap, no inline children) at the content box's top that is not
+ * aligned elsewhere (centered or end-aligned content, table cells) is one line box tall: the slack below it holds no ink.
+ * The inline end is the content box's: the extent of the text inside it is not known.
+ */
+function contentExtent(row) {
+  const left = sum(row.origin.inline, scalar(row.content.left)), top = sum(row.origin.block, scalar(row.content.top));
+  const end = row.paddingInlineEnd !== undefined ? diff(diff(right(row), scalar(row.borders.right)), scalar(row.paddingInlineEnd)) : right(row);
+  const lineHeight = pxValue(row.lineHeight);
+  const oneLine = row.whiteSpace === 'nowrap' && !row.box.inline?.length && !row.alignsContent && !['td', 'th'].includes(row.box.tag) && lineHeight;
+  const blockEnd = oneLine ? sum(top, scalar(lineHeight)) : row.paddingBlockEnd !== undefined ? diff(diff(bottom(row), scalar(row.borders.bottom)), scalar(row.paddingBlockEnd)) : bottom(row);
+  const extent = { inline: [[left, end]], block: [[top, blockEnd]], basis: oneLine ? 'line' : 'content-box' };
+  // A box that clips its overflow cuts its line to its own box.
+  if (oneLine && row.overflow !== 'visible') { const own = box(row); extent.block.push(own.block[0]); }
+  return extent;
+}
 const alignments = { start: 0, left: 0, justify: 0, center: 1 / 2, end: 1, right: 1 };
 /**
  * Painted extents of a text leaf as [{region, extent}]: the font-derived line,
@@ -35,8 +69,8 @@ const alignments = { start: 0, left: 0, justify: 0, center: 1 / 2, end: 1, right
  */
 function textExtents(row) {
   const contract = row.box.contract, factor = alignments[row.textAlign];
-  // Wrapped lines (kind 'lines') are bounded by the border box.
-  if (!contract?.textMetrics || contract.textMetrics.kind === 'lines' || !contract.font || factor === undefined) return [{ region: row.region, extent: box(row) }];
+  // Wrapped lines (kind 'lines') are bounded by the content box.
+  if (!contract?.textMetrics || contract.textMetrics.kind === 'lines' || !contract.font || factor === undefined) return [{ region: row.region, extent: row.content ? contentExtent(row) : box(row) }];
   const start = sum(row.origin.inline, scalar(row.content.left)), top = sum(row.origin.block, scalar(row.content.top));
   const width = scalar(contract.minInlineSize), block = [[top, sum(top, scalar(contract.font.lineHeight))]];
   const place = left => {
@@ -79,15 +113,41 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
     }
   }
 
-  // text-collision: the painted text of two leaves overlaps (open intervals:
-  // touching is fine). A font-derived text contract (ADR-0010) gives the
-  // extent of its single line: the width bound placed by text-align and one
-  // line box; a box that clips its overflow cuts it to its padding box. Other
-  // text is its border box. Intervals intersect iff all pairs do (Helly, 1-D).
+  // text-collision: the painted text of two leaves overlaps where both stay visible (open intervals: touching is
+  // fine). A font-derived text contract (ADR-0010) gives the extent of its single line: the width bound placed by
+  // text-align and one line box; a box that clips its overflow cuts it to its padding box. Other text is its content
+  // box, one line box tall for a single line (contentExtent). Intervals intersect iff all pairs do (Helly, 1-D).
   // A positioned (absolute) box is an authored overlay: listed as exempted.
+  // Paint order: where the upper text sits on a box with an opaque background (itself or an ancestor) that paints above
+  // the lower text and holds the upper text's extent, the lower text is covered there, not crossed: that is occlusion
+  // (E_A11Y_TEXT_OBSCURED's business when it hides the whole text), listed as exempted.
+  const { layer, paintsAbove } = paintOrder(geometry);
+  const within = (path, of) => path === of || isAncestor(path, of);
+  const covers = placed.filter(row => row.painted && row.paint?.visibility === 'visible' && opaqueBackground(row));
+  // Where `cover` holds an extent: its border box contains the extent's first (widest-known) interval on both axes.
+  const holds = (region, cover, extent) => {
+    const [[l, r]] = extent.inline, [[t, b]] = extent.block;
+    return atMost(atMost(atMost(atMost(intersect(region, cover.region), cover.origin.inline, l), r, right(cover)), cover.origin.block, t), b, bottom(cover));
+  };
+  // Pieces of `region` where an opaque box under `upper` hides `lower`'s text: [{region, cover}].
+  const occluded = (region, upper, upperExtent, lower) => {
+    const out = [];
+    let rest = [region];
+    for (const cover of covers) {
+      if (!within(cover.path, upper.path) || within(cover.path, lower.path)) continue;
+      // Its background must paint in a positioned layer that does not hold the lower text: in-flow block backgrounds
+      // paint below all in-flow text of their context (CSS 2 Appendix E, steps 4 and 7).
+      const coverLayer = layer(cover);
+      if (!coverLayer || within(coverLayer, lower.path) || !paintsAbove(cover, coverLayer, lower, layer(lower))) continue;
+      rest = rest.flatMap(piece => { const hit = holds(piece, cover, upperExtent); if (!hit) return [piece]; out.push({ region: hit, cover }); return subtract(piece, hit); });
+      if (!rest.length) break;
+    }
+    return { out, rest };
+  };
   const texts = placed.filter(row => row.box.text);
   for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
     const a = texts[i], b = texts[j];
+    const aAbove = paintsAbove(a, layer(a), b, layer(b));
     for (const pa of textExtents(a)) for (const pb of textExtents(b)) {
       let overlap = intersect(pa.region, pb.region);
       for (const axis of ['inline', 'block']) {
@@ -97,8 +157,11 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
       }
       if (!overlap) continue;
       const extra = { rule: 'text-collision', other: b.path, basis: [pa.extent.basis, pb.extent.basis] };
-      if (a.position === 'absolute' || b.position === 'absolute') exempted.push({ code: 'E_LAYOUT_TEXT_COLLISION', rule: 'text-collision', box: a.box.label, path: a.path, other: b.path, ...ranges(overlap), basis: extra.basis, reason: 'intentional overlay: one box is positioned above the flow' });
-      else report(findings, 'E_LAYOUT_TEXT_COLLISION', 'error', `${a.box.label} and ${b.box.label} overlap`, a, overlap, extra);
+      if (a.position === 'absolute' || b.position === 'absolute') { exempted.push({ code: 'E_LAYOUT_TEXT_COLLISION', rule: 'text-collision', box: a.box.label, path: a.path, other: b.path, ...ranges(overlap), basis: extra.basis, reason: 'intentional overlay: one box is positioned above the flow' }); continue; }
+      const [upper, upperExtent, lower] = aAbove ? [a, pa.extent, b] : [b, pb.extent, a];
+      const { out, rest } = occluded(overlap, upper, upperExtent, lower);
+      for (const piece of out) exempted.push({ code: 'E_LAYOUT_TEXT_COLLISION', rule: 'text-collision', box: a.box.label, path: a.path, other: b.path, ...ranges(piece.region), basis: extra.basis, cover: piece.cover.path, reason: `occlusion: ${upper.box.label} paints on the opaque background of ${piece.cover.box.label}, which covers ${lower.box.label}'s text there` });
+      for (const region of rest) report(findings, 'E_LAYOUT_TEXT_COLLISION', 'error', `${a.box.label} and ${b.box.label} overlap`, a, region, extra);
     }
   }
 

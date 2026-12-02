@@ -110,7 +110,7 @@ import { exact, number } from './linear.mjs';
 import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height } from './region.mjs';
 import { languageTag } from './text-font.mjs';
 import { q, add, mul, cmp, div } from './linear.mjs';
-import { intersect } from './integrity.mjs';
+import { intersect, subtract } from './integrity.mjs';
 import { createContrast, unplacedContrast, large } from '../rules/contrast.mjs';
 
 export const accessibilityRules = ['accessible-name', 'text-contrast', 'occluded-target', 'target-overlap', 'visual-order', 'hidden-focusable',
@@ -154,29 +154,7 @@ const weight = value => value === 'bold' ? 700 : /^\d+$/.test(String(value)) ? N
 const normalize = text => String(text).toLowerCase().replace(/\s+/g, ' ').trim();
 
 // --- tree order and regions -----------------------------------------------
-const segments = path => path.split('/');
-const isAncestor = (a, b) => b.startsWith(a + '/');
-const related = (a, b) => a === b || isAncestor(a, b) || isAncestor(b, a);
-/** Pre-order tree comparison of two paths. */
-function treeOrder(a, b) {
-  const x = segments(a), y = segments(b);
-  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return (Number(x[i]) || 0) - (Number(y[i]) || 0);
-  return x.length - y.length;
-}
-const negate = constraint => ({ slack: times(constraint.slack, q(-1)), strict: !constraint.strict });
-/** region \ cut, as convex pieces. */
-function subtract(region, cut) {
-  if (!intersect(region, cut)) return [region];
-  const pieces = [];
-  let rest = region;
-  for (const constraint of cut.constraints) {
-    const outside = negate(constraint), piece = rest && clip(rest, outside.slack, outside.strict);
-    if (piece) pieces.push(piece);
-    rest = rest && clip(rest, constraint.slack, constraint.strict);
-    if (!rest) break;
-  }
-  return pieces;
-}
+import { paintOrder, opaqueBackground, isAncestor, related, parentPath, treeOrder, willStack, createsContext } from './paint-order.mjs';
 const right = row => sum(row.origin.inline, row.inline), bottom = row => sum(row.origin.block, row.block);
 const below = (region, value, limit) => region && clip(region, diff(limit, value), true); // value < limit
 const atMost = (region, value, limit) => region && clip(region, diff(limit, value)); // value <= limit
@@ -354,13 +332,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   contrastRules.caretHidden(geometry);
 
   // occluded-target: a hit-testable box from a later paint layer covers a target.
-  const layer = row => { for (let p = row.path; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') { const r = everything.find(g => g.path === p); if (r && r.position !== 'static') return p; } return null; };
-  // Stacking contexts (CSS 2 Appendix E): a box with an integer z-index, opacity below 1, or isolation: isolate paints
-  // with its descendants as one layer of its parent context: negative z, then in-flow boxes, then z 0/auto layers
-  // (tree order), then positive z. Two boxes compare inside their deepest common context, by the layers that hold them
-  // there; inside one layer the tree-order rules below apply.
-  const rowAt = path => everything.find(g => g.path === path);
-  const parentPath = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+  const { rowAt, layer, contexts, layerIn, paintsAbove } = paintOrder(everything);
   // The page does not scroll for the user: overflow hidden / clip on html (both axes; it goes to the viewport) with a
   // body that does not clip. Measured with the wheel and PageDown in Chromium, Firefox and WebKit (html hidden or clip
   // never scrolls; a body that clips under a visible html does not either, but the layout leaves that Unknown).
@@ -370,33 +342,6 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     && bodyRows.every(row => row.overflowY === 'visible' && row.overflowX === 'visible');
   const stillWhy = stillPage ? `the page does not scroll (overflow: ${rootRows[0].overflowY} on ${rootRows[0].box.label})` : '';
   const inFixed = row => { for (let p = row.path; p; p = parentPath(p)) { const r = rowAt(p); if (r?.fixed || r?.sticky) return true; } return false; };
-  // Also (measured in Chromium) position: fixed and sticky with z-index auto, a backdrop filter, and will-change naming
-  // a property that would make one: a descendant's z-index does not escape them.
-  const willStack = /(?:^|,\s*)(?:transform|translate|rotate|scale|opacity|filter|backdrop-filter|perspective|isolation|mix-blend-mode|clip-path|mask|contain)(?:\s*,|$)/;
-  const createsContext = r => (r.zIndex !== null && r.zIndex !== undefined) || !opaqueValue(r.paint.opacity) || r.paint.isolation === 'isolate' || Boolean(r.paint.preserve3d) || (r.paint.transform ?? 'none') !== 'none'
-    || r.position === 'fixed' || Boolean(r.sticky) || Boolean(r.paint.stacks) || (r.paint.backdropFilter ?? 'none') !== 'none' || (r.paint.filter ?? 'none') !== 'none' || willStack.test(r.paint.willChange ?? 'auto');
-  const contexts = row => { const out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsContext(r)) out.unshift(r); } return out; };
-  // The nearest positioned ancestor-or-self strictly inside `within` (a context path, or '' for the root).
-  const layerIn = (row, within) => { for (let p = row.path; p && p !== within; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') return p; } return null; };
-  const keyIn = (row, representative, within) => {
-    if (representative) { const z = representative.zIndex ?? 0; return { tier: z < 0 ? 1 : z > 0 ? 4 : 3, z, path: representative.path, context: true }; }
-    const l = layerIn(row, within);
-    return l ? { tier: 3, z: 0, path: l } : { tier: 2, z: 0, path: row.path };
-  };
-  const paintsAbove = (cover, above, target, own) => {
-    const ca = contexts(cover), cb = contexts(target);
-    let k = 0; while (k < ca.length && k < cb.length && ca[k] === cb[k]) k++;
-    const within = k ? ca[k - 1].path : '';
-    const a = keyIn(cover, ca[k], within), b = keyIn(target, cb[k], within);
-    if (a.context || b.context) return a.tier !== b.tier ? a.tier > b.tier : a.z !== b.z ? a.z > b.z : treeOrder(a.path, b.path) > 0;
-    if (k) { // both in the same context: the tree-order rules, with layers taken inside it
-      const la = layerIn(cover, within), lb = layerIn(target, within);
-      if (!la) return !lb && treeOrder(cover.path, target.path) > 0;
-      return !(lb && (isAncestor(la, lb) || la === lb || treeOrder(la, lb) < 0));
-    }
-    if (!above) return !own && treeOrder(cover.path, target.path) > 0;
-    return !(own && (isAncestor(above, own) || above === own || treeOrder(above, own) < 0));
-  };
   // Why a box makes a stacking context, for the message.
   const contextReasons = r => [
     ...(r.zIndex !== null && r.zIndex !== undefined ? [`z-index ${r.zIndex}`] : []), ...(r.position === 'fixed' ? ['position: fixed'] : []), ...(r.sticky ? ['position: sticky'] : []),
@@ -937,7 +882,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
 
   // text-obscured: a text box entirely under a later painted, fully opaque box (an overlay or badge laid over it) can't
   // be read. Translucent covers (alpha or opacity below 1) are left to the contrast rules.
-  const opaque = row => { const c = parseColor(row.paint.backgroundColor); return c && c.a >= 1 && row.paint.backgroundImage === 'none' && opaqueValue(row.paint.opacity ?? '1') && row.chain.every(layer => opaqueValue(layer.opacity ?? '1')); };
+  const opaque = opaqueBackground;
   for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo)) {
     const own = layer(target);
     for (const cover of placed) {

@@ -438,7 +438,7 @@ E_LAYOUT_CONTENT .body
 `integrity: true`(または `{targetSize: 24, protrusion: 'painted'}`)を渡すと、`vlmkit check integrity` のボックスモデルの規則を viewport の全域で静的に判定する([ADR-0012](adr/0012-static-integrity-rules.md))。
 ページの横溢れ(`E_LAYOUT_PAGE_OVERFLOW`)、子の親からのはみ出し(`E_LAYOUT_PROTRUSION`)、テキスト box の重なり(`E_LAYOUT_TEXT_COLLISION`)、
 button / a の target 寸法(`E_LAYOUT_TARGET_SIZE`)はエラー、overflow で切れる内容(`W_LAYOUT_CLIPPED`)と入れ子のスクロール(`W_LAYOUT_NESTED_SCROLL`)は警告になる。
-契約で溢れを許した場合も報告する。vlmkit の4px閾値は持たない。text-collision は、フォント由来のテキスト契約を持つ leaf では描かれる1行の範囲(上界の幅を `text-align` で配置し、入りきらなければ行頭寄せ)、それ以外は border box で判定し、absolute の box が関わる重なりは免除として記録する。`protrusion: 'painted'` は border か背景を持つ親だけを対象にする(vlmkit と同じ)。Vite の `layout.integrity` で検査付き build の失敗条件に加わり、警告は build の警告になる。vlmkit との差分は `e2e/layout-integrity.spec.mjs` で確認する。
+契約で溢れを許した場合も報告する。vlmkit の4px閾値は持たない。text-collision は、フォント由来のテキスト契約を持つ leaf では描かれる1行の範囲(上界の幅を `text-align` で配置し、入りきらなければ行頭寄せ)、それ以外は content box(`white-space: nowrap` の 1 行で、中身を中央・末尾に寄せない box なら content box の上端から 1 行の高さ)で判定し、absolute の box が関わる重なりは免除として記録する。上に描かれる文字が不透明な背景(自身か祖先)の上にあり、その背景が下の文字より上に描かれて重なりを覆う所は、下の文字が隠れているだけなので遮蔽として免除に記録する(全体が隠れれば `E_A11Y_TEXT_OBSCURED`)。`protrusion: 'painted'` は border か背景を持つ親だけを対象にする(vlmkit と同じ)。Vite の `layout.integrity` で検査付き build の失敗条件に加わり、警告は build の警告になる。vlmkit との差分は `e2e/layout-integrity.spec.mjs` で確認する。
 
 
 ## DOM と CSS を組み合わせたアクセシビリティ規則(opt-in)

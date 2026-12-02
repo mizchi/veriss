@@ -19,8 +19,8 @@ test('pure tools import nothing of veriss', () => {
 
 test('color/ is used by the rules that judge colors and by the syntax stage (to read a color as the browser does)', () => {
   const users = files('.').filter(file => !file.startsWith('color/') && importsOf(file).some(target => target.startsWith('color/')));
-  // SVG bounds inspect the alpha of the fill and stroke using the same color parser.
-  assert.deepEqual(users.sort(), ['layout/accessibility.mjs', 'layout/css.mjs', 'rules/contrast.mjs', 'rules/svg-bounds.mjs']);
+  // Paint order reads opacity (a stacking context) and an opaque background. SVG bounds inspect the alpha of the fill and stroke using the same color parser.
+  assert.deepEqual(users.sort(), ['layout/accessibility.mjs', 'layout/css.mjs', 'layout/paint-order.mjs', 'rules/contrast.mjs', 'rules/svg-bounds.mjs']);
 });
 
 test('the syntax validators are imported only by the syntax stage (layout/css.mjs)', () => {
