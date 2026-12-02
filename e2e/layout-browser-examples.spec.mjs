@@ -339,3 +339,92 @@ test('Signal Atlas seeded switches and seeks keep the responsive breakpoint stab
     expect(result.overflow).toBe(0);
   }
 });
+
+test('Signal Atlas text contrasts with its painted light and dark surfaces', async ({page}, testInfo) => {
+  const {contrastRatio, parseColor, luminance} = await import('../packages/veriss/src/color/index.mjs');
+  const measurements = [];
+  for (const width of [375, 1100]) {
+    await page.setViewportSize({width, height: 880});
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme:scheme});
+      await page.goto(url + 'examples/signal/patterns/');
+      await expect(page.locator('#state')).toHaveText('停止中');
+      // The reported preview painted body black while the text kept its authored colors.
+      // Test that host background as well as the standalone page in both OS themes.
+      for (const embedded of [false, true]) {
+        if (embedded) await page.addStyleTag({content:'body { background: #0e0e0e; }'});
+        await page.evaluate(() => { document.querySelector('details').open = true; });
+        const choice = page.locator('[data-choice="dial"]');
+        await choice.evaluate(button => button.click());
+        await page.locator('#seek').evaluate(input => { input.value = 700; input.dispatchEvent(new Event('input')); });
+        await choice.hover();
+        await page.keyboard.press('Tab');
+        const samples = await page.evaluate(() => {
+          window.scrollTo(0, 0);
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          const rows = [];
+          let node;
+          while ((node = walker.nextNode())) {
+            const el = node.parentElement;
+            if (!node.textContent.trim() || el.closest('[aria-hidden="true"], script, style, noscript')) continue;
+            const style = getComputedStyle(el);
+            if (style.visibility !== 'visible') continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const rect = [...range.getClientRects()].find(r => r.width >= 1 && r.height >= 1);
+            if (!rect) continue;
+            rows.push({label:node.textContent.trim(), color:style.color,
+              x:Math.floor(rect.left + scrollX + rect.width / 2), y:Math.floor(rect.top + scrollY + rect.height / 2)});
+          }
+          return rows;
+        });
+        // Read the real background behind each text run without measuring antialiased glyph edges.
+        const png = PNG.sync.read(await page.screenshot({fullPage:true,scale:'css',
+          style:'body, body * { -webkit-text-fill-color: transparent !important; text-shadow: none !important; }'}));
+        const ratios = [];
+        for (const row of samples) {
+          const i = 4 * (row.y * png.width + row.x);
+          const bg = {r:png.data[i], g:png.data[i+1], b:png.data[i+2]};
+          const ratio = contrastRatio(parseColor(row.color), bg);
+          const label = scheme + '/' + width + '/embedded=' + embedded + ' ' + row.label;
+          expect(ratio, label).toBeGreaterThanOrEqual(4.5);
+          if (row.label === 'Signal Atlas') expect(luminance(bg) < 0.18, label).toBe(scheme === 'dark');
+          ratios.push({label:row.label, ratio});
+        }
+        expect(samples.map(row => row.label)).toEqual(expect.arrayContaining(['Signal Atlas', '文字のスタガー', '段階式ダイヤル', 'ページ CLS', '検査条件と移植元']));
+        measurements.push({width, scheme, embedded, ratios});
+      }
+    }
+  }
+  await testInfo.attach('text-contrast', {body:JSON.stringify(measurements), contentType:'application/json'});
+});
+
+test('Signal Atlas keyboard focus stays visible on selected and idle controls in both themes', async ({page}) => {
+  const {contrastRatio} = await import('../packages/veriss/src/color/index.mjs');
+  await page.setViewportSize({width: 375, height: 900});
+  await page.goto(url + 'examples/signal/patterns/');
+  await page.keyboard.press('Tab');
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({colorScheme:scheme});
+    for (const selector of ['nav [aria-pressed=true]', 'nav [aria-pressed=false]', '#play']) {
+      const control = page.locator(selector).first();
+      await control.focus();
+      const rect = await control.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {x:r.x+scrollX+r.width/2, y:r.y+scrollY, offset:parseFloat(style.outlineOffset),
+          width:parseFloat(style.outlineWidth), focused:el.matches(':focus-visible')};
+      });
+      expect(rect.focused).toBe(true);
+      expect(rect.width).toBeGreaterThanOrEqual(2);
+      const png = PNG.sync.read(await page.screenshot({fullPage:true,scale:'css'}));
+      const pixel = y => {
+        const i = 4 * (Math.floor(y) * png.width + Math.floor(rect.x));
+        return {r:png.data[i], g:png.data[i+1], b:png.data[i+2]};
+      };
+      const ring = pixel(rect.y - rect.offset - rect.width / 2);
+      const adjacent = pixel(rect.offset < 0 ? rect.y - rect.offset + 2 : rect.y - rect.offset - rect.width - 1);
+      expect(contrastRatio(ring, adjacent), scheme + ' ' + selector).toBeGreaterThanOrEqual(3);
+    }
+  }
+});
