@@ -943,6 +943,23 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   function recordHidden(box, region, emit) {
     if (options.reportHiddenBoxes && emit && !box.pseudo) hiddenBoxes.push({path:box.path, ...ranges(region)});
   }
+  // An unreserved img whose load moves nothing (measured in the three browsers, e2e layout-cls-facts): the only content
+  // of an in-flow parent whose size does not follow its content: a definite height, and a definite width or the width of
+  // a block-level box in block flow. The image comes in (clipped or overflowing, which the fit checks report), and no
+  // box changes position. A sibling, text or generated content beside it, or a parent sized by its content, moves.
+  function sealedImage(box, style, region, parents) {
+    const parent = parents.at(-1);
+    if (!parent || box.pseudo || !['static', 'relative'].includes(style.position) || style.$fixed) return false;
+    const p = parent.box, ps = parent.style;
+    if ((p.children ?? []).length !== 1 || p.text || p.inline?.length || !parent.block) return false;
+    const content = key => /^(?:auto|none|min-content|max-content|fit-content|stretch)/.test(String(ps[key] ?? 'auto'));
+    if (content('block-size') || ['min-block-size', 'max-block-size', 'min-inline-size', 'max-inline-size'].some(key => /content/.test(String(ps[key] ?? '')))) return false;
+    const gps = parents.at(-2)?.style;
+    const blockLevel = (ps.$blockFlow || ['block', 'list-item', 'grid', 'flex', 'flow-root'].includes(ps.display)) && Boolean(gps?.$blockFlow || ['block', 'list-item'].includes(gps?.display)) && ['static', 'relative'].includes(ps.position) && !ps.$fixed && [undefined, 'none'].includes(ps.float);
+    if (content('inline-size') && !blockLevel) return false;
+    return !['before', 'after'].some(kind => styles({ ...p, path: `${p.path}/${kind === 'before' ? -1 : p.children.length}`, label: `${p.label}::${kind}`, children: [], pseudo: kind }, region, parents.slice(0, -1), ps, false, false, new Set([`::${kind}`]))
+      .some(c => !['none', 'normal', undefined].includes(c.style.content) && c.style.display !== 'none'));
+  }
   function validate(style, box, region, emit, available = {}, parentStyle = null, parents = []) {
     if (style.display === 'none') { recordHidden(box, region, emit); return false; }
     if(box.whitespace && !['normal','nowrap'].includes(style['white-space'])) throw new Error('Preserved whitespace needs explicit text geometry from the input adapter');
@@ -1046,7 +1063,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // Replaced elements and text fields have intrinsic sizes the model does not compute.
     // Layout shifts from images (Layout Instability, measured): an img without a reserved height gets one when it
     // loads; one whose reserved ratio differs from the file's changes height when it loads.
-    if (['img', 'video'].includes(box.tag) && style.$imageUnreserved && emit) issue('E_LAYOUT_IMAGE_UNRESERVED', `${box.label} has no reserved height: it shifts the layout when ${style.$imageUnreserved.src} loads; add width="${style.$imageUnreserved.width}" height="${style.$imageUnreserved.height}" (the file's size) or an aspect-ratio`, box, region);
+    if (['img', 'video'].includes(box.tag) && style.$imageUnreserved && emit && !sealedImage(box, style, region, parents)) issue('E_LAYOUT_IMAGE_UNRESERVED', `${box.label} has no reserved height: it shifts the layout when ${style.$imageUnreserved.src} loads; add width="${style.$imageUnreserved.width}" height="${style.$imageUnreserved.height}" (the file's size) or an aspect-ratio`, box, region);
     if (['img', 'video'].includes(box.tag) && style.$imageRatioMismatch && emit) issue('E_LAYOUT_IMAGE_RATIO', `${box.label} reserves the ratio ${style.$imageRatioMismatch.reserved} but ${style.$imageRatioMismatch.src} is ${style.$imageRatioMismatch.natural.width}×${style.$imageRatioMismatch.natural.height}: its height changes when it loads`, box, region);
     if (box.tag === 'img' && !box.pseudo && style.$untrustedImageRatio && ((style['block-size'] === 'auto' && block) || style['inline-size'] === 'auto')) untrustedImageRatio(box, style, region);
     if (box.tag === 'img' && !box.pseudo && style['block-size'] === 'auto' && !ratioOf(style) && block) throw Object.assign(new Error(`${box.label} has no reserved height (no height, aspect-ratio or width/height attributes) and its file's size is not known; it shifts the layout when it loads`), { code: 'U_LAYOUT_IMAGE' });

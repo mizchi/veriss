@@ -1756,6 +1756,28 @@ test('image layout shifts: an unreserved image, and a reserved ratio that differ
   assert.equal(run(tree({}), css).status, 'unknown');
 });
 
+test('image layout shifts: an unreserved image alone in a box of fixed size moves nothing when it loads', async () => {
+  const {analyzeHTML} = await import('../src/html.mjs');
+  // The box keeps its size whatever the image's (measured in the three browsers, e2e layout-cls-facts): the image comes
+  // in, nothing moves. A sibling in the box, a box whose height or width follows its content, or generated content
+  // after the image does move.
+  const report = (inner, css = '') => analyzeHTML(`<html lang="en"><body><main><div class="v">${inner}</div><div class="t"></div></main></body></html>`,
+    {name: 'P', css: `*{margin:0;padding:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.v{overflow:hidden;width:300px;height:170px}.v img{display:block}.t,.in{height:20px}${css}`,
+      viewport: {min: 880, max: 880, height: {min: 800, max: 800}}, images: {'/v/poster.png': {width: 640, height: 360}}});
+  const shifts = (inner, css) => { const r = report(inner, css); return r.status === 'unknown' ? 'unknown' : r.diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED'); };
+  const img = '<img src="/v/poster.png" alt="">';
+  assert.equal(shifts(img), false);
+  assert.equal(shifts(img, '.v{overflow:visible}'), false);
+  assert.equal(shifts(img, '.v{width:auto}'), false); // a block-level box takes its width from its container
+  assert.equal(shifts(`${img}<div class="in"></div>`), true);
+  assert.equal(shifts(img, '.v{height:auto}'), true);
+  // (Shrink-to-fit or generated content: never excused, Unknown here for other reasons.)
+  assert.notEqual(shifts(img, '.v{display:inline-block;width:auto}'), false);
+  assert.notEqual(shifts(img, '.v::after{content:"x";display:block;height:20px}'), false);
+  // A width from a grid column that follows the content: not excused.
+  assert.equal(shifts(img, 'main{display:grid;grid-template-columns:auto;justify-content:start}.v{width:auto;overflow:visible}'), true);
+});
+
 test('meta-viewport and touch-zoom: zoom disabled by the viewport meta tag or by touch-action on the page root', () => {
   const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
   const page = (meta, css = '') => analyzeHTML(`<!doctype html><html lang="en"><head><meta name="viewport" content="${meta}"><title>T</title></head><body><main class="page"><div class="x"></div></main></body></html>`,

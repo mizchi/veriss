@@ -171,7 +171,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 | コード | 検出すること | 判定 |
 |---|---|---|
 | `E_SVG_BOUNDS` / `U_SVG_BOUNDS` | インラインSVGの塗り・線が指定矩形を越える。省略時は各viewBox | 一部（HTMLの `inlineSVG` オプション。複雑な描画はUnknown） |
-| `E_LAYOUT_IMAGE_UNRESERVED` / `E_LAYOUT_IMAGE_RATIO` | 幅・高さ(か aspect-ratio)のない画像、ファイルと違う縦横比 | 検査可(ファイルの大きさは `images` で渡す) |
+| `E_LAYOUT_IMAGE_UNRESERVED` / `E_LAYOUT_IMAGE_RATIO` | 幅・高さ(か aspect-ratio)のない画像(大きさが中身によらない箱のただ一つの中身は、読み込んでも何も動かないので除く)、ファイルと違う縦横比 | 検査可(ファイルの大きさは `images` で渡す) |
 | `W_LAYOUT_IMAGE_DISTORTED` / `W_LAYOUT_IMAGE_UPSCALED` / `W_LAYOUT_MEDIA_NO_MAX` | 引き伸ばされる画像・canvas(F71)、ファイルより大きく描く画像、`max-width` のない画像 | 検査可 |
 | `W_LAYOUT_SIZES_MISSING` / `W_LAYOUT_SIZES_SMALL` / `W_LAYOUT_SOURCE_SHADOWED` | `sizes` のない srcset、実際の幅より小さい `sizes`、順番で負ける `<source>` | 一部(動的な srcset・media は Unknown) |
 | `W_LAYOUT_SVG_UNSIZED` / `W_LAYOUT_EMBED_NO_RATIO` / `W_LAYOUT_LAZY_IN_VIEWPORT` | 大きさのない svg、縦横比のない iframe、最初の画面の `loading="lazy"` | 検査可 |
