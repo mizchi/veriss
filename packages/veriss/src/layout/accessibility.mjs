@@ -136,10 +136,10 @@ export const accessibilityProfiles = { all: () => true, core: rule => ['core', '
 export function paintFacts(style) {
   // Visually hidden (sr-only): clipped to nothing, or at most 1px tall hiding its overflow. Read, not seen.
   const hiddenVisually = style['clip-path'] === 'empty' || style.clip === 'empty' || (['hidden', 'clip'].includes(style['overflow-x']) && /^\d+(?:\.\d+)?px$/.test(String(style['block-size'])) && Number(String(style['block-size']).slice(0, -2)) <= 1);
-  // A partial clip (clip-path other than none or "everything"): the box and its
+  // A partial clip (clip-path other than none or "everything", or clip on an absolutely positioned box): the box and its
   // descendants paint and take the pointer only inside it, which is not modeled (the rules that read it are Unknown).
   const idle = new Set(['none', 'auto', 'empty', 'initial', 'unset', 'revert', 'revert-layer', 'inherit', undefined]);
-  const clipText = !idle.has(style['clip-path']) ? `clip-path: ${style['clip-path']}` : null;
+  const clipText = !idle.has(style['clip-path']) ? `clip-path: ${style['clip-path']}` : ['absolute', 'fixed'].includes(style.position) && !idle.has(style.clip) ? `clip: ${style.clip}` : null;
   // clip-path other than none makes a stacking context (CSS Masking 1 §3).
   const clipStacks = !['none', 'initial', 'unset', 'revert', 'revert-layer', 'inherit', undefined].includes(style['clip-path']);
   // (paintUnmodeled: a rule the analysis cannot read may repaint this box: its colors are not judged.)

@@ -1,5 +1,5 @@
-// clip-path only paints and hit-tests: the box and its descendants keep the geometry they have without it, and a
-// point the clip removes hit-tests the box below. The verifier
+// clip-path and clip only paint and hit-test: the box and its descendants keep the geometry they have without them,
+// a point the clip removes hit-tests the box below, and clip: rect(auto, auto, auto, auto) clips nothing. The verifier
 // lays such a box out as without the clip (packages/veriss/test/paint-only-clip.test.mjs) and leaves what the clip
 // covers Unknown (U_A11Y_CLIPPED).
 import {test, expect} from '@playwright/test';
@@ -12,6 +12,7 @@ const clips = [
   ['clip-path: polygon(calc, vw)', '.layer{clip-path:polygon(0 0, calc((100vw - 200px) / 2) 0, calc((100vw - 200px) / 2) 100%, 0 100%)}', [0.5, 0.5]],
   ['clip-path: inset()', '.layer{clip-path:inset(10px 40% 10px 10px)}', [0.8, 0.5]],
   ['clip-path: circle()', '.layer{clip-path:circle(10px at 0 0)}', [0.5, 0.5]],
+  ['clip: rect()', '.layer{clip:rect(0, 20px, 80px, 0)}', [0.5, 0.5]],
 ];
 const rects = page => page.evaluate(() => Object.fromEntries(['.layer', '.inner', '.under'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [s, [r.x, r.y, r.width, r.height]]; })));
 const report = (layer, width) => analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: css(layer), viewport: {min: width, max: width, height: {min: 600, max: 600}}, accessibility: true});
@@ -37,6 +38,17 @@ for (const [name, layer, [fx, fy]] of clips) test(`${name}: the geometry is the 
     expect(r.diagnostics.filter(d => d.code === 'E_A11Y_OCCLUDED')).toEqual([]);
     expect(r.diagnostics.some(d => d.code === 'U_A11Y_CLIPPED' && d.box === '.under')).toBe(true);
     expect(report('', width).diagnostics.some(d => d.code === 'E_A11Y_OCCLUDED' && d.box === '.under')).toBe(true);
+  }
+});
+
+test('clip: rect(auto, auto, auto, auto) clips nothing: the layer still takes the pointer everywhere, as the verifier says', async ({page}) => {
+  for (const layer of ['.layer{clip:rect(auto, auto, auto, auto)}', '.layer{clip:rect(auto auto auto auto)}']) {
+    await page.setViewportSize({width: 400, height: 600});
+    await page.setContent(`<!doctype html><html lang="en"><head><style>${css(layer)}</style></head><body>${html}</body></html>`);
+    for (const [x, y] of [[2, 2], [200, 40], [398, 78]]) expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [x, y])).not.toBe('under');
+    const r = report(layer, 400);
+    expect(r.diagnostics.filter(d => d.severity === 'unknown')).toEqual([]);
+    expect(r.diagnostics.some(d => d.code === 'E_A11Y_OCCLUDED' && d.box === '.under')).toBe(true);
   }
 });
 

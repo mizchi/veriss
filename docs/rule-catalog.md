@@ -292,7 +292,7 @@ React・Vue・Svelte の adapter がコンポーネントを状態ごとの箱�
 | `U_LAYOUT_SCROLLBAR` / `U_LAYOUT_BROWSER` / `U_LAYOUT_PROFILE` / `U_LAYOUT_OPTIONS` | スクロールバーの環境が宣言されていない、ブラウザーで測り方が違う文字、プラットフォームで違うフォームの部品の UA の padding(`ua: 'webkit'`)、知らない設定 |
 | `U_LAYOUT_GEOMETRY` / `U_LAYOUT_ANCESTOR` / `U_LAYOUT_COVERAGE` / `U_LAYOUT_LIMIT` / `U_LAYOUT_SOLVER` / `U_LAYOUT_NOT_ANALYZED` | 扱わない長さ(`min-content` の行など)、祖先が Unknown、領域を覆いきれない、上限超過・timeout、CSS の誤りで配置を止めた状態 |
 | `U_A11Y_*`(約 30) | 動的な aria・alt・role・label、モデル化しない色、回転・スクロールの中の覆い、決まらない `:focus` の配置 |
-| `U_A11Y_CLIPPED` / `U_LAYOUT_TEXT_CLIPPED` | 一部だけを切り取る `clip-path`(`polygon()`・`inset()`・`circle()`・`url()` など)。描画とヒットテストだけを変え、配置は変えない(CSS Masking 1 §3)ので、配置はそのまま検査する。切り取られる箱(とその子孫)が何かを覆うという判定(`E_A11Y_OCCLUDED`・`E_A11Y_FOCUS_OBSCURED`・`E_A11Y_CLICK_TRAP`・`E_A11Y_TARGET_OVERLAP` など)と、その中のターゲットの見える大きさ、文字の重なり(`E_LAYOUT_TEXT_COLLISION`)だけを、切り取りが当たるところで Unknown にする(元のコードは `was`)。切り取りは描く範囲を減らすだけなので、「覆われない」という判定はそのまま成り立つ。`clip-path: inset(50%)` 以上と空の `clip: rect()` は従来どおり視覚的に隠した箱。`clip-path` は重ね合わせの文脈を作る |
+| `U_A11Y_CLIPPED` / `U_LAYOUT_TEXT_CLIPPED` | 一部だけを切り取る `clip-path`(`polygon()`・`inset()`・`circle()`・`url()` など)と、絶対配置の箱の `clip: rect(…)`。描画とヒットテストだけを変え、配置は変えない(CSS Masking 1 §3)ので、配置はそのまま検査する。切り取られる箱(とその子孫)が何かを覆うという判定(`E_A11Y_OCCLUDED`・`E_A11Y_FOCUS_OBSCURED`・`E_A11Y_CLICK_TRAP`・`E_A11Y_TARGET_OVERLAP` など)と、その中のターゲットの見える大きさ、文字の重なり(`E_LAYOUT_TEXT_COLLISION`)だけを、切り取りが当たるところで Unknown にする(元のコードは `was`)。切り取りは描く範囲を減らすだけなので、「覆われない」という判定はそのまま成り立つ。`clip-path: inset(50%)` 以上と空の `clip: rect()` は従来どおり視覚的に隠した箱、`clip: rect(auto, auto, auto, auto)` は切り取りなし。`clip-path` は重ね合わせの文脈を作る |
 
 配置が Unknown でも、box の style だけで決まる警告(1〜5、11 の多く)は出る(F11)。上の表の画像(セレクタ・ブラウザー差)は、
 配置が Unknown のまま警告が出ている例でもある。

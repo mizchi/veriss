@@ -304,18 +304,20 @@ function expand(property, value) {
     if (parts.length !== 1) throw new Error(`Unsupported ${property}: ${value}`);
     return [[property, value]];
   }
-  // clip / clip-path paint and hit-test only (CSS Masking 1 §3): the layout never reads them. "Everything clipped
-  // away" (the visually-hidden pattern) is 'empty' and no clipping is auto / none. A partial clip-path the browser
-  // takes is kept as written, which the accessibility and integrity rules read as an Unknown where it applies (what it
-  // lets show is not modeled); a partial clip is not modeled.
+  // clip / clip-path paint and hit-test only (CSS Masking 1 §3, CSS 2.2 §11.1.2): the layout never reads them.
+  // "Everything clipped away" (the visually-hidden pattern) is 'empty' and no clipping is auto / none; any other clip
+  // the browser takes is kept as written: a partial clip, which the accessibility and integrity rules read as an
+  // Unknown where it applies (what it lets show is not modeled).
   if (property === 'clip') {
     if (wide.has(value) || value === 'auto') return [[property, value]];
-    const m = /^rect\(\s*([^,\s]+)[\s,]+([^,\s]+)[\s,]+([^,\s]+)[\s,]+([^,\s)]+)\s*\)$/.exec(value);
-    const n = v => v === '0' ? 0 : /^-?\d+(?:\.\d+)?px$/.test(v) ? parseFloat(v) : NaN;
+    const m = /^rect\(\s*([^,\s]+)(?:\s*,\s*|\s+)([^,\s]+)(?:\s*,\s*|\s+)([^,\s]+)(?:\s*,\s*|\s+)([^,\s)]+)\s*\)$/.exec(value);
+    const n = v => v === 'auto' ? null : v === '0' ? 0 : /^-?\d+(?:\.\d+)?px$/.test(v) ? parseFloat(v) : NaN;
     if (!m || m.slice(1).some(v => Number.isNaN(n(v)))) throw new Error(`Unsupported clip: ${value}`);
     const [top, right, bottom, left] = m.slice(1).map(n);
-    if (bottom > top && right > left) throw new Error(`Unsupported clip: ${value} (only an empty rect is modeled)`);
-    return [[property, 'empty']];
+    // rect(auto, auto, auto, auto): each side at the border edge, which clips nothing the box paints (measured).
+    if ([top, right, bottom, left].every(v => v === null)) return [[property, 'auto']];
+    if ((top !== null && bottom !== null && bottom <= top) || (left !== null && right !== null && right <= left)) return [[property, 'empty']];
+    return [[property, `rect(${m.slice(1).join(', ')})`]];
   }
   if (property === 'clip-path') {
     if (wide.has(value) || value === 'none') return [[property, value]];

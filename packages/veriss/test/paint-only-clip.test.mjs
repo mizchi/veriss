@@ -1,4 +1,4 @@
-// clip-path changes only painting and hit testing, never the layout (CSS Masking 1 §3): the
+// clip-path and clip change only painting and hit testing, never the layout (CSS Masking 1 §3, CSS 2.2 §11.1.2): the
 // box and its descendants keep their geometry. A partial clip is a localized Unknown for the rules that read what is
 // painted or hit where the clip applies (a box it clips covering another, the visible area of a target inside it),
 // and no reason at all for the layout.
@@ -54,6 +54,23 @@ test('a target inside a clipped box: its visible area is not known (target-size 
   assert.deepEqual(codes(r, 'U_A11Y_CLIPPED').map(d => [d.box, d.rule]), [['.b', 'target-size']]);
   // Unclipped, the same button passes.
   assert.equal(panel('.layer{pointer-events:none;background:none}', {accessibility: true}).status, 'verified');
+});
+
+test('clip: rect(auto, auto, auto, auto) is no clip; a rect of lengths clips the paint of an absolute box only', () => {
+  for (const clip of ['rect(auto auto auto auto)', 'rect(auto, auto, auto, auto)', 'auto']) {
+    const r = panel(`.layer{clip:${clip}}`, {accessibility: true});
+    assert.deepEqual(codes(r, 'E_A11Y_OCCLUDED').map(d => d.box), ['.b'], clip);
+    assert.deepEqual(unknowns(r), [], clip);
+  }
+  const r = panel('.layer{clip:rect(0, 20px, 40px, 0)}', {accessibility: true});
+  assert.deepEqual(codes(r, 'E_A11Y_OCCLUDED'), []);
+  assert.deepEqual(codes(r, 'U_A11Y_CLIPPED').filter(d => d.rule === 'occluded-target').map(d => d.box), ['.b']);
+  assert.match(codes(r, 'U_A11Y_CLIPPED')[0].message, /clip: rect\(0, 20px, 40px, 0\)/);
+  assert.equal(panel('.layer{clip:rect(0, 20px, 40px, 0)}').status, 'verified');
+  // On a box that is not absolutely positioned clip does nothing (CSS 2.2 §11.1.2).
+  const still = panel('.layer{clip:rect(0, 20px, 40px, 0)}.t{clip:rect(0 1px 1px 0)}', {accessibility: true});
+  assert.deepEqual(codes(still, 'U_A11Y_CLIPPED').filter(d => d.rule === 'occluded-target').map(d => d.box), ['.b']);
+  assert.ok(codes(still, 'U_A11Y_CLIPPED').every(d => !/clip: rect\(0, 1px/.test(d.message)));
 });
 
 test('clip-path makes a stacking context: a z-index inside it does not escape', () => {
