@@ -268,3 +268,22 @@ A failed budget includes the shifted elements in the error's `cause`. Named
 ## SPA route skeletons
 
 Compile the final outlet HTML and its stylesheet with `generateSkeleton` from `veriss/skeleton`. Use `packSkeleton(plan)` to ship a compact JSON record across routes and synchronously restore it with `unpackSkeleton` from `veriss/skeleton/compact`. Apply the resulting geometry during the initial SPA render with `applySkeleton` from `veriss/runtime`. The returned handle atomically replaces the loading DOM when the route is ready. [Build and runtime example](https://github.com/mizchi/veriss/blob/main/docs/spa-skeleton.md)
+
+## Inline SVG
+
+`analyzeInlineSVG` checks each outer inline SVG in closed HTML against its own viewBox. Pass a rectangle in SVG user units to check a smaller drawing area. The outer viewport clip is deliberately excluded so that artwork cropped by the icon edge is reported.
+
+```js
+import { analyzeInlineSVG } from 'veriss/html';
+
+const report = analyzeInlineSVG(
+  '<svg viewBox="0 0 24 24" role="img" aria-label="Relay"><circle cx="12" cy="12" r="11" stroke="black" stroke-width="4"/></svg>',
+  { bounds: { x: 0, y: 0, width: 24, height: 24 } },
+);
+// violated: E_SVG_BOUNDS, actual {x:-1, y:-1, width:26, height:26}
+```
+
+Use `analyzeHTML(html, {...layout, inlineSVG: true})` to include the rules in the layout report. `inlineSVG: {bounds}` specifies the same user-space rectangle for each image. The standalone API accepts the complete author stylesheet in `css`. Its report includes the SVG count, status and diagnostics with element paths. A document with zero inline SVGs has zero checks.
+
+- Geometry covers rectangles, circles, ellipses, supported line caps, literal translations, filled linear triangles and axis-aligned rectangular paths. For quadratic/cubic paths the control hull can prove containment. A local user-space rectangular clip can bound ordinary shapes. Coordinates support up to three decimal places. Unmodeled transforms, stroked paths, effects, references and CSS that could change geometry produce `unknown`.
+- An informative graphic needs a nonempty accessible name from `aria-labelledby`, `aria-label` or a direct SVG `title`. Hidden decorative graphics must not contain sequential keyboard stops. Plain presentational shapes are also recognized. Complex name sources, external/dynamic content and interactive descendants are outside this image contract. The check covers naming and hidden keyboard targets; contrast and other accessibility criteria use their own rules.
