@@ -454,6 +454,16 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     });
   }
 
+  // The block-axis fit of a container's content (E_LAYOUT_TRACKS). On a page-flow box (pageFlow: html, body) content
+  // past its box is the page scroll: waived, its bottom recorded for the root's check against the viewport. (Only a box
+  // of definite height can be passed: an auto one is passed { box } and keeps its check.)
+  function pageFlowObligation(own, contentOrigin, available, required, region, enabled, explain, annotate) {
+    const flows = Boolean(own?.pageFlow) && enabled;
+    obligation(available, required, own.box, region, 'E_LAYOUT_TRACKS', 'block', enabled && !flows, explain, annotate);
+    if (!flows) return;
+    checks.at(-1).pageScroll = true;
+    pageExtents.push({ region, extent: contentOrigin ? sum(contentOrigin.block, required) : null });
+  }
   // The file an img or source loads: its one srcset candidate, or (under a device pixel ratio) the smallest density at
   // least that ratio, else the densest. An img's src is its 1x candidate. 'dynamic' when not decided (w descriptors,
   // several candidates without a ratio, a dynamic attribute).
@@ -886,8 +896,28 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     return [...p.yes.map(region => ({ region, value: a })), ...p.no.map(region => ({ region, value: b }))];
   };
   // A box paints when it has a border or a background (vlmkit's painted-parent filter).
-  const paints = style => ['left','right','top','bottom'].some(side => cmp(px(style[`border-${side}`]), zero) > 0) || style['background-image'] !== 'none' ||
+  const bordered = style => ['left','right','top','bottom'].some(side => cmp(px(style[`border-${side}`]), zero) > 0);
+  const backgrounded = style => style['background-image'] !== 'none' ||
     !/^(?:transparent|initial|unset|revert|rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*0\s*\)|#(?:[\da-f]{3}0|[\da-f]{6}00)|hsla\([^)]*,\s*0\s*\))$/.test(style['background-color']);
+  const paints = style => bordered(style) || backgrounded(style);
+  // The page flow: html, and body under it, hand the content that passes their box on the block axis to the viewport's
+  // scroll (body's overflow goes to html's, html's visible, auto or scroll to the viewport's; CSS Overflow 3 §3.3), so
+  // html, body { height: 100% } with a longer page is the page scroll (measured in the three browsers, e2e
+  // layout-page-scroll), not content spilling out of a box. Not where html's overflow-y is hidden or clip (the rest
+  // cannot be scrolled to), nor for a box that paints its own edge there: a border, or a body background beside html's
+  // (body's background alone goes to the canvas; html's always does), which would be seen cut at the box's height.
+  // pageExtents: the bottom of the content of each page-flow box laid out under the current html, in page coordinates
+  // (null where its position is not known), which the root's check (finish) holds against the viewport.
+  const pageFlow = (box, style, available, parents) => {
+    // (Content aligned towards the end (center, end) passes the box's start too, which cannot be scrolled to:
+    // page-start-unreachable.)
+    if (bordered(style) || box.pseudo || ['justify-content', 'align-content', 'align-items'].some(key => /^(?:center|end|flex-end|unsafe\b)/.test(String(style[key] ?? '')))) return false;
+    if (box.documentRoot && available.root) return !['hidden', 'clip'].includes(style['overflow-y']);
+    const parent = parents.at(-1);
+    return box.tag === 'body' && parents.length === 1 && Boolean(parent?.pageFlow) && style['overflow-y'] === 'visible' && ['static', 'relative'].includes(style.position) && !style.$fixed
+      && !(backgrounded(style) && backgrounded(parent.style));
+  };
+  const pageExtents = [];
   // Flex sizes: constants compared without splitting a region.
   const constantLess = (a, b) => cmp(evaluate(a, { x: zero, y: zero }), evaluate(b, { x: zero, y: zero })) < 0 && cmp(a.x, zero) === 0 && cmp(a.y, zero) === 0 && cmp(b.x, zero) === 0 && cmp(b.y, zero) === 0;
   const maximumConstant = (a, b) => { if ([a, b].some(v => cmp(v.x, zero) || cmp(v.y, zero))) throw flexUnknown('A content-dependent minimum with a different base is outside the subset'); return constantLess(a, b) ? b : a; };
@@ -1673,7 +1703,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
               if (wrap && knownBlock && ['normal', 'stretch'].includes(style['align-content'])) stretched = clamp(m.region, diff(knownBlock, used)).map(({ region: r, value: extra }) => ({ region: r, sizes: m.sizes.map(v => sum(v, times(extra, div(one, q(combo.lines.length))))) }));
               for (const st of stretched) {
                 const contentBlock = knownBlock ?? used, blockSize = sum(contentBlock, blockEdges);
-                if (emit && knownBlock) obligation(knownBlock, used, box, st.region, 'E_LAYOUT_TRACKS', 'block', fitBlock && !scrolls(style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
+                if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, used, st.region, fitBlock && !scrolls(style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
                 let endings = [st.region], lineStart = scalar(0);
                 combo.lines.forEach((line, l) => {
                   const top = lineStart;
@@ -1728,7 +1758,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           const used = sum(total(line.values), scalar(gaps(mainGap, line.values.length)));
           const contentBlock = knownBlock ?? used, blockSize = sum(contentBlock, blockEdges);
           // The last item's bottom margin may stick out (it hides nothing).
-          if (emit && knownBlock) obligation(knownBlock, diff(used, scalar(model.length ? model.at(-1).margins.bottom : zero)), box, placed.region, 'E_LAYOUT_TRACKS', 'block', fitBlock && !scrolls(style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
+          if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, diff(used, scalar(model.length ? model.at(-1).margins.bottom : zero)), placed.region, fitBlock && !scrolls(style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
           let endings = [placed.region];
           model.forEach((entry, i) => {
             const origin = placed.starts ? offset(contentOrigin, scalar(0), placed.starts[i]) : null;
@@ -1983,18 +2013,26 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // that is an ordinary long page. With overflow-y visible and a classic scrollbar profile the scrollbar would
         // appear and narrow the page, which is not laid out, so the root is still required to fit there. A hidden or
         // clipped root cannot scroll: content below the viewport is unreachable (the obligation stays).
+        // The page also passes the viewport where the content of html or body passes it (pageFlow: their box keeps the
+        // viewport's height, html, body { height: 100% }, and the rest is scrolled to): pagePasses, where a recorded
+        // bottom passes it (an unknown one, anywhere it is recorded); pageHolds, whether each recorded bottom fits somewhere.
+        const pageRoot = box.documentRoot && available.root && available.block;
+        const pieces = pageRoot ? pageExtents.map(p => ({ ...p, region: intersect(region, p.region) })).filter(p => p.region) : [];
+        const pagePasses = pieces.some(p => !p.extent || clip(p.region, diff(p.extent, available.block), true));
+        const pageHolds = pieces.every(p => p.extent && clip(p.region, diff(available.block, p.extent)));
+        const rootPasses = pageRoot && (Boolean(clip(region, diff(blockSize, available.block), true)) || pagePasses);
         if (box.documentRoot && available.root && available.block && blockSize && relayout === undefined && !options.$animationFrame) {
-          const overflows = Boolean(clip(region, diff(blockSize, available.block), true)), fits = Boolean(clip(region, diff(available.block, blockSize)));
+          const overflows = rootPasses, fits = Boolean(clip(region, diff(available.block, blockSize))) && pageHolds;
           pageScroll = { fits: (pageScroll?.fits ?? false) || fits, overflows: (pageScroll?.overflows ?? false) || overflows, stable: String(style['scrollbar-gutter']).startsWith('stable') || ['scroll', 'hidden', 'clip'].includes(style['overflow-y']) };
         }
         const viewportScrolls = box.documentRoot && available.root && !['hidden', 'clip'].includes(style['overflow-y']) && (['auto', 'scroll'].includes(style['overflow-y']) || (scrollbarProfile !== undefined && !(scrollbarProfile.inlineSize > 0)));
         // Without a scrollbar profile, a root taller than the viewport scrolls with a platform scrollbar of unknown width.
-        if (box.documentRoot && available.root && available.block && !['hidden', 'clip', 'auto', 'scroll'].includes(style['overflow-y']) && scrollbarProfile === undefined && clip(region, diff(blockSize, available.block), true))
+        if (rootPasses && !['hidden', 'clip', 'auto', 'scroll'].includes(style['overflow-y']) && scrollbarProfile === undefined)
           throw Object.assign(new Error(`${box.label} is taller than the viewport, so the viewport scrolls: declare scrollbar profiles (the scrollbars option) for the platforms the page is checked on`), { code: 'U_LAYOUT_SCROLLBAR' });
         // With a classic scrollbar and overflow-y visible, a long page scrolls too (the root's visible is the viewport's
         // auto), and the scrollbar narrows it; that narrowing is laid out only for an explicit auto or scroll, so a
         // root taller than the viewport here is Unknown, not a violation (the page does scroll in a browser).
-        if (box.documentRoot && available.root && available.block && !['hidden', 'clip', 'auto', 'scroll'].includes(style['overflow-y']) && scrollbarProfile?.inlineSize > 0 && clip(region, diff(blockSize, available.block), true))
+        if (rootPasses && !['hidden', 'clip', 'auto', 'scroll'].includes(style['overflow-y']) && scrollbarProfile?.inlineSize > 0)
           throw Object.assign(new Error(`${box.label} is taller than the viewport, so the viewport scrolls and its ${scrollbarProfile.name ?? 'classic'} scrollbar (${scrollbarProfile.inlineSize}px) narrows the page; that is laid out when html sets overflow-y: auto or scroll (the same in a browser)`), { code: 'U_LAYOUT_SCROLLBAR' });
         // An absolute box taller than its containing block (a dropdown under a short field) hangs out of it: that hides
         // nothing by itself (clipping and page overflow are checked on their own), so there is no block-size obligation
@@ -2201,6 +2239,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       }
       geometry.push({ box, path: box.path, region, origin: underClip ? null : ownOrigin, ...(fixedFrom ? { fixedFrom } : {}), ...(style.$listItem && style['list-style-type'] !== 'none' && style['list-style-position'] !== 'inside' && style.direction !== 'rtl' ? { outsideMarker: style['list-style-type'] } : {}), ...(style.display === 'grid' && /^(?:\s*(?:repeat\(\s*\d+\s*,\s*\d+(?:\.\d+)?px\s*\)|\d+(?:\.\d+)?px))+\s*$/.test(String(style['grid-template-columns'])) ? { fixedTracks: style['grid-template-columns'] } : {}), ...((box.text || box.inline?.length) && !box.pseudo && ['normal', 'pre-wrap', 'pre-line'].includes(style['white-space']) && style['overflow-wrap'] === 'normal' ? { wrapsByWords: true } : {}), ...(style.$widthFromAttribute ? { widthFromAttribute: style.$widthFromAttribute } : {}), ...(/\dvw\b|\bvw\)/.test(String(style.$sources?.['inline-size']?.specified ?? '')) ? { vwInline: style.$sources['inline-size'].specified } : {}), ...(/^100%$/.test(String(style.$sources?.['inline-size']?.specified ?? '').trim()) && ['left', 'right'].some(side => /^\d+(?:\.\d+)?px$/.test(String(style[`margin-${side}`])) && cmp(px(style[`margin-${side}`]), zero) > 0) ? { fullWidthMargins: ['left', 'right'].map(side => `margin-${side}`).filter(key => /^\d+(?:\.\d+)?px$/.test(String(style[key])) && cmp(px(style[key]), zero) > 0).map(key => `${key}: ${style[key]}`) } : {}), ...(style['box-sizing'] === 'content-box' && /^100%$/.test(String(style.$sources?.['inline-size']?.specified ?? '').trim()) && ['left', 'right'].some(side => cmp(px(style[`padding-${side}`] === 'ua' ? '0' : style[`padding-${side}`]), zero) > 0 || cmp(px(style[`border-${side}`] === 'ua' ? '0' : style[`border-${side}`]), zero) > 0) ? { contentBoxFull: ['left', 'right'].flatMap(side => [`padding-${side}`, `border-${side}`]).filter(key => style[key] && !['0', '0px', 'ua'].includes(String(style[key]))) } : {}), ...(style.$imageRatio ? { imageRatio: style.$imageRatio } : {}), clipOrigin: ownOrigin, ...(style.position === 'absolute' ? { containingPath: available.containingBlock?.path } : {}), ...(style.$fixed ? { fixed: true } : {}), ...(style.$uaControl ? { uaControl: true } : {}), ...(style.$sticky ? { sticky: { parent: parents.at(-1)?.box.path ?? null } } : {}), inline: painted.inline, block: painted.block, position: style.position,
         borders: Object.fromEntries(['left','right','top','bottom'].map(side => [side, px(style[`border-${side}`])])),
+        // html or body: content past its block end is the page scroll (pageFlow), not a child sticking out.
+        ...(pageFlow(box, style, available, parents) ? { pageFlow: true } : {}),
         // Content aligned towards the end (center, end): overflowing content may lie before the start edge.
         ...(['justify-content', 'align-content', 'align-items'].some(key => /^(?:center|end|flex-end|unsafe\b)/.test(String(style[key] ?? ''))) ? { alignsContent: true } : {}),
         ...(/^(?:0|\d+(?:\.\d+)?px)$/.test(String(style['padding-bottom'])) ? { paddingBlockEnd: px(String(style['padding-bottom']) === '0' ? '0px' : style['padding-bottom']) } : {}),
@@ -3584,6 +3624,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const incoming=available;
         for (const frame of scrollbarFrames(style,scrollbarProfile,box.documentRoot)) {
         const active=frame.inlineSize>0 || frame.blockSize>0;
+        if (box.documentRoot && incoming.root) pageExtents.length = 0;
         if (active && (style['grid-template-columns']==='subgrid' || style['grid-template-rows']==='subgrid')) throw Object.assign(new Error('Scrollbar insets on a shared subgrid axis need an adapter'),{code:'U_LAYOUT_SUBGRID',box,region:state.region,axis:'inline'});
         // Root scrollbars reduce the viewport; local scrollbars reduce the content box.
         const available=box.documentRoot ? {...incoming,inline:diff(incoming.inline,scalar(frame.inlineSize)),block:incoming.block ? diff(incoming.block,scalar(frame.blockSize)) : null,scrollbarFrame:active} : {...incoming,scrollbarFrame:active};
@@ -3678,6 +3719,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
             const knownBlock = bs.value, own = { box, style, inline: contentInline, block: knownBlock, positioned:style.position!=='static' || containsFixed(style),
               contentOrigin,paddingOrigin:offset(origin,scalar(px(style['border-left'])),scalar(px(style['border-top']))),
               subgrid:style['grid-template-columns']==='subgrid' || style['grid-template-rows']==='subgrid',
+              pageFlow: pageFlow(box, style, available, parents),
               clipped:!(box.documentRoot && available.root) && (!['visible','clip'].includes(style['overflow-x']) || !['visible','clip'].includes(style['overflow-y'])), clipScope: !(box.documentRoot && available.root) && (style['overflow-x'] === 'clip' || style['overflow-y'] === 'clip'),
               paddingInline:diff(inline,scalar(add(px(style['border-left']),px(style['border-right'])))),
               paddingBlock:knownBlock ? diff(sum(knownBlock,blockEdges),scalar(add(px(style['border-top']),px(style['border-bottom'])))) : null,
@@ -4228,7 +4270,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         if (over) diagnostics.push({ code: 'U_LAYOUT_GRID_SHRINK', severity: 'unknown', box: box.label, path: box.path, source: box.source, items: shrinking.map(item => item.box.label),
                           message: `${box.label}'s auto rows need more than its height here, and ${shrinking.map(item => item.box.label).join(', ')} ${shrinking.length > 1 ? 'are scroll containers' : 'is a scroll container'} (overflow not visible), whose minimum size is 0: the browser shrinks those rows below their content, which is not modeled`, ...ranges(over) });
                       }
-                      if (emit) obligation(contentBlock, rs.required, box, rs.region, 'E_LAYOUT_TRACKS', 'block', (box.contract?.overflowBlock ?? 'fit') === 'fit' && !scrolls(style, 'y'), () => explanation(sizeChain([...parents, { box, style }], 'block', { hostInset: options.hostBlockInset }), trackProperties('block').map(property => fact(box, style, property))));
+                      if (emit) pageFlowObligation(knownBlock ? own : { box }, contentOrigin, contentBlock, rs.required, rs.region, (box.contract?.overflowBlock ?? 'fit') === 'fit' && !scrolls(style, 'y'), () => explanation(sizeChain([...parents, { box, style }], 'block', { hostInset: options.hostBlockInset }), trackProperties('block').map(property => fact(box, style, property))));
                       let endings = [rs.region];
                       // align-content center/end (unstretched rows in a known height): the rows move by part of the free space.
                       // The free space is what the resolved rows leave (fr rows take it all, so they do not move; measured), not the

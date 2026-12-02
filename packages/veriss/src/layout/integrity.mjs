@@ -108,7 +108,8 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
         right: diff(right(parent), scalar(parent.borders.right)), bottom: diff(bottom(parent), scalar(parent.borders.bottom)) };
       for (const [axis, failed] of [
         ['inline', below(shared, child.origin.inline, box.left)], ['inline', below(shared, box.right, right(child))],
-        ['block', below(shared, child.origin.block, box.top)], ['block', below(shared, box.bottom, bottom(child))],
+        // (Past the block end of html or body (pageFlow) is the page scroll: the viewport scrolls to it.)
+        ['block', below(shared, child.origin.block, box.top)], ['block', parent.pageFlow ? null : below(shared, box.bottom, bottom(child))],
       ]) if (failed) { report(findings, 'E_LAYOUT_PROTRUSION', 'error', `${child.box.label} sticks out of its parent ${parent.box.label} on the ${axis} axis`, child, failed, { rule: 'container-protrusion', axis, parent: parent.path }); break; }
     }
   }

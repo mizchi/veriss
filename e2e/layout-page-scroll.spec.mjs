@@ -29,3 +29,25 @@ test('pageScroll and W_LAYOUT_SCROLLBAR_SHIFT agree with the browser\'s page wid
   }
   await browser.close();
 });
+
+// html, body { height: 100% } with a page longer than the viewport: body's box keeps the viewport's height and its
+// content passes it, and the viewport scrolls to the end of it (body's overflow goes to the viewport), in all three
+// browsers. The verifier reports the page scroll (pageScroll.overflows), not body's content spilling out of its box.
+// Under html { overflow: hidden } the rest cannot be scrolled to by the user, and the error stays.
+test('html, body { height: 100% } with a longer page scrolls the viewport to the end of body\'s content', async ({page}) => {
+  const html = '<html lang="en"><body><div class="w"><div class="long"></div></div></body></html>';
+  for (const extra of ['html,body{height:100%}', 'html{height:100%}', 'html{height:100%}body{height:600px}', 'html,body{height:100%}body{background:#eee}',
+    'html,body{height:100%}body{display:flex;flex-direction:column}', 'html,body{height:100%}html{overflow:hidden}']) {
+    const css = `*{margin:0}${extra}.long{height:900px}`;
+    await page.setViewportSize({width: 400, height: 600});
+    await page.setContent(`<!doctype html>${html.replace('<body>', `<head><style>${css}</style></head><body>`)}`);
+    const b = await page.evaluate(() => ({root: document.documentElement.getBoundingClientRect().height, end: document.querySelector('.long').getBoundingClientRect().bottom,
+      scrollHeight: document.documentElement.scrollHeight, userScrolls: getComputedStyle(document.documentElement).overflowY !== 'hidden'}));
+    expect(b.root, extra).toBeLessThan(b.end); // the content passes html's box (and body's)
+    expect(b.scrollHeight, extra).toBeGreaterThanOrEqual(b.end); // and the viewport scrolls to its end
+    const r = analyzeHTML(html, {name: 'P', css, viewport, integrity: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});
+    const errors = r.diagnostics.filter(d => d.severity === 'error').map(d => `${d.code} ${d.box}`);
+    if (b.userScrolls) expect(r.pageScroll?.overflows, extra).toBe(b.scrollHeight > 600); // (hidden shows no scrollbar)
+    expect(errors.length === 0, `${extra}: ${errors}`).toBe(b.userScrolls);
+  }
+});
