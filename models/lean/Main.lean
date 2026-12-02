@@ -20,6 +20,14 @@ def optLen (j : Json) (key : String) : Except String (Option Rat) :=
   | .ok (.num n) => pure (some (rat n))
   | .ok (.str "auto") | .ok .null | .error _ => pure none
   | .ok _ => throw s!"{key} is not a length"
+/-- Browsers treat a negative flex-basis, min-width or max-width as invalid. -/
+def nonneg (key : String) (r : Rat) : Except String Rat :=
+  if r < 0 then throw s!"negative {key}" else pure r
+/-- `max-width` has no `auto`: absent or null means none. -/
+def maxLen (j : Json) (key : String) : Except String (Option Rat) :=
+  match j.getObjVal? key with
+  | .ok (.str _) => throw s!"{key} must be a length or none"
+  | _ => do match ← optLen j key with | some r => some <$> nonneg key r | none => pure none
 def str (j : Json) (key default : String) : String := (j.getObjValAs? String key).toOption.getD default
 def arr (j : Json) (key : String) : Except String (Array Json) := j.getObjValAs? (Array Json) key
 
@@ -34,23 +42,56 @@ def lines (j : Json) (key : String) : Except String (Nat × Nat) := do
   let a ← j.getObjValAs? (Array Nat) key
   if h : a.size = 2 then pure (a[0], a[1]) else throw s!"{key} is not [a, b]"
 
+def edges (j : Json) (key : String) : Except String Edges :=
+  match j.getObjVal? key with
+  | .error _ | .ok .null => pure {}
+  | .ok v => do
+    let xs ← (← v.getArr?).toList.mapM fun x => match x with
+      | .num n => pure (rat n) | _ => throw s!"{key} is not a px length"
+    match xs with
+    | [t, r, b, l] =>
+      if t < 0 || r < 0 || b < 0 || l < 0 then throw s!"negative {key}" else pure { top := t, right := r, bottom := b, left := l }
+    | _ => throw s!"{key} is not [top, right, bottom, left]"
+
+def frame (j : Json) : Except String Frame := do
+  let sizing ← match str j "boxSizing" "content-box" with
+    | "content-box" => pure BoxSizing.contentBox | "border-box" => pure .borderBox | o => throw s!"box-sizing {o}"
+  pure { margin := ← edges j "margin", padding := ← edges j "padding", border := ← edges j "border", sizing }
+
+/-- An `auto` size with a non-stretch self alignment is fit-content sized (CSS Box Alignment §6.1–6.2, CSS Grid §10.3–10.4),
+which L1 does not measure; the Z3 reference rejects it the same way. -/
+def autoNeedsStretch (axis : String) (size : Option Rat) (how : Align) : Except String Unit :=
+  if size.isNone && how != .stretch then throw s!"{axis} auto with a non-stretch alignment sizes to content" else pure ()
+
 def grid (c : Json) : Except String Grid := do
   let columns ← (← arr c "columns").toList.mapM fun t =>
     match t.getObjVal? "px", t.getObjVal? "fr" with
     | .ok (.num n), _ => pure (Track.px (rat n)) | _, .ok (.num n) => pure (Track.fr (rat n)) | _, _ => throw "a column"
   let rows ← (← arr c "rows").toList.mapM fun t => num t "px"
   let items ← (← arr c "items").toList.mapM fun it => do
-    pure { column := ← lines it "column", row := ← lines it "row", width := ← optLen it "width", height := ← optLen it "height",
-           justify := ← align (str it "justify" "stretch"), align := ← align (str it "align" "stretch") : GridItem }
+    let width ← optLen it "width"
+    let height ← optLen it "height"
+    let justify ← align (str it "justify" "stretch")
+    let align ← align (str it "align" "stretch")
+    autoNeedsStretch "width" width justify
+    autoNeedsStretch "height" height align
+    pure { column := ← lines it "column", row := ← lines it "row", width, height, justify, align, frame := ← frame it : GridItem }
   pure { columns, rows, columnGap := ← num c "columnGap", rowGap := ← num c "rowGap", items }
 
 def flex (c : Json) : Except String Flex := do
+  let alignItems ← align (str c "alignItems" "stretch")
   let items ← (← arr c "items").toList.mapM fun it => do
     if (it.getObjVal? "text").isOk then throw "a text item (its width is an interval: the Z3 reference handles it)"
-    pure { basis := ← num it "basis", grow := ← num it "grow", shrink := ← num it "shrink" 1, min := ← num it "min",
-           height := ← optLen it "height", align := ← (match it.getObjValAs? String "align" with | .ok a => some <$> align a | .error _ => pure none) : FlexItem }
+    let height ← optLen it "height"
+    let itemAlign ← (match it.getObjValAs? String "align" with | .ok a => some <$> align a | .error _ => pure none)
+    autoNeedsStretch "height" height (itemAlign.getD alignItems)
+    pure { basis := ← nonneg "basis" (← num it "basis"), grow := ← num it "grow", shrink := ← num it "shrink" 1, min := ← nonneg "min" (← num it "min"), max := ← maxLen it "max",
+           height, align := itemAlign, frame := ← frame it : FlexItem }
+  let wrap ← match str c "wrap" "nowrap" with | "nowrap" => pure false | "wrap" => pure true | o => throw s!"flex-wrap {o}"
+  let alignContent ← match str c "alignContent" "stretch" with
+    | "stretch" | "normal" => pure AlignContent.stretch | "flex-start" | "start" => pure .flexStart | o => throw s!"align-content {o}"
   pure { height := ← num c "height", gap := ← num c "gap", justify := ← justify (str c "justify" "flex-start"),
-         alignItems := ← align (str c "alignItems" "stretch"), items }
+         alignItems, wrap, alignContent, items }
 
 def run (case : Json) : Json :=
   let result : Except String (List Box) := do

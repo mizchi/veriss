@@ -1,3 +1,4 @@
+import L1.Edges
 /-!
 # L1 Grid (docs/adr/0018-coordinate-subset.md)
 
@@ -62,6 +63,7 @@ structure GridItem where
   height : Option Rat
   justify : Align := .stretch
   align : Align := .stretch
+  frame : Frame := {}
 deriving Repr, Inhabited
 
 structure Grid where
@@ -87,21 +89,26 @@ def area (gap : Rat) (sizes : List Rat) (a b : Nat) : Rat × Rat :=
   let s := st.getD (a - 1) 0
   (s, st.getD (b - 2) 0 + sizes.getD (b - 2) 0 - s)
 
-/-- Self alignment in an area: the offset and size of an item, and whether it is inside L1. -/
-def place (start areaSize : Rat) (size : Option Rat) (how : Align) : Rat × Rat × Bool :=
-  match size, how with
-  | none, _ => (start, areaSize, true)          -- auto: stretched (auto with another alignment is outside L1)
-  | some s, .center => (start + (areaSize - s) / 2, s, decide (s ≤ areaSize))
-  | some s, .end => (start + areaSize - s, s, decide (s ≤ areaSize))
-  | some s, _ => (start, s, true)
+/-- Self alignment on one axis (CSS Box Alignment §6.1 justify-self, §6.2 align-self; CSS Grid §10.3–10.4): the border box's offset and size in the area
+`start`/`areaSize`, with margins `m0`/`m1` and padding + border `pb`, and whether the position is inside L1. `auto`
+stretches the margin box to the area, and the border box never goes below padding + border. A specified size is
+placed by its margin box. `auto` with an alignment other than stretch is outside L1 (it is sized to content);
+Main.lean rejects it. center / end of a margin box larger than the area are outside L1 (not measured yet). -/
+def place (start areaSize m0 m1 pb : Rat) (border : Option Rat) (how : Align) : Rat × Rat × Bool :=
+  match border, how with
+  | none, _ => (start + m0, max pb (areaSize - m0 - m1), true)
+  | some s, .center => (start + m0 + (areaSize - (m0 + s + m1)) / 2, s, decide (m0 + s + m1 ≤ areaSize))
+  | some s, .end => (start + areaSize - m1 - s, s, decide (m0 + s + m1 ≤ areaSize))
+  | some s, _ => (start + m0, s, true)
 
 def Grid.layout (g : Grid) (W : Rat) : List Box :=
   let cols := L1.columns W g.columnGap g.columns
   g.items.map fun it =>
+    let f := it.frame
     let (ax, aw) := area g.columnGap cols it.column.1 it.column.2
     let (ay, ah) := area g.rowGap g.rows it.row.1 it.row.2
-    let (x, w, okx) := place ax aw it.width it.justify
-    let (y, h, oky) := place ay ah it.height it.align
+    let (x, w, okx) := place ax aw f.margin.left f.margin.right f.pbX (it.width.map (f.borderOf f.pbX)) it.justify
+    let (y, h, oky) := place ay ah f.margin.top f.margin.bottom f.pbY (it.height.map (f.borderOf f.pbY)) it.align
     { x, y, w, h, ok := okx && oky }
 
 end L1
