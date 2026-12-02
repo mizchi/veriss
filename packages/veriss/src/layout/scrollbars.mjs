@@ -24,10 +24,10 @@ export function scrollbarFrames(style,profile,viewport=false) {
   const inlineSize=width==='thin' ? profile.thinInlineSize : profile.inlineSize;
   const blockSize=width==='thin' ? profile.thinBlockSize : profile.blockSize;
   if (inlineSize===undefined || blockSize===undefined) throw Object.assign(new Error('Thin scrollbar metrics are missing from the declared profile'),{code:'U_LAYOUT_SCROLLBAR'});
-  // The custom thicknesses (the element's own, and body's for the viewport in Chromium) besides the profile's: a
-  // browser that does not draw it (Firefox, or with scrollbar-color set) uses the profile's.
-  const customs=width==='auto' ? [customOf(style),viewport ? customOf(style.$wsbBody) : null].filter(Boolean) : [];
-  const inlines=[...new Set([inlineSize,...customs.map(c=>c.inline)])],blocks=[...new Set([blockSize,...customs.map(c=>c.block)])];
+  // A browser that draws ::-webkit-scrollbar (the profile's $customScrollbar case, analyze.mjs): the custom thickness
+  // where the element has one (and body's for the viewport, which Chromium reads too); otherwise the profile's.
+  const customs=profile.$customScrollbar && width==='auto' ? [customOf(style),viewport ? customOf(style.$wsbBody) : null].filter(Boolean) : [];
+  const inlines=customs.length ? [...new Set(customs.map(c=>c.inline))] : [inlineSize],blocks=customs.length ? [...new Set(customs.map(c=>c.block))] : [blockSize];
   const inlineShows=y==='scroll' || y==='auto' || stable && y==='hidden',blockShows=['auto','scroll'].includes(x);
   for (const [sizes,shows,axis,property] of [[inlines,inlineShows,'vertical','width'],[blocks,blockShows,'horizontal','height']])
     if (shows && sizes.includes('unknown')) throw Object.assign(new Error(`A ::-webkit-scrollbar rule applies here with no px ${property}: the ${axis} scrollbar Chromium and Safari draw for it is as thick as the platform's own, which is not known; give ::-webkit-scrollbar a ${property} in px (0 or display: none hides it)`),{code:'U_LAYOUT_SCROLLBAR'});

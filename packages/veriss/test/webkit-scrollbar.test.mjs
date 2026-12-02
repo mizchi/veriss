@@ -2,8 +2,9 @@
 // is only the scrollbar's thickness. Chromium and WebKit draw a custom scrollbar (always classic, even on an overlay
 // platform) as thick as the bare ::-webkit-scrollbar's width (vertical bar) and height (horizontal bar), 0 with
 // display: none; Firefox ignores ::-webkit-scrollbar (and Chromium / WebKit do where scrollbar-width or scrollbar-color
-// is set). So a scroll container with such a rule is checked with both thicknesses: the declared profile's and the
-// custom one. A thickness that is not a px length is Unknown (U_LAYOUT_SCROLLBAR) on that scroll container only, and
+// is set). So each declared scrollbar profile is also checked as a browser that draws it (the case
+// "<name>+webkit-scrollbar"): the profile's thickness in one case, the custom one in the other. A thickness that is not
+// a px length is Unknown (U_LAYOUT_SCROLLBAR) on that scroll container only, and
 // the scrollbar parts (-thumb, -track, …) only paint. Measured in Chromium and WebKit with classic scrollbars.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,6 +26,9 @@ test('a px width on ::-webkit-scrollbar: the scroll container is checked with th
   assert.equal(r.status, 'verified');
   assert.deepEqual(widths(r), [0, 10]);
   assert.deepEqual(widths(run('.a::-webkit-scrollbar{width:10px}', {scrollbars: [classic]})), [10, 15]);
+  // Each profile is also a case of its own for the browsers that draw it: the rows say which.
+  assert.deepEqual([...new Set(r.scrollbars.filter(s => s.box === '.a').map(s => `${s.scrollbarProfile}:${s.inlineSize}`))].sort(), ['overlay+webkit-scrollbar:10', 'overlay:0']);
+  assert.deepEqual(r.scope.scrollbarProfiles.map(p => p.name), ['overlay']);
 });
 
 test('display: none or width: 0 hides it in Chromium and WebKit (0 besides the profile width)', () => {
@@ -52,6 +56,7 @@ test('a thickness that is not a px length is Unknown on that scroll container on
   assert.deepEqual(unknown(run('.a::-webkit-scrollbar{width:10px}')), []);
   assert.deepEqual(unknown(run('.a{overflow-x:auto}.a::-webkit-scrollbar{width:10px}')).map(u => u.split(' ')[0]), ['U_LAYOUT_SCROLLBAR']);
   assert.deepEqual(unknown(run('.a{overflow-x:scroll;overflow-y:hidden}.a::-webkit-scrollbar{width:10px}')).map(u => u.split(' ')[0]), ['U_LAYOUT_SCROLLBAR']);
+  assert.deepEqual(unknown(run('.a{overflow-x:auto}.a::-webkit-scrollbar{width:10px;height:6px}')), []);
   const both = run('.a{overflow-x:scroll;overflow-y:hidden}.a::-webkit-scrollbar{width:10px;height:6px}');
   assert.deepEqual(unknown(both), []);
   assert.deepEqual([...new Set(both.scrollbars.filter(s => s.box === '.a').map(s => s.blockSize))].sort(), [0, 6]);
