@@ -40,13 +40,14 @@ npm install -D veriss-vue       # npx veriss-vue --viewport 320-1280 src/**/*.vu
 ```
 
 The checkers' options and output are [docs/component-lint.md](docs/component-lint.md)'s; the exit status is 1 when any
-error is reported.
+error is reported. What changed between versions, and what to adjust when upgrading, is in [CHANGELOG.md](CHANGELOG.md).
 
 [vlmkit](https://github.com/mizchi/vlmkit) runs it on rendered pages: `vlmkit check css <page>` hands veriss the DOM after the page's scripts ran and every stylesheet the page loaded.
 
 ## Use from git
 
-For an unreleased commit, or an adapter, depend on a package directory with pnpm:
+For an unreleased commit, or `veriss-vue` until it is on npm, depend on a package directory with pnpm
+(`path:packages/vue-adapter` for `veriss-vue`):
 
 ```json
 { "dependencies": { "veriss": "github:mizchi/veriss#<commit>&path:packages/veriss" } }
