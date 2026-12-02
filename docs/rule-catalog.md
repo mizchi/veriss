@@ -169,6 +169,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 
 | コード | 検出すること | 判定 |
 |---|---|---|
+| `E_SVG_BOUNDS` / `U_SVG_BOUNDS` | インラインSVGの塗り・線が指定矩形を越える。省略時は各viewBox | 一部（HTMLの `inlineSVG` オプション。複雑な描画はUnknown） |
 | `E_LAYOUT_IMAGE_UNRESERVED` / `E_LAYOUT_IMAGE_RATIO` | 幅・高さ(か aspect-ratio)のない画像、ファイルと違う縦横比 | 検査可(ファイルの大きさは `images` で渡す) |
 | `W_LAYOUT_IMAGE_DISTORTED` / `W_LAYOUT_IMAGE_UPSCALED` / `W_LAYOUT_MEDIA_NO_MAX` | 引き伸ばされる画像・canvas(F71)、ファイルより大きく描く画像、`max-width` のない画像 | 検査可 |
 | `W_LAYOUT_SIZES_MISSING` / `W_LAYOUT_SIZES_SMALL` / `W_LAYOUT_SOURCE_SHADOWED` | `sizes` のない srcset、実際の幅より小さい `sizes`、順番で負ける `<source>` | 一部(動的な srcset・media は Unknown) |
@@ -234,6 +235,7 @@ css-lint は `--images <file.json>`)で渡す。`images` にないファイル�
 
 | コード | 検出すること | 判定 |
 |---|---|---|
+| `E_A11Y_SVG_NAME` / `E_A11Y_SVG_HIDDEN_FOCUS` | 情報を伝えるSVGに名前がない、またはaria-hidden内にTabで届く要素がある | 一部（HTMLの `inlineSVG` オプション。複雑な名前や操作はUnknown） |
 | `E_A11Y_NAME` / `E_A11Y_ICON_NAME` / `E_A11Y_LABEL_IN_NAME` / `W_A11Y_GENERATED_NAME` / `W_A11Y_TITLE_ONLY` | 名前のない部品、アイコンフォントだけの名前、見える文字を含まない名前 | 一部(動的な名前は `U_A11Y_NAME`) |
 | `E_A11Y_LABEL` / `E_A11Y_LABEL_FOR` / `W_A11Y_PLACEHOLDER_LABEL` / `W_A11Y_LABEL_POINTER` / `W_A11Y_FIELDSET_NAME` / `W_A11Y_RADIO_GROUP` / `W_A11Y_FORM_SUBMIT` / `W_A11Y_ERROR_HIDDEN` / `W_A11Y_INVALID_NO_MESSAGE` | label のない欄、placeholder だけの label、まとまっていないラジオ、送信ボタンのないフォーム、出ないエラー | 一部(動的な for・name は Unknown) |
 | `E_A11Y_IMAGE_ALT` / `E_A11Y_INPUT_IMAGE_ALT` / `W_A11Y_REDUNDANT_ALT` / `E_A11Y_VIDEO_CAPTION` / `E_A11Y_FRAME_TITLE` / `W_A11Y_AUTOPLAY_AUDIO` / `W_A11Y_ISMAP` | alt・字幕・iframe の title、音の出る自動再生 | 一部(動的な alt・track は Unknown) |

@@ -4,10 +4,28 @@ import {restructuredDetail,paragraphContent,flowOnly} from './rules/html-structu
 export {phrasingTags} from './tree.mjs';
 import {Parser} from 'parse5';
 import {analyzeInput} from './analyze.mjs';
+import {analyzeInlineSVG} from './inline-svg.mjs';
+export {analyzeInlineSVG};
 
 /** A deliberately small static-HTML adapter, with no DOM or browser dependency. */
 export function analyzeHTML(html,options) {
   const {tree,diagnostics}=htmlBoxTree(html);
+  if (options && Object.hasOwn(options,'inlineSVG')) {
+    const {inlineSVG,...layout}=options;
+    if (inlineSVG !== false && inlineSVG !== undefined) {
+      if (inlineSVG !== true && (!inlineSVG || typeof inlineSVG !== 'object' || Array.isArray(inlineSVG) || Object.keys(inlineSVG).some(k=>k!=='bounds')))
+        throw TypeError('Invalid inlineSVG contract');
+      const css=[...(layout.reset ?? []).map(r=>r.css),layout.css].join('\n');
+      const svg=analyzeInlineSVG(html,{...(inlineSVG===true ? {} : inlineSVG),css});
+      if (svg.checked && layout.ancestors?.length) {
+        svg.status='unknown';
+        // The HTML source alone cannot resolve inherited SVG paint, ID references or hidden ancestors.
+        svg.diagnostics=[{code:'U_SVG_CONTEXT',severity:'unknown',message:'Supply the containing HTML to check SVGs in an external ancestor context.'}];
+      }
+      return {...analyzeInput(tree,layout,[...diagnostics,...svg.diagnostics]),inlineSVG:svg};
+    }
+    return analyzeInput(tree,layout,diagnostics);
+  }
   return analyzeInput(tree,options,diagnostics);
 }
 

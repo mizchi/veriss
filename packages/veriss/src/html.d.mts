@@ -1,6 +1,14 @@
-import type {LayoutOptions,LayoutSummary} from './layout-contracts.d.ts';
+import type {LayoutOptions,LayoutSummary,LayoutDiagnostic} from './layout-contracts.d.ts';
 /** One HTML fragment root and an explicit complete author stylesheet. */
-export function analyzeHTML(html:string,options:LayoutOptions):LayoutSummary;
+export interface SVGRange {x:number; y:number; width:number; height:number}
+export interface InlineSVGReport {
+  status:'verified'|'violated'|'unknown';
+  checked:number;
+  diagnostics:(LayoutDiagnostic & {bounds?:SVGRange; actual?:SVGRange})[];
+}
+/** Analyze the outer inline SVG images in closed HTML and CSS; defaults to each SVG's viewBox. */
+export function analyzeInlineSVG(html:string,options?:{bounds?:SVGRange;css?:string}):InlineSVGReport;
+export function analyzeHTML(html:string,options:LayoutOptions & {inlineSVG?:boolean|{bounds?:SVGRange}}):LayoutSummary & {inlineSVG?:InlineSVGReport};
 /** A W_HTML_RESTRUCTURED warning: where the HTML parser builds another tree than the markup writes. */
 export interface HTMLRestructuring {
   code:'W_HTML_RESTRUCTURED'; severity:'warning'; box:string; path:string; tag:string; rule:'html-structure';
