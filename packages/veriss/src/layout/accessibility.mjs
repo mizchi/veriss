@@ -8,6 +8,7 @@
 //   text-contrast    → E_A11Y_CONTRAST          WCAG 2.2 SC 1.4.3 (AA) or 1.4.6 (AAA)
 //   occluded-target  → E_A11Y_OCCLUDED          a box painted later, hit-testable, covers part of a target
 //   invisible-blocker → E_A11Y_INVISIBLE_BLOCKER a box that paints nothing is the top hit-test target over a control that shows (replaces E_A11Y_OCCLUDED for the pair)
+//   occluded-target / invisible-blocker on an iframe → U_A11Y_FRAME_OCCLUDED / U_A11Y_FRAME_INVISIBLE_BLOCKER (its content is not analysed)
 //   click-trap       → E_A11Y_CLICK_TRAP / U_A11Y_CLICK_TRAP  a layer covers page controls for good and has no control that shows and can be operated (Unknown: it shows a frame)
 //   target-overlap   → E_A11Y_TARGET_OVERLAP    two interactive targets intersect
 //   visual-order     → W_A11Y_ORDER             a later sibling is placed visually before an earlier one (SC 1.3.2)
@@ -230,7 +231,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // `region` keeps the exact constraints: a 2-D region (e.g. width > height) is not the product of its two ranges.
   const push = (list, code, severity, message, row, region, extra) => list.push({ code, severity, message, box: row.box.label, path: row.path, source: row.box.source, ...ranges(region), ...(block ? { regionConstraints: serialize(region).constraints } : {}), witness: witness(region), ...extra });
   // Covered, hidden behind or under a bar: outside an open aria-modal dialog that is the intent (see `modals`).
-  const coverCodes = new Set(['E_A11Y_OCCLUDED', 'E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_FOCUS_OBSCURED', 'E_A11Y_FOCUS_SCROLLED_UNDER', 'E_A11Y_FIXED_HIDES', 'E_A11Y_FIXED_HIDES_PART']);
+  const coverCodes = new Set(['E_A11Y_OCCLUDED', 'E_A11Y_INVISIBLE_BLOCKER', 'U_A11Y_FRAME_OCCLUDED', 'U_A11Y_FRAME_INVISIBLE_BLOCKER', 'E_A11Y_FOCUS_OBSCURED', 'E_A11Y_FOCUS_SCROLLED_UNDER', 'E_A11Y_FIXED_HIDES', 'E_A11Y_FIXED_HIDES_PART']);
   const report = (list, code, severity, message, row, region, extra) => { for (const piece of coverCodes.has(code) && row.path ? outsideModals(row, region) : [region]) push(list, code, severity, message, row, piece, extra); };
   const visible = row => row.paint.visibility === 'visible';
   // Interactive: buttons, links with href (or a dynamic one), and form fields (not type=hidden or disabled-hidden).
@@ -431,6 +432,13 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     let r = atMost(region, outer.origin.inline, inner.origin.inline); r = atMost(r, right(inner), right(outer));
     r = atMost(r, outer.origin.block, inner.origin.block); return atMost(r, bottom(inner), bottom(outer));
   };
+  // A frame (iframe) is interactive content: the user scrolls, taps and types inside it, so a box that takes the pointer
+  // painted over part of it hides and blocks that part, as for a control. Its content is not analysed (the covered part
+  // may be blank), so the pair is Unknown (U_A11Y_FRAME_OCCLUDED, U_A11Y_FRAME_INVISIBLE_BLOCKER), as the click trap is
+  // where the way out may be inside a frame. Not a target: a frame that takes no pointer (pointer-events: none), that
+  // shows nothing (opacity 0: it is an invisible box, not content the user sees), or that is declared decorative
+  // (aria-hidden and tabindex=-1). It is no page control for the click trap (only controls feed coverPairs).
+  const frameTarget = row => row.box.tag === 'iframe' && !row.box.pseudo && row.paint.pointerEvents !== 'none' && !invisible(row) && !(hiddenFrom(row.path) && row.box.tabIndex === -1);
   const targets = placed.filter(row => interactive(row) && visible(row) && !inertAt(row) && !userScrolled(row));
   // inert-shown: an inert control that nothing paints over looks clickable, but takes no click: the click
   // reaches whatever is under it. (An inert page behind a modal's backdrop is covered there, and not reported.)
@@ -501,11 +509,15 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   const hitTargets = new Set(targets);
   // occluded-target and invisible-blocker: every located box (inside an overflow: clip box too, and at scroll offset 0
   // inside a scroll container), each cover counted only where both are under the pointer (visibleOverlap).
-  for (const target of occlusionRows.filter(row => (interactive(row) || looksClickable(row)) && visible(row) && !inertAt(row))) {
+  for (const target of occlusionRows.filter(row => (interactive(row) || looksClickable(row) || frameTarget(row)) && visible(row) && !inertAt(row))) {
     const own = layer(target);
+    const isFrame = !interactive(target) && frameTarget(target);
     // A box that only looks clickable is named so in the finding (its click handler is not in the tree).
-    const look = interactive(target) ? {} : { clickLook: true };
-    const lookNote = interactive(target) ? '' : ` (${target.box.label} has cursor: pointer, so it is taken to handle clicks)`;
+    const look = interactive(target) ? {} : isFrame ? { frame: true } : { clickLook: true };
+    const lookNote = interactive(target) ? '' : isFrame ? ` (${target.box.label} is a frame, whose content is not analysed: the covered part may be blank)` : ` (${target.box.label} has cursor: pointer, so it is taken to handle clicks)`;
+    // The codes: a frame's pairs are Unknown.
+    const [occludedCode, blockerCode, list] = isFrame ? ['U_A11Y_FRAME_OCCLUDED', 'U_A11Y_FRAME_INVISIBLE_BLOCKER', unknowns] : ['E_A11Y_OCCLUDED', 'E_A11Y_INVISIBLE_BLOCKER', findings];
+    const severity = isFrame ? 'unknown' : 'error';
     // Every cover counts where it covers: one cover's region is not another's (the first found used to end the
     // search, which lost the region where only a later cover overlaps; found by the occlusion fuzz).
     let reported = [];
@@ -519,7 +531,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
         if (pieces === null) { report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', `${cover.box.label} may cover ${target.box.label}, but a box that clips one of them has no known position (it is inside a scroll container): whether it covers it is not checked`, target, overlap(target, cover), { rule: 'occluded-target', cover: cover.path }); return []; }
         // A box that only looks clickable is not covered where a control (or another box that looks clickable) lies
         // inside it: that is a control placed on the surface. Any other cover (a frame, a picture) still takes its clicks.
-        const placedOn = look.clickLook && (inControl(cover) || looksClickable(cover));
+        // On a frame, likewise (an ad slot's close button on its frame's corner), unless the control is fixed: it follows
+        // the viewport, not the frame (a page's settings button over a preview frame at narrow widths).
+        const placedOn = (look.clickLook || (look.frame && !inFixed(cover))) && (inControl(cover) || looksClickable(cover));
         return pieces.flatMap(region => { if (!placedOn) return [region]; const inside = within(target, cover, region); return inside ? subtract(region, inside) : [region]; }).map(region => ({ cover, region }));
       });
     // (The click-trap rule reads the pairs of the hit-testable boxes: not those a user scrolls, at scroll offset 0.)
@@ -543,7 +557,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
         for (const piece of parts) {
           const over = [...new Set(covers.filter(c => intersect(c.region, piece)).map(c => c.cover))];
           const top = topmost(over);
-          if (!ownStretch(top, target) && !unplacedPaint(top)) { report(findings, 'E_A11Y_INVISIBLE_BLOCKER', 'error', blockerMessage(target, top) + lookNote, target, piece, { rule: 'invisible-blocker', cover: top.path, why: paintsNothing(top), ...look }); continue; }
+          if (!ownStretch(top, target) && !unplacedPaint(top)) { report(list, blockerCode, severity, blockerMessage(target, top) + lookNote, target, piece, { rule: 'invisible-blocker', cover: top.path, why: paintsNothing(top), ...look }); continue; }
           occluded.push(piece);
         }
         for (const piece of occluded) {
@@ -551,7 +565,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
           const others = [...new Set(covers.filter(c => c.cover !== cover && intersect(c.region, piece)).map(c => c.cover))];
           const also = others.length ? `; ${others.map(c => c.box.label).join(', ')} ${others.length > 1 ? 'are' : 'is'} over it there too` : '';
           const still = stillPage && inFixed(cover) && !inFixed(target) ? `; ${stillWhy}, so scrolling cannot free it` : '';
-          report(findings, 'E_A11Y_OCCLUDED', 'error', occludedMessage(target, cover) + also + still + lookNote, target, piece, { rule: 'occluded-target', cover: cover.path, ...(others.length ? { alsoCoveredBy: others.map(c => c.path) } : {}), ...look });
+          report(list, occludedCode, severity, occludedMessage(target, cover) + also + still + lookNote, target, piece, { rule: 'occluded-target', cover: cover.path, ...(others.length ? { alsoCoveredBy: others.map(c => c.path) } : {}), ...look });
         }
       }
       reported.push(region);
@@ -563,7 +577,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // it at the initial scroll offset (judged from there in the engine), and the Unknown stays for the other offsets.
   {
     const byScroller = new Map();
-    for (const target of everything.filter(row => !at(row) && row.block && interactive(row) && visible(row) && !inertAt(row) && !hiddenFrom(row.path))) {
+    // (A frame too: covered at the initial scroll offset, it is U_A11Y_FRAME_OCCLUDED from the scroll-zero layout.)
+    for (const target of everything.filter(row => !at(row) && row.block && ((interactive(row) && !hiddenFrom(row.path)) || frameTarget(row)) && visible(row) && !inertAt(row))) {
       for (const { s, region } of unlocatedScrollers(target)) {
         if (!byScroller.has(s.path)) byScroller.set(s.path, { s, targets: [] });
         byScroller.get(s.path).targets.push({ ...target, region });
