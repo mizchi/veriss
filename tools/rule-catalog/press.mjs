@@ -7,18 +7,19 @@ import {verifyMotion} from './signal-motion.mjs';
 export async function buildPress(dir, examples) {
   const source = join(examples, 'press');
   const out = join(dir, 'press');
-  const require = createRequire(join(examples, 'package.json'));
-  const {compile} = require('svelte/compiler');
-  const {build} = require('esbuild');
   const read = file => readFileSync(join(source, file), 'utf8');
   const controls = checkControls(read('PrintAction.svelte'));
   if (controls.status !== 'verified') {
     const issues = controls.states.flatMap(({choices, report}) => report.diagnostics.slice(0, 1)
       .map(d => JSON.stringify(choices) + ' ' + d.code + ' ' + d.message));
-    throw Error('PrintAction ' + controls.status + ': ' + [...issues, ...controls.unknowns.map(u => u.message)].join('\n'));
+    const errors = (controls.compileErrors ?? []).map(e => e.line + ':' + e.column + ' ' + e.code + ' ' + e.message);
+    throw Error('PrintAction ' + controls.status + ': ' + [...errors, ...issues, ...controls.unknowns.map(u => u.message)].join('\n'));
   }
   const css = read('studio.css'), frames = read('frames.css');
   const times = new Map([['screen', new Set(['screen 420ms ease-out both'])], ['pass', new Set(['pass 320ms ease-out both'])]]);
+  const require = createRequire(join(examples, 'package.json'));
+  const {compile} = require('svelte/compiler');
+  const {build} = require('esbuild');
   const styles = new Map();
   const bundle = await build({
     entryPoints: [join(source, 'main.mjs')], outfile: join(out, 'app.mjs'),
