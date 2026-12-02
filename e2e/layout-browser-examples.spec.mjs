@@ -512,3 +512,215 @@ test('layout diff reproduces the exact change range and both repairs from the Pa
   await expect.poll(() => rect(1)).toEqual(await rect(0));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('Prism Press switches all plates and inks, stores proofs and samples stable controls', async ({page}) => {
+  test.slow();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  for (const width of [320, 760, 1280]) {
+    await page.setViewportSize({width, height: 900});
+    await page.goto(url + 'examples/press/');
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    const names = await page.locator('[data-plate="orbit"]').evaluate(async el => {
+      el.click();
+      await Promise.resolve();
+      return document.querySelector('.impression').getAnimations({subtree:true}).map(a => a.animationName).sort();
+    });
+    expect(names).toEqual(['pass', 'screen']);
+    const snapshots = new Set();
+    const destinations = {orbit: '灯台', fold: '劇場', echo: '天文台'};
+    for (const plate of ['orbit', 'fold', 'echo']) {
+      await page.locator('[data-plate="' + plate + '"]').evaluate(el => el.click());
+      await expect(page.locator('.sign[aria-pressed=true] .terminus')).toHaveText(destinations[plate]);
+      await expect(page.locator('.stops li').last()).toContainText(destinations[plate]);
+      for (const ink of ['cobalt', 'plum', 'pine']) {
+        const select = page.locator('[data-ink="' + ink + '"]');
+        await select.evaluate(el => el.click());
+        await expect(select).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('[data-drift]')).toHaveText('0 px');
+        snapshots.add(await page.locator('canvas').evaluate(canvas => {
+          const bytes = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          let hash = 0;
+          for (let i = 0; i < bytes.length; i += 64) hash = (hash * 31 + bytes[i]) | 0;
+          return hash;
+        }));
+      }
+    }
+    expect(snapshots.size).toBe(9);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const cls = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
+    await expect(page.locator('[data-cls]')).toHaveText(cls ? '0.0000' : '未対応');
+  }
+  const print = page.locator('[data-anchor="print"]');
+  async function checkLabel() {
+    const box = await print.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return {width: range.getBoundingClientRect().width, lines: range.getClientRects().length, height: el.getBoundingClientRect().height};
+    });
+    expect(box.width).toBeLessThanOrEqual(184);
+    expect(box.lines).toBe(1);
+    expect(box.height).toBe(52);
+  }
+  await checkLabel();
+  await print.click();
+  await expect(print).toBeDisabled();
+  await checkLabel();
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  await page.reload();
+  const proof = page.getByRole('button', {name: '丘陵便・Pine の見本を開く'});
+  await proof.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-plate="echo"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-ink="pine"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(print).toBeDisabled();
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  expect(errors).toEqual([]);
+});
+
+test('Prism Press detects a moving control and honors reduced motion', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto(url + 'examples/press/');
+  await page.addStyleTag({content: '.plate[data-plate="fold"][aria-pressed="true"]{transform:translateX(12px)}'});
+  await page.locator('[data-plate="fold"]').click();
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+  expect(await page.locator('.impression').evaluate(el => el.getAnimations({subtree:true}).length)).toBe(0);
+  await page.locator('.inspection-scope summary').click();
+  await expect(page.locator('[data-drift-target]')).toHaveText('fold');
+  await page.getByRole('button', {name: /反例を試す/}).click();
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+  await expect(page.locator('[data-drift-target]')).toHaveText('print');
+  await page.getByRole('button', {name: /元に戻す/}).click();
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+});
+
+test('Prism Press identifies native CLS sources for a delayed print-command shift', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await page.goto(url + 'examples/press/');
+  const supported = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
+  await page.locator('.inspection-scope').evaluate(el => { el.open = true; });
+  await page.locator('.experiment').evaluate(el => el.click());
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+  if (supported) {
+    await expect(page.locator('[data-shift-source]')).toContainText('#print-command');
+    expect(Number(await page.locator('[data-cls]').textContent())).toBeGreaterThan(0);
+  } else {
+    await expect(page.locator('[data-cls]')).toHaveText('未対応');
+    await expect(page.locator('[data-shift-source]')).toHaveCount(0);
+  }
+});
+
+test('Prism Press prints the selected delivery itinerary and outlines measured displacement', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto(url + 'examples/press/');
+  const map = page.getByRole('figure', {name: '配達経路票'});
+  await expect(map).toBeVisible();
+  await page.locator('[data-plate=fold]').click();
+  await expect(map.getByRole('heading')).toHaveText('劇場へ台本を届ける');
+  await expect(map.getByRole('listitem')).toHaveText([/印刷所.*22:10/, /中央広場.*22:15/, /劇場.*22:24/]);
+  const print = page.locator('[data-anchor=print]');
+  const experiment = page.getByRole('button', {name: /反例を試す/});
+  // Clicking the experiment may scroll the page between the two samples.
+  const documentBox = locator => locator.evaluate(node => {
+    const {left, top, width, height} = node.getBoundingClientRect();
+    return {x: left + scrollX, y: top + scrollY, width, height};
+  });
+  const before = await documentBox(print);
+  await experiment.click();
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+  const after = await documentBox(print);
+  expect(after.x - before.x).toBe(12);
+  expect(await documentBox(page.locator('[data-outline=before]'))).toEqual(before);
+  expect(await documentBox(page.locator('[data-outline=after]'))).toEqual(after);
+  await page.setViewportSize({width: 320, height: 820});
+  await expect(page.locator('[data-outline]')).toHaveCount(0);
+  await expect(page.locator('[data-drift]')).toHaveText('未計測');
+  await page.getByRole('button', {name: /元に戻す/}).click();
+  await expect(page.locator('[data-drift]')).toHaveText('12 px');
+  await page.locator('[data-ink=plum]').click();
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  await expect(page.locator('[data-outline]')).toHaveCount(0);
+  await print.click();
+  await expect(page.getByRole('button', {name: '劇場便・Plum の見本を開く'})).toBeEnabled();
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+});
+
+test('Prism Press destination signs and time punches drive the map and saved tickets', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto(url + 'examples/press/');
+  const map = page.getByRole('figure', {name: '配達経路票'});
+  await map.getByRole('button', {name: '劇場便を選ぶ'}).click();
+  const midpoint = map.getByRole('button', {name: /22:15.*中央広場/});
+  await midpoint.focus();
+  await page.keyboard.press('Enter');
+  await expect(midpoint).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-dispatch-status]')).toContainText('中央広場');
+  await expect(page.locator('[data-courier]')).toHaveAttribute('data-vertex', '3');
+  await expect(page.locator('[data-punch][data-visited=true]')).toHaveCount(2);
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  await map.getByRole('button', {name: /22:24.*劇場/}).click();
+  await expect(page.locator('[data-dispatch-status]')).toContainText('配達済');
+  await page.locator('[data-anchor=print]').click();
+  await page.reload();
+  await page.getByRole('button', {name: /劇場便・Cobalt の見本を開く/}).click();
+  await expect(page.locator('[data-courier]')).toHaveAttribute('data-vertex', '8');
+  await expect(page.locator('[data-punch][data-visited=true]')).toHaveCount(3);
+  await expect(page.locator('[data-anchor=print]')).toBeDisabled();
+  await map.getByRole('button', {name: '港湾便を選ぶ'}).click();
+  await expect(page.locator('[data-courier]')).toHaveAttribute('data-vertex', '0');
+});
+
+test('Prism Press interrupts a trip, restores a legacy ink and finishes on the new route', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('veriss.prism-press.proofs.v1', '{"fold":"plum"}'));
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.goto(url + 'examples/press/');
+  await page.getByRole('button', {name: '劇場便・Plum の見本を開く'}).click();
+  await expect(page.locator('.clock')).toHaveText('22:10');
+  await page.locator('[data-punch="2"]').evaluate(el => el.click());
+  await expect(page.locator('.stamp')).toHaveText('配達中');
+  await page.locator('[data-punch="1"]').evaluate(el => el.click());
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  await expect(page.locator('.clock')).toHaveText('22:15');
+  await expect(page.locator('[data-courier]')).toHaveAttribute('data-vertex', '3');
+  await page.locator('[data-punch="2"]').evaluate(el => el.click());
+  await page.locator('[data-plate=echo]').evaluate(el => el.click());
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  await expect(page.locator('[data-courier]')).toHaveAttribute('data-vertex', '0');
+  await expect(page.locator('.clock')).toHaveText('22:10');
+});
+
+test('Prism Press map postmarks deliver each route and stay in sync with the paper punches', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto(url + 'examples/press/');
+  const marks = page.getByRole('group', {name: '地図の消印'});
+  const ticket = page.getByRole('list').getByRole('button');
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({width, height: 900});
+    for (const [route, via, end, time] of [
+      ['港湾便', '水門', '灯台', '22:28'], ['劇場便', '中央広場', '劇場', '22:24'], ['丘陵便', '東橋', '天文台', '22:31'],
+    ]) {
+      await page.getByRole('button', {name: route + 'を選ぶ'}).click();
+      await expect(marks.getByRole('button')).toHaveCount(2);
+      const waypoint = marks.getByRole('button', {name: via + 'の消印を押す'});
+      const destination = marks.getByRole('button', {name: end + 'の到着印を押す'});
+      await expect(waypoint).toHaveAttribute('data-next', 'true');
+      await waypoint.click();
+      await expect(destination).toHaveAttribute('data-next', 'true');
+      await expect(ticket.nth(1)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('[data-dispatch-status]')).toHaveText(via + ' · 通過済');
+      await destination.click();
+      await expect(page.locator('.clock')).toHaveText(time);
+      await expect(page.locator('[data-dispatch-status]')).toHaveText(end + ' · 配達済');
+      await expect(page.locator('[data-drift]')).toHaveText('0 px');
+      await ticket.first().click();
+      await expect(destination).toHaveAttribute('aria-pressed', 'false');
+      await waypoint.focus();
+      await page.keyboard.press('Space');
+      await expect(waypoint).toHaveAttribute('aria-pressed', 'true');
+      await expect(ticket.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    }
+  }
+  const supportsCLS = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
+  await expect(page.locator('[data-cls]')).toHaveText(supportsCLS ? '0.0000' : '未対応');
+});

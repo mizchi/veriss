@@ -1344,7 +1344,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // minimum" for each unfrozen item; violators freeze at their minimum and the
   // rest is redistributed. Frozen items never thaw, so it ends within
   // items+1 rounds. Returns outer sizes and the remaining free space.
-  function resolveFlexLine(region, available, items, gap) {
+  function resolveFlexLine(region, available, lineItems, gap) {
+    // A constant maximum below the constant minimum: the min wins (CSS 2.1 §10.4), so the effective maximum is the
+    // minimum. Step 4d–e then clamps (and freezes) a target above the max at the min, not at the max.
+    const items = lineItems.map(item => item.maximum && constantLess(item.maximum, item.minimum) ? { ...item, maximum: item.minimum } : item);
     // The hypothetical main size: the base clamped by the maximum, then the minimum (min wins over max).
     // (baseAboveMaximum: an affine percentage base already checked to exceed its constant maximum.)
     const capped = item => item.maximum && (item.baseAboveMaximum || constantLess(item.maximum, item.base)) ? item.maximum : item.base;

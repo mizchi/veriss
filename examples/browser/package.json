@@ -2,6 +2,14 @@
   "name": "veriss-browser-examples",
   "private": true,
   "type": "module",
-  "devDependencies": { "esbuild": "0.28.2" },
-  "dependencies": { "three": "0.187.0" }
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "svelte": "5.57.2",
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*",
+    "veriss-svelte": "workspace:*"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  }
 }
