@@ -590,7 +590,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (pressed !== undefined && !box.pseudo && (box.path === pressed || pressed.startsWith(box.path + '/'))) state = new Set([...(state ?? []), 'active']);
     // :checked holds for a checkbox/radio with the checked attribute unless the unchecked state is asked for.
     if (box.nativeStates?.checked && !state?.has('unchecked')) state = new Set([...(state ?? []), 'checked']);
-    const relevant = rules.filter(rule => rule.selectors.some(selector => matches(selector, box, state)));
+    // (For the viewport, body's ::-webkit-scrollbar rules too: Chromium draws the page scrollbar from them; computeStyle.)
+    const bodyBox = box.documentRoot ? (box.children ?? []).find(child => child.tag === 'body') : null;
+    const relevant = rules.filter(rule => rule.selectors.some(selector => matches(selector, box, state) || (bodyBox && rule.webkitScrollbar && matches(selector, bodyBox, state))));
     const contexts = new Map();
     for (const rule of relevant) for (const condition of rule.contexts) if (!contexts.has(condition)) contexts.set(condition, context(condition, ancestors));
     // An img in a picture: the first earlier source with a srcset whose media matches (and whose type Chromium

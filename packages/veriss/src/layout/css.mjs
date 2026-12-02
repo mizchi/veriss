@@ -1100,6 +1100,32 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
       // A declaration outside any rule (a preprocessor's `$gap: 4px;` read as CSS): a browser reads it as the start of
       // the next rule's selector, which then does not parse. Not modeled: Unknown, naming it.
       if (node.type === 'decl') { problem('U_LAYOUT_CSS', `${node.prop}: ${node.value} is a declaration outside any rule (not CSS; a preprocessor's variable?), which the browser reads as part of the next rule's selector`, node.source?.start.line); continue; }
+      // ::-webkit-scrollbar creates no box: it styles the scrollbar of the element it is attached to, and what the layout
+      // sees is only its thickness. The bare pseudo-element's width (vertical bar) and height (horizontal bar), and
+      // display: none, are read into the element's style ($wsb…; scrollbars.mjs adds that thickness to the profile's:
+      // Chromium and WebKit draw it, Firefox does not). One with a pseudo-class (:vertical, :hover, …) leaves the
+      // thickness unknown. The parts (-thumb, -track, -corner, -button, …) only paint the scrollbar: dropped. The other
+      // selectors of the list keep the rule. A base selector the analysis cannot read stays as before.
+      if (node.type === 'rule' && !scope && /::-webkit-scrollbar/i.test(node.selector)) {
+        const kept = [];
+        for (const raw of node.selectors) {
+          const m = /^(.*?)::-webkit-scrollbar(-[a-z-]+)?((?::[a-z-]+(?:\([^)]*\))?)*)$/i.exec(raw.trim());
+          if (!m) { kept.push(raw); continue; }
+          if (m[2]) continue;
+          let base; try { base = compileSelector(m[1].trim() || '*'); } catch { kept.push(raw); continue; }
+          const line = node.source.start.line, at = d => ({ important: d.important ? 1 : 0, line: d.source.start.line, file: filename });
+          const thickness = d => /^(?:0|\d+(?:\.\d+)?px)$/i.test(d.value.trim()) ? d.value.trim().toLowerCase() : 'unknown';
+          const declarations = [m[3] ? { property: '$wsb-variant', value: 'unknown', important: 0, line, file: filename } : { property: '$wsb', value: 'custom', important: 0, line, file: filename }];
+          for (const d of node.nodes.filter(d => d.type === 'decl')) {
+            const prop = d.prop.toLowerCase();
+            if (prop === 'width' || prop === 'height') declarations.push({ property: prop === 'width' ? '$wsb-inline' : '$wsb-block', value: thickness(d), ...at(d) });
+            else if (prop === 'display') declarations.push({ property: '$wsb-display', value: d.value.trim().toLowerCase(), ...at(d) });
+          }
+          rules.push({ selectors: [{ ...base, source: raw.trim(), specificity: base.specificity.map((v, i) => i === 2 ? v + 1 : v) }], contexts, declarations, writes: [], layer, file: filename, line, webkitScrollbar: true, ...(preferences.length ? { preferences } : {}) });
+        }
+        if (!kept.length) continue;
+        if (kept.length !== node.selectors.length) node.selector = kept.join(', ');
+      }
       let selectors;
       try {
         if (node.type !== 'rule') throw new Error(`Unsupported CSS node: ${node.type}`);
@@ -2090,6 +2116,12 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   if (!rtl && flipped && values.direction === 'rtl') return computeStyle(rules, box, active, inherited, {spend, state, rtl: true});
   if (!box.pseudo && box.tag === 'svg' && svgPointerEvents.has(String(values['pointer-events'])))
     throw new Error(`Unsupported pointer-events: ${values['pointer-events']} on an svg (which of its painted parts take the pointer is not modeled)`);
+  // ::-webkit-scrollbar ($wsb…): Firefox never reads it. For the viewport Chromium also takes body's (measured).
+  if (uaProfile?.engine === 'firefox') for (const key of ['$wsb', '$wsb-variant', '$wsb-inline', '$wsb-block', '$wsb-display']) delete values[key];
+  else if (box.documentRoot && !box.pseudo && rules.some(rule => rule.webkitScrollbar)) {
+    const body = (box.children ?? []).find(child => child.tag === 'body');
+    if (body) { try { const b = computeStyle(rules.filter(rule => rule.webkitScrollbar), body, active, values, { spend, state }); if (b.$wsb || b['$wsb-variant']) values.$wsbBody = Object.fromEntries(['$wsb', '$wsb-variant', '$wsb-inline', '$wsb-block', '$wsb-display'].map(key => [key, b[key]])); } catch { values.$wsbBody = { '$wsb': 'custom', '$wsb-variant': 'unknown' }; } }
+  }
   if (unmodeled.length) values.$unmodeled = unmodeled;
   if (droppedImages.length) values.$droppedImage = droppedImages;
   if (paintUnmodeled) values.$paintUnmodeled = true;
