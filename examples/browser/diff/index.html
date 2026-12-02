@@ -1,0 +1,24 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CSS 差分の反例を開く · veriss</title><link rel="stylesheet" href="../../catalog.css">
+<style>
+.controls { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:20px 0; }
+.controls button,.controls select { padding:7px 10px; font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--muted); border-radius:5px; }
+.controls button {cursor:pointer} #witness {background:#235b49;color:white}
+.controls output {font-variant-numeric:tabular-nums} .stage {overflow:hidden;background:var(--code)}
+.stage iframe {display:block;border:0;transform-origin:top left}
+.metrics-line {padding:8px 14px} .result {margin:12px 0;color:var(--ink)}
+</style><script type="module" src="preview.mjs"></script></head>
+<body><a class="skip" href="#main">本文へ</a><!--HEADER-->
+<main class="wrap demo" id="main"><a class="back" href="../../#patterns">← 違反パターン図鑑</a>
+<h1>CSS 差分の反例を開く<span class="period">.</span></h1>
+<p class="intro">ボタンを横並びにする条件を 408px から 400px に変えた例です。390px と 430px では同じ位置ですが、反例の幅で開くと「保存」が右に移り、ツールバーの端を越えます。</p>
+<div class="controls"><label>比較する CSS <select id="variant"><option value="head">変更版 · 400px で横並び</option><option value="gap-8">修正案 · 列の間隔を 8px に</option><option value="breakpoint-408">修正案 · 408px で横並び</option></select></label></div>
+<div class="controls"><label>プレビュー幅 <input type="range" id="width" min="360" max="450" value="390"> <output for="width" id="value">390 px</output></label>
+<button type="button" data-width="390">390px</button><button type="button" id="witness" disabled>反例幅へ</button><button type="button" data-width="430">430px</button></div>
+<div class="result" role="status" id="comparison">解析結果を読み込んでいます</div>
+<div class="pair demo-pair">
+<article><div class="pane-label"><h2>基準版</h2></div><div class="stage"><iframe title="基準版のツールバー" src="base.html"></iframe></div><p class="metrics-line"></p></article>
+<article><div class="pane-label"><h2>比較版</h2></div><div class="stage"><iframe title="比較版のツールバー" src="head.html"></iframe></div><p class="metrics-line"></p></article>
+</div><p class="note">緑はツールバー、ベージュはその外側の余白です。各枠の下に、ボタンがツールバーを越えた距離を表示します。</p>
+<h2>静的解析で差が出た幅</h2><ul id="ranges"></ul>
+<noscript>幅の変更と修正案の比較には JavaScript が必要です。</noscript></main></body></html>

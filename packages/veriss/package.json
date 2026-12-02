@@ -71,9 +71,14 @@
       "import": "./src/text-node.mjs"
     },
     "./src/*": "./src/*",
-    "./text-metrics/fixtures/*": "./text-metrics/fixtures/*"
+    "./text-metrics/fixtures/*": "./text-metrics/fixtures/*",
+    "./diff": {
+      "types": "./src/diff.d.mts",
+      "import": "./src/diff.mjs"
+    }
   },
   "files": [
+    "bin/",
     "src/",
     "README.md",
     "text-metrics/_build/js/release/build/font_ffi/font_ffi.js",
@@ -96,5 +101,8 @@
     "type": "git",
     "url": "git+https://github.com/mizchi/veriss.git",
     "directory": "packages/veriss"
+  },
+  "bin": {
+    "veriss": "./bin/veriss.mjs"
   }
 }

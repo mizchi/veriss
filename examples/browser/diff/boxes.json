@@ -1,0 +1,4 @@
+{
+  "#edit": {"minInlineSize": 64, "intrinsicBlockSize": 24},
+  "#save": {"minInlineSize": 64, "intrinsicBlockSize": 24}
+}

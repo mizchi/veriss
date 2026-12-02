@@ -5,7 +5,7 @@ export const boxTags = new Set('canvas template datalist dialog details summary 
 // Form controls and images have UA intrinsic sizes and padding: checked only with resets and explicit sizes.
 export const controlTags = new Set(['button', 'input', 'select', 'textarea']), replacedTags = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
-const supportedOptions = new Set(['hinge', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts']);
+const supportedOptions = new Set(['hinge', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts']);
 export const supportedContract = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns']);
 function finiteSize(value, name) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
@@ -30,6 +30,7 @@ export function validateOptions(options) {
   if (options.$animationFrame !== undefined && (typeof options.$animationFrame?.path !== 'string' || typeof options.$animationFrame?.css !== 'string')) throw new Error('Invalid layout options');
   if (options.$slideVariant !== undefined && options.$slideVariant !== true) throw new Error('Invalid layout options');
   // hinge: a dual-screen device's hinge in viewport px ({left, top, width, height}): what lies under it is not shown.
+  if (options.reportHiddenBoxes !== undefined && typeof options.reportHiddenBoxes !== 'boolean') throw new TypeError('Invalid reportHiddenBoxes option');
   if (options.hinge !== undefined && (!options.hinge || typeof options.hinge !== 'object' || Object.keys(options.hinge).some(k => !['left', 'top', 'width', 'height'].includes(k)) || ['left', 'top', 'width', 'height'].some(k => typeof options.hinge[k] !== 'number' || !Number.isFinite(options.hinge[k]) || options.hinge[k] < 0))) throw new Error('Invalid hinge');
   // safeArea: the device's safe-area insets in px ({top, right, bottom, left}), used by env(safe-area-inset-*) when the
   // page declares viewport-fit=cover.

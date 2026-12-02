@@ -62,6 +62,7 @@ pnpm test:e2e -- --project chromium   # browser checks (also firefox, webkit)
 
 ## Docs
 
+- [CSS layout diff and witness-driven VRT](docs/layout-diff.md) · [interactive comparison](https://mizchi.github.io/veriss/examples/diff/)
 - [Adopting the checkers](docs/guide/README.md) (Japanese) — install `veriss-svelte` / `veriss-vue` / `veriss-linaria`, read the output, wire it into CI, and follow the findings to correct structure; worked pairs in `examples/svelte/`, `examples/vue/` and `examples/linaria/`; a Vue 3 app checked end to end in `examples/vue-app/`
 - [Rule catalog](https://mizchi.github.io/veriss/) (`docs/rule-catalog.md`) — the checks by role, with NG / OK examples
 - `docs/critical-css.md` — critical CSS: the rules the first view needs on usual phones and PCs (`veriss/critical`)

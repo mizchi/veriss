@@ -1,6 +1,8 @@
 export interface SourceSpan {start:number;end:number}
 export interface LayoutDeclaration {contract:import('./layout-contract.mjs').ContractIR;source:SourceSpan}
 export interface LayoutOptions {
+  /** Record subtrees the layout explicitly excludes via display: none. */
+  reportHiddenBoxes?: boolean;
   /** Opaque subject identifier; also used as the root path. */
   name?: string;
   /** Trusted exact native gutter geometries of the target environments. */
@@ -173,6 +175,7 @@ export interface LayoutPosition {
 }
 export interface LayoutRectangle {inlineStart:LayoutAffine;blockStart:LayoutAffine;inlineSize:LayoutAffine;blockSize:LayoutAffine}
 export interface LayoutSummary {
+  hiddenBoxes?: (LayoutScenarioIdentity & {path:string;range:LayoutRange;heightRange?:LayoutRange;region?:LayoutRegion})[];
   /** Structural identities, including CSS-hidden boxes; never contract assumptions. */
   elements?:LayoutElement[];
   layoutBindings?:(LayoutScenarioIdentity & {path:string;declaration:LayoutDeclaration})[];
