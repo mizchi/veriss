@@ -13,6 +13,7 @@
   const position = $derived(locateCourier(plate.path, distances, distance));
   const minute = $derived(routeMinute(plate.stops, distances, distance));
   const stop = $derived(plate.stops[stopIndex]);
+  const depot = $derived(plate.path[plate.stops[0].vertex]);
   const arrived = $derived(distance === distances[stop.vertex]);
   const stamp = $derived(!arrived ? '配達中' : ['集荷済', '通過済', '配達済'][stopIndex]);
   const paint = $derived(canvas && preparePlate(canvas, plate, ink));
@@ -82,7 +83,7 @@
   <main>
     <div class="intro"><div><p class="eyebrow"><span class="registration" aria-hidden="true">⊕</span> NIGHT COURIER SERVICE</p>
     <h1>Night Dispatch<span>.</span></h1></div>
-    <p class="intro-copy">地図の標識で行き先を選び、<br>時刻を打刻して荷物を運ぶ。</p></div>
+    <p class="intro-copy">地図の標識で行き先を選び、<br>消印を押して荷物を運ぶ。</p></div>
 
     <div class="workbench">
       <section class="easel" aria-label="経路票の校正">
@@ -98,9 +99,7 @@
               {/key}
               <div class="route-map">
                 <canvas width="1200" height="576" data-courier data-vertex={position.vertex} bind:this={canvas} aria-hidden="true"></canvas>
-                {#key plate.id}{#each plate.stops.slice(0, 2) as stop}
-                  <span class="map-label" aria-hidden="true" style:left={plate.path[stop.vertex][0] / 6 + '%'} style:top={plate.path[stop.vertex][1] / 2.88 + '%'}>{stop.name}</span>
-                {/each}{/key}
+                <span class="map-label" aria-hidden="true" style:left={depot[0] / 6 + '%'} style:top={depot[1] / 2.88 + '%'}>{plate.stops[0].name}</span>
                 <div class="signs" role="group" aria-label="行き先標識">
                   {#each plates as p}
                     {@const end = p.path.at(-1)}
@@ -109,6 +108,22 @@
                       style:top={end[1] / 2.88 + '%'} style:left={end[0] / 6 + '%'} onclick={() => select(p, ink)}>
                       <span class="sign-ink"><small>{p.number} / {p.name.toUpperCase()}</small><strong class="terminus">{p.stops.at(-1).name}</strong></span>
                     </button>
+                  {/each}
+                </div>
+                <div role="group" aria-label="地図の消印">
+                  {#each plates as route}
+                    {#each route.stops.slice(1) as stop, i}
+                      {@const index = i + 1}
+                      {@const [x, y] = route.path[stop.vertex]}
+                      {@const terminus = index === route.stops.length - 1}
+                      <button type="button" class="postmark" class:terminus-mark={terminus} class:off-route={route.id !== plate.id}
+                        data-anchor={route.id + '-mark-' + index} data-next={index === stopIndex + 1}
+                        aria-label={stop.name + (terminus ? 'の到着印を押す' : 'の消印を押す')} aria-pressed={stopIndex === index}
+                        style:left={x / 6 + '%'} style:top={y / 2.88 + '%'} onclick={() => punch(index)}>
+                        <span aria-hidden="true">{position.vertex >= stop.vertex ? '✓' : '○'}</span>
+                        {terminus ? '到着印' : stop.name}
+                      </button>
+                    {/each}
                   {/each}
                 </div>
               </div>
