@@ -8,7 +8,7 @@
 export function createCssMistakes({ report, facts, tools }) {
   const { warnings: layoutWarnings, unknown, diagnostics, ranges } = report;
   const { rules, firstPseudo, contentRules, radiusRules, keyframeNames, dependentDeclarations, userSelectNone, transitionSizes, styles, unreadContainers = [] } = facts;
-  const { matches, PARENT, droppedOf, droppedPairs, droppedValue, transitionsOf, animationsOf, dependentProperty, ignoringSiblings, directionality, langMatches, asEditable, readWriteKnown, optionalDivergent, optionalDivergence, requiredCapable, asFormField, placeholderField, focusable: focusableBox } = tools;
+  const { containsFixed, matches, PARENT, droppedOf, droppedPairs, droppedValue, transitionsOf, animationsOf, dependentProperty, ignoringSiblings, directionality, langMatches, asEditable, readWriteKnown, optionalDivergent, optionalDivergence, requiredCapable, asFormField, placeholderField, focusable: focusableBox } = tools;
   const neverRendered = new Set(['template', 'script', 'style', 'link', 'meta']);
   // F37: a box ::first-letter / ::first-line selects, and the boxes proven to have none (not a block container).
   const firstInert = new Set();
@@ -449,6 +449,26 @@ export function createCssMistakes({ report, facts, tools }) {
     if (droppedValue(style, 'clear-item') && !layoutWarnings.some(w => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('clear')))
       layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: ['clear'], ...(style.$sources?.clear ? { css: [{ property: 'clear', file: style.$sources.clear.file, line: style.$sources.clear.line, selector: style.$sources.clear.selector }] } : {}),
         message: `${box.label}: clear: ${droppedValue(style, 'clear-item')} has no effect on a ${String(inherited?.display ?? '').includes('grid') ? 'grid' : 'flex'} item (floats do not apply there, so there is nothing to clear). Remove it, or use the container's wrapping (flex-wrap, grid rows) to start a new line` });
+    // An absolute box whose containing block is outside a scroll container that holds it (a file tree's [+] buttons
+    // when the row lacks position: relative): it is placed against the outer box, so when the list scrolls the rows move
+    // and the box stays (CSS 2 §10.1, CSS Overflow 3 §3; measured in Chromium, Firefox and WebKit). Structural: insets do
+    // not matter. Only overflow auto / scroll (a container the user scrolls); html's overflow, and body's while html's is
+    // visible, scroll the viewport, which moves the initial containing block too. The layout stays Unknown.
+    if (!box.pseudo && style.position === 'absolute' && !style.$fixed && style.display !== 'none') {
+      const chain = ancestors ?? [];
+      const contains = st => Boolean(st) && (String(st.position ?? 'static') !== 'static' || containsFixed(st) || String(st.perspective ?? 'none') !== 'none'
+        || /\b(?:layout|paint|strict|content)\b/.test(String(st.contain ?? 'none')) || ['size', 'inline-size'].includes(String(st['container-type'] ?? 'normal')));
+      const html = chain.find(a => a.box?.tag === 'html');
+      const htmlVisible = !html || ['overflow-x', 'overflow-y'].every(key => String(html.style?.[key] ?? 'visible') === 'visible');
+      const scrolls = a => a.style && a.box?.tag !== 'html' && !(a.box?.tag === 'body' && htmlVisible) && ['overflow-x', 'overflow-y'].some(key => ['auto', 'scroll'].includes(String(a.style[key])));
+      const at = chain.findLastIndex(a => contains(a.style));
+      const scroller = chain.slice(at + 1).findLast(scrolls);
+      if (scroller && !layoutWarnings.some(w => w.code === 'W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE' && w.path === box.path)) {
+        const cb = at < 0 ? 'the page' : chain[at].box.label, parent = chain.at(-1)?.box?.label;
+        layoutWarnings.push({ code: 'W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE', severity: 'warning', box: box.label, path: box.path, scroller: scroller.box.label, containingBlock: cb, ...(parent ? { parent } : {}),
+          message: `${box.label} is position: absolute, and its containing block is ${cb === 'the page' ? 'the page (no positioned ancestor)' : cb}, outside ${scroller.box.label}, which scrolls (${['overflow-x', 'overflow-y'].filter(key => ['auto', 'scroll'].includes(String(scroller.style[key]))).map(key => `${key}: ${scroller.style[key]}`).join(', ')}): it does not scroll with ${scroller.box.label}'s content, so when ${scroller.box.label} scrolls, ${parent ?? 'its parent'} moves and ${box.label} stays. Give ${parent && parent !== scroller.box.label ? parent : 'the box it belongs to'} position: relative (or move ${box.label} out of ${scroller.box.label})`, ...(r ? ranges(r) : {}) });
+      }
+    }
     // F51: body's overflow goes to the viewport only while html's is visible. With overflow on both (overflow-x: hidden on
     // html and body, the usual guard against a horizontal scrollbar), body is a scroll container of its own that does not
     // scroll (it is as tall as its content): a sticky box in it sticks to body and scrolls away with the page (measured
