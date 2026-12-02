@@ -689,3 +689,38 @@ test('Prism Press interrupts a trip, restores a legacy ink and finishes on the n
   await expect(page.locator('[data-courier]')).toHaveAttribute('data-vertex', '0');
   await expect(page.locator('.clock')).toHaveText('22:10');
 });
+
+test('Prism Press map postmarks deliver each route and stay in sync with the paper punches', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto(url + 'examples/press/');
+  const marks = page.getByRole('group', {name: '地図の消印'});
+  const ticket = page.getByRole('list').getByRole('button');
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({width, height: 900});
+    for (const [route, via, end, time] of [
+      ['港湾便', '水門', '灯台', '22:28'], ['劇場便', '中央広場', '劇場', '22:24'], ['丘陵便', '東橋', '天文台', '22:31'],
+    ]) {
+      await page.getByRole('button', {name: route + 'を選ぶ'}).click();
+      await expect(marks.getByRole('button')).toHaveCount(2);
+      const waypoint = marks.getByRole('button', {name: via + 'の消印を押す'});
+      const destination = marks.getByRole('button', {name: end + 'の到着印を押す'});
+      await expect(waypoint).toHaveAttribute('data-next', 'true');
+      await waypoint.click();
+      await expect(destination).toHaveAttribute('data-next', 'true');
+      await expect(ticket.nth(1)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('[data-dispatch-status]')).toHaveText(via + ' · 通過済');
+      await destination.click();
+      await expect(page.locator('.clock')).toHaveText(time);
+      await expect(page.locator('[data-dispatch-status]')).toHaveText(end + ' · 配達済');
+      await expect(page.locator('[data-drift]')).toHaveText('0 px');
+      await ticket.first().click();
+      await expect(destination).toHaveAttribute('aria-pressed', 'false');
+      await waypoint.focus();
+      await page.keyboard.press('Space');
+      await expect(waypoint).toHaveAttribute('aria-pressed', 'true');
+      await expect(ticket.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    }
+  }
+  const supportsCLS = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
+  await expect(page.locator('[data-cls]')).toHaveText(supportsCLS ? '0.0000' : '未対応');
+});
