@@ -86,6 +86,7 @@ export const recommended = {
   W_CSS_MEDIA_AND_SPACE: ['warning', 'put a space after and in the media query: and( is read as a function and the query never matches'],
   W_CSS_IMPORTANT_TYPO: ['warning', 'spell !important correctly: any other !word makes the browser drop the whole declaration'],
   W_CSS_CALC_OPERATOR_SPACE: ['warning', 'put spaces on both sides of + and - in calc() / min() / max() / clamp(): without them the browser drops the declaration'],
+  W_CSS_STYLE_ATTRIBUTE_DROPPED: ['warning', 'write only declarations in the style attribute, separated by semicolons; move rules and at-rules to a stylesheet'],
   W_CSS_UNITLESS_LENGTH: ['warning', 'give the length a unit (100px): a bare number other than 0 makes the browser drop the declaration'],
   W_CSS_FONT_INVALID: ['warning', 'quote a family name that has a word starting with a digit, and give the font shorthand both a size and a family: otherwise the browser drops the declaration'],
   W_CSS_COLOR_INVALID: ['warning', 'fix the color: 3, 4, 6 or 8 hex digits; the comma form keeps every value the same kind (hsl saturation and lightness in %); the space form puts the alpha after /'],
