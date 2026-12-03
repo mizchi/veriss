@@ -32,7 +32,12 @@ test('a share above its max-width in a line that shrinks shrinks from its flex b
 
 test('a percentage max-width, or an automatic minimum that would shrink, stays Unknown', () => {
   assert.equal(run('.m{width:100%;max-width:50%}', '<div class="row"><div class="m"><div class="x"></div></div></div>').status, 'unknown');
-  const r = run('.m{width:100%;max-width:300px}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
+  // (An empty child: the automatic minimum is 0, as with min-width: 0. A child whose min-content width is not modeled
+  // keeps it Unknown.)
+  const known = run('.m{width:100%;max-width:300px}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
+  assert.equal(known.status, 'verified', JSON.stringify(unknown(known)));
+  assert.deepEqual(widths(known, '.m'), ['0w+300', '1w+-60']);
+  const r = run('.m{width:100%;max-width:300px}.x{width:50%}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
   assert.equal(r.status, 'unknown');
   assert.ok(unknown(r).some(m => /automatic minimum depends on its content would shrink/.test(m)), JSON.stringify(unknown(r)));
 });

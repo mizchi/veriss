@@ -1474,13 +1474,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           if (mode === 'grow') targets = items.map((item, index) => state.frozen.has(index) ? used[index] : sum(item.base, times(free, div(item.grow, cmp(factorSum, one) < 0 ? one : factorSum))));
           else {
             // Shrinking is proportional to the scaled factor shrink × inner base size.
-            if (unfrozen.some(index => items[index].automaticBelowBase)) throw flexUnknown('An item whose automatic minimum depends on its content would shrink; set an explicit minimum or flex-shrink: 0');
+            const automatic = unfrozen.find(index => items[index].automaticBelowBase);
+            if (automatic !== undefined) throw flexUnknown(`An item whose automatic minimum depends on its content would shrink${items[automatic].minimumUnknown ? ` (${items[automatic].minimumUnknown})` : ''}; set an explicit minimum or flex-shrink: 0`);
             // Percentage bases: their inner sizes are affine, so the weights are constant only when every shrinking
             // item's inner size is a share of the same content width (shrink × share); any other mix is Unknown.
+            // Inner sizes P·W − e that are all P times the same W − r (one r = e / P, as with the same edges on equal
+            // shares) are proportional to P wherever W > r: the weights are again the constants shrink × P.
             const percent = unfrozen.filter(index => items[index].percentItem && cmp(items[index].shrink, zero) > 0);
-            if (percent.length && unfrozen.some(index => cmp(items[index].shrink, zero) > 0 && (!items[index].percentItem || items[index].innerShare === null))) throw flexUnknown('Shrinking items with percentage bases weigh by inner sizes that are not shares of one width (edges, margins or fixed-size items shrinking with them); not modeled');
+            const shrinking = unfrozen.filter(index => cmp(items[index].shrink, zero) > 0);
+            const offsets = new Set(shrinking.map(index => items[index].innerOffset === undefined || items[index].innerOffset === null ? null : exact(items[index].innerOffset)));
+            const proportional = percent.length && percent.length === shrinking.length && offsets.size === 1 && !offsets.has(null) && !clip(state.region, diff(scalar(items[percent[0]].innerOffset), available), false);
+            if (percent.length && !proportional && unfrozen.some(index => cmp(items[index].shrink, zero) > 0 && (!items[index].percentItem || items[index].innerShare === null))) throw flexUnknown('Shrinking items with percentage bases weigh by inner sizes that are not shares of one width (edges, margins or fixed-size items shrinking with them); not modeled');
             if (unfrozen.some(index => cmp(items[index].shrink, zero) > 0 && !items[index].percentItem && items[index].innerBase === undefined)) throw flexUnknown('A shrinking item whose content size varies with the viewport is outside the subset');
-            const scaled = unfrozen.map(index => mul(items[index].shrink, items[index].percentItem ? items[index].innerShare ?? zero : items[index].innerBase));
+            const scaled = unfrozen.map(index => mul(items[index].shrink, items[index].percentItem ? (proportional ? items[index].percentBasis : items[index].innerShare) ?? zero : items[index].innerBase));
             const scaledSum = scaled.reduce(add, zero);
             targets = items.map((item, index) => {
               if (state.frozen.has(index)) return used[index];
@@ -1694,10 +1700,24 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           // empty `aspect-ratio: 2; height: 40px` item has an 80px base in Chromium, Firefox and WebKit. Not derived
           // here: Unknown.)
           // (A percentage basis with an explicit min-width needs no content: its minimum is that min-width, flex.mjs.)
+          // (A clipping scroll container, overflow: hidden on both axes, has no automatic minimum, but its max-content
+          // width is still its flex base size: only that is measured. overflow: auto / scroll may add a scrollbar to it.)
+          const hiddenOverflow = ['hidden', 'clip', 'visible'].includes(child.style['overflow-x']) && ['hidden', 'clip', 'visible'].includes(child.style['overflow-y']) && [child.style['overflow-x'], child.style['overflow-y']].includes('hidden');
           const contentSized = main === 'inline' && (autoBasis || (/%$/.test(String(child.style['flex-basis'])) && child.style['min-inline-size'] === 'auto') || pxBasis) && child.style['inline-size'] === 'auto'
-            && (['auto', '0', '0px'].includes(String(child.style['min-inline-size'])) || (autoBasis && /^\d+(?:\.\d+)?px$/.test(String(child.style['min-inline-size'])))) && ['visible', 'clip'].includes(child.style['overflow-x']) && !['inline-size', 'size'].includes(child.style['container-type'])
+            && (['auto', '0', '0px'].includes(String(child.style['min-inline-size'])) || (autoBasis && /^\d+(?:\.\d+)?px$/.test(String(child.style['min-inline-size'])))) && (['visible', 'clip'].includes(child.style['overflow-x']) || (autoBasis && hiddenOverflow)) && !['inline-size', 'size'].includes(child.style['container-type'])
             && (child.style['aspect-ratio'] ?? 'auto') === 'auto';
-          const contentSizes = contentSized ? frAutoMinimums(child.box, child.style, state.region, [...parents, { box, style }], /%$/.test(String(child.style['flex-basis'])) || pxBasis ? 'min' : true) : null;
+          // An auto basis with a px or percentage width and min-width auto (overflow visible): the automatic minimum is
+          // min(the width, its content's min-content width) (§4.5); only the min-content width is measured. Where it is
+          // not known, the item keeps the old model (a minimum at most its base, Unknown if it would shrink) and the
+          // reason is kept for that Unknown. (An item that does not shrink never reaches its minimum: not measured.)
+          const specifiedMinimum = main === 'inline' && autoBasis && cmp(q(String(child.style['flex-shrink'])), zero) > 0 && /^\d+(?:\.\d+)?(?:px|%)$/.test(String(child.style['inline-size'])) && child.style['min-inline-size'] === 'auto'
+            && ['visible', 'clip'].includes(child.style['overflow-x']) && ['visible', 'clip'].includes(child.style['overflow-y']) && !['inline-size', 'size'].includes(child.style['container-type']) && (child.style['aspect-ratio'] ?? 'auto') === 'auto'
+            && (child.box.text || child.box.children.length);
+          let contentSizes = contentSized ? frAutoMinimums(child.box, child.style, state.region, [...parents, { box, style }], /%$/.test(String(child.style['flex-basis'])) || pxBasis ? 'min' : ['visible', 'clip'].includes(child.style['overflow-x']) ? true : 'max') : null, minimumUnknown = null;
+          if (specifiedMinimum) {
+            try { contentSizes = frAutoMinimums(child.box, child.style, state.region, [...parents, { box, style }], 'min'); }
+            catch (error) { if (!/^U_/.test(String(error.code))) throw error; minimumUnknown = error.message.replace(/ \(give it [^()]*\)$/, ''); }
+          }
           // A vw max-width that flex.mjs treats as never capping (maxNeverCaps): the max-content width must fit that
           // fraction of the narrowest viewport. Checked here, on the measured max-content width itself, so it does not
           // depend on whether the measurement was capped by max-width.
@@ -1709,6 +1729,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
             if (cmp(contentSizes.max, cap) > 0) throw flexUnknown(`${child.box.label}: max-width ${child.style['max-inline-size']} may cap its content width at the narrowest viewports`);
           }
           let item = flexItem(child.style, { empty: !child.box.text && !child.box.children.length, axis: main, ...(contentSizes ? { contentSizes } : {}) });
+          if (minimumUnknown && item.automaticBelowBase) item = { ...item, minimumUnknown };
           const marginMain = main === 'inline' ? add(margins.left, margins.right) : add(margins.top, margins.bottom);
           if (cmp(add(add(margins.left, margins.right), add(margins.top, margins.bottom)), zero) !== 0) {
             if ((item.autoStart || item.autoEnd) && cmp(marginMain, zero) !== 0) throw flexUnknown('A flex item with both auto and px main-axis margins is outside the subset');
@@ -1771,10 +1792,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           // content-box padding): shrinking is then weighted by the constant shrink × P (innerShare).
           const constantPart = add(entry.item.contentBox ? zero : mul(entry.item.edges, q(-1)), zero);
           const innerShare = !entry.item.linearBasis && cmp(constantPart, zero) === 0 && cmp(entry.item.marginMain ?? zero, zero) === 0 && (!entry.item.contentBox || cmp(entry.item.edges, zero) === 0) ? entry.item.percentBasis : null;
+          // (innerOffset: r with the inner size P·(W − r), border-box edges e over P; null for a calc() / vw basis.)
+          const innerOffset = !entry.item.linearBasis && cmp(entry.item.percentBasis, zero) > 0 ? (entry.item.contentBox ? zero : div(entry.item.edges, entry.item.percentBasis)) : null;
           const below = part.below.has(index), above = part.above?.has(index) ?? false;
+          // A percentage width whose share is below the measured content minimum: the automatic minimum is the share
+          // itself (the specified size suggestion, §4.5), so the item keeps its base — frozen there when the line shrinks.
+          if (below && entry.item.minimumCappedByBase) return { ...item, base, minimum: base, shrink: zero, maximum: entry.item.maximum !== undefined && cmp(entry.item.grow, zero) > 0 ? item.maximum : null, baseAtLeastMinimum: true, innerShare, innerOffset, percentItem: true };
           // The maximum matters above it, or when the item grows (it never exceeds its share by shrinking).
           const maximum = entry.item.maximum !== undefined && (above || cmp(entry.item.grow, zero) > 0) ? item.maximum : null;
-          return { ...item, base, minimum: cmp(entry.item.shrink, zero) === 0 && !above ? base : item.minimum, maximum, baseAboveMaximum: above, baseAtLeastMinimum: !below, baseBelowMinimum: below, innerShare, percentItem: true };
+          return { ...item, base, minimum: cmp(entry.item.shrink, zero) === 0 && !above ? base : item.minimum, maximum, baseAboveMaximum: above, baseAtLeastMinimum: !below, baseBelowMinimum: below, innerShare, innerOffset, percentItem: true };
         });
         // Lines break by the hypothetical main sizes: the base clamped by the maximum, then the minimum (§9.3, §9.7;
         // measured: a 180px item with max-width: 20px takes 20px of its line).
@@ -3221,6 +3247,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     };
     // probe 'min': only the min-content width is needed (a percentage flex-basis sets the base; the minimum caps it).
     if (probe === 'min') return { min: clampMax(style, minContent(box, style, parents)) };
+    // probe 'max': only the max-content width (a clipping scroll container: its automatic minimum is zero).
+    if (probe === 'max') return { max: minContent(box, style, parents, true) };
     // The max-content width is a flex base size, which max-width does not cap (Flexbox §9.2 C): the max-width clamps
     // only the hypothetical size (flexItem's maximum). The minimum (the content size suggestion) is capped (§4.5).
     if (probe) return { min: clampMax(style, minContent(box, style, parents)), max: minContent(box, style, parents, true) };
