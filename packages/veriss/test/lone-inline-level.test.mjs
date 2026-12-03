@@ -75,7 +75,7 @@ test('a box whose baseline is its bottom edge stays Unknown', () => {
 });
 
 test('alignments and neighbours that are not modeled stay Unknown', () => {
-  for (const css of ['.p{text-align:center}', '.p{text-indent:10px}', '.c{vertical-align:middle}', '.c{margin-top:4px}', '.c{margin-left:auto}'])
+  for (const css of ['.p{text-align:justify}', '.p{text-indent:10px}', '.c{vertical-align:middle}', '.c{margin-top:4px}', '.c{margin-left:auto}'])
     assert.equal(run(`.c{display:inline-block}${css}`).status, 'unknown', css);
   // Two boxes share the line.
   assert.equal(run('.c{display:inline-block}', '<div class="c">Save</div><div class="c">Save</div>').status, 'unknown');

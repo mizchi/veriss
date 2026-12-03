@@ -38,18 +38,19 @@ veriss が判定できる形で書くための規約である。エンジンが�
     箱と containing block の間に clip する祖先を挟まない(その祖先は箱を clip しないので、判定が難しくなる)。
 - flex の item には、主軸の大きさを書く(px か % の `width` / `flex-basis`、または `flex: 1` のように basis 0 で伸ばす)。
   - px か % の `width` の item は、既定の `flex-shrink: 1` と `min-width: auto` のままでよい。行が縮むときの最小幅は min(`width`, 中身の min-content 幅)(css-flexbox §4.5)。中身の min-content 幅が分かる(px 幅の箱、幅の契約のあるテキスト(`white-space: nowrap` のラベルなど)、それらを並べた flex 行)なら、veriss は縮む行も判定する。分からない中身では、行が縮まない(item の合計が container に収まる)ときだけ判定でき、縮む行は Unknown になる。中身より小さく縮ませたい item には `min-width: 0` を書く(はみ出す文字は `overflow: hidden` と `text-overflow: ellipsis` で切る)。
+  - px の `flex-basis` と px の `width` を両方書いた item(`min-width: auto`)も判定できる。基準は basis、最小幅は min(`width`, 中身の min-content 幅)(`max-width` で抑える)。`width` が basis より大きいと最小幅が基準を超えうるので、縮まない item でも中身の min-content 幅が分かる必要がある。`width` が % だと Unknown。
   - 縮む % の item の重み(shrink × 内側の大きさ P·W − e)は、どの item も e / P が同じ(同じ % に同じ padding と border など)なら判定できる。違うと重みが幅で変わるので Unknown。
   - % の `width` / `flex-basis` に px の `max-width` を組み合わせた item(中央寄せの最大幅の容器 `width: 100%; max-width: 1280px; margin: 0 auto`)は判定できる。`max-width` を % にすると Unknown になる。
   - `flex-basis: auto` で幅も auto の item は、中身の大きさで決まる。veriss がそれを求められるのは、テキストの寸法が分かる葉の箱など一部だけで、それ以外は Unknown になる(`flex-basis: auto with an auto width uses the content size`)。`overflow: hidden` の item(縦横とも hidden か clip か visible)も、基準は中身の max-content 幅で、最小幅は 0。`overflow: auto` / `scroll` はスクロールバーの幅が入りうるので Unknown。
     - 中の img は、px の幅か、px の高さと比(画像ファイルの大きさか `width` / `height` 属性)を持たせる。svg は `width` 属性か px の幅を書く(幅も viewBox もない svg の 300px は、Firefox で min-content が 0 になる)。
     - 中の input・select・textarea には px の幅を書く(既定の幅はブラウザーで違うので、幅が auto だと Unknown: `has a replaced or form element … without a px width`)。
 - block の中に inline-level の箱(`inline-block` / `inline-flex` のボタン)を置くなら、その block の中身をその箱 1 つにする
-  (チェックリスト I22)。箱は中身の幅になり、block の始点(`text-align: start` / `left`)に載る。
-  - 高さまで判定させるには、箱にテキストを入れ(inline-block は自分のテキスト、inline-flex はテキストを持つ子 1 つ)、
+  (チェックリスト I22)。箱は中身の幅になり、`text-align`(start / left / center / right / end、ltr)のとおりに行に載る(行より広ければ行頭)。center / right / end では箱の左右の margin を 0 にする。
+  - 高さまで判定させるには、箱にテキストを入れ(inline-block は自分のテキストか、上下の margin のない block のテキスト 1 つ、inline-flex はテキストを持つ子 1 つ)、
     `vertical-align: baseline`(既定)、上下の margin 0、親とテキストを同じフォントの family にし、親の `line-height` を px か数値にする。
-    親の line-height は、箱の高さより十分小さくする(テキストの baseline の上下に 1〜2px の余り)。外れると
+    親の line-height は、箱の高さより十分小さくする(テキストの baseline の上下に 1〜2px の余り)か、親とテキストを同じフォント(大きさ・weight・line-height も)にする。外れると
     `… is inline-level inside the block container …` の Unknown になる。
-  - 2 つ以上並べる、中央に寄せる、テキストのない箱を置く場合は、親を flex にする(`display: flex; gap; justify-content`)。
+  - 2 つ以上並べる、margin を付けて中央や右に寄せる、テキストのない箱を置く場合は、親を flex にする(`display: flex; gap; justify-content`)。
 - バナー(`<div><a href><img></a></div>`)のように、block の中身を inline の画像 1 つ、またはそれを包むリンク 1 つにするなら
   (チェックリスト I28)、リンクには padding・border・margin とフォントの変更を書かない。行の高さを決めるため、次のどれかにする。
   画像に `display: block` を書く(いちばん簡単)、親に `font-size: 0`、画像に `vertical-align: top` と親に画像以下の px の `line-height`、
@@ -57,6 +58,8 @@ veriss が判定できる形で書くための規約である。エンジンが�
   分からず `U_LAYOUT_INLINE` になる。画像の高さは px か、比(`images` のファイルの大きさか `width` / `height` 属性)と px か % の幅で決める。
 - 意図して重ねる箱は、`position: absolute` か、grid の同じ領域に置いたうえで、重なりを宣言する
   (宣言のない重なりは `E_LAYOUT_OVERLAP`)。
+
+- 中身の幅にそろえる箱(`width: fit-content` / `min-content` / `max-content`)は、block の流れの中に置き、`min-width` / `max-width` を書くなら px にする(I18)。column の flex の item と、inset が片方だけの absolute の箱の `width: fit-content` も判定できる。left と right の両方を書いた absolute の箱、grid の item、`fit-content(<長さ>)` は Unknown になる。
 
 ## 2. 寸法
 

@@ -625,8 +625,14 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - [x] **I18. `width: fit-content` / `min-content` / `max-content`**: ボタンを中身の幅にそろえる書き方で、どの幅も Unknown にしていた。
   block の流れの中の block は、min-content と max-content がその幅、fit-content が min(max-content, max(min-content, 使える幅))
   (CSS Sizing 3 §3.2)。中身で大きさの決まる親(flex の item)へは、auto の幅と同じく min-content と max-content を渡す。
-  3 ブラウザーで 500 / 150 / 50px を実測して一致(content-box も同じ)。自分の min-width か max-width がある場合
-  (clamp の入れ子の順が変わる)は Unknown のまま(auto margins で寄せる場合は I19)。
+  3 ブラウザーで 500 / 150 / 50px を実測して一致(content-box も同じ)。
+  追記: 自分の px の min-width / max-width も扱う(以前は Unknown)。幅のキーワードの値に max-width、次に min-width を掛ける
+  (min が勝つ)。fit-content は H = min(max-content, max-width) として、使える幅を [min(min-content, H), H] に clamp したもの、
+  min-width はその両端を下から持ち上げる。column の flex の item の `width: fit-content`(伸長しない。stretch は flex-start になる)と、
+  inset が片方だけの absolute の箱の `width: fit-content`(auto の shrink-to-fit と同じ幅)も配置する。3 ブラウザーで矩形を比べて一致
+  (`e2e/layout-fit-content.spec.mjs`)。% の min-width / max-width、bounds と auto margins の組(I19 は bounds なしに限る)、
+  left と right の両方がある absolute の fit-content、`fit-content(<長さ>)` の幅、`max-width: fit-content`、grid の item の
+  fit-content は Unknown のまま。
 - [x] **I19. `width: fit-content` を auto margins で寄せる**: `.f { width: fit-content; margin: 0 auto }` で中央に寄せる書き方を、
   auto margins は px か % の幅に限っていたので Unknown にしていた。I18 の block の流れの中の block では、auto margins が使った幅の
   残り(fit-content と max-content は max-content の幅、min-content は min-content の幅を引いたもの)を取り、両方 auto なら半分ずつ、
@@ -689,9 +695,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   Unknown のまま: 中にテキストのない箱と `overflow` が visible でない inline-block(baseline が下端で、strut の descent が下に
   はみ出し、親が 41 / 40.5 / 40.53px と違う)、親のフォントが分からないとき(`line-height: normal`、フォントのファイルのない
   family、別の大きさで単位のない契約)、`vertical-align` が baseline 以外(middle は余りがあってもブラウザーで違う)、
-  text-align が start / left 以外、箱の上下の margin、auto の左右 margin、箱自身の min-width / max-width、
+  text-align が start / left / center / right / end 以外(center / right / end で左右の margin のある箱も)、箱の上下の margin、auto の左右 margin、箱自身の min-width / max-width、
   `container-type: inline-size | size` の箱(size containment で shrink-to-fit の幅が中身を見ない)、inline-grid の
   block 方向、直接テキストを持つ inline-flex(匿名の flex item)、2 つ以上の inline-level の箱が並ぶ行。
+  - 追記(text-align と block のテキストを包む inline-block): `text-align: center` / `right` / `end`(ltr)の行では、箱は行の空きのその割合だけ
+    動き、行より広い箱は行頭に寄せる(CSS Text 3 §6.1。3 ブラウザーで同じ)。fit-content の block に auto の左右 margin を付けたものと同じなので、
+    そのように組む。左右の margin がある箱は、行が margin box を寄せ、はみ出すと行頭に戻す点が auto の margin と違うので Unknown のまま。
+    inline-block の唯一の子が block のテキスト(div で包んだ段落。上下の margin なし、`overflow` は visible / hidden / clip)なら、箱の
+    baseline はそのテキストの最後の行の baseline(それより上の行は上の余りを増やすだけ)。子が clip しても baseline はテキストのまま
+    (3 ブラウザーで測った)。親の strut がテキストと同じフォント(family・大きさ・weight・line-height)なら、丸め方も同じなので、上下の
+    余りが 0 でも行は箱の高さになる(14 通りの line-height と 6 つの大きさ、inline-block 自身のテキスト・包んだ段落・inline-flex の item の
+    126 通りで 3 ブラウザーとも一致)。照合は `e2e/layout-inline-align.spec.mjs`(管理画面のヘッダーのアカウント名: flex のメニューの中の
+    右寄せの inline-block。長い名前が折り返してヘッダーより高くなるのを violated で、ブラウザーと同じ矩形で出す)。
 - [x] **I23. overflow の箱の中の操作部品とテキストを覆うもの**(見逃し): `html, body { overflow: hidden }`(スクロールの止め方)の body の中のボタンに、
   body を抜け出る fixed のシートが重なっても `E_A11Y_OCCLUDED` が出ず、何も報告しなかった。body が html に overflow を渡さずスクロールコンテナになり、
   中の箱の位置が決まらない(スクロール位置による)ので、覆いの判定が位置のない箱を飛ばしていた。fixed が抜け出る変更の前からある穴で、
