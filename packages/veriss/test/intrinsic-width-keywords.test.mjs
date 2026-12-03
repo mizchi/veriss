@@ -39,11 +39,13 @@ for (const [name, css, expected] of [
   for (const [vw, at] of Object.entries(expected)) assert.deepEqual(rect(r, Number(vw)), at, `${name} at ${vw}px`);
 });
 
-// Its own max-width (or min-width) would nest the clamps the other way round. An auto margin with a non-zero margin
-// on the other side differs once the box overflows (at 79px, margin-left: auto with margin-right: 10px: WebKit -9,
-// Chromium and Firefox 0), and rtl is not modeled. These stay Unknown.
-test('fit-content with its own max-width, an auto margin against a px margin, or rtl stays Unknown', () => {
-  assert.equal(run('.f{width:fit-content;max-width:100px}').status, 'unknown');
+// Its own px max-width and min-width are modeled (fit-content-width.test.mjs); a percentage one, or one with auto
+// margins, is not. An auto margin with a non-zero margin on the other side differs once the box overflows (at 79px,
+// margin-left: auto with margin-right: 10px: WebKit -9, Chromium and Firefox 0), and rtl is not modeled. These stay
+// Unknown.
+test('fit-content with a percentage max-width, bounds with auto margins, an auto margin against a px margin, or rtl stays Unknown', () => {
+  assert.equal(run('.f{width:fit-content;max-width:50%}').status, 'unknown');
+  assert.equal(run('.f{width:fit-content;max-width:100px;margin:0 auto}').status, 'unknown');
   assert.equal(run('.f{width:fit-content;margin-left:auto;margin-right:10px}').status, 'unknown');
   assert.equal(run('.s{direction:rtl}.f{width:max-content;margin:0 auto}').status, 'unknown');
 });

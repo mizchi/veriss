@@ -25,6 +25,10 @@
       "types": "./src/skeleton-unpack.d.mts",
       "import": "./src/skeleton-unpack.mjs"
     },
+    "./motion": {
+      "types": "./src/motion.d.mts",
+      "import": "./src/motion.mjs"
+    },
     "./runtime": {
       "types": "./src/runtime.d.mts",
       "import": "./src/runtime.mjs"

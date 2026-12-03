@@ -83,7 +83,9 @@ function textExtents(row) {
   return [...fits.yes.map(region => ({ region, extent: place(sum(start, times(diff(row.content.inline, width), q(factor)))) })),
     ...fits.no.map(region => ({ region, extent: place(start) }))];
 }
-const isParent = (parent, child) => child.path.startsWith(parent.path + '/') && !child.path.slice(parent.path.length + 1).includes('/');
+// (Rows of the page laid out with and without the root's scrollbar ($frame, set by the engine's viewportFrames) are
+// different layouts of the same boxes: a box is compared with its parent in the same one.)
+const isParent = (parent, child) => child.path.startsWith(parent.path + '/') && !child.path.slice(parent.path.length + 1).includes('/') && parent.$frame === child.$frame;
 
 export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, protrusion = 'all', ranges }) {
   const findings = [], warnings = [], exempted = [];
@@ -122,7 +124,7 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
   // Paint order: where the upper text sits on a box with an opaque background (itself or an ancestor) that paints above
   // the lower text and holds the upper text's extent, the lower text is covered there, not crossed: that is occlusion
   // (E_A11Y_TEXT_OBSCURED's business when it hides the whole text), listed as exempted.
-  const { layer, paintsAbove } = paintOrder(geometry);
+  const { layer, paintsAbove, paintsOverText } = paintOrder(geometry);
   const within = (path, of) => path === of || isAncestor(path, of);
   const covers = placed.filter(row => row.painted && row.paint?.visibility === 'visible' && opaqueBackground(row));
   // Where `cover` holds an extent: its border box contains the extent's first (widest-known) interval on both axes.
@@ -136,10 +138,9 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
     let rest = [region];
     for (const cover of covers) {
       if (!within(cover.path, upper.path) || within(cover.path, lower.path)) continue;
-      // Its background must paint in a positioned layer that does not hold the lower text: in-flow block backgrounds
-      // paint below all in-flow text of their context (CSS 2 Appendix E, steps 4 and 7).
-      const coverLayer = layer(cover);
-      if (!coverLayer || within(coverLayer, lower.path) || !paintsAbove(cover, coverLayer, lower, layer(lower))) continue;
+      // Its background must paint above the lower text, not only above its box: in-flow block backgrounds paint below
+      // all in-flow text of their context (CSS 2 Appendix E, steps 4 and 7; paintsOverText).
+      if (!paintsOverText(cover, lower)) continue;
       rest = rest.flatMap(piece => { const hit = holds(piece, cover, upperExtent); if (!hit) return [piece]; out.push({ region: hit, cover }); return subtract(piece, hit); });
       if (!rest.length) break;
     }
@@ -159,9 +160,15 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
       if (!overlap) continue;
       const extra = { rule: 'text-collision', other: b.path, basis: [pa.extent.basis, pb.extent.basis] };
       if (a.position === 'absolute' || b.position === 'absolute') { exempted.push({ code: 'E_LAYOUT_TEXT_COLLISION', rule: 'text-collision', box: a.box.label, path: a.path, other: b.path, ...ranges(overlap), basis: extra.basis, reason: 'intentional overlay: one box is positioned above the flow' }); continue; }
+      // A partial clip (clip-path, clip) on either text or its ancestors may cut the text away where they cross, and
+      // one on the cover may let the lower text show: not modeled, so Unknown there.
+      const clipOf = row => (row.chain ?? [row.paint]).find(layer => layer?.clip)?.clip;
+      const clipped = clipOf(a) ?? clipOf(b);
+      if (clipped) { report(findings, 'U_LAYOUT_TEXT_CLIPPED', 'unknown', `${a.box.label} and ${b.box.label} overlap where ${clipped} may cut one of them away; whether they cross where both show is not decided`, a, overlap, extra); continue; }
       const [upper, upperExtent, lower] = aAbove ? [a, pa.extent, b] : [b, pb.extent, a];
       const { out, rest } = occluded(overlap, upper, upperExtent, lower);
-      for (const piece of out) exempted.push({ code: 'E_LAYOUT_TEXT_COLLISION', rule: 'text-collision', box: a.box.label, path: a.path, other: b.path, ...ranges(piece.region), basis: extra.basis, cover: piece.cover.path, reason: `occlusion: ${upper.box.label} paints on the opaque background of ${piece.cover.box.label}, which covers ${lower.box.label}'s text there` });
+      for (const piece of out.filter(piece => clipOf(piece.cover))) report(findings, 'U_LAYOUT_TEXT_CLIPPED', 'unknown', `${a.box.label} and ${b.box.label} overlap, and ${piece.cover.box.label}, which would cover ${lower.box.label} there, is clipped by ${clipOf(piece.cover)}; whether they cross where both show is not decided`, a, piece.region, extra);
+      for (const piece of out.filter(piece => !clipOf(piece.cover))) exempted.push({ code: 'E_LAYOUT_TEXT_COLLISION', rule: 'text-collision', box: a.box.label, path: a.path, other: b.path, ...ranges(piece.region), basis: extra.basis, cover: piece.cover.path, reason: `occlusion: ${upper.box.label} paints on the opaque background of ${piece.cover.box.label}, which covers ${lower.box.label}'s text there` });
       for (const region of rest) report(findings, 'E_LAYOUT_TEXT_COLLISION', 'error', `${a.box.label} and ${b.box.label} overlap`, a, region, extra);
     }
   }

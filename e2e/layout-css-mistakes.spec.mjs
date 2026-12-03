@@ -1714,3 +1714,83 @@ test('F14: a border shorthand with var() keeps its style under a later border-wi
     expect(String(height), css).toBe(r.sizes.find(s => s.box === '.a').rect.blockSize.constant);
   }
 });
+
+test('F140: a percentage-sized img in a shrink-to-fit flex or grid container: WebKit alone differs, exactly where warned', async ({page, browserName}) => {
+  test.setTimeout(180000);
+  const { PNG } = await import('pngjs');
+  const png = new PNG({ width: 202, height: 31 }); png.data.fill(200);
+  const body = PNG.sync.write(png);
+  const abs = 'position:absolute;top:0;left:0;';
+  // [css, warned, the Chromium and Firefox rects (container w, h, img w, h; they agree on every case)]
+  const cases = [
+    [`.p{${abs}display:grid}.i{width:100%;height:100%}`, true, [202, 31, 202, 31]],
+    [`.p{${abs}display:grid}.i{width:50%;height:50%}`, true, [50.5, 3.88, 25.25, 1.94]],
+    [`.p{${abs}display:grid}.i{max-width:100%;height:100%}`, true, [202, 31, 202, 31]],
+    [`.p{${abs}display:grid}.i{max-width:100%;max-height:100%}`, true, [202, 31, 202, 31]],
+    [`.p{${abs}display:grid;height:16.5px}.i{width:100%;height:100%}`, true, [202, 16.5, 202, 31]],
+    [`.p{${abs}display:grid;grid-template-columns:auto}.i{width:100%;height:100%}`, true, [202, 31, 202, 31]],
+    [`.p{${abs}display:grid;width:fit-content}.i{width:100%;height:100%}`, true, [202, 31, 202, 31]],
+    ['.p{float:left;display:grid}.i{width:100%;height:100%}', true, [202, 31, 202, 31]],
+    ['.p{display:inline-grid}.i{width:100%;height:100%}', true, [202, 31, 202, 31]],
+    [`.p{${abs}display:flex;height:16.5px}.i{width:100%}`, true, [107.52, 16.5, 107.52, 16.5]],
+    [`.p{${abs}display:flex;height:16.5px}.i{width:50%}`, true, [107.52, 16.5, 53.75, 16.5]],
+    [`.p{${abs}display:flex;height:16.5px}.i{max-width:100%}`, true, [107.52, 16.5, 107.52, 16.5]],
+    [`.p{${abs}display:flex;height:16.5px;align-items:stretch}.i{width:100%;height:auto}`, true, [107.52, 16.5, 107.52, 16.5]],
+    [`.p{${abs}display:flex;flex-direction:row-reverse;height:16.5px}.i{width:100%}`, true, [107.52, 16.5, 107.52, 16.5]],
+    ['.p{position:absolute;top:0;bottom:43.5px;left:0;display:flex}.i{width:100%}', true, [107.52, 16.5, 107.52, 16.5]],
+    ['.p{display:inline-flex;height:16.5px}.i{width:100%}', true, [107.52, 16.5, 107.52, 16.5]],
+    ['.p{float:left;display:flex;height:16.5px}.i{width:100%}', true, [107.52, 16.5, 107.52, 16.5]],
+    [`.p{${abs}display:flex;flex-direction:column}.i{height:100%}`, true, [202, 31, 202, 31]],
+    [`.p{${abs}display:flex;flex-direction:column}.i{height:50%}`, true, [202, 31, 202, 31]],
+    [`.p{${abs}display:flex;flex-direction:column-reverse}.i{height:100%}`, true, [202, 31, 202, 31]],
+    [`.p{${abs}display:flex;flex-direction:column;min-height:40px}.i{height:100%}`, true, [202, 40, 202, 31]],
+    ['.p{display:inline-flex;flex-direction:column}.i{height:100%}', true, [202, 31, 202, 31]],
+    [`.p{${abs}height:16.5px}.i{width:100%;height:100%}`, false, [107.52, 16.5, 107.52, 16.5]],
+    [`.p{${abs}}.i{width:100%;height:100%}`, false, [202, 31, 202, 31]],
+    ['.p{float:left}.i{width:100%;height:100%}', false, [202, 31, 202, 31]],
+    ['.p{display:inline-block}.i{width:100%}', false, [202, 31, 202, 31]],
+    [`.p{${abs}display:grid;height:16.5px}.i{width:100%}`, false, [202, 16.5, 202, 31]],
+    [`.p{${abs}display:grid;height:16.5px}.i{height:100%}`, false, [202, 16.5, 202, 31]],
+    [`.p{${abs}display:grid}.i{width:100%;max-height:100%}`, false, [202, 31, 202, 31]],
+    [`.p{${abs}display:grid;width:150px}.i{width:100%;height:100%}`, false, [150, 23.02, 150, 23.02]],
+    [`.p{${abs}right:100px;display:grid}.i{width:100%;height:100%}`, false, [200, 30.69, 200, 30.69]],
+    [`.p{${abs}display:grid;grid-template-columns:150px}.i{width:100%;height:100%}`, false, [150, 23.02, 150, 23.02]],
+    ['.p{display:grid}.i{width:100%;height:100%}', false, [300, 46.03, 300, 46.03]],
+    [`.p{${abs}display:flex}.i{width:100%}`, false, [202, 31, 202, 31]],
+    [`.p{${abs}display:flex;min-height:16.5px}.i{width:100%}`, false, [202, 31, 202, 31]],
+    [`.p{${abs}display:flex;height:16.5px}.i{width:100%;align-self:flex-start}`, false, [202, 16.5, 202, 31]],
+    [`.p{${abs}display:flex;height:16.5px;align-items:center}.i{width:100%}`, false, [202, 16.5, 202, 31]],
+    [`.p{${abs}display:flex;height:16.5px}.i{width:100%;height:100%}`, false, [107.52, 16.5, 107.52, 16.5]],
+    [`.p{${abs}display:flex;height:16.5px}.i{width:100%;height:16.5px}`, false, [107.52, 16.5, 107.52, 16.5]],
+    [`.p{${abs}display:flex;height:16.5px}.i{width:50px}`, false, [50, 16.5, 50, 16.5]],
+    [`.p{${abs}display:flex;height:16.5px}`, false, [107.52, 16.5, 107.52, 16.5]],
+    [`.p{${abs}display:flex;flex-wrap:wrap;height:16.5px}.i{width:100%}`, false, [202, 16.5, 202, 31]],
+    [`.p{${abs}right:100px;display:flex;height:16.5px}.i{width:100%}`, false, [200, 16.5, 200, 16.5]],
+    [`.p{${abs}display:flex;flex-direction:column}.i{max-height:100%}`, false, [202, 31, 202, 31]],
+    [`.p{${abs}display:flex;flex-direction:column}.i{height:100%;width:100%}`, false, [202, 31, 202, 31]],
+    [`.p{${abs}display:flex;flex-direction:column}.i{height:100%;align-self:flex-start}`, false, [202, 31, 202, 31]],
+    [`.p{${abs}display:flex;flex-direction:column;height:16.5px}.i{height:100%}`, false, [107.52, 16.5, 107.52, 16.5]],
+    [`.p{${abs}display:flex;flex-direction:column;width:150px}.i{height:100%}`, false, [150, 23.02, 150, 23.02]],
+    ['.p{position:absolute;top:0;bottom:20px;left:0;display:flex;flex-direction:column}.i{height:100%}', false, [260.64, 40, 260.64, 40]],
+    ['.p{display:flex;flex-direction:column}.i{height:100%}', false, [300, 46.03, 300, 46.03]],
+  ];
+  const html = (css, n) => `<!doctype html><style>*{margin:0}.cb{position:relative;width:300px;height:60px}.i{display:block}${css}</style><div class="cb"><div class="p"><img class="i" src="/a${n}.png" alt="x"></div></div>`;
+  let current = '';
+  // The image arrives 200ms after the page, as from the network: the first layout is done without it.
+  await page.route('http://f140.test/**', async route => {
+    if (route.request().url().endsWith('.png')) { await new Promise(r => setTimeout(r, 200)); return route.fulfill({ body, contentType: 'image/png' }); }
+    return route.fulfill({ body: current, contentType: 'text/html' });
+  });
+  for (const [i, [css, warned, reference]] of cases.entries()) {
+    current = html(css, i);
+    await page.goto(`http://f140.test/${i}`);
+    await page.waitForFunction(() => document.images[0].complete && document.images[0].naturalWidth > 0);
+    await page.waitForTimeout(50);
+    const rect = await page.evaluate(() => ['.p', '.i'].flatMap(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.width, r.height]; }));
+    const same = rect.every((x, k) => Math.abs(x - reference[k]) < 0.5);
+    // Chromium and Firefox always give the reference; WebKit departs from it exactly where the warning is given.
+    expect(same, `${browserName} ${css}: ${rect}`).toBe(browserName === 'webkit' ? !warned : true);
+    const r = analyzeHTML('<html lang="en"><body><div class="cb"><div class="p"><img class="i" src="a.png" alt="x"></div></div></body></html>', {name: 'P', css: `*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.cb{position:relative;width:300px;height:60px}.i{display:block}${css}`, viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}, images: {'a.png': {width: 202, height: 31}}});
+    expect((r.layoutWarnings ?? []).some(w => w.code === 'W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT'), css).toBe(warned);
+  }
+});

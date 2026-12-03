@@ -1,4 +1,5 @@
 import {accessibilityFacts,normalizeTree} from './tree.mjs';
+import {styleDeclarations} from './layout/style-attribute.mjs';
 import {restructuredDetail,paragraphContent,flowOnly} from './rules/html-structure.mjs';
 // The tags whose elements inside a text-bearing element are its inline content (no boxes of their own).
 export {phrasingTags} from './tree.mjs';
@@ -85,6 +86,26 @@ const tableParts=new Set(['caption','col','colgroup','tbody','td','tfoot','th','
 // (an li inside an li), they are closed by it and what was written inside becomes their next sibling. (p is reported
 // through the empty p its stray end tag leaves.)
 const autoClosing=new Set(['li','dt','dd','option','optgroup','td','th','tr','tbody','thead','tfoot','caption','colgroup','rb','rt','rtc','rp']);
+// A style attribute on a shape inside an inline svg: {fill?, stroke?} when it only sets fill, stroke and properties
+// that change neither the color nor whether the shape is drawn; 'dynamic' otherwise (opacity, display, visibility,
+// color, an animation, a var() or a CSS-wide keyword in fill or stroke).
+const paintNeutral=new Set(['stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','stroke-dasharray','stroke-dashoffset','fill-rule','clip-rule','vector-effect','shape-rendering','transform','transform-origin','transform-box','cursor','pointer-events']);
+function shapeStyle(shape) {
+  const attr=shape.attrs.find(a=>a.name==='style');
+  if(!attr) return undefined;
+  const list=styleDeclarations(attr.value);
+  if(list.unknown) return 'dynamic';
+  const paint={};
+  for(const d of list.declarations) {
+    if(['fill','stroke'].includes(d.property)) { const v=d.value.toLowerCase(); if(/var\(|^(?:inherit|initial|unset|revert|revert-layer)$/.test(v)) return 'dynamic'; paint[d.property]=v; }
+    else if(!paintNeutral.has(d.property)) return 'dynamic';
+  }
+  return paint;
+}
+// The DOM facts of an element's attributes. In markup every attribute value is static text, so a style attribute that
+// reads "dynamic" is not the box tree's marker for a value only known at run time: it is the declaration list
+// "dynamic;" (one that is not a declaration, which the browser drops).
+const staticFacts=(tag,attrs)=>{ const facts=accessibilityFacts(tag,attrs); if(facts.inlineStyle==='dynamic') facts.inlineStyle='dynamic;'; return facts; };
 export function htmlBoxTree(html) {
   if(typeof html!=='string' || html.length>1_000_000) throw new TypeError('Invalid HTML input');
   const diagnostics=[], tags=[];
@@ -193,22 +214,28 @@ export function htmlBoxTree(html) {
     // Its <title> child names it (SVG accessibility API mappings), like an aria-label.
     const svgTitle=inlineSvg ? node.childNodes.find(n=>n.tagName==='title')?.childNodes.filter(n=>n.nodeName==='#text').map(n=>n.value).join('').trim() : undefined;
     // The colors it draws with: its fill/stroke attributes and those of its shapes (one value each across the shapes,
-    // 'mixed' otherwise; a style attribute on a shape is not read, so it is 'dynamic').
+    // 'mixed' otherwise). A shape's style attribute is read when it only sets fill, stroke and the stroke's geometry:
+    // its fill and stroke beat the shape's attributes (CSS over presentation attributes). Anything else in it (opacity,
+    // display, a var(), an animation) may change what is drawn, so the paint is 'dynamic'.
     const svgPaint=(()=>{
       if(!inlineSvg) return undefined;
       // Leaf shapes with their ancestor chain inside the svg (a g's attributes inherit to its shapes).
       const shapes=[], leaves=[]; (function walk(n,chain){ for(const c of n.childNodes ?? []) if(c.tagName && c.tagName!=='title' && c.tagName!=='desc'){ shapes.push(c); const next=[...chain,c]; if(c.childNodes?.some(k=>k.tagName)) walk(c,next); else leaves.push(next); } })(node,[]);
+      const styleOf=new Map(shapes.map(c=>[c,shapeStyle(c)]));
+      const styled=c=>styleOf.get(c)==='dynamic';
+      // A shape's own fill or stroke: its style attribute's, else its attribute's.
+      const shapeOwn=(c,key)=>{ const style=styleOf.get(c); return style!=='dynamic' && style?.[key]!==undefined ? style[key] : c.attrs.find(a=>a.name===key)?.value.trim().toLowerCase(); };
       const own=Object.fromEntries(['fill','stroke'].filter(k=>attrs[k]!==undefined).map(k=>[k,attrs[k].trim().toLowerCase()]));
       const translucent=[node,...shapes].some(c=>c.attrs.some(a=>/^(?:opacity|fill-opacity|stroke-opacity)$/.test(a.name) && Number(a.value)!==1));
       const of=key=>{
-        if(translucent || shapes.some(c=>c.attrs.some(a=>a.name==='style'))) return 'dynamic';
-        const values=leaves.map(chain=>[...chain].reverse().map(c=>c.attrs.find(a=>a.name===key)?.value.trim().toLowerCase()).find(v=>v!==undefined));
+        if(translucent || shapes.some(styled)) return 'dynamic';
+        const values=leaves.map(chain=>[...chain].reverse().map(c=>shapeOwn(c,key)).find(v=>v!==undefined));
         if(values.every(v=>v===undefined)) return undefined;
         return new Set(values).size===1 ? values[0] : 'mixed';
       };
       // F41: every shape sets this paint itself (an attribute on it or a g around it, not inherit): an inherited CSS value
-      // from the svg never reaches it. Not where a style attribute could set it.
-      const setByAll=key=>leaves.length>0 && !shapes.some(c=>c.attrs.some(a=>a.name==='style')) && leaves.every(chain=>{ const v=[...chain].reverse().map(c=>c.attrs.find(a=>a.name===key)?.value.trim().toLowerCase()).find(v=>v!==undefined); return v!==undefined && v!=='inherit'; });
+      // from the svg never reaches it. Not where a style attribute is not read.
+      const setByAll=key=>leaves.length>0 && !shapes.some(styled) && leaves.every(chain=>{ const v=[...chain].reverse().map(c=>shapeOwn(c,key)).find(v=>v!==undefined); return v!==undefined && v!=='inherit'; });
       return {...own,...(of('fill')!==undefined ? {shapeFill:of('fill')} : {}),...(of('stroke')!==undefined ? {shapeStroke:of('stroke')} : {}),...(setByAll('fill') ? {fillSet:true} : {}),...(setByAll('stroke') ? {strokeSet:true} : {}),shapes:shapes.length};
     })();
     // the svg's own elements, for selector checks only (class and tag selectors on its shapes)
@@ -217,7 +244,7 @@ export function htmlBoxTree(html) {
     const svgTreeFull=inlineSvg ? (function tree(n,depth){ if(depth>64) return null; const out=[]; for(const c of n.childNodes.filter(c=>c.tagName)){ if(++svgCount>2048) return null; const a=Object.fromEntries(c.attrs.map(x=>[x.name,x.value])); const children=tree(c,depth+1); if(!children) return null; out.push({tag:c.tagName,classes:(a.class ?? '').split(/\s+/).filter(Boolean),...(a.id!==undefined ? {id:a.id} : {}),attributes:a,children}); } return out; })(node,0) : undefined;
     const svgTree=svgTreeFull ?? [];
     if(inlineSvg) {
-      const facts=accessibilityFacts('svg',attrs);
+      const facts=staticFacts('svg',attrs);
       facts.svgSize={...(facts.svgSize ?? {}),paint:svgPaint};
       // :empty considers DOM elements and nonempty text (including whitespace), even in a replaced box.
       const svgHasContent=node.childNodes.some(child=>child.tagName || (child.nodeName==='#text' && child.value.length>0));
@@ -233,7 +260,7 @@ export function htmlBoxTree(html) {
     const html5=node.namespaceURI==='http://www.w3.org/1999/xhtml';
     const optionalEnd=new Set(['html','head','body','p','li','dt','dd','option','optgroup','rt','rp','tr','td','th','thead','tbody','tfoot','colgroup','caption']);
     const restructured=node.fostered ? 'fostered' : node.nestedForm ? 'nested-form' : node.writtenIn ? 'auto-closed' : node.droppedTags ? 'dropped' : !html5 || !node.sourceCodeLocation && ['tbody','tr','colgroup','html','head','body'].includes(node.tagName) ? undefined : !node.sourceCodeLocation ? 'implied' : node.sourceCodeLocation.startTag && !node.sourceCodeLocation.endTag && !optionalEnd.has(node.tagName) && !voidTags.has(node.tagName) ? 'unclosed' : undefined;
-    return {...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map(u=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...accessibilityFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
+    return {...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map(u=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...staticFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
       text:node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:node.childNodes.filter(n=>n.nodeName==='#text').map(n=>n.value).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true} : {}),

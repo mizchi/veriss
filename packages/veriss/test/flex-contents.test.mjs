@@ -52,7 +52,8 @@ test('flex outside the modeled subset is Unknown', () => {
     ['.row { flex-wrap: wrap-reverse; }', /wrap-reverse/],
     ['.row { flex-direction: row-reverse; }', /flex-direction/],
     ['.row { justify-content: safe center; }', /justify-content/],
-    ['.name { flex: 1 1 0; width: 50px; min-width: auto; }', /flex-basis and width and an automatic minimum/],
+    // (A px width with a px basis is modeled: flex-basis-width-minimum.test.mjs. A percentage width is not.)
+    ['.name { flex: 1 1 0; width: 50%; min-width: auto; }', /flex-basis and width and an automatic minimum/],
     ['.name { align-self: baseline; }', /baseline/],
     // (An empty item with an auto width is its padding and border wide: modeled. Text without a max-content width is not.)
     ['.name { flex: none; min-width: 0; }', /content (?:size|width)/],

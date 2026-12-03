@@ -437,7 +437,7 @@
 - [x] **F127. html や body だけの `box-sizing: border-box`**(`W_CSS_BOX_SIZING_NOT_INHERITED`): `box-sizing` は継承されないので、ほかの要素は content-box のまま(Chromium・Firefox・WebKit で実測: 幅 100px と padding 10px で 120px)。ほかの要素に `box-sizing` を書く規則がなく、大きさと padding か border を書いた規則があるときだけ報告する
 - [x] **F128. 縦の `margin` の %**(`W_CSS_MARGIN_PERCENT_WIDTH`、解析は % の margin で Unknown のまま): 包含ブロックの幅に対する割合で、高さではない(Chromium・Firefox・WebKit で実測: 400×100 で 10% は 40px)。縦の `padding` の % は縦横比の定番の書き方なので報告しない
 - [x] **F129. リセット CSS で中央に来なくなる `<dialog>`**(`W_CSS_DIALOG_NOT_CENTRED`): dialog は UA の `margin: auto`(モーダルでは inset 0 も)で中央に置かれる。`* { margin: 0 }` のようなリセットが届くと左上に出る(Chromium・Firefox・WebKit で実測、`open` でも `showModal()` でも)。dialog の要素名・class・id を書いた規則は意図した配置なので報告しない。閉じた dialog も、スクリプトで開くので対象
-- [x] **F130. `::-webkit-scrollbar` と標準の `scrollbar-width` / `scrollbar-color`**(`W_CSS_SCROLLBAR_WEBKIT_IGNORED`、`W_CSS_SCROLLBAR_FIREFOX_SHOWN`、解析は `::-webkit-scrollbar` で Unknown のまま): 標準のプロパティを書いた要素では Chromium と WebKit が `::-webkit-scrollbar` を無視し(Chromium は `--hide-scrollbars` を外した従来型のスクロールバーで、WebKit はそのまま実測)、Firefox は `::-webkit-scrollbar` を受け付けない(`CSS.supports` で実測)。前者は効かない規則として、`::-webkit-scrollbar` だけで隠したものは Firefox で出たままとして報告する。`scrollbar-width: none` と並べて隠す定番の組み合わせは報告しない
+- [x] **F130. `::-webkit-scrollbar` と標準の `scrollbar-width` / `scrollbar-color`**(`W_CSS_SCROLLBAR_WEBKIT_IGNORED`、`W_CSS_SCROLLBAR_FIREFOX_SHOWN`、解析は `::-webkit-scrollbar` の px の太さを、各プロファイルに加えた `<name>+webkit-scrollbar` の場合で検査し、px でない太さはそのスクロール容器だけ `U_LAYOUT_SCROLLBAR`): 標準のプロパティを書いた要素では Chromium と WebKit が `::-webkit-scrollbar` を無視し(Chromium は `--hide-scrollbars` を外した従来型のスクロールバーで、WebKit はそのまま実測)、Firefox は `::-webkit-scrollbar` を受け付けない(`CSS.supports` で実測)。前者は効かない規則として、`::-webkit-scrollbar` だけで隠したものは Firefox で出たままとして報告する。`scrollbar-width: none` と並べて隠す定番の組み合わせは報告しない
 - [x] **F131. 後の規則に負けて見えない `:hover` / `:focus` / `:active`**(`W_CSS_STATE_SHADOWED`): `a:hover { color }` を `a:link { color }` の前に書くと、ホバーしても色が変わらない(Chromium・Firefox・WebKit でホバーして実測。LVHA の順)。状態を有効にして計算した値の勝者が、状態のいらない規則で、値が違うときに報告する(後に書いたものも、詳細度が高いものも)。`var()` を含む shorthand(`background: var(--s)`)は書いたとおりの名前と値で 1 件にまとめ、比べるのも書いた値(以前は longhand ごとに `initial` と出て、両側が同じ `var()` でも報告していた。vlmkit の dashboard で見つかった)
 - [x] **F132. セレクタリストの中の `-moz-` / `-ms-` の擬似**(`W_CSS_SELECTOR_LIST_VENDOR`、解析はこの規則で Unknown のまま): 1 つでも無効なセレクタがあるとリスト全体が捨てられる。`-moz-` は Chromium と WebKit で、`-ms-` と `-o-` はどこでも無効(実測)。`-webkit-` は 3 ブラウザーとも受け付け、`:is()` / `:where()` の中は許される(実測)ので報告しない
 - [x] **F133. container のない軸の container query の単位**(`W_CSS_CONTAINER_UNIT_VIEWPORT`、解析は `cq*` の長さで Unknown のまま): `cqw`・`cqi` は祖先に `container-type: inline-size` か `size` がなければ、`cqh`・`cqb` は `size` がなければ small viewport の単位(`svw`・`svi`・`svh`・`svb`)になる(Chromium・Firefox・WebKit で、10 通りの組で `sv` の単位と同じ箱になることを実測: container のない要素、`inline-size` の container の中の `cqh`、`container-name` だけの祖先、自分自身の `container-type`、`calc()` の中、`font-size`。対照として `inline-size` の container・一括指定 `container: card / inline-size`・祖父母の container では箱が変わる)。ほかの状態や media query で祖先を container にする規則があれば報告しない。解析が読めないセレクタ(`.g:hover .p`)で container を作る規則があるときも報告しない。縦書きは対象外
@@ -449,6 +449,7 @@
 - [x] **F139. 綴り違いの media feature**(`W_CSS_MEDIA_FEATURE_UNKNOWN`、vlmkit の `unknown-media-feature`。以前は `U_LAYOUT_QUERY`): ブラウザーの知らない feature の query は当たらず、`not (…)` でも当たらない(3 ブラウザーで `(min-widht: 1px)`・`(widht > 1px)`・`screen and (hovr: hover)`・`not (prefers-reduced-motoin: reduce)` を実測。対照の `(min-width: 1px)`・`(scripting: enabled)`・`(update: fast)`・`(-webkit-min-device-pixel-ratio: 1)` は当たる)。仕様の feature から編集距離 2 以内のときだけ報告し、規則は当たらないものとして解析する(Unknown にしない)。仕様にあるがどのブラウザーも実装しない `prefers-reduced-data` は綴り違いではないので今までどおり。query を並べたものは、ほかの query が当たりうるので対象外。知らない feature は「偽」ではなく「不明」なので、`(min-widht: 1px) or (min-width: 1px)` と `not ((min-widht: 1px) and (max-width: 0px))` は当たる(3 ブラウザーで実測。対照の `(min-widht: 1px) and (min-width: 1px)`・`not screen and (min-widht: 1px)` は当たらない)。`or` か、組を囲む `not` のある query は報告せず、今までどおり Unknown にする
   ので、`@media (min-width: var(--bp))` は無効な query になり、その規則は決して当たらない(3 つのブラウザーで 800px でも当たらない)。
   解析も当たらない規則として扱う。query を並べたもの(`print, (…var…)`)は、ほかの query が当たりうるので今までどおり。
+- [x] **F141. `style` 属性の中の規則・at-rule・`}`**(`W_CSS_STYLE_ATTRIBUTE_DROPPED`。以前は HTML adapter が属性の値を `* { … }` の中にそのまま入れたので、`style="height:10px}.b{height:99px"` の `.b{…}` や `@media` の中の宣言がその要素に当たっていた): `style` 属性は宣言の並びで、at-rule は `;` かそのブロックの終わりまで、`&:hover{…}` のような規則と宣言でないものは次の `;` まで、対のない `}` を含む宣言は丸ごと捨てられる(Chromium・Firefox・WebKit で `el.style` と矩形を実測、`e2e/layout-style-attribute.spec.mjs`)。宣言 1 つで決まる CSS の誤り(F86・F93 など)は属性の中でもシートと同じ警告を出す
 - 試して当てはまらなかったもの: `progress`・`input[type=range]` の `appearance: none` は、3 つのブラウザーとも何かを描く
   (消えない)ので報告しない。
 
@@ -624,8 +625,14 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - [x] **I18. `width: fit-content` / `min-content` / `max-content`**: ボタンを中身の幅にそろえる書き方で、どの幅も Unknown にしていた。
   block の流れの中の block は、min-content と max-content がその幅、fit-content が min(max-content, max(min-content, 使える幅))
   (CSS Sizing 3 §3.2)。中身で大きさの決まる親(flex の item)へは、auto の幅と同じく min-content と max-content を渡す。
-  3 ブラウザーで 500 / 150 / 50px を実測して一致(content-box も同じ)。自分の min-width か max-width がある場合
-  (clamp の入れ子の順が変わる)は Unknown のまま(auto margins で寄せる場合は I19)。
+  3 ブラウザーで 500 / 150 / 50px を実測して一致(content-box も同じ)。
+  追記: 自分の px の min-width / max-width も扱う(以前は Unknown)。幅のキーワードの値に max-width、次に min-width を掛ける
+  (min が勝つ)。fit-content は H = min(max-content, max-width) として、使える幅を [min(min-content, H), H] に clamp したもの、
+  min-width はその両端を下から持ち上げる。column の flex の item の `width: fit-content`(伸長しない。stretch は flex-start になる)と、
+  inset が片方だけの absolute の箱の `width: fit-content`(auto の shrink-to-fit と同じ幅)も配置する。3 ブラウザーで矩形を比べて一致
+  (`e2e/layout-fit-content.spec.mjs`)。% の min-width / max-width、bounds と auto margins の組(I19 は bounds なしに限る)、
+  left と right の両方がある absolute の fit-content、`fit-content(<長さ>)` の幅、`max-width: fit-content`、grid の item の
+  fit-content は Unknown のまま。
 - [x] **I19. `width: fit-content` を auto margins で寄せる**: `.f { width: fit-content; margin: 0 auto }` で中央に寄せる書き方を、
   auto margins は px か % の幅に限っていたので Unknown にしていた。I18 の block の流れの中の block では、auto margins が使った幅の
   残り(fit-content と max-content は max-content の幅、min-content は min-content の幅を引いたもの)を取り、両方 auto なら半分ずつ、
@@ -688,9 +695,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   Unknown のまま: 中にテキストのない箱と `overflow` が visible でない inline-block(baseline が下端で、strut の descent が下に
   はみ出し、親が 41 / 40.5 / 40.53px と違う)、親のフォントが分からないとき(`line-height: normal`、フォントのファイルのない
   family、別の大きさで単位のない契約)、`vertical-align` が baseline 以外(middle は余りがあってもブラウザーで違う)、
-  text-align が start / left 以外、箱の上下の margin、auto の左右 margin、箱自身の min-width / max-width、
+  text-align が start / left / center / right / end 以外(center / right / end で左右の margin のある箱も)、箱の上下の margin、auto の左右 margin、箱自身の min-width / max-width、
   `container-type: inline-size | size` の箱(size containment で shrink-to-fit の幅が中身を見ない)、inline-grid の
   block 方向、直接テキストを持つ inline-flex(匿名の flex item)、2 つ以上の inline-level の箱が並ぶ行。
+  - 追記(text-align と block のテキストを包む inline-block): `text-align: center` / `right` / `end`(ltr)の行では、箱は行の空きのその割合だけ
+    動き、行より広い箱は行頭に寄せる(CSS Text 3 §6.1。3 ブラウザーで同じ)。fit-content の block に auto の左右 margin を付けたものと同じなので、
+    そのように組む。左右の margin がある箱は、行が margin box を寄せ、はみ出すと行頭に戻す点が auto の margin と違うので Unknown のまま。
+    inline-block の唯一の子が block のテキスト(div で包んだ段落。上下の margin なし、`overflow` は visible / hidden / clip)なら、箱の
+    baseline はそのテキストの最後の行の baseline(それより上の行は上の余りを増やすだけ)。子が clip しても baseline はテキストのまま
+    (3 ブラウザーで測った)。親の strut がテキストと同じフォント(family・大きさ・weight・line-height)なら、丸め方も同じなので、上下の
+    余りが 0 でも行は箱の高さになる(14 通りの line-height と 6 つの大きさ、inline-block 自身のテキスト・包んだ段落・inline-flex の item の
+    126 通りで 3 ブラウザーとも一致)。照合は `e2e/layout-inline-align.spec.mjs`(管理画面のヘッダーのアカウント名: flex のメニューの中の
+    右寄せの inline-block。長い名前が折り返してヘッダーより高くなるのを violated で、ブラウザーと同じ矩形で出す)。
 - [x] **I23. overflow の箱の中の操作部品とテキストを覆うもの**(見逃し): `html, body { overflow: hidden }`(スクロールの止め方)の body の中のボタンに、
   body を抜け出る fixed のシートが重なっても `E_A11Y_OCCLUDED` が出ず、何も報告しなかった。body が html に overflow を渡さずスクロールコンテナになり、
   中の箱の位置が決まらない(スクロール位置による)ので、覆いの判定が位置のない箱を飛ばしていた。fixed が抜け出る変更の前からある穴で、
@@ -734,6 +750,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   変わらないもの: ファイルの大きさが分かる img(`E_LAYOUT_IMAGE_RATIO` などもそのまま)、両方の軸が px の img(属性だけでも、CSS で
   決めても)、block の軸を検査しないときの `height: auto`。css-lint は `--images <file.json>` と `--trust-image-attributes`。
   残り: `video` の属性の比(動画の自然な比で同じことが起きる)と、作者の CSS の `aspect-ratio: auto w / h` は今までどおり。
+- [x] **I28. リンクで包んだ inline の画像 1 つだけの block(バナー)**: `<div style="width:160px;height:600px;overflow:hidden"><a href><img></a></div>`
+  は、`a` が inline の箱なので `its line layout is not modeled` の Unknown だった(display: block にすると判定できた)。リンクに文字、
+  padding・border・margin がなく、フォントが親と同じ(strut が同じ)なら、リンクは行を変えない。画像を親の行に置く規則(layout-checking.md
+  の inline の置換要素)で置き、リンクは画像の幅で行の高さの箱にする。画像の包含ブロックは親なので、% の幅・`max-width: 100%`・% の高さは
+  親に対して解く。あわせて、auto の高さを比と px / % の幅から求め(% なら範囲での最小)、% の高さを親の px の高さから求めて、直接の子の
+  画像の行も決めるようにした(以前は px の高さだけ)。Chromium・Firefox・WebKit で、空の strut(`font-size: 0`、a と span、300×250 と
+  40×12 の画像、text-align: center、空白、50% の幅、`max-width: 100%`、固定の箱の 100% 幅と 100% 高さ)と `vertical-align: top` / `bottom` を、
+  Chromium で Roboto 16px の font 契約(line-height 10・16・20・30px と 1.5、% の幅、直接の子の画像、% の高さ、aspect-ratio の iframe)を測り、
+  画像の矩形・リンクの横の位置と幅・親の高さ・次の箱の位置が一致(`e2e/layout-inline-link-image.spec.mjs`、単体
+  `packages/veriss/test/inline-link-image.test.mjs`)。Unknown のまま: リンクの padding・margin・border、別のフォントの大きさや line-height、
+  リンクの `vertical-align`、`position: relative`、文字や 2 つ目の画像、リンクの中の箱、生成内容、font 契約のない baseline(ディセンダー)。
 - [x] **I27. 安全なサブセットの差分 fuzzing**(`e2e/layout-fuzz-safe-subset.spec.mjs`、生成器 `e2e/support/layout-fuzz.mjs`、照合
   `e2e/support/layout-fuzz-check.mjs`): [安全なサブセット](safe-subset.md) §1〜§3 の文法(入れ子 1〜4 段の grid(px・`minmax(0,Nfr)`・
   `Nfr` の列、px の行、gap、span と明示の線、`justify-self` / `align-self`)、flex(row / column、row の wrap、px・%・0 の basis、

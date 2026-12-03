@@ -19,6 +19,10 @@ export const willStack = /(?:^|,\s*)(?:transform|translate|rotate|scale|opacity|
 export const createsContext = r => (r.zIndex !== null && r.zIndex !== undefined) || !opaqueValue(r.paint.opacity) || r.paint.isolation === 'isolate' || Boolean(r.paint.preserve3d) || (r.paint.transform ?? 'none') !== 'none'
   || r.position === 'fixed' || Boolean(r.sticky) || Boolean(r.paint.stacks) || (r.paint.backdropFilter ?? 'none') !== 'none' || (r.paint.filter ?? 'none') !== 'none' || willStack.test(r.paint.willChange ?? 'auto');
 
+// Replaced content paints with the inline content (step 7), atomically, even for a block-level box (CSS 2 Appendix E
+// 7.2): a later image or control may cover earlier text, so it keeps tree order (whether its pixels are opaque is not known).
+const replacedTags = new Set(['img', 'svg', 'video', 'canvas', 'iframe', 'object', 'embed', 'picture', 'input', 'select', 'textarea']);
+
 // A box that paints a fully opaque background (no image, no opacity below 1 on it or an ancestor): what lies below it
 // in paint order does not show through its border box.
 export const opaqueBackground = row => { const c = parseColor(row.paint.backgroundColor); return Boolean(c && c.a >= 1 && row.paint.backgroundImage === 'none' && opaqueValue(row.paint.opacity ?? '1') && (row.chain ?? []).every(layer => opaqueValue(layer.opacity ?? '1'))); };
@@ -57,5 +61,30 @@ export function paintOrder(everything) {
     if (!above) return !own && treeOrder(cover.path, target.path) > 0;
     return !(own && (isAncestor(above, own) || above === own || treeOrder(above, own) < 0));
   };
-  return { rowAt, layer, contexts, layerIn, paintsAbove };
+  /**
+   * Whether `cover` paints above the text of `target` (its in-flow inline content), not above its box. Inside one
+   * stacking context, with neither in a positioned layer, the backgrounds of in-flow block-level boxes paint (step 4)
+   * before all in-flow inline content (step 7): a later block's background lies under earlier text that reaches over
+   * it. A box that paints with the inline content (a flex or grid item, an inline-level box, replaced content) paints
+   * there atomically, in tree order: a later one, and what is inside it, covers earlier text. The box that holds both
+   * paints its own items in that order too, so only the cover's boxes below the nearest one holding the target count.
+   * Inside one positioned layer the same holds.
+   * Hit testing differs (the later block's box takes the pointer away from the glyphs): occlusion keeps paintsAbove.
+   */
+  const paintsOverText = (cover, target) => {
+    if (!paintsAbove(cover, layer(cover), target, layer(target))) return false;
+    const ca = contexts(cover), cb = contexts(target);
+    let k = 0; while (k < ca.length && k < cb.length && ca[k] === cb[k]) k++;
+    if (ca[k] || cb[k]) return true;
+    const within = k ? ca[k - 1].path : '';
+    // Different positioned layers: ordered by paintsAbove. One layer (z-index auto) paints its in-flow content in the
+    // same steps, as if it made a stacking context.
+    if (layerIn(cover, within) !== layerIn(target, within)) return true;
+    for (let p = cover.path; p && p !== within && !isAncestor(p, target.path); p = parentPath(p)) {
+      const r = p === cover.path ? cover : rowAt(p);
+      if (r && (r.paintsInline || replacedTags.has(r.box.tag))) return true;
+    }
+    return false;
+  };
+  return { rowAt, layer, contexts, layerIn, paintsAbove, paintsOverText };
 }

@@ -8,7 +8,7 @@ import {fontShorthand} from './css.mjs';
 // ascent / descent: the font's ascent and descent in px as Chromium rounds them (what /text derives as baseline), for
 // the strut of a line box that holds no text (an inline iframe alone in its block).
 const fontKeys = new Set(['family', 'size', 'lineHeight', 'weight', 'style', 'letterSpacing', 'ascent', 'descent']);
-const metricKeys = new Set(['kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics']);
+const metricKeys = new Set(['kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics', 'engines']);
 export const languageTag = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 // Languages whose break opportunities were compared with Chromium (e2e). Chinese differs (e.g. !〜).
 // he: Hebrew letters break at spaces only (measured against Chromium with right-to-left text).
@@ -50,6 +50,15 @@ export function validateTextMetrics(metrics) {
   if (metrics.inlineEdges !== undefined && !(['content', 'lines'].includes(metrics.kind) && metrics.inline && typeof metrics.inlineEdges === 'object' && Object.entries(metrics.inlineEdges).every(([k, e]) => k in metrics.inline && Array.isArray(e) && e.length === 4 && e.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000)))) throw new Error('Invalid inline edges');
   if (metrics.inlineWeights !== undefined && !(['content', 'lines'].includes(metrics.kind) && metrics.inline && typeof metrics.inlineWeights === 'object' && Object.entries(metrics.inlineWeights).every(([k, w]) => k in metrics.inline && finite(w, 1, 1000)))) throw new Error('Invalid inline weights');
   if (metrics.inlineAtomics !== undefined && !(['content', 'lines'].includes(metrics.kind) && metrics.inline && typeof metrics.inlineAtomics === 'object' && Object.entries(metrics.inlineAtomics).every(([k, a]) => k in metrics.inline && Array.isArray(a) && a.length === 2 && a.every(n => finite(n, 0, 10_000))))) throw new Error('Invalid inline atomic boxes');
+  // engines: the widths another browser engine lays the text out at (firefox: one line {width, bound}, a character
+  // domain {bounds}), used under that ua (contractForEngine).
+  if (metrics.engines !== undefined) {
+    const firefox = metrics.engines?.firefox, size = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1_000_000;
+    const ok = metrics.engines && typeof metrics.engines === 'object' && Object.keys(metrics.engines).every(k => k === 'firefox') && firefox && typeof firefox === 'object'
+      && (metrics.kind === 'content' ? !metrics.inline && Object.keys(firefox).every(k => ['width', 'bound'].includes(k)) && size(firefox.width) && size(firefox.bound) && firefox.width <= firefox.bound
+        : metrics.kind === 'domain' && Object.keys(firefox).every(k => k === 'bounds') && Array.isArray(firefox.bounds) && Array.isArray(metrics.bounds) && firefox.bounds.length === metrics.bounds.length && firefox.bounds.every((b, n) => size(b) && b >= metrics.bounds[n] && (!n || b >= firefox.bounds[n - 1])));
+    if (!ok) throw new Error('Invalid text metrics engines');
+  }
   // lineWidth (checklist D3): the width range of the one line of content text, for text-align.
   if (metrics.lineWidth !== undefined && !(metrics.kind === 'content' && Array.isArray(metrics.lineWidth) && metrics.lineWidth.length === 2 && metrics.lineWidth.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1_000_000) && metrics.lineWidth[0] <= metrics.lineWidth[1])) throw new Error('Invalid text line width');
   if (metrics.inline !== undefined) {
@@ -106,7 +115,7 @@ export function textFontMismatch(style, font, defaultFontSize) {
 
 /**
  * The strut of a block container (CSS 2.2 §10.8.1: its first available font at its line-height) from the baseline
- * metrics of a text contract in the same family: {ascent, descent, lineHeight, size, exact}, or {reason} where it is
+ * metrics of a text contract in the same family: {ascent, descent, lineHeight, size, weight, exact}, or {reason} where it is
  * not known. The recorded metrics must hold for the container's weight (baseline.weights: a variable font's wght
  * axis, only its default instance where MVAR varies the typo ascender or descender, or the one static weight); at the
  * text's own size the ascent and descent are the text's (exact: rounded the same way), at
@@ -125,9 +134,9 @@ export function strutFromText(style, contract, defaultFontSize) {
   const [low, high] = b.weights ?? [font.weight ?? 400, font.weight ?? 400];
   if (weight === undefined || weight < low || weight > high) return {reason: `its font-weight ${style['font-weight']} is not one the recorded font metrics hold for (${low === high ? low : `${low}–${high}`})`};
   if (style['font-style'] !== 'normal' || (style['font-stretch'] ?? 'normal') !== 'normal' || (style['font-variant'] ?? 'normal') !== 'normal') return {reason: 'its font-style, font-stretch and font-variant must be normal'};
-  if (size === font.size) return {ascent: b.ascent, descent: b.descent, lineHeight, size, exact: true};
+  if (size === font.size) return {ascent: b.ascent, descent: b.descent, lineHeight, size, weight, exact: true};
   if (b.unitsPerEm === undefined) return {reason: `its font-size ${size}px differs from the measured ${font.size}px, and the contract has no font units`};
-  return {ascent: Math.round(b.ascender / b.unitsPerEm * size), descent: Math.round(b.descender / b.unitsPerEm * size), lineHeight, size, exact: false};
+  return {ascent: Math.round(b.ascender / b.unitsPerEm * size), descent: Math.round(b.descender / b.unitsPerEm * size), lineHeight, size, weight, exact: false};
 }
 
 /**
@@ -148,6 +157,9 @@ export function textBrowserMismatch(engine, style, contract) {
   if ((contract.font?.letterSpacing ?? 0) !== 0 || (contract.font?.wordSpacing ?? 0) !== 0) return `${about} in letter and word spacing`;
   if (style.direction === 'rtl' || rightToLeft.test(text)) return `${about} in shaping right-to-left text`;
   if (cjkPunctuation.test(text)) return `${about} at CJK punctuation (Chromium trims a closing mark at a line end, text-spacing-trim)`;
+  // Firefox rounds each glyph's advance (whole font units, then 1/60 px app units): a long line can be wider than the
+  // Chromium bound. contractForEngine has put the Firefox width in place when the contract has it.
+  if (engine === 'firefox' && metrics && !metrics.engines?.firefox) return `${about} in glyph advances (rounded to whole font units and 1/60 px), and this contract has no Firefox width${/[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/u.test(text + (metrics.characters ?? '')) ? ' (CJK text: its Firefox shaping is not modeled)' : ' (resolve it again with this version)'}`;
   return null;
 }
 
@@ -190,4 +202,21 @@ export function fittingLength(metrics, offered) {
   let n = 0;
   for (let i = 1; i < metrics.bounds.length; i++) if (cmp(q(metrics.bounds[i]), offered) <= 0) n = i;
   return n;
+}
+
+/**
+ * The contract as the ua's engine lays the text out: under Firefox, a measured contract's Firefox width replaces the
+ * Chromium bound (textMetrics.engines.firefox, docs/adr/0010). Other engines and contracts are returned unchanged.
+ */
+export function contractForEngine(contract, engine) {
+  if (!contract || typeof contract !== 'object' || engine !== 'firefox') return contract;
+  if (Array.isArray(contract.textRuns)) return {...contract, textRuns: contract.textRuns.map(run => contractForEngine(run, engine))};
+  const metrics = contract.textMetrics, firefox = metrics?.engines?.firefox;
+  if (!firefox) return contract;
+  // (engines stays: textBrowserMismatch reads it.)
+  if (metrics.kind === 'domain') {
+    const width = firefox.bounds.at(-1);
+    return {...contract, minInlineSize: width, ...(contract.maxInlineSize !== undefined ? {maxInlineSize: width} : {}), textMetrics: {...metrics, bounds: firefox.bounds}};
+  }
+  return {...contract, minInlineSize: firefox.bound, ...(contract.maxInlineSize !== undefined ? {maxInlineSize: firefox.bound} : {}), textMetrics: {...metrics, width: firefox.width}};
 }
