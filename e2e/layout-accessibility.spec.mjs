@@ -2598,6 +2598,41 @@ test('cursor: pointer boxes: the occlusion verdicts agree with the hit test', as
   }
 });
 
+// A frame is a target too (its content is not analysed, so its pairs are Unknown): the box hit at the middle of the part
+// a cover overlaps (the frame's middle where none does) is the cover exactly where U_A11Y_FRAME_OCCLUDED (a cover that
+// paints) or U_A11Y_FRAME_INVISIBLE_BLOCKER (one that paints nothing) is reported.
+test('frames: the occlusion verdicts agree with the hit test', async ({page}) => {
+  const viewport = {min: 800, max: 800, height: {min: 800, max: 800}};
+  const base = '*{box-sizing:border-box;margin:0}body{display:block;background:#fff}main{display:block}.f{display:block;width:300px;height:400px;border:0}button{border:0;padding:0}';
+  const frame = '<iframe class="f" title="Preview" src="about:blank"></iframe>';
+  const cases = [
+    // [name, markup, css, the box hit at the probe, reported]
+    ['a fixed button over the corner', `${frame}<button class="b" aria-label="Settings"></button>`, '.b{position:fixed;left:250px;top:350px;width:100px;height:100px;background:#333;z-index:10}', 'b', ['U_A11Y_FRAME_OCCLUDED .f']],
+    ['a fixed button inside the frame', `${frame}<button class="b" aria-label="Settings"></button>`, '.b{position:fixed;left:100px;top:100px;width:40px;height:40px;background:#333}', 'b', ['U_A11Y_FRAME_OCCLUDED .f']],
+    ['a button beside the frame', `${frame}<button class="b" aria-label="Settings"></button>`, '.b{position:fixed;left:400px;top:0;width:100px;height:100px;background:#333}', 'f', []],
+    ['a cover with pointer-events: none', `${frame}<div class="b"></div>`, '.b{position:fixed;left:250px;top:350px;width:100px;height:100px;background:#333;pointer-events:none}', 'f', []],
+    ['a transparent cover', `${frame}<div class="b"></div>`, '.b{position:fixed;left:0;top:0;width:200px;height:200px}', 'b', ['U_A11Y_FRAME_INVISIBLE_BLOCKER .f']],
+    ['a cover at opacity 0', `${frame}<div class="b"></div>`, '.b{position:fixed;left:250px;top:350px;width:100px;height:100px;background:#333;opacity:0}', 'b', ['U_A11Y_FRAME_INVISIBLE_BLOCKER .f']],
+    ['a frame with pointer-events: none', `${frame}<button class="b" aria-label="Settings"></button>`, '.f{pointer-events:none}.b{position:fixed;left:250px;top:350px;width:100px;height:100px;background:#333}', 'b', []],
+    ['a close button on the frame', `<div class="slot">${frame}<button class="b" aria-label="Close"></button></div>`, '.slot{position:relative;width:300px}.b{position:absolute;top:4px;right:4px;width:24px;height:24px;background:#000}', 'b', []],
+  ];
+  await page.setViewportSize({width: 800, height: 800});
+  for (const [name, markup, extra, hitClass, expected] of cases) {
+    const html = `<html lang="en"><body><main>${markup}</main></body></html>`, css = base + extra;
+    const report = analyzeHTML(html, {name: 'P', viewport, accessibility: true, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], css});
+    const reported = [...new Set(report.diagnostics.filter(d => /^[EU]_A11Y_(FRAME_)?(OCCLUDED|INVISIBLE_BLOCKER)$/.test(d.code) && d.box === '.f').map(d => `${d.code} ${d.box}`))].sort();
+    await page.setContent(`<!doctype html>${html.replace('<body>', `<head><style>${css}</style></head><body>`)}`);
+    const hit = await page.evaluate(() => {
+      const f = document.querySelector('.f').getBoundingClientRect(), b = document.querySelector('.b').getBoundingClientRect();
+      const l = Math.max(f.left, b.left), r = Math.min(f.right, b.right), t = Math.max(f.top, b.top), bo = Math.min(f.bottom, b.bottom);
+      const [x, y] = l < r && t < bo ? [(l + r) / 2, (t + bo) / 2] : [(f.left + f.right) / 2, (f.top + f.bottom) / 2];
+      return document.elementFromPoint(x, y)?.className;
+    });
+    expect(hit, name).toBe(hitClass);
+    expect(reported, name).toEqual(expected);
+  }
+});
+
 // Scrolling and fixed covers: a fixed box that paints nothing catches clicks on the in-flow controls that scroll under
 // it (E_A11Y_INVISIBLE_BLOCKER with the scroll offsets), and a fixed sheet over in-flow controls of a page whose root is
 // overflow: hidden is a click trap (the user cannot scroll them free).

@@ -19,8 +19,10 @@ test('a flex item\'s percentage width with flex-basis auto is a share of the con
   assert.deepEqual(box('.p{display:flex;width:300px}.a{width:40%;flex-grow:1;flex-shrink:0}.b{width:50px;flex:none}')['.a'], ['0', '250']);
   // An empty item has no content to keep it wide: its automatic minimum is 0, and it fits here.
   assert.deepEqual(box('.p{display:flex;width:300px}.a{width:40%}.b{width:50px}'), {'.a': ['0', '120'], '.b': ['120', '50']});
-  // Shrinking with an automatic minimum from its content: the specified-size suggestion caps the minimum, which is not modeled.
-  assert.match(String(box('.p{display:flex;width:300px}.a{width:90%}.b{width:50px;flex:none}', '<div class="p"><div class="a"><div class="x"></div></div><div class="b"></div></div>')), /^unknown/);
+  // Shrinking with an automatic minimum from its content: min(the share, the content's min-content width) (§4.5). An
+  // empty child has none: .a shrinks to the 250px left. A child whose min-content width is not modeled: Unknown.
+  assert.deepEqual(box('.p{display:flex;width:300px}.a{width:90%}.b{width:50px;flex:none}', '<div class="p"><div class="a"><div class="x"></div></div><div class="b"></div></div>')['.a'], ['0', '250']);
+  assert.match(String(box('.p{display:flex;width:300px}.a{width:90%}.x{width:50%}.b{width:50px;flex:none}', '<div class="p"><div class="a"><div class="x"></div></div><div class="b"></div></div>')), /^unknown/);
 });
 
 test('a percentage height in block flow resolves against the parent\'s declared height', () => {

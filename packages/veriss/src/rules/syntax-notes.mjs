@@ -72,6 +72,8 @@ const catalog = {
     message: `${note.selector}: ${note.property} is ignored — in a :visited rule browsers apply only colors (color, background-color, border and outline colors, …), so that a page cannot read which links were visited. Style the visited state with a color, or move ${note.property} to the link itself` }),
   W_CSS_TRANSITION_NO_DURATION: note => ({ code: 'W_CSS_TRANSITION_NO_DURATION', severity: 'warning', selector: note.selector, property: note.item.split(/\s+/)[0], css: [{ property: 'transition', file: note.file, line: note.line, selector: note.selector }],
     message: `${note.selector} has transition: ${note.item} with no duration (0s): the change happens at once, as if there were no transition. Give it a time (transition: ${note.item} .2s)` }),
+  W_CSS_STYLE_ATTRIBUTE_DROPPED: note => ({ code: 'W_CSS_STYLE_ATTRIBUTE_DROPPED', severity: 'warning', selector: note.selector, css: [{ property: 'style', file: note.file, line: note.line, selector: note.selector }],
+    message: `${note.selector}: "${note.text}" in the style attribute is ${note.reason}, so the browser drops it (a style attribute holds declarations only, separated by semicolons). Fix the declaration, or move the rule to a stylesheet` }),
   W_CSS_DUPLICATE_DECLARATION: note => ({ code: 'W_CSS_DUPLICATE_DECLARATION', severity: 'warning', property: note.property, selector: note.selector, css: [{ property: note.property, file: note.file, line: note.line, selector: note.selector }],
     message: note.same ? `${note.selector} declares ${note.property}: ${note.kept} twice: the repeat does nothing. Remove one` : `${note.selector} declares ${note.property} twice: ${note.property}: ${note.dead} never applies (${note.kept} wins). Remove it, or merge the two`}),
   W_CSS_KEYFRAMES_MISSING: note => ({ code: 'W_CSS_KEYFRAMES_MISSING', severity: 'warning', keyframes: note.name, ...(note.selector ? { selector: note.selector } : {}), css: [{ property: 'animation-name', file: note.file, line: note.line, ...(note.selector ? { selector: note.selector } : {}) }],
@@ -94,6 +96,9 @@ const catalog = {
     message: `${note.selector} transitions display, which does not animate without transition-behavior: allow-discrete: the box appears or disappears at once (a fade-out ends cut off). Add transition-behavior: allow-discrete (and @starting-style for the fade in), or transition opacity and visibility instead` }),
 };
 export const syntaxNoteOrder = Object.keys(catalog);
+// The notes about one declaration on its own, which a style attribute (parsed as a rule of its own) reports too. The
+// others need the whole sheet: a missing @keyframes, an unused counter, a universal box-sizing, at-rules.
+export const styleAttributeNoteCodes = ['W_CSS_MARGIN_PERCENT_WIDTH', 'W_CSS_ISOLATION_SELF', 'W_CSS_SIZE_BROWSER_DEPENDENT', 'W_CSS_BACKGROUND_INVALID', 'W_CSS_IMAGE_INVALID', 'W_CSS_STRAY_COLON', 'W_CSS_TIMING_INVALID', 'W_CSS_KEYWORD_INVALID', 'W_CSS_COLOR_INVALID', 'W_CSS_GRID_TRACKS_INVALID', 'W_CSS_FONT_INVALID', 'W_CSS_SHORTHAND_CONFLICT', 'W_CSS_UNITLESS_LENGTH', 'W_CSS_CALC_OPERATOR_SPACE', 'W_CSS_IMPORTANT_TYPO', 'W_CSS_GRID_AREAS_INVALID', 'W_CSS_TRANSITION_NO_DURATION', 'W_CSS_DUPLICATE_DECLARATION', 'W_CSS_DURATION_UNITLESS'];
 /** The warnings for the notes with the given codes, code by code in that order, each code's notes in source order. */
 export function syntaxWarnings(notes, codes = syntaxNoteOrder) {
   return codes.flatMap(code => notes.filter(note => note.code === code).map(note => catalog[code](note)));
