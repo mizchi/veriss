@@ -50,6 +50,11 @@ veriss が判定できる形で書くための規約である。エンジンが�
     親の line-height は、箱の高さより十分小さくする(テキストの baseline の上下に 1〜2px の余り)。外れると
     `… is inline-level inside the block container …` の Unknown になる。
   - 2 つ以上並べる、中央に寄せる、テキストのない箱を置く場合は、親を flex にする(`display: flex; gap; justify-content`)。
+- バナー(`<div><a href><img></a></div>`)のように、block の中身を inline の画像 1 つ、またはそれを包むリンク 1 つにするなら
+  (チェックリスト I28)、リンクには padding・border・margin とフォントの変更を書かない。行の高さを決めるため、次のどれかにする。
+  画像に `display: block` を書く(いちばん簡単)、親に `font-size: 0`、画像に `vertical-align: top` と親に画像以下の px の `line-height`、
+  親のフォントを宣言して font 契約に `ascent`・`descent` を書く(Chromium のみ)。どれでもないと、画像の下のディセンダーの隙間が
+  分からず `U_LAYOUT_INLINE` になる。画像の高さは px か、比(`images` のファイルの大きさか `width` / `height` 属性)と px か % の幅で決める。
 - 意図して重ねる箱は、`position: absolute` か、grid の同じ領域に置いたうえで、重なりを宣言する
   (宣言のない重なりは `E_LAYOUT_OVERLAP`)。
 
@@ -111,8 +116,9 @@ veriss が判定できる形で書くための規約である。エンジンが�
 
 - `::before` / `::after` には `content` を書く。ないと生成されず、`W_CSS_PSEUDO_NO_CONTENT` になる。
   - `*, *::before, *::after { box-sizing: border-box }` のような全称のリセットは、報告しない。
-- `::-webkit-scrollbar` は使わない(Unknown)。
-  - スクロールバーの幅は `scrollbar-width`、場所の確保は `scrollbar-gutter: stable` で書く。
+- `::-webkit-scrollbar` で太さを変えるなら、`width`(縦のバー)と `height`(横のバー)を px で書く(`display: none` か `0` で隠す)。
+  - 宣言したスクロールバーのプロファイルごとに、それを描くブラウザー(Chromium と Safari。Firefox は無視する)の場合を `<name>+webkit-scrollbar` という別の場合として、この太さでも検査する。px でない太さ(書かない・`em`・`%`・`:vertical` などの擬似クラス付き)は、その容器だけ `U_LAYOUT_SCROLLBAR`。`-thumb`・`-track` などの部品は塗るだけで、配置には関係しない。
+  - スクロールバーの幅は `scrollbar-width`、場所の確保は `scrollbar-gutter: stable` でも書ける。
   - Chromium と Safari は、`scrollbar-width` / `scrollbar-color` があると `::-webkit-scrollbar` を無視する(F130)。
 
 ## 7. HTML の要素と属性

@@ -108,7 +108,7 @@ test('geometry-neutral properties are accepted; values that change breaking, sha
     assert.equal(run(decl), 'verified', decl);
   // word-break: break-all moves only the line breaks of text: a text-less box is verified (text: word-break-all.test.mjs).
   assert.equal(run('word-break:break-all'), 'verified');
-  for (const decl of ['word-break:keep-all', 'font-variant-numeric:tabular-nums', 'filter:url(#f)', 'contain:paint', 'backdrop-filter:saturate(2)', 'content-visibility:hidden', 'overflow:auto;scrollbar-width:none;resize:both', 'mix-blend-mode:multiply'])
+  for (const decl of ['word-break:keep-all', 'font-variant-numeric:tabular-nums', 'filter:url(#f)', 'contain:size', 'backdrop-filter:saturate(2)', 'content-visibility:hidden', 'overflow:auto;scrollbar-width:none;resize:both', 'mix-blend-mode:multiply'])
     assert.equal(run(decl), 'unknown', decl);
   // resize on a box whose overflow is visible does nothing (W_LAYOUT_DECLARATION_INERT; measured in Chromium).
   assert.equal(run('resize:both'), 'verified');
