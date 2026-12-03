@@ -25,7 +25,7 @@ import {absoluteOrigin, absoluteMarginText, insetLength} from './positioned.mjs'
 import {easedFrames} from './animation-extremes.mjs';
 // The rounding a layout may accumulate past the exact model (see obligation): 1/16px, four 1/64px units, about four 1/60px.
 const LAYOUT_ROUNDING = scalar('0.0625');
-import {textFontMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText} from './text-font.mjs';
+import {textFontMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.mjs';
 import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
 import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
 import { judgeOverhangs } from './overhang.mjs';
@@ -271,8 +271,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const collect = box => { if (box) { boxes.push(box); for (const child of [...box.children, ...(box.inline ?? [])]) child[PARENT] = box; box.children.forEach(collect); } };
   collect(root);
   // Contracts of generated boxes (selector::before / ::after) are applied when the pseudo-element is generated.
-  const pseudoContracts = Object.entries(options.boxes ?? {}).flatMap(([selector, contract]) => { const m = /^(.*)::(before|after)$/.exec(selector); return m ? [{ base: m[1], kind: m[2], selector, contract }] : []; });
-  for (const [selector, contract] of Object.entries(options.boxes ?? {}).filter(([selector]) => !/::(?:before|after)$/.test(selector))) {
+  // Each contract as the ua's engine lays its text out (Firefox: its own text widths).
+  const contractEngine = resolveUAProfile(options.ua)?.engine;
+  const engineContracts = Object.entries(options.boxes ?? {}).map(([selector, contract]) => [selector, contractForEngine(contract, contractEngine)]);
+  const pseudoContracts = engineContracts.flatMap(([selector, contract]) => { const m = /^(.*)::(before|after)$/.exec(selector); return m ? [{ base: m[1], kind: m[2], selector, contract }] : []; });
+  for (const [selector, contract] of engineContracts.filter(([selector]) => !/::(?:before|after)$/.test(selector))) {
     const selected = boxes.filter(box => matches(selector, box));
     if (!selected.length) throw new Error(`Layout contract does not match a box: ${selector}`);
     for (const box of selected) { if (box.contract) throw new Error(`Ambiguous layout contracts for ${box.label}`); box.contract = contract; box.contractSelector = selector; }

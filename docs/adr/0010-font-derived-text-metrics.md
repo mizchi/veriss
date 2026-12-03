@@ -50,6 +50,21 @@ Viteの検査付きbuildでは配信する`<html lang>`)を継承し、CSSから
 `lang`を宣言しない文書はブラウザーの既定localeで分割され、en・ja・koの規則と同じであることを前提とする。
 文字集合と最大文字数の上界は全文字を最大advanceで数えるため、その余裕がrunごとの切り上げを覆う(Chromiumのランダム検査で確認)。
 
+### Firefox の丸め
+
+Firefox(Gecko)は、字形ごとに、その字形単独の advance をフォントの単位の整数に丸め(可変フォントの補間した太さで効く)、
+kerning(GPOS)を丸めずに足し、app unit(1/60 CSS px)に丸める(半分は切り上げ)。行の幅はその和で、語ごとに shaping する
+(空白をまたぐ kerning がない。Roboto の`a T`)。letter-spacing も app unit に丸めて文字ごとに足す。Chromium と WebKit は丸めない advance を
+足すので、長い行では Firefox が Chromium の上界を超える(Roboto 12px の 73 文字の名前で Chromium の上界 420.484px、Firefox 420.633px)。
+Firefox 157(Playwright 1.64.1、Linux と macOS、devicePixelRatio 1 と 2)で Roboto の 11〜28px、wght 300〜700、kerning と合字のある文字列を測り、
+すべて app unit まで一致した(`e2e/layout-text-firefox.spec.mjs`)。
+
+`measureText`は`firefox: {width, bound}`(bound は width を 1/64px に切り上げた値)も返し、inline 要素のない 1 行の契約は
+`textMetrics.engines.firefox`に持つ。文字集合と最大文字数の契約は、字形ごとに半単位と 1/120px の切り上げを足した上界の表
+(`engines.firefox.bounds`)を持つ。コアは`ua`が Firefox のときだけ、契約の`minInlineSize`・`maxInlineSize`・幅をこの値に置き換える
+(`contractForEngine`)。Firefox の幅を持たない測った契約は、Firefox では`U_LAYOUT_BROWSER`の Unknown にする。
+CJK・右から左の文字には Firefox の幅を測らない(Noto Sans JP の仮名は Firefox と WebKit でこの shaping より最大 0.03em 狭い。測定)。
+
 ### 文字集合と最大文字数
 
 各文字を単独で、全ての順序対を2文字でshapingし、1文字の最大advance `a` と隣接対の最大追加量 `k ≥ 0` を求める。
@@ -107,7 +122,9 @@ UAの見出し・強調のフォント(h1–h6のsizeとweight、strong/bのweig
 - `font`shorthand、`line-height: normal`、px以外の`font-size`、UA既定のfamily・`medium`、
   `font-weight: bolder/lighter`、`text-transform`、`letter-spacing`/`word-spacing`、
   可変軸の範囲外のweight、静的フォントでの合成太字。
-- 字形のink overflow、ヒンティング、Chromium以外のブラウザーの丸め。
+- 字形のink overflow、ヒンティング、WebKit の丸め(Chromium の上界に収まる)。Firefox の丸めは上の「Firefox の丸め」。
+- Linux の Chromium と WebKit の可変フォントの補間した太さ(FreeType が advance をフォントの単位の整数に丸め、Chromium の上界を超えうる)、
+  WebKit の空白をまたぐ kerning(Roboto 16px の`a T`が Chromium の上界より 0.31px 広い)。
 
 ## 依存関係と変更箇所
 
