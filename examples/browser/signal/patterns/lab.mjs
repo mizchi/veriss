@@ -1,5 +1,5 @@
 import { observeLayoutShifts } from '../../runtime.mjs';
-import { dialSteps, duration, meterAt, patterns } from './program.mjs';
+import { detents, dialSteps, duration, irisRadius, meterAt, patterns, strokeOffset } from './program.mjs';
 
 const el = (id) => document.getElementById(id);
 const scope = el('scope'),
@@ -89,12 +89,12 @@ function render(ms, fromScroll = false) {
     // a steps() boundary down to the previous detent. Seek past the active
     // interval at the end so the forwards fill resolves to the final keyframe.
     const interval = duration / dialSteps;
-    effectTime = time === duration ? duration + 1 : (Math.floor(time / interval) + 0.5) * interval;
+    effectTime = time === duration ? duration + 1 : (detents.sample(time).value + 0.5) * interval;
   }
   for (const a of effects) a.currentTime = effectTime;
   const progress = time / duration;
-  if (selected.id === 'iris') daylight.style.clipPath = `circle(${4 + 70 * progress}% at 50% 50%)`;
-  if (selected.id === 'waveform') ink.style.strokeDashoffset = String(100 * (1 - progress));
+  if (selected.id === 'iris') daylight.style.clipPath = `circle(${irisRadius.sample(time).value}% at 50% 50%)`;
+  if (selected.id === 'waveform') ink.style.strokeDashoffset = String(strokeOffset.sample(time).value);
   if (selected.id === 'route') drawFlight(progress);
   if (selected.id === 'instances') drawArray?.(progress);
   if (selected.id === 'object') drawLens(progress);

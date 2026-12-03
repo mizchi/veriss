@@ -45,6 +45,7 @@ import {analyzeHTML} from 'veriss/html';
 import {verifyLayoutReport} from 'veriss/z3/node';
 import {createContractIR,createLayoutIR,createObligationIR} from 'veriss/contracts';
 import {verifyContractObligation} from 'veriss/contracts/node';
+import {createMotionTrack} from 'veriss/motion';
 import {createNoShiftContract} from 'veriss/transitions';
 import {verifyNoShift} from 'veriss/transitions/node';
 import {analyzeLayout} from 'veriss';
@@ -52,6 +53,7 @@ const report=analyzeHTML('<main class="row"><div></div><div></div></main>',{
   name:'Document',css:'*{box-sizing:border-box}.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100px;grid-template-rows:100px}',viewport:{min:160,max:400,height:{min:100,max:100}}
 });
 assert.equal(report.status,'verified');
+assert.equal(createMotionTrack(0,[{duration:2,to:1}]).sample(1).value,0.5);
 assert.equal((await verifyLayoutReport(report)).status,'verified');
 const contract=createContractIR({component:'Document',requires:{inlineSize:{min:160,max:400},blockSize:{min:100,max:100}}});
 assert.equal((await verifyContractObligation(createObligationIR(contract,createLayoutIR(report)))).status,'verified');

@@ -21,6 +21,27 @@ The built text-metrics module (`text-metrics/_build/.../font_ffi.js`) is committ
 
 `veriss diff comparison.json` or `diffLayout` from `veriss/diff` compares selected IDs over a continuous width range at a fixed height. It reports exact layout-change intervals, reproducible widths, and the fit of each proposed fix. [Manifest, limits and VRT capture](https://github.com/mizchi/veriss/blob/main/docs/layout-diff.md)
 
+## Sample animation tracks
+
+`veriss/motion` provides a pure numeric timeline for a renderer or test to seek. Steps run in sequence. Omit `to` to hold the previous value. Sample several tracks at the same time to overlap them, or offset the time to stagger repeated elements.
+
+```js
+import {createMotionTrack} from 'veriss/motion';
+
+const reveal = createMotionTrack(0, [
+  {duration: 120, tag: 'waiting'},
+  {duration: 400, to: 1, easing: 'smoothstep', tag: 'opening'},
+  {duration: 160, tag: 'open'},
+  {duration: 240, to: 0, tag: 'closing'},
+]);
+const first = reveal.sample(320);       // {value: 0.5, tag: 'opening', done: false}
+const second = reveal.sample(320 - 80); // same sequence, 80 ms later
+```
+
+Times use the caller's unit. A track exposes its total `duration` and read-only `segments`. At a boundary the next segment starts. A zero-duration step sets its target immediately. Times before zero sample the first frame, and times at or after the end return the final value with `done: true` and `tag: null`. Easing options are `linear`, `smoothstep` and `step-end`. The caller selects the clock, reduced-motion behavior and rendering properties. Use layout checks or runtime observations to verify that rendered changes stay within a CLS budget.
+
+[Signal Atlas](https://mizchi.github.io/veriss/examples/signal/patterns/#object) samples overlapping frequency and gain tracks. [Night Dispatch](https://mizchi.github.io/veriss/examples/press/) samples the same representation in timetable minutes to move or hold a parcel.
+
 ## Verify static HTML
 
 ```js

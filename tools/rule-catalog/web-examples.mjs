@@ -56,7 +56,7 @@ export async function buildDemo(out) {
   const packed = JSON.stringify(packSkeleton(plan));
   writeFileSync(join(dir, 'route.json'), packed);
   writeFileSync(join(dir, 'frame.html'), page(header + '<main data-skeleton-outlet></main><template id="content">' + content + '</template><template id="footer">' + footer + '</template><script type="module" src="frame.mjs"></script>'));
-  for (const f of ['runtime.mjs', 'skeleton-unpack.mjs', 'skeleton-vocabulary.mjs']) copyFileSync(join(runtimeDir, f), join(dir, f));
+  for (const f of ['runtime.mjs', 'motion.mjs', 'skeleton-unpack.mjs', 'skeleton-vocabulary.mjs']) copyFileSync(join(runtimeDir, f), join(dir, f));
   for (const f of ['frame.mjs', 'lab.mjs']) copyFileSync(join(exampleDir, f), join(dir, f));
   buildLayoutDiff(dir, exampleDir, siteHeader('../../'));
   buildModalPreview(dir, exampleDir, siteHeader('../../'));
