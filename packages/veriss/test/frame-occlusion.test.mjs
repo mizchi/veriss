@@ -115,3 +115,18 @@ test('a frame inside an overflow: hidden box under a fixed button: covered at th
   assert.deepEqual(hits.map(d => [d.range.minExact, d.range.maxExact, d.range.maxInclusive]), [['541', '611', false]]);
   assert.ok(hits.every(d => d.frame === true && d.scrollOffset === 0), JSON.stringify(hits));
 });
+
+test('a frame inside an overflow: hidden box under a static sibling that paints, with no page control: covered at the initial scroll position', () => {
+  // The frame overflows a zero-height wrapper; the next block's background is painted after it (both in flow, neither
+  // layered), so it covers the frame. Nothing in the first pass places them, and no control or layer asks for offset 0.
+  const page = hidden => run(`<div class="${hidden ? 'h' : ''}"><div class="z">${frame}</div><div class="c"></div></div>`,
+    '.h{overflow:hidden;width:300px}.z{height:0}.c{height:100px;background:#000}');
+  assert.ok(find(page(false), 'U_A11Y_FRAME_OCCLUDED').some(d => d.box === '.f'), all(page(false)));
+  const r = page(true);
+  const hits = find(r, 'U_A11Y_FRAME_OCCLUDED').filter(d => d.box === '.f');
+  assert.ok(hits.length > 0, all(r));
+  assert.ok(hits.every(d => d.frame === true && d.scrollOffset === 0 && d.cover.length > 0), JSON.stringify(hits));
+  // A frame that takes no pointer stays no target there too.
+  const none = run(`<div class="h"><div class="z">${frame}</div><div class="c"></div></div>`, '.h{overflow:hidden;width:300px}.z{height:0}.c{height:100px;background:#000}.f{pointer-events:none}');
+  assert.deepEqual(frameFindings(none), [], all(none));
+});

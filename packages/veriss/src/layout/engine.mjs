@@ -4504,7 +4504,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // of a control the hidden box itself paints under: the first pass places neither it nor any finding.
     const layered = row => (row.position && row.position !== 'static') || row.zIndex !== null && row.zIndex !== undefined || (row.paint?.transform ?? 'none') !== 'none' || !['1', undefined].includes(row.paint?.opacity);
     const unplacedLayer = geometry.some(row => !row.origin && layered(row) && row.paint?.pointerEvents !== 'none' && hiddenRows.some(h => row.path.startsWith(`${h.path}/`)));
-    if (pristine && hiddenRows.length && (unplacedLayer || diagnostics.some(d => ['E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_CLICK_TRAP', 'U_A11Y_CLICK_TRAP'].includes(d.code)))) {
+    // A frame there is a covered side on its own (U_A11Y_FRAME_OCCLUDED): a static sibling painted after it may be its
+    // only cover, with no control or layer to ask for offset 0. (Which frames are targets, offset 0 decides: frameTarget.)
+    const unplacedFrame = geometry.some(row => !row.origin && row.box.tag === 'iframe' && !row.box.pseudo && row.paint?.pointerEvents !== 'none' && hiddenRows.some(h => row.path.startsWith(`${h.path}/`)));
+    if (pristine && hiddenRows.length && (unplacedLayer || unplacedFrame ||diagnostics.some(d => ['E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_CLICK_TRAP', 'U_A11Y_CLICK_TRAP'].includes(d.code)))) {
       let zero = null;
       try { zero = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], ['scroll-zero']); } catch { zero = null; }
       // (Unknown accessibility findings there are fine; a layout that is not decided at offset 0 is not used.)
