@@ -27,6 +27,12 @@ export const layoutAllowance = {unit: 1 / UNIT, rule: 'ceil to 1/64 px, then + (
 // Shaping returns doubles: drop sub-micro-unit float noise before snapping.
 const clean = value => Math.round(value * 1e6) / 1e6;
 export const upperBound = width => (Math.ceil(clean(width * UNIT)) + 1) / UNIT;
+// Firefox lays text out in app units (1/60 CSS px), each glyph's advance rounded to one (half up).
+const APP_UNIT = 60;
+const appUnits = px => Math.floor(clean(px * APP_UNIT) + 0.5);
+// Firefox's width is modeled where it was checked: not for CJK (Firefox and WebKit set kana in Noto Sans JP up to
+// 0.03em narrower than this shaping, measured), right-to-left or Arabic text.
+const firefoxModeled = text => !/[\u0590-\u08FF\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFB1D-\uFEFF\uFF00-\uFFEF]/u.test(text);
 // Chromium shapes and snaps each script run on its own. Runs follow
 // Script_Extensions (ICU scx, as Chromium's ScriptRunIterator): a character
 // joins the run while the scripts it can belong to intersect the run's;
@@ -222,7 +228,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     // CSS font-weight selects the wght coordinate of a variable font.
     return {...found, axes: axis ? {wght: weight} : {}};
   };
-  const shape = (font, text, language = 'und', ligatures = true) => {
+  const shapeBounds = (font, text, language = 'und', ligatures = true) => {
     const {handle, axes} = lookup(font);
     const shaped = shaper.shape(handle, text, font.size, axes, language, ligatures);
     if (shaped.error) fail(`Shaping failed: ${shaped.error}`);
@@ -233,12 +239,37 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     // to 0.38em wider than this shaping (e.g. ابحث هنا), so no allowance bounds it and it stays outside the model.
     if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/u.test(text)) fail('Arabic shaping is not modeled (it differs from Chromium)');
     if (shaped.runs.some(run => !['ltr', 'rtl'].includes(run.direction))) fail('Only horizontal text is modeled');
-    return shaped.bounds.advance_width;
+    return shaped.bounds;
+  };
+  const shape = (font, text, language, ligatures) => shapeBounds(font, text, language, ligatures).advance_width;
+  // Firefox (Gecko) takes a glyph's own advance in whole font units (the variation deltas of an interpolated weight
+  // rounded), adds the kerning (GPOS) unrounded, and keeps the result in app units (1/60 CSS px); the line is the sum
+  // (measured: Firefox 157 on Linux and macOS, Roboto at 11-28px and wght 300-700, every string exact). Returns the
+  // line's width in app units (an integer).
+  const ownAdvances = new Map();
+  const ownAdvance = (font, cluster, language, count) => {
+    const key = JSON.stringify([font.family, font.size, font.weight ?? 400, language, cluster]);
+    if (!ownAdvances.has(key)) ownAdvances.set(key, shapeBounds(font, cluster, language, true).glyphs.map(g => g.advance_width));
+    const own = ownAdvances.get(key);
+    return own.length === count ? own : null;
+  };
+  const firefoxUnits = (font, text, language, ligatures) => {
+    const scale = font.size / lookup(font).info.unitsPerEm, chars = codepoints(text);
+    const glyphs = shapeBounds(font, text, language, ligatures).glyphs;
+    return glyphs.reduce((total, g) => {
+      // The glyph's advance on its own: its cluster shaped alone (one glyph each, so no kerning), else the advance.
+      const cluster = glyphs.filter(o => o.text_start === g.text_start);
+      const own = ownAdvance(font, chars.slice(g.text_start, g.text_end).join(''), language, cluster.length)?.[cluster.indexOf(g)] ?? g.advance_width;
+      return total + appUnits(Math.round(clean(own / scale)) * scale + (g.advance_width - own));
+    }, 0);
   };
   // A line's advance: each script run shaped on its own (see scriptSegments).
   // letter-spacing (font.letterSpacing, px) adds its value after every character and turns optional ligatures off
   // (CSS Text 3 §8.2; Chromium).
   const shapeLine = (font, text, language) => { const ls = font.letterSpacing ?? 0; return scriptSegments(text).reduce((total, segment) => total + shape(font, segment, language, !ls), 0) + ls * [...text].length; };
+  // Firefox's line (in app units): each word and each space shaped on its own (no kerning across a space, measured:
+  // "a T" in Roboto), letter-spacing in app units too.
+  const firefoxLine = (font, text, language) => { const ls = font.letterSpacing ?? 0; return scriptSegments(text).flatMap(segment => segment.split(/( )/u).filter(Boolean)).reduce((total, word) => total + firefoxUnits(font, word, language, !ls), 0) + appUnits(ls) * [...text].length; };
   // The content language selects locl glyphs (Noto Sans JP's apostrophe and
   // quotes differ under ja). The document language is not modeled, so every
   // listed language is measured: bounds take the widest, line profiles keep
@@ -261,11 +292,14 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     const collapsed = collapse(text);
     if (!collapsed) return {text: collapsed, width: 0, bound: 0};
     const width = shapeLine(font, collapsed, lang);
-    const shaped = languagesFor(font, codepoints(collapsed), lang).map(language => shapeLine(font, collapsed, language));
+    const languages = languagesFor(font, codepoints(collapsed), lang);
+    const shaped = languages.map(language => shapeLine(font, collapsed, language));
     const bound = Math.max(...shaped.map(w => textBound(collapsed, w)));
+    // Firefox's width (checked against Firefox 157 on Latin text, docs/adr/0010): the widest language, and its bound.
+    const firefox = firefoxModeled(collapsed) ? (units => ({width: units / APP_UNIT, bound: Math.ceil(clean(units * UNIT / APP_UNIT)) / UNIT}))(Math.max(...languages.map(language => firefoxLine(font, collapsed, language)))) : null;
     // The line's width as a range (checklist D3: text-align moves the line by it): the narrowest shaping less the
     // allowance, up to the bound.
-    return {text: collapsed, width, bound, range: [Math.max(0, Math.min(...shaped) - 2 * scriptRuns(collapsed) / UNIT), bound]};
+    return {text: collapsed, width, bound, range: [Math.max(0, Math.min(...shaped) - 2 * scriptRuns(collapsed) / UNIT), bound], ...(firefox ? {firefox} : {})};
   }
 
   /**
@@ -298,7 +332,10 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     }
     const {perCharacter, pairAdjustment, widest} = figures;
     const bounds = Array.from({length: length + 1}, (_, n) => n === 0 ? 0 : upperBound(n * perCharacter + (n - 1) * pairAdjustment));
-    return {characters: set.join(''), maxLength: length, perCharacter, pairAdjustment, widest, bounds};
+    // Firefox: each glyph's advance may round up by half a font unit, then by half an app unit (1/120 px).
+    const glyphRounding = font.size / 2 / lookup(font).info.unitsPerEm + 1 / (2 * APP_UNIT);
+    const firefox = set.every(c => firefoxModeled(c)) ? {bounds: bounds.map((b, n) => n === 0 ? 0 : upperBound(n * (perCharacter + glyphRounding) + (n - 1) * pairAdjustment))} : null;
+    return {characters: set.join(''), maxLength: length, perCharacter, pairAdjustment, widest, bounds, ...(firefox ? {firefox} : {})};
   }
 
   /**
@@ -758,11 +795,14 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
             return [k, {...b, start: b.start.map(v => v + shift), end: b.end.map(v => v + shift + bl + br)}];
           }));
         }
-        metrics = {kind: 'content', text: measured.text, width: measured.width + extra, baseline: contractBaseline(font), ...(inline ? {inline, lineWidth: measured.range.map(v => v + extra), ...(Object.keys(edges).length ? {inlineEdges: edges} : {}), ...(runs ? {inlineWeights: weights} : {}), ...(Object.keys(atomics).length ? {inlineAtomics: Object.fromEntries(Object.entries(atomics).map(([k, v]) => [k, v.atomic]))} : {})} : {})};
+        // Firefox's width (ua: 'firefox'), for a line with no inline pieces (where those fall is measured in Chromium).
+        const engines = measured.firefox && !text.inline ? {engines: {firefox: {width: measured.firefox.width, bound: measured.firefox.bound}}} : {};
+        metrics = {kind: 'content', text: measured.text, width: measured.width + extra, baseline: contractBaseline(font), ...engines, ...(inline ? {inline, lineWidth: measured.range.map(v => v + extra), ...(Object.keys(edges).length ? {inlineEdges: edges} : {}), ...(runs ? {inlineWeights: weights} : {}), ...(Object.keys(atomics).length ? {inlineAtomics: Object.fromEntries(Object.entries(atomics).map(([k, v]) => [k, v.atomic]))} : {})} : {})};
       } else {
         const domain = domainBounds({font, characters: text.characters, maxLength: text.maxLength, lang: text.lang});
         width = domain.bounds.at(-1);
-        metrics = {kind: 'domain', ...domain};
+        const {firefox, ...figures} = domain;
+        metrics = {kind: 'domain', ...figures, ...(firefox ? {engines: {firefox}} : {})};
       }
       // one-line: the text is expected to fit on one line whatever white-space allows (measured as unwrapped).
       out[selector] = {...rest, minInlineSize: width, maxInlineSize: width, intrinsicBlockSize: font.lineHeight, wrap: rest.wrap === 'one-line' ? 'one-line' : 'nowrap', font: fontContract,

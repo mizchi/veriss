@@ -1,19 +1,27 @@
+import {bridgeWait} from './schedule.mjs';
+
 // One fictional city, shared by the three delivery slips. Map coordinates are
 // in a 600 × 288 print area. A stop indexes its actual vertex on the route.
 const depot = [65, 217];
 export const plates = [
   {
     id: 'orbit', name: 'Orbit', jp: '港湾便', number: '01', mission: '灯台へ海図を届ける',
+    deadline: 25, bridgeVertex: 4, toBridge: 3,
+    bypass: [[245,194], [245,228], [278,261], [366,261], [403,224]],
     path: [depot, [127,217], [174,170], [269,170], [295,196], [392,196], [420,224], [451,224]],
     stops: [{name:'印刷所', vertex:0, minutes:0}, {name:'水門', vertex:3, minutes:7}, {name:'灯台', vertex:7, minutes:18}],
   },
   {
     id: 'fold', name: 'Fold', jp: '劇場便', number: '02', mission: '劇場へ台本を届ける',
+    deadline: 21, bridgeVertex: 6, toBridge: 3,
+    bypass: [[205,31], [310,31], [337,58], [358,58], [390,26], [422,26]],
     path: [depot, [103,179], [103,133], [162,74], [233,74], [278,119], [335,119], [399,55], [451,55]],
     stops: [{name:'印刷所', vertex:0, minutes:0}, {name:'中央広場', vertex:3, minutes:5}, {name:'劇場', vertex:8, minutes:14}],
   },
   {
     id: 'echo', name: 'Echo', jp: '丘陵便', number: '03', mission: '天文台へ星図を届ける',
+    deadline: 28, bridgeVertex: 5, toBridge: 2,
+    bypass: [[308,72], [308,39], [367,39], [395,67], [395,97], [422,124]],
     path: [depot, [143,217], [210,150], [286,150], [336,100], [389,100], [414,125], [434,145], [451,145]],
     stops: [{name:'印刷所', vertex:0, minutes:0}, {name:'東橋', vertex:4, minutes:8}, {name:'天文台', vertex:8, minutes:21}],
   },
@@ -131,9 +139,8 @@ function drawLandmark(ctx, route, active, ink) {
   ctx.restore();
 }
 
-// The map and planned route are static during a run. Only the travelled ink
-// and the courier need repainting as the clock moves between two punches.
-export function preparePlate(canvas, route, ink) {
+// Cache the city and planned route. Repaint the bridge, travelled road and parcels as the clock advances.
+export function preparePlate(canvas, plate, ink, plan) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const sheet = document.createElement('canvas');
@@ -143,22 +150,25 @@ export function preparePlate(canvas, route, ink) {
   if (!base) return;
   base.setTransform(sheet.width / 600, 0, 0, sheet.height / 288, 0, 0);
   city(base, ink);
+  const bypass = [plate.path[plate.stops[1].vertex], ...plate.bypass, plate.path.at(-1)];
+  stroke(base, bypass, '#211d31', 9);
+  stroke(base, bypass, '#a39bb1', 3);
   base.lineCap = 'round';
-  stroke(base, route.path, '#211c2a', 13);
-  stroke(base, route.path, '#fffae6', 7);
+  stroke(base, plan.path, '#211c2a', 13);
+  stroke(base, plan.path, '#fffae6', 7);
   base.setLineDash([5, 10]);
-  stroke(base, route.path, ink.field, 3);
+  stroke(base, plan.path, ink.field, 3);
   base.setLineDash([]);
-  for (const destination of plates) drawLandmark(base, destination, destination.id === route.id, ink);
+  for (const destination of plates) drawLandmark(base, destination, destination.id === plate.id, ink);
 
-  return function paint(position) {
+  return function paint(position, minute, loaded) {
     ctx.setTransform(canvas.width / 600, 0, 0, canvas.height / 288, 0, 0);
     ctx.drawImage(sheet, 0, 0, 600, 288);
     ctx.lineCap = ctx.lineJoin = 'round';
-    const travelled = [...route.path.slice(0, position.vertex + 1), [position.x, position.y]];
+    const travelled = [...plan.path.slice(0, position.vertex + 1), [position.x, position.y]];
     stroke(ctx, travelled, ink.light, 8);
-    for (const stop of route.stops) {
-      const [x,y] = route.path[stop.vertex];
+    for (const stop of plan.stops) {
+      const [x,y] = plan.path[stop.vertex];
       ctx.beginPath();
       ctx.arc(x, y, 7, 0, 2 * Math.PI);
       ctx.fillStyle = stop.vertex <= position.vertex ? ink.light : '#fff7e6';
@@ -167,11 +177,27 @@ export function preparePlate(canvas, route, ink) {
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+    const [bx, by] = plate.path[plate.bridgeVertex];
+    const closed = bridgeWait(minute) > 0;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(closed ? -0.75 : 0);
+    ctx.fillStyle = '#211c2a';
+    ctx.fillRect(-12, -4, 24, 8);
+    ctx.fillStyle = closed ? '#ffad75' : '#fff7e6';
+    for (const x of [-10, -3, 4]) ctx.fillRect(x, -2, 4, 4);
+    ctx.restore();
     // The parcel's folded flap and diagonal tape stay legible at phone size.
     ctx.save();
     ctx.translate(position.x, position.y);
     ctx.rotate(-0.16);
     ctx.fillStyle = '#211c2a';
+    if (loaded) {
+      ctx.fillRect(-9, -18, 32, 26);
+      ctx.fillStyle = '#fff7e6';
+      ctx.fillRect(-7, -16, 28, 22);
+      ctx.fillStyle = '#211c2a';
+    }
     ctx.fillRect(-15, -12, 32, 26);
     ctx.fillStyle = ink.light;
     ctx.fillRect(-13, -11, 27, 22);

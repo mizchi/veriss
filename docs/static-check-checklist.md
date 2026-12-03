@@ -437,7 +437,7 @@
 - [x] **F127. html や body だけの `box-sizing: border-box`**(`W_CSS_BOX_SIZING_NOT_INHERITED`): `box-sizing` は継承されないので、ほかの要素は content-box のまま(Chromium・Firefox・WebKit で実測: 幅 100px と padding 10px で 120px)。ほかの要素に `box-sizing` を書く規則がなく、大きさと padding か border を書いた規則があるときだけ報告する
 - [x] **F128. 縦の `margin` の %**(`W_CSS_MARGIN_PERCENT_WIDTH`、解析は % の margin で Unknown のまま): 包含ブロックの幅に対する割合で、高さではない(Chromium・Firefox・WebKit で実測: 400×100 で 10% は 40px)。縦の `padding` の % は縦横比の定番の書き方なので報告しない
 - [x] **F129. リセット CSS で中央に来なくなる `<dialog>`**(`W_CSS_DIALOG_NOT_CENTRED`): dialog は UA の `margin: auto`(モーダルでは inset 0 も)で中央に置かれる。`* { margin: 0 }` のようなリセットが届くと左上に出る(Chromium・Firefox・WebKit で実測、`open` でも `showModal()` でも)。dialog の要素名・class・id を書いた規則は意図した配置なので報告しない。閉じた dialog も、スクリプトで開くので対象
-- [x] **F130. `::-webkit-scrollbar` と標準の `scrollbar-width` / `scrollbar-color`**(`W_CSS_SCROLLBAR_WEBKIT_IGNORED`、`W_CSS_SCROLLBAR_FIREFOX_SHOWN`、解析は `::-webkit-scrollbar` で Unknown のまま): 標準のプロパティを書いた要素では Chromium と WebKit が `::-webkit-scrollbar` を無視し(Chromium は `--hide-scrollbars` を外した従来型のスクロールバーで、WebKit はそのまま実測)、Firefox は `::-webkit-scrollbar` を受け付けない(`CSS.supports` で実測)。前者は効かない規則として、`::-webkit-scrollbar` だけで隠したものは Firefox で出たままとして報告する。`scrollbar-width: none` と並べて隠す定番の組み合わせは報告しない
+- [x] **F130. `::-webkit-scrollbar` と標準の `scrollbar-width` / `scrollbar-color`**(`W_CSS_SCROLLBAR_WEBKIT_IGNORED`、`W_CSS_SCROLLBAR_FIREFOX_SHOWN`、解析は `::-webkit-scrollbar` の px の太さを、各プロファイルに加えた `<name>+webkit-scrollbar` の場合で検査し、px でない太さはそのスクロール容器だけ `U_LAYOUT_SCROLLBAR`): 標準のプロパティを書いた要素では Chromium と WebKit が `::-webkit-scrollbar` を無視し(Chromium は `--hide-scrollbars` を外した従来型のスクロールバーで、WebKit はそのまま実測)、Firefox は `::-webkit-scrollbar` を受け付けない(`CSS.supports` で実測)。前者は効かない規則として、`::-webkit-scrollbar` だけで隠したものは Firefox で出たままとして報告する。`scrollbar-width: none` と並べて隠す定番の組み合わせは報告しない
 - [x] **F131. 後の規則に負けて見えない `:hover` / `:focus` / `:active`**(`W_CSS_STATE_SHADOWED`): `a:hover { color }` を `a:link { color }` の前に書くと、ホバーしても色が変わらない(Chromium・Firefox・WebKit でホバーして実測。LVHA の順)。状態を有効にして計算した値の勝者が、状態のいらない規則で、値が違うときに報告する(後に書いたものも、詳細度が高いものも)。`var()` を含む shorthand(`background: var(--s)`)は書いたとおりの名前と値で 1 件にまとめ、比べるのも書いた値(以前は longhand ごとに `initial` と出て、両側が同じ `var()` でも報告していた。vlmkit の dashboard で見つかった)
 - [x] **F132. セレクタリストの中の `-moz-` / `-ms-` の擬似**(`W_CSS_SELECTOR_LIST_VENDOR`、解析はこの規則で Unknown のまま): 1 つでも無効なセレクタがあるとリスト全体が捨てられる。`-moz-` は Chromium と WebKit で、`-ms-` と `-o-` はどこでも無効(実測)。`-webkit-` は 3 ブラウザーとも受け付け、`:is()` / `:where()` の中は許される(実測)ので報告しない
 - [x] **F133. container のない軸の container query の単位**(`W_CSS_CONTAINER_UNIT_VIEWPORT`、解析は `cq*` の長さで Unknown のまま): `cqw`・`cqi` は祖先に `container-type: inline-size` か `size` がなければ、`cqh`・`cqb` は `size` がなければ small viewport の単位(`svw`・`svi`・`svh`・`svb`)になる(Chromium・Firefox・WebKit で、10 通りの組で `sv` の単位と同じ箱になることを実測: container のない要素、`inline-size` の container の中の `cqh`、`container-name` だけの祖先、自分自身の `container-type`、`calc()` の中、`font-size`。対照として `inline-size` の container・一括指定 `container: card / inline-size`・祖父母の container では箱が変わる)。ほかの状態や media query で祖先を container にする規則があれば報告しない。解析が読めないセレクタ(`.g:hover .p`)で container を作る規則があるときも報告しない。縦書きは対象外
@@ -749,6 +749,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   変わらないもの: ファイルの大きさが分かる img(`E_LAYOUT_IMAGE_RATIO` などもそのまま)、両方の軸が px の img(属性だけでも、CSS で
   決めても)、block の軸を検査しないときの `height: auto`。css-lint は `--images <file.json>` と `--trust-image-attributes`。
   残り: `video` の属性の比(動画の自然な比で同じことが起きる)と、作者の CSS の `aspect-ratio: auto w / h` は今までどおり。
+- [x] **I28. リンクで包んだ inline の画像 1 つだけの block(バナー)**: `<div style="width:160px;height:600px;overflow:hidden"><a href><img></a></div>`
+  は、`a` が inline の箱なので `its line layout is not modeled` の Unknown だった(display: block にすると判定できた)。リンクに文字、
+  padding・border・margin がなく、フォントが親と同じ(strut が同じ)なら、リンクは行を変えない。画像を親の行に置く規則(layout-checking.md
+  の inline の置換要素)で置き、リンクは画像の幅で行の高さの箱にする。画像の包含ブロックは親なので、% の幅・`max-width: 100%`・% の高さは
+  親に対して解く。あわせて、auto の高さを比と px / % の幅から求め(% なら範囲での最小)、% の高さを親の px の高さから求めて、直接の子の
+  画像の行も決めるようにした(以前は px の高さだけ)。Chromium・Firefox・WebKit で、空の strut(`font-size: 0`、a と span、300×250 と
+  40×12 の画像、text-align: center、空白、50% の幅、`max-width: 100%`、固定の箱の 100% 幅と 100% 高さ)と `vertical-align: top` / `bottom` を、
+  Chromium で Roboto 16px の font 契約(line-height 10・16・20・30px と 1.5、% の幅、直接の子の画像、% の高さ、aspect-ratio の iframe)を測り、
+  画像の矩形・リンクの横の位置と幅・親の高さ・次の箱の位置が一致(`e2e/layout-inline-link-image.spec.mjs`、単体
+  `packages/veriss/test/inline-link-image.test.mjs`)。Unknown のまま: リンクの padding・margin・border、別のフォントの大きさや line-height、
+  リンクの `vertical-align`、`position: relative`、文字や 2 つ目の画像、リンクの中の箱、生成内容、font 契約のない baseline(ディセンダー)。
 - [x] **I27. 安全なサブセットの差分 fuzzing**(`e2e/layout-fuzz-safe-subset.spec.mjs`、生成器 `e2e/support/layout-fuzz.mjs`、照合
   `e2e/support/layout-fuzz-check.mjs`): [安全なサブセット](safe-subset.md) §1〜§3 の文法(入れ子 1〜4 段の grid(px・`minmax(0,Nfr)`・
   `Nfr` の列、px の行、gap、span と明示の線、`justify-self` / `align-self`)、flex(row / column、row の wrap、px・%・0 の basis、
