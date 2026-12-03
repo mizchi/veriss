@@ -130,6 +130,7 @@ export const recommended = {
   W_LAYOUT_STICKY_SCROLLER: ['warning', 'use overflow-x: clip on the ancestor, or move the sticky box out'],
   W_LAYOUT_STICKY_INERT: ['warning', 'make it a child of the scrolling content'],
   W_LAYOUT_ABSOLUTE_PAGE: ['warning', 'give the box it belongs to position: relative'],
+  W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE: ['warning', 'give the row it sits in (inside the scroll container) position: relative, or move the box out of the scroll container'],
   W_LAYOUT_MARKER_HIDDEN: ['warning', 'give the list padding-inline-start (or list-style-position: inside)'],
   W_LAYOUT_FULL_WIDTH_MARGIN: ['warning', 'drop width: 100% (a grid or flex item stretches) or use calc(100% - the margins)'],
   W_LAYOUT_CONTENT_BOX_FULL: ['warning', 'use box-sizing: border-box'],

@@ -735,6 +735,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   変わらないもの: ファイルの大きさが分かる img(`E_LAYOUT_IMAGE_RATIO` などもそのまま)、両方の軸が px の img(属性だけでも、CSS で
   決めても)、block の軸を検査しないときの `height: auto`。css-lint は `--images <file.json>` と `--trust-image-attributes`。
   残り: `video` の属性の比(動画の自然な比で同じことが起きる)と、作者の CSS の `aspect-ratio: auto w / h` は今までどおり。
+- [x] **I28. リンクで包んだ inline の画像 1 つだけの block(バナー)**: `<div style="width:160px;height:600px;overflow:hidden"><a href><img></a></div>`
+  は、`a` が inline の箱なので `its line layout is not modeled` の Unknown だった(display: block にすると判定できた)。リンクに文字、
+  padding・border・margin がなく、フォントが親と同じ(strut が同じ)なら、リンクは行を変えない。画像を親の行に置く規則(layout-checking.md
+  の inline の置換要素)で置き、リンクは画像の幅で行の高さの箱にする。画像の包含ブロックは親なので、% の幅・`max-width: 100%`・% の高さは
+  親に対して解く。あわせて、auto の高さを比と px / % の幅から求め(% なら範囲での最小)、% の高さを親の px の高さから求めて、直接の子の
+  画像の行も決めるようにした(以前は px の高さだけ)。Chromium・Firefox・WebKit で、空の strut(`font-size: 0`、a と span、300×250 と
+  40×12 の画像、text-align: center、空白、50% の幅、`max-width: 100%`、固定の箱の 100% 幅と 100% 高さ)と `vertical-align: top` / `bottom` を、
+  Chromium で Roboto 16px の font 契約(line-height 10・16・20・30px と 1.5、% の幅、直接の子の画像、% の高さ、aspect-ratio の iframe)を測り、
+  画像の矩形・リンクの横の位置と幅・親の高さ・次の箱の位置が一致(`e2e/layout-inline-link-image.spec.mjs`、単体
+  `packages/veriss/test/inline-link-image.test.mjs`)。Unknown のまま: リンクの padding・margin・border、別のフォントの大きさや line-height、
+  リンクの `vertical-align`、`position: relative`、文字や 2 つ目の画像、リンクの中の箱、生成内容、font 契約のない baseline(ディセンダー)。
 - [x] **I27. 安全なサブセットの差分 fuzzing**(`e2e/layout-fuzz-safe-subset.spec.mjs`、生成器 `e2e/support/layout-fuzz.mjs`、照合
   `e2e/support/layout-fuzz-check.mjs`): [安全なサブセット](safe-subset.md) §1〜§3 の文法(入れ子 1〜4 段の grid(px・`minmax(0,Nfr)`・
   `Nfr` の列、px の行、gap、span と明示の線、`justify-self` / `align-self`)、flex(row / column、row の wrap、px・%・0 の basis、

@@ -163,6 +163,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 | `W_LAYOUT_FIXED_TRACKS` / `W_LAYOUT_LONG_WORD` / `W_LAYOUT_VW_SCROLLBAR` / `W_LAYOUT_FULL_WIDTH_MARGIN` / `W_LAYOUT_CONTENT_BOX_FULL` | はみ出しの原因になりやすい書き方(px だけのトラック、長い単語、`100vw`、`width: 100%` と margin) | 検査可 |
 | `W_LAYOUT_CLIPPED` / `W_LAYOUT_TRUNCATED` / `W_LAYOUT_LINE_CLAMPED` | `overflow: clip`・省略記号・行数制限で切られる文字 | 検査可 |
 | `W_LAYOUT_ABSOLUTE_SCROLL_GROWTH` | 絶対配置の箱が、すでにスクロールする容器かページの範囲を 24px 以内だけ広げる(行の終わりを数 px 越えるカーソル線) | 検査可 |
+| `W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE` | 包含ブロックがスクロールコンテナ(overflow auto / scroll)の外にある absolute: コンテナをスクロールしても箱だけ動かない(行に `position: relative` のないツリーの [+] ボタン) | 検査可(構造だけで判定。配置は Unknown のまま。`overflow: hidden` は報告しない。見えない箱(1px で overflow hidden / 空の `clip` / `clip-path: inset(50%)` 以上の visually hidden、`visibility: hidden`、自身か祖先の `opacity: 0`)はずれても見えないので報告しない) |
 | `W_LAYOUT_SCROLL_NEVER` / `W_LAYOUT_NESTED_SCROLL` / `W_LAYOUT_CONTAINER_COLLAPSE` / `W_LAYOUT_GRID_AREA_UNKNOWN` / `W_LAYOUT_ABSOLUTE_PAGE` / `W_LAYOUT_MARKER_HIDDEN` / `W_LAYOUT_INLINE_GAP` / `W_LAYOUT_IMAGE_BASELINE_GAP` | スクロールしない容器、入れ子のスクロール、幅 0 の query 容器、知らない区画名、ページに対する absolute、隠れるマーカー、inline-block の隙間、画像の下の隙間 | 検査可 |
 | `W_LAYOUT_HEIGHT_FIXED_TEXT` / `W_LAYOUT_LINE_HEIGHT_FIXED` / `W_LAYOUT_ROOT_FONT_FIXED` / `W_LAYOUT_FONT_ZOOM` / `W_LAYOUT_CONTROL_FONT` | 文字の大きさを変えると壊れる書き方 | 検査可 |
 | `W_LAYOUT_PHYSICAL_IN_RTL` / `W_LAYOUT_VH_TOOLBAR` / `W_LAYOUT_SAFE_AREA` / `W_LAYOUT_INPUT_ZOOM` / `W_LAYOUT_HYPHENS_NO_LANG` / `W_LAYOUT_BALANCE_LINES` / `W_TEXT_DYNAMIC_UNBOUNDED` | rtl の物理プロパティ、モバイルの `vh`、safe area、iOS のズーム、lang のない `hyphens`、6 行を超える `balance`、上限のない動的な文 | 検査可 |
@@ -260,6 +261,7 @@ css-lint は `--images <file.json>`)で渡す。`images` にないファイル�
 |---|---|---|
 | `W_LAYOUT_ALIGN_BROWSER_DEPENDENT` | block の `justify-self`・`justify-items`: Chromium・WebKit は寄せ、Firefox は無視(F105) | 差を報告 |
 | `W_CSS_SIZE_BROWSER_DEPENDENT` | `stretch`・`-moz-available`・`intrinsic` など一部だけが受け付けるキーワード(F122) | 差を報告 |
+| `W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT` | 幅が中身で決まる(shrink-to-fit の絶対配置・float・`inline-flex`・`inline-grid`)flex・grid 容器の直下の img を `%` で大きさを決めたもの: grid で両方の軸に `%`(画像が最初の配置の後に届くと WebKit は 0×0 のまま)、高さの決まった横並びの flex で伸ばされた img の幅 `%`(WebKit は容器を元の幅にする)、高さの決まらない縦並びの flex で伸ばされた img の高さ `%`(WebKit は 0×0)。Chromium と Firefox は一致する。容器に幅を与えるか、img を px にする(F140)。block の容器なら 3 つとも一致するので出さない | 差を報告(配置は Unknown のまま) |
 | `W_CSS_SCROLLBAR_WEBKIT_IGNORED` / `W_CSS_SCROLLBAR_FIREFOX_SHOWN` | 標準のスクロールバーのプロパティと `::-webkit-scrollbar`(F130) | 差を報告 |
 | `W_LAYOUT_SELECT_INDENT` | Firefox だけが select の `text-indent` を 2 倍にする(F124) | 差を報告 |
 | `W_CSS_SELECTOR_LIST_VENDOR` / `W_CSS_BR_STYLED` / `W_CSS_OVERFLOW_PROMOTED` | 上の 1・3 にも出したもの(`OVERFLOW_PROMOTED` は `clip` の組だけ) | 差を報告 |
