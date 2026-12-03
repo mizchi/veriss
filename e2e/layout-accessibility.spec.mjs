@@ -1736,7 +1736,10 @@ test('autofocus below the fold: Chromium opens the page scrolled exactly where t
     await page.setViewportSize({width: 400, height});
     await page.route('http://af.test/', r => r.fulfill({contentType: 'text/html', body: `<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`}));
     await page.goto('http://af.test/');
-    await page.waitForTimeout(150);
+    // Wait for the autofocus itself, then two frames for the scroll it causes: a fixed sleep is too short on a cold
+    // WebKit worker in CI, which then reads scrollY before the page has scrolled.
+    await page.waitForFunction(() => document.activeElement?.matches('input.f'));
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const scrolled = await page.evaluate(() => scrollY > 0);
     expect(ws.some(w => holds(w, 400, height)), `height ${height}: opened scrolled ${scrolled}`).toBe(scrolled);
   }
