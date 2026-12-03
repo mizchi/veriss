@@ -17,21 +17,13 @@ export function locateCourier(path, distances, distance) {
   return {vertex, x: x + (next[0] - x) * t, y: y + (next[1] - y) * t};
 }
 
-export function routeMinute(stops, distances, distance) {
-  const index = stops.findIndex(stop => distances[stop.vertex] >= distance);
-  if (index <= 0) return index === 0 ? stops[0].minutes : stops.at(-1).minutes;
-  const prev = stops[index - 1], next = stops[index];
-  const fraction = (distance - distances[prev.vertex]) / (distances[next.vertex] - distances[prev.vertex]);
-  return Math.floor(prev.minutes + (next.minutes - prev.minutes) * fraction);
-}
-
-export function moveCourier(from, to, onFrame) {
+export function moveCourier(from, to, onFrame, duration = 650) {
   let frame, done;
   const finished = new Promise(resolve => { done = resolve; });
   const start = performance.now();
   const preference = matchMedia('(prefers-reduced-motion: reduce)');
   function step(now) {
-    const t = preference.matches || from === to ? 1 : Math.max(0, Math.min(1, (now - start) / 650));
+    const t = preference.matches || from === to ? 1 : Math.max(0, Math.min(1, (now - start) / duration));
     onFrame(t === 1 ? to : from + (to - from) * t);
     if (t === 1) done();
     else frame = requestAnimationFrame(step);

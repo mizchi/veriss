@@ -28,7 +28,7 @@ import {easedFrames} from './animation-extremes.mjs';
 const LAYOUT_ROUNDING = scalar('0.0625');
 import {textFontMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText} from './text-font.mjs';
 import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
-import {judgeIntegrity, intersect } from './integrity.mjs';
+import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
 import { judgeOverhangs } from './overhang.mjs';
 import {judgeAccessibility, judgeContrastUnplaced, accessibilityRules, accessibilityProfiles, ruleTier, paintFacts} from './accessibility.mjs';
 import {fact, sizeChain, sizeProperties, trackProperties, contractFact, explanation} from './explain.mjs';
@@ -424,6 +424,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   }
   for (const rule of rules) rule.layerName = rule.layer === null ? undefined : layers[rule.layer];
   const bounded = values => { spend(values.length); if (values.length > 512) throw new Error('Layout state limit exceeded'); return values; };
+  // The regions an out-of-flow child leaves behind, each once: its scrollbar frames (or any other variant of its own
+  // layout) come back as endings of the same region, and the parent's layout continues per ending, so a duplicate
+  // would lay out every later sibling and ancestor again (once per frame of every absolute scroller on the way up).
+  const regionKey = r => `${r.vertices.map(v => `${exact(v.x)},${exact(v.y)}`).join(' ')}|${r.constraints.map(c => `${exact(c.slack.x)},${exact(c.slack.y)},${exact(c.slack.b)},${c.strict ? 1 : 0}`).join(' ')}`;
+  const distinctRegions = regions => { const seen = new Set(); return regions.filter(r => { const k = regionKey(r); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
   // Table cells do not overflow their height: the row grows with the content (not modeled), so it is Unknown there.
   function cellGrows(available, required, box, region) {
@@ -602,7 +607,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (pressed !== undefined && !box.pseudo && (box.path === pressed || pressed.startsWith(box.path + '/'))) state = new Set([...(state ?? []), 'active']);
     // :checked holds for a checkbox/radio with the checked attribute unless the unchecked state is asked for.
     if (box.nativeStates?.checked && !state?.has('unchecked')) state = new Set([...(state ?? []), 'checked']);
-    const relevant = rules.filter(rule => rule.selectors.some(selector => matches(selector, box, state)));
+    // (For the viewport, body's ::-webkit-scrollbar rules too: Chromium draws the page scrollbar from them; computeStyle.)
+    const bodyBox = box.documentRoot ? (box.children ?? []).find(child => child.tag === 'body') : null;
+    const relevant = rules.filter(rule => rule.selectors.some(selector => matches(selector, box, state) || (bodyBox && rule.webkitScrollbar && matches(selector, bodyBox, state))));
     const contexts = new Map();
     for (const rule of relevant) for (const condition of rule.contexts) if (!contexts.has(condition)) contexts.set(condition, context(condition, ancestors));
     // An img in a picture: the first earlier source with a srcset whose media matches (and whose type Chromium
@@ -930,6 +937,75 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       && !(backgrounded(style) && backgrounded(parent.style));
   };
   const pageExtents = [];
+  // The scrollbar frames of a box (scrollbarFrames), each with the region it holds in. The root's vertical scrollbar
+  // under overflow-y: auto (not a stable gutter) shows only where the page is taller than the viewport (measured in
+  // Chromium and WebKit, e2e layout-root-scrollbar): the frame without it holds where the page laid out without it fits,
+  // the frame with it where that page overflows. The root's finish records, per frame, where the page fits, overflows,
+  // or has a bottom that is not known (record). Where the frame with the scrollbar fits again (the narrower page is
+  // shorter: a box whose height follows its width), and where the bottom is not known, whether the scrollbar shows is
+  // not decided: U_LAYOUT_SCROLLBAR. The root's frames tag their rows (geometry, sizes, scrollbars) with $frame, so the
+  // integrity rules compare a box with its parent in the same frame only; the frames without the scrollbar have their
+  // rows cut to where they hold once all frames are laid out. Without a viewport height (no block axis), every frame
+  // holds everywhere (the conservative model).
+  const minus = (regions, cuts) => regions.flatMap(r => cuts.reduce((pieces, cut) => pieces.flatMap(piece => subtract(piece, cut)), [r]));
+  const disjoint = regions => regions.reduce((pieces, r) => [...pieces, ...minus([r], pieces)], []);
+  const marks = () => ({ geometry: geometry.length, sizes: sizes.length, scrollbars: scrollbars.length });
+  const hidden = (row, key, value) => Object.defineProperty(row, key, { value, enumerable: false, writable: true, configurable: true });
+  function* viewportFrames(box, style, available, region, emit) {
+    const frames = scrollbarFrames(style, scrollbarProfile, box.documentRoot);
+    if (!box.documentRoot || !available.root || frames.length < 2) { for (const frame of frames) yield { frame }; return; }
+    const conditional = Boolean(emit && available.block && frames.some(frame => frame.inlineSize === 0) && frames.some(frame => frame.inlineSize > 0));
+    const start = marks(), records = new Map(), holds = new Map(), undecided = [], refits = [];
+    const tag = (key, from, frameRegion) => {
+      for (const row of [...geometry.slice(from.geometry), ...sizes.slice(from.sizes)]) if (!('$frame' in row)) hidden(row, '$frame', key);
+      for (const row of scrollbars.slice(from.scrollbars)) if (!('$frame' in row)) { hidden(row, '$frame', key); hidden(row, '$region', frameRegion); }
+    };
+    for (const frame of frames) {
+      const key = `${frame.inlineSize}/${frame.blockSize}`;
+      if (!conditional) { const from = marks(); yield { frame }; tag(key, from, region); continue; }
+      const record = { fits: [], overflows: [], undecided: [] };
+      if (frame.inlineSize === 0) {
+        const from = marks();
+        records.set(frame.blockSize, record);
+        yield { frame, record };
+        tag(key, from, region);
+        holds.set(key, record.fits);
+        undecided.push(...record.undecided);
+        continue;
+      }
+      // The frame with the scrollbar, where the page without it overflows.
+      for (const piece of records.get(frame.blockSize)?.overflows ?? []) { const from = marks(); yield { frame, record, region: piece }; tag(key, from, piece); }
+      refits.push(...record.fits);
+      undecided.push(...record.undecided);
+    }
+    if (!conditional) return;
+    // The rows of the frames without the scrollbar are cut to where their page fits.
+    const cut = (list, from, regionOf, place) => {
+      const kept = [];
+      for (const row of list.slice(from)) {
+        const pieces = holds.get(row.$frame), own = regionOf(row);
+        if (!pieces || !own) { kept.push(row); continue; }
+        let first = true;
+        for (const piece of pieces) {
+          const r = intersect(own, piece);
+          if (!r) continue;
+          let out = row;
+          if (!first) { out = { ...row }; for (const key of ['$frame', '$shown', '$region']) if (key in row) hidden(out, key, row[key]); }
+          kept.push(place(out, r));
+          first = false;
+        }
+      }
+      list.splice(from, list.length - from, ...kept);
+    };
+    cut(geometry, start.geometry, row => row.region, (row, r) => Object.assign(row, { region: r }));
+    cut(sizes, start.sizes, row => row.$shown?.region, (row, r) => { Object.assign(row, ranges(r)); row.$shown = { ...row.$shown, region: r }; return row; });
+    cut(scrollbars, start.scrollbars, row => row.$region, (row, r) => { Object.assign(row, ranges(r)); row.$region = r; return row; });
+    const bar = `${scrollbarProfile.name ?? 'classic'} scrollbar (${scrollbarProfile.inlineSize}px)`, keepIt = 'set html { overflow-y: scroll } or scrollbar-gutter: stable to keep the scrollbar either way';
+    const undecidedAt = (regions, why) => { for (const r of disjoint(regions)) diagnostics.push({ code: 'U_LAYOUT_SCROLLBAR', severity: 'unknown', box: box.label, path: box.path, source: box.source,
+      message: `${box.label} has overflow-y: auto, and whether the page's ${bar} shows is not decided here: ${why}; ${keepIt}`, ...ranges(r) }); };
+    undecidedAt(minus(refits, undecided), 'the page is taller than the viewport without the scrollbar and fits with it (it is shorter when narrower)');
+    undecidedAt(undecided, 'where the page ends is not known');
+  }
   // Flex sizes: constants compared without splitting a region.
   const constantLess = (a, b) => cmp(evaluate(a, { x: zero, y: zero }), evaluate(b, { x: zero, y: zero })) < 0 && cmp(a.x, zero) === 0 && cmp(a.y, zero) === 0 && cmp(b.x, zero) === 0 && cmp(b.y, zero) === 0;
   const maximumConstant = (a, b) => { if ([a, b].some(v => cmp(v.x, zero) || cmp(v.y, zero))) throw flexUnknown('A content-dependent minimum with a different base is outside the subset'); return constantLess(a, b) ? b : a; };
@@ -1594,7 +1670,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const byHeight = item => String(item.style.bottom ?? 'auto') !== 'auto' || ['top', 'block-size', 'min-block-size', 'max-block-size'].some(key => /%/.test(String(item.style[key] ?? '')));
         if (stretchedRow && outOfFlow.some(byHeight) && endings.some(r => clip(r, times(blockSize, minusOne), false))) throw flexUnknown(`${box.label}: a row flex may stretch it to a height of 0, where WebKit places its absolute children by its content height (Chromium and Firefox by 0)`);
         const finalAncestors = [...parents, { ...ancestors.at(-1), block: contentBlock, paddingBlock: diff(blockSize, scalar(add(px(style['border-top']), px(style['border-bottom'])))) }];
-        for (const item of outOfFlow) endings = bounded(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit, startAligned(item) ? (contentOrigin ?? null) : undefined)));
+        for (const item of outOfFlow) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit, startAligned(item) ? (contentOrigin ?? null) : undefined))));
         return endings;
       };
       if (columnBasis) state.children = state.children.map(columnShares);
@@ -2053,6 +2129,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const pagePasses = pieces.some(p => !p.extent || clip(p.region, diff(p.extent, available.block), true));
         const pageHolds = pieces.every(p => p.extent && clip(p.region, diff(available.block, p.extent)));
         const rootPasses = pageRoot && (Boolean(clip(region, diff(blockSize, available.block), true)) || pagePasses);
+        // Where this frame's page fits, overflows, or ends where it is not known (viewportFrames).
+        if (pageRoot && available.$rootFrame) {
+          const record = available.$rootFrame;
+          const unknownEnd = disjoint(blockSize ? pieces.filter(p => !p.extent).map(p => p.region) : [region]);
+          const over = minus(disjoint(blockSize ? [clip(region, diff(blockSize, available.block), true), ...pieces.filter(p => p.extent).map(p => clip(p.region, diff(p.extent, available.block), true))].filter(Boolean) : []), unknownEnd);
+          record.undecided.push(...unknownEnd);
+          record.overflows.push(...over);
+          record.fits.push(...minus([region], [...unknownEnd, ...over]));
+        }
         if (box.documentRoot && available.root && available.block && blockSize && relayout === undefined && !options.$animationFrame) {
           const overflows = rootPasses, fits = Boolean(clip(region, diff(available.block, blockSize))) && pageHolds;
           pageScroll = { fits: (pageScroll?.fits ?? false) || fits, overflows: (pageScroll?.overflows ?? false) || overflows, stable: String(style['scrollbar-gutter']).startsWith('stable') || ['scroll', 'hidden', 'clip'].includes(style['overflow-y']) };
@@ -3653,13 +3738,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const rendered = renderedLegend(box, style, state.region, parents);
         if (rendered) style = { ...style, 'border-top': `${lengthText(rendered.effectiveTop)}px` };
         if (box.tag==='body' && parents.at(-1)?.box.documentRoot && inherited['overflow-x']==='visible' && inherited['overflow-y']==='visible' && inherited['container-type']==='normal' && style['container-type']==='normal' && (style['overflow-x']!=='visible' || style['overflow-y']!=='visible')) throw Object.assign(new Error('Body overflow propagation requires explicit overflow on html; set html overflow to auto or hidden'),{code:'U_LAYOUT_SCROLLBAR'});
-        const incoming=available;
-        for (const frame of scrollbarFrames(style,scrollbarProfile,box.documentRoot)) {
+        const incoming=available, outerState=state;
+        for (const {frame, region: frameRegion, record} of viewportFrames(box, style, incoming, outerState.region, emit)) {
+        // (The root's scrollbar frame may hold only where it is shown: its region.)
+        const state = frameRegion ? {...outerState, region: frameRegion} : outerState;
         const active=frame.inlineSize>0 || frame.blockSize>0;
         if (box.documentRoot && incoming.root) pageExtents.length = 0;
         if (active && (style['grid-template-columns']==='subgrid' || style['grid-template-rows']==='subgrid')) throw Object.assign(new Error('Scrollbar insets on a shared subgrid axis need an adapter'),{code:'U_LAYOUT_SUBGRID',box,region:state.region,axis:'inline'});
         // Root scrollbars reduce the viewport; local scrollbars reduce the content box.
-        const available=box.documentRoot ? {...incoming,inline:diff(incoming.inline,scalar(frame.inlineSize)),block:incoming.block ? diff(incoming.block,scalar(frame.blockSize)) : null,scrollbarFrame:active} : {...incoming,scrollbarFrame:active};
+        const available=box.documentRoot ? {...incoming,inline:diff(incoming.inline,scalar(frame.inlineSize)),block:incoming.block ? diff(incoming.block,scalar(frame.blockSize)) : null,scrollbarFrame:active,...(record ? {$rootFrame:record} : {})} : {...incoming,scrollbarFrame:active};
         if(emit && (active || ['auto','scroll'].includes(style['overflow-x']) || ['auto','scroll'].includes(style['overflow-y']))) scrollbars.push({box:box.label,path:box.path,...frame,viewport:Boolean(box.documentRoot),...ranges(state.region)});
         const edge = sides => scalar(sides.map(side => add(px(style[`padding-${side}`]), px(style[`border-${side}`]))).reduce(add, zero));
         const cssInlineEdges=edge(['left','right']),cssBlockEdges=edge(['top','bottom']);
@@ -4007,7 +4094,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     // two, and it lays that grandchild out without it (collapsedTop / collapsedBottom). The grandchild's
                     // style must be the same across this region.
                     const zeroEdge = (st, side) => cmp(add(px(st[`padding-${side}`] === 'ua' ? '0' : st[`padding-${side}`]), px(st[`border-${side}`] === 'ua' ? '0' : st[`border-${side}`])), zero) === 0;
-                    const plainBlock = st => st.display === 'block' && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static';
+                    const plainBlock = st => st.display === 'block' && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static' && !/\b(?:layout|paint)\b/.test(String(st.contain ?? 'none'));
                     flow.forEach((child, k) => {
                       if (!plainBlock(child.style) || child.box.text || !(child.box.children ?? []).length) return;
                       const childAncestors = [...ancestors, { box: child.box, style: child.style, inline: null, block: null, type: child.style['container-type'], names: [] }];
@@ -4017,7 +4104,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         for (const g of owner.children ?? []) {
                           let pieces;
                           try { pieces = styles(g, children.region, at, ownerStyle, false); } catch { return null; }
-                          const keys = new Set(pieces.map(p => JSON.stringify([p.style.display, p.style.position, p.style['margin-top'], p.style['margin-bottom'], p.style['padding-top'], p.style['padding-bottom'], p.style['border-top'], p.style['border-bottom'], p.style['block-size'], p.style['overflow-x'], p.style['overflow-y']])));
+                          const keys = new Set(pieces.map(p => JSON.stringify([p.style.display, p.style.position, p.style['margin-top'], p.style['margin-bottom'], p.style['padding-top'], p.style['padding-bottom'], p.style['border-top'], p.style['border-bottom'], p.style['block-size'], p.style['overflow-x'], p.style['overflow-y'], p.style.contain])));
                           if (keys.size !== 1) return null;
                           const st = pieces[0].style;
                           if (st.display !== 'none' && st.position !== 'absolute') out.push({ box: g, style: st });
@@ -4072,10 +4159,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       const edge = side => cmp(add(px(style[`padding-${side}`] === 'ua' ? '0' : style[`padding-${side}`]), px(style[`border-${side}`] === 'ua' ? '0' : style[`border-${side}`])), zero) > 0;
                       const unknownCollapse = why => { throw Object.assign(new Error(`${box.label}: ${why}; that margin collapsing is not modeled`), { code: 'U_LAYOUT_CSS', box, region: children.region }); };
                       // A container that establishes a formatting context (a grid or flex item, overflow hidden/auto/
-                      // scroll, absolute) keeps its children's margins inside it (measured): nothing collapses through.
+                      // scroll, absolute, contain: layout or paint) keeps its children's margins inside it (measured): nothing collapses through.
                       const parentStyle = parents.at(-1)?.style;
                       // (The root element always establishes one.)
-                      const formattingRoot = (!parents.length && box.documentRoot) || (parentStyle && ['grid', 'flex', 'inline-grid', 'inline-flex'].includes(parentStyle.display) && !parentStyle.$blockFlow) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-x'])) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-y'])) || style.position === 'absolute';
+                      const formattingRoot = (!parents.length && box.documentRoot) || (parentStyle && ['grid', 'flex', 'inline-grid', 'inline-flex'].includes(parentStyle.display) && !parentStyle.$blockFlow) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-x'])) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-y'])) || style.position === 'absolute' || /\b(?:layout|paint)\b/.test(String(style.contain ?? 'none'));
                       if (flow.length && cmp(mv(flow[0], 'top'), zero) > 0 && !edge('top') && !formattingRoot) unknownCollapse(`the top margin of ${flow[0].box.label} collapses through its container (no padding or border on top)`);
                       if (flow.length && cmp(mv(flow.at(-1), 'bottom'), zero) > 0 && !edge('bottom') && style['block-size'] === 'auto' && !formattingRoot) unknownCollapse(`the bottom margin of ${flow.at(-1).box.label} collapses through its container (no padding or border below, auto height)`);
                       for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && child.style['block-size'] === 'auto' && !['top', 'bottom'].some(side => cmp(px(child.style[`padding-${side}`] === 'ua' ? '0' : child.style[`padding-${side}`]), zero) > 0))
@@ -4313,7 +4400,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         origin:cs.shift ? offset(contentOrigin,sum(sum(sum(sum(trackStart(cs.values,columnGap,item.start),cs.shift.lead),times(cs.shift.extra,q(item.start))),scalar(marginOf(item, 'left'))),autoLead),sum(sum(trackStart(rs.values,rowGap,item.row),blockLead),scalar(marginOf(item, 'top')))) : null,
                         tracks: { inline: childColumns(item), block: trackSlice(rs.values, rowGap, box, item.row, item.rowSpan) },
                         fitInline: (box.contract?.overflow ?? 'fit') === 'fit', fitBlock: (box.contract?.overflowBlock ?? 'fit') === 'fit' }, r, finalAncestors, item.inherited ?? style, emit).map(result => result.region)));
-                      for (const item of children.children.filter(child=>child.style.position==='absolute')) endings = bounded(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit)));
+                      for (const item of children.children.filter(child=>child.style.position==='absolute')) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit))));
                       for (const r of endings) results.push(finish(box, style, r, inline, contentInline, blockSize, contentBlock, available, parents, emit));
                     }
                   }
