@@ -39,6 +39,13 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The Playwright image (Ubuntu 26.04 like ubuntu-latest, the pinned Playwright's browsers and their system packages):
+    # `playwright install --with-deps` pulled ~100 packages from the runner's apt mirror, which at times ran at ~180KB/s
+    # and used up the job's timeout. Keep the tag at the version in pnpm-lock.yaml. HOME=/root: Firefox refuses a HOME
+    # it does not own (the runner's /github/home) when run as root.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-resolute
+      options: --ipc=host
     strategy:
       fail-fast: false
       matrix:
@@ -48,6 +55,7 @@ jobs:
       SHARDS: 6
       FUZZ_CASES: 0
       PLAYWRIGHT_HTML_OPEN: never
+      HOME: /root
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -58,27 +66,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install the recorded Linux fonts
         run: tools/ci/install-fonts.sh
-      - id: pw
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
-      # Some specs launch Chromium whatever the project is (page scroll with classic scrollbars, CLS facts, vlmkit's
-      # integrity and contrast gates), so Chromium is installed in every job.
-      # The system packages (--with-deps, apt) sometimes hang until the job's timeout; they take under a minute when
-      # they do not, so each attempt gets 2 minutes.
-      - name: Install the browsers
-        timeout-minutes: 8
-        run: |
-          for attempt in 1 2 3; do
-            timeout -k 10 120 npx playwright install --with-deps chromium ${{ matrix.browser }} && exit 0
-            echo "::warning::playwright install attempt $attempt failed or timed out"
-            # timeout stops npx, not the apt-get it ran with sudo: that one keeps the dpkg lock and fails the next attempt.
-            sudo pkill -9 -x apt-get || true; sudo pkill -9 -x dpkg || true
-            sudo dpkg --configure -a || true
-          done
-          exit 1
       # The tests of this shard: every job lists the same tests and cuts the same plan (the longest test first, each to
       # the shard it lengthens least, two workers a shard). A test missing from e2e-durations.json counts as the median.
       - name: Plan the shard
@@ -105,6 +92,12 @@ jobs:
   eval:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # As e2e: in the Playwright image.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-resolute
+      options: --ipc=host
+    env:
+      HOME: /root
     # evals/results/component-lint/ is recorded by these jobs (Linux, Chromium of the pinned Playwright): to record
     # again, download the component-lint-eval artifact of a run (eval-compare uploads all four) and commit its files.
     strategy:
@@ -119,18 +112,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # As in e2e: each attempt at the system packages gets 2 minutes.
-      - name: Install the browsers
-        timeout-minutes: 8
-        run: |
-          for attempt in 1 2 3; do
-            timeout -k 10 120 npx playwright install --with-deps chromium && exit 0
-            echo "::warning::playwright install attempt $attempt failed or timed out"
-            # timeout stops npx, not the apt-get it ran with sudo: that one keeps the dpkg lock and fails the next attempt.
-            sudo pkill -9 -x apt-get || true; sudo pkill -9 -x dpkg || true
-            sudo dpkg --configure -a || true
-          done
-          exit 1
       - name: Component-lint eval (${{ matrix.attempt }})
         env:
           ATTEMPT: ${{ matrix.attempt }}
