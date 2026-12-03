@@ -10,7 +10,8 @@ import { parseCondition } from './conditions.mjs';
 import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
 import { compileSelector, PARENT, dynamicAttributeTests, ignoringSiblings, placeholderField, requiredCapable, optionalDivergent, optionalDivergence, asFormField, readWriteKnown, asEditable, langMatches, directionality } from './selectors.mjs';
 import { selectorUsage } from './selector-usage.mjs';
-import { syntaxWarnings, syntaxNoteOrder } from '../rules/syntax-notes.mjs';
+import { syntaxWarnings, syntaxNoteOrder, styleAttributeNoteCodes } from '../rules/syntax-notes.mjs';
+import { styleDeclarations } from './style-attribute.mjs';
 import { droppedOf, droppedPairs, droppedValue } from './dropped.mjs';
 import { createCssMistakes } from '../rules/css-mistakes.mjs';
 import { createInertDeclarations } from '../rules/inert-declarations.mjs';
@@ -410,11 +411,22 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   if (rules.some(rule => rule.stateLayout && !rule.hoverLayout && !rule.activeLayout) && !options.accessibility) unknown('U_LAYOUT_SELECTOR', 'A :focus rule changes the layout; the focused layout is modeled for the accessibility checks only');
   if (rules.some(rule => rule.stateGeometry) && !options.accessibility && !options.integrity) unknown('U_LAYOUT_SELECTOR', 'A state rule moves a box (focus insets or a transform); that is modeled for the accessibility and integrity checks only');
   // style attributes: each element's declarations as a rule that matches only it, element-attached in the cascade.
+  const attributeNotes = [];
   for (const box of boxes.filter(box => box.inlineStyle !== undefined)) {
     if (box.inlineStyle === 'dynamic') { unknown('U_LAYOUT_CSS', `${box.label}: a dynamic style attribute decides its styles`, undefined, box); continue; }
-    const attached = parseLayoutCSS([{ css: `*{${box.inlineStyle}}`, file: `${box.label} style attribute` }], (code, message, line, file, detail) => { if (detail) diagnostics.push({ code, message, ...detail }); else unknown(code, message, line, box, file); }).rules;
-    for (const rule of attached) { rule.selectors = [{ source: `${box.label} [style]`, parts: [{ kind: 'path', value: box.path }], specificity: [0, 0, 0] }]; rule.attached = true; rules.push(rule); }
+    // Parsed as the browser parses it, a list of declarations (style-attribute.mjs): what it drops is dropped and
+    // reported, and the rest is one rule whatever braces the attribute holds.
+    const file = `${box.label} style attribute`, selector = `${box.label} [style]`;
+    const list = styleDeclarations(box.inlineStyle);
+    if (list.unknown) { unknown('U_LAYOUT_CSS', `${box.label}: the style attribute is not modeled: ${list.unknown}`, undefined, box, file); continue; }
+    for (const piece of list.dropped) attributeNotes.push({ code: 'W_CSS_STYLE_ATTRIBUTE_DROPPED', selector, text: piece.text, reason: piece.reason, file, line: 1 });
+    const parsed = parseLayoutCSS([{ css: `*{${list.css}}`, file }], (code, message, line, file, detail) => { if (detail) diagnostics.push({ code, message, ...detail }); else unknown(code, message, line, box, file); });
+    // The notes about one declaration, named after the attribute (the rule is `*` only as a vehicle); those that need
+    // the whole sheet (a missing @keyframes, a universal box-sizing) are not taken from the attribute alone.
+    attributeNotes.push(...(parsed.notes ?? []).filter(note => styleAttributeNoteCodes.includes(note.code)).map(note => ({ ...note, selector })));
+    for (const rule of parsed.rules) { rule.selectors = [{ source: selector, parts: [{ kind: 'path', value: box.path }], specificity: [0, 0, 0] }]; rule.attached = true; rules.push(rule); }
   }
+  layoutWarnings.push(...syntaxWarnings(attributeNotes, ['W_CSS_STYLE_ATTRIBUTE_DROPPED', ...styleAttributeNoteCodes]));
   // An animation frame re-layout: the keyframe's layout declarations apply to that one box (animations override the
   // author's normal declarations, like an element-attached rule).
   if (options.$animationFrame) {
