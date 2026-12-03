@@ -110,8 +110,9 @@ veriss が判定できる形で書くための規約である。エンジンが�
 
 - `::before` / `::after` には `content` を書く。ないと生成されず、`W_CSS_PSEUDO_NO_CONTENT` になる。
   - `*, *::before, *::after { box-sizing: border-box }` のような全称のリセットは、報告しない。
-- `::-webkit-scrollbar` は使わない(Unknown)。
-  - スクロールバーの幅は `scrollbar-width`、場所の確保は `scrollbar-gutter: stable` で書く。
+- `::-webkit-scrollbar` で太さを変えるなら、`width`(縦のバー)と `height`(横のバー)を px で書く(`display: none` か `0` で隠す)。
+  - 宣言したスクロールバーのプロファイルごとに、それを描くブラウザー(Chromium と Safari。Firefox は無視する)の場合を `<name>+webkit-scrollbar` という別の場合として、この太さでも検査する。px でない太さ(書かない・`em`・`%`・`:vertical` などの擬似クラス付き)は、その容器だけ `U_LAYOUT_SCROLLBAR`。`-thumb`・`-track` などの部品は塗るだけで、配置には関係しない。
+  - スクロールバーの幅は `scrollbar-width`、場所の確保は `scrollbar-gutter: stable` でも書ける。
   - Chromium と Safari は、`scrollbar-width` / `scrollbar-color` があると `::-webkit-scrollbar` を無視する(F130)。
 
 ## 7. HTML の要素と属性

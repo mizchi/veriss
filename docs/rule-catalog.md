@@ -281,7 +281,7 @@ React・Vue・Svelte の adapter がコンポーネントを状態ごとの箱�
 
 | コード | 何が理由で検査しないか |
 |---|---|
-| `U_LAYOUT_CSS` / `U_LAYOUT_SELECTOR` / `U_LAYOUT_QUERY` / `U_LAYOUT_LAYER` / `U_LAYOUT_VARIABLE` / `U_LAYOUT_VARIABLE_CYCLE` | 扱わない CSS: 外部の `@import`、`::first-letter`・`::first-line`、配置を変える `:focus`・`:link` の規則、ブロック容器の段組み、`mix-blend-mode`、`::-webkit-scrollbar`、`em` の query、循環する変数。扱わない値の宣言(`contain: layout`、`clip-path: circle()` など)は、それが当たって同じプロパティのカスケードに勝つ箱でだけ Unknown にする(後に書かれた・`!important` の・詳細度の高い同じプロパティの宣言に負けるものはブラウザーも使わないので理由にしない) |
+| `U_LAYOUT_CSS` / `U_LAYOUT_SELECTOR` / `U_LAYOUT_QUERY` / `U_LAYOUT_LAYER` / `U_LAYOUT_VARIABLE` / `U_LAYOUT_VARIABLE_CYCLE` | 扱わない CSS: 外部の `@import`、`::first-letter`・`::first-line`、配置を変える `:focus`・`:link` の規則、ブロック容器の段組み、`mix-blend-mode`、`em` の query、循環する変数。扱わない値の宣言(`contain: size` など。`contain: layout`・`paint`・`content` は扱う: 絶対配置と fixed の子孫の包含ブロック、重ね合わせの文脈、独立した整形文脈(子の margin が突き抜けない)、`paint` はさらに `overflow: clip` と同じ padding box での切り取り。fixed の子孫は `W_LAYOUT_FIXED_TRAPPED` で報告する。html・body の上では Unknown)は、それが当たって同じプロパティのカスケードに勝つ箱でだけ Unknown にする(後に書かれた・`!important` の・詳細度の高い同じプロパティの宣言に負けるものはブラウザーも使わないので理由にしない) |
 | `U_LAYOUT_ATTRIBUTE` / `U_LAYOUT_STRUCTURAL` | 属性の値や兄弟の位置に頼るセレクタ(状態や結合子を含む `:nth-child(… of S)` など) |
 | `U_LAYOUT_INLINE` / `U_LAYOUT_TEXT_METRICS` / `U_LAYOUT_TEXT_FONT` / `U_LAYOUT_INTRINSIC` / `U_TEXT_NOT_MEASURED` | 文字の行: 行を高くする画像・`vertical-align`、大きさや family の違う inline、bidi の混ざった rtl、測っていない文字 |
 | `U_LAYOUT_TABLE` / `U_LAYOUT_LEGEND` | 表の自動配置(中身で決まる列幅)、collapse の共有の線、`visibility: collapse`、fieldset の legend |
@@ -289,9 +289,10 @@ React・Vue・Svelte の adapter がコンポーネントを状態ごとの箱�
 | `U_LAYOUT_FLEX` / `U_LAYOUT_GRID_FR` / `U_LAYOUT_GRID_SHRINK` / `U_LAYOUT_SUBGRID` / `U_LAYOUT_AXES` | 縮む項目どうしの重みが一定でない flex、中身の幅が分からない fr、subgrid の一部 |
 | `U_LAYOUT_POSITIONED` / `U_LAYOUT_POSITIONED_OWNER` / `U_LAYOUT_FIXED_CONTAINED` / `U_LAYOUT_ABSOLUTE_ALLOCATION` / `U_LAYOUT_ABSOLUTE_OVERHANG` / `U_LAYOUT_DIALOG` / `U_LAYOUT_POPOVER` | `%` や rtl の relative オフセット、閉じ込められた fixed、スクロール位置 0 でも位置の決まらない、はみ出した絶対配置の箱、描かれる閉じた dialog・popover |
 | `U_LAYOUT_ELEMENT` / `U_LAYOUT_IMAGE` / `U_LAYOUT_PSEUDO` / `U_LAYOUT_HTML` / `U_LAYOUT_STRUCTURE` | 大きさの adapter のない要素(`<br>` など)、動的な srcset、ファイルの大きさが分からず属性の比で大きさが決まる img(`images` か `trustImageAttributes` で渡す)、配置を変える擬似要素、文字と子要素の混在 |
-| `U_LAYOUT_SCROLLBAR` / `U_LAYOUT_BROWSER` / `U_LAYOUT_PROFILE` / `U_LAYOUT_OPTIONS` | スクロールバーの環境が宣言されていない、ブラウザーで測り方が違う文字、プラットフォームで違うフォームの部品の UA の padding(`ua: 'webkit'`)、知らない設定 |
+| `U_LAYOUT_SCROLLBAR` / `U_LAYOUT_BROWSER` / `U_LAYOUT_PROFILE` / `U_LAYOUT_OPTIONS` | スクロールバーの環境が宣言されていない、スクロール容器に当たる `::-webkit-scrollbar` の太さが px でない(`width`・`height` がない、`em`・`%`、擬似クラス付き。その容器だけ。px の太さは、各プロファイルに加えた `<name>+webkit-scrollbar` の場合で検査し、`-thumb` などの部品は配置に関係しない)、ブラウザーで測り方が違う文字、プラットフォームで違うフォームの部品の UA の padding(`ua: 'webkit'`)、知らない設定 |
 | `U_LAYOUT_GEOMETRY` / `U_LAYOUT_ANCESTOR` / `U_LAYOUT_COVERAGE` / `U_LAYOUT_LIMIT` / `U_LAYOUT_SOLVER` / `U_LAYOUT_NOT_ANALYZED` | 扱わない長さ(`min-content` の行など)、祖先が Unknown、領域を覆いきれない、上限超過・timeout、CSS の誤りで配置を止めた状態 |
 | `U_A11Y_*`(約 30) | 動的な aria・alt・role・label、モデル化しない色、回転・スクロールの中の覆い、決まらない `:focus` の配置 |
+| `U_A11Y_CLIPPED` / `U_LAYOUT_TEXT_CLIPPED` | 一部だけを切り取る `clip-path`(`polygon()`・`inset()`・`circle()`・`url()` など)と、絶対配置の箱の `clip: rect(…)`。描画とヒットテストだけを変え、配置は変えない(CSS Masking 1 §3)ので、配置はそのまま検査する。切り取られる箱(とその子孫)が何かを覆うという判定(`E_A11Y_OCCLUDED`・`E_A11Y_FOCUS_OBSCURED`・`E_A11Y_CLICK_TRAP`・`E_A11Y_TARGET_OVERLAP` など)と、その中のターゲットの見える大きさ、文字の重なり(`E_LAYOUT_TEXT_COLLISION`)だけを、切り取りが当たるところで Unknown にする(元のコードは `was`)。切り取りは描く範囲を減らすだけなので、「覆われない」という判定はそのまま成り立つ。`clip-path: inset(50%)` 以上と空の `clip: rect()` は従来どおり視覚的に隠した箱、`clip: rect(auto, auto, auto, auto)` は切り取りなし。`clip-path` は重ね合わせの文脈を作る |
 
 配置が Unknown でも、box の style だけで決まる警告(1〜5、11 の多く)は出る(F11)。上の表の画像(セレクタ・ブラウザー差)は、
 配置が Unknown のまま警告が出ている例でもある。

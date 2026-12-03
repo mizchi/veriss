@@ -161,9 +161,15 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
       if (!overlap) continue;
       const extra = { rule: 'text-collision', other: b.path, basis: [pa.extent.basis, pb.extent.basis] };
       if (a.position === 'absolute' || b.position === 'absolute') { exempted.push({ code: 'E_LAYOUT_TEXT_COLLISION', rule: 'text-collision', box: a.box.label, path: a.path, other: b.path, ...ranges(overlap), basis: extra.basis, reason: 'intentional overlay: one box is positioned above the flow' }); continue; }
+      // A partial clip (clip-path, clip) on either text or its ancestors may cut the text away where they cross, and
+      // one on the cover may let the lower text show: not modeled, so Unknown there.
+      const clipOf = row => (row.chain ?? [row.paint]).find(layer => layer?.clip)?.clip;
+      const clipped = clipOf(a) ?? clipOf(b);
+      if (clipped) { report(findings, 'U_LAYOUT_TEXT_CLIPPED', 'unknown', `${a.box.label} and ${b.box.label} overlap where ${clipped} may cut one of them away; whether they cross where both show is not decided`, a, overlap, extra); continue; }
       const [upper, upperExtent, lower] = aAbove ? [a, pa.extent, b] : [b, pb.extent, a];
       const { out, rest } = occluded(overlap, upper, upperExtent, lower);
-      for (const piece of out) exempted.push({ code: 'E_LAYOUT_TEXT_COLLISION', rule: 'text-collision', box: a.box.label, path: a.path, other: b.path, ...ranges(piece.region), basis: extra.basis, cover: piece.cover.path, reason: `occlusion: ${upper.box.label} paints on the opaque background of ${piece.cover.box.label}, which covers ${lower.box.label}'s text there` });
+      for (const piece of out.filter(piece => clipOf(piece.cover))) report(findings, 'U_LAYOUT_TEXT_CLIPPED', 'unknown', `${a.box.label} and ${b.box.label} overlap, and ${piece.cover.box.label}, which would cover ${lower.box.label} there, is clipped by ${clipOf(piece.cover)}; whether they cross where both show is not decided`, a, piece.region, extra);
+      for (const piece of out.filter(piece => !clipOf(piece.cover))) exempted.push({ code: 'E_LAYOUT_TEXT_COLLISION', rule: 'text-collision', box: a.box.label, path: a.path, other: b.path, ...ranges(piece.region), basis: extra.basis, cover: piece.cover.path, reason: `occlusion: ${upper.box.label} paints on the opaque background of ${piece.cover.box.label}, which covers ${lower.box.label}'s text there` });
       for (const region of rest) report(findings, 'E_LAYOUT_TEXT_COLLISION', 'error', `${a.box.label} and ${b.box.label} overlap`, a, region, extra);
     }
   }

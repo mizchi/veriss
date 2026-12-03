@@ -412,6 +412,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   }
   for (const rule of rules) rule.layerName = rule.layer === null ? undefined : layers[rule.layer];
   const bounded = values => { spend(values.length); if (values.length > 512) throw new Error('Layout state limit exceeded'); return values; };
+  // The regions an out-of-flow child leaves behind, each once: its scrollbar frames (or any other variant of its own
+  // layout) come back as endings of the same region, and the parent's layout continues per ending, so a duplicate
+  // would lay out every later sibling and ancestor again (once per frame of every absolute scroller on the way up).
+  const regionKey = r => `${r.vertices.map(v => `${exact(v.x)},${exact(v.y)}`).join(' ')}|${r.constraints.map(c => `${exact(c.slack.x)},${exact(c.slack.y)},${exact(c.slack.b)},${c.strict ? 1 : 0}`).join(' ')}`;
+  const distinctRegions = regions => { const seen = new Set(); return regions.filter(r => { const k = regionKey(r); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
   // Table cells do not overflow their height: the row grows with the content (not modeled), so it is Unknown there.
   function cellGrows(available, required, box, region) {
@@ -590,7 +595,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (pressed !== undefined && !box.pseudo && (box.path === pressed || pressed.startsWith(box.path + '/'))) state = new Set([...(state ?? []), 'active']);
     // :checked holds for a checkbox/radio with the checked attribute unless the unchecked state is asked for.
     if (box.nativeStates?.checked && !state?.has('unchecked')) state = new Set([...(state ?? []), 'checked']);
-    const relevant = rules.filter(rule => rule.selectors.some(selector => matches(selector, box, state)));
+    // (For the viewport, body's ::-webkit-scrollbar rules too: Chromium draws the page scrollbar from them; computeStyle.)
+    const bodyBox = box.documentRoot ? (box.children ?? []).find(child => child.tag === 'body') : null;
+    const relevant = rules.filter(rule => rule.selectors.some(selector => matches(selector, box, state) || (bodyBox && rule.webkitScrollbar && matches(selector, bodyBox, state))));
     const contexts = new Map();
     for (const rule of relevant) for (const condition of rule.contexts) if (!contexts.has(condition)) contexts.set(condition, context(condition, ancestors));
     // An img in a picture: the first earlier source with a srcset whose media matches (and whose type Chromium
@@ -1651,7 +1658,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const byHeight = item => String(item.style.bottom ?? 'auto') !== 'auto' || ['top', 'block-size', 'min-block-size', 'max-block-size'].some(key => /%/.test(String(item.style[key] ?? '')));
         if (stretchedRow && outOfFlow.some(byHeight) && endings.some(r => clip(r, times(blockSize, minusOne), false))) throw flexUnknown(`${box.label}: a row flex may stretch it to a height of 0, where WebKit places its absolute children by its content height (Chromium and Firefox by 0)`);
         const finalAncestors = [...parents, { ...ancestors.at(-1), block: contentBlock, paddingBlock: diff(blockSize, scalar(add(px(style['border-top']), px(style['border-bottom'])))) }];
-        for (const item of outOfFlow) endings = bounded(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit, startAligned(item) ? (contentOrigin ?? null) : undefined)));
+        for (const item of outOfFlow) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit, startAligned(item) ? (contentOrigin ?? null) : undefined))));
         return endings;
       };
       if (columnBasis) state.children = state.children.map(columnShares);
@@ -4075,7 +4082,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     // two, and it lays that grandchild out without it (collapsedTop / collapsedBottom). The grandchild's
                     // style must be the same across this region.
                     const zeroEdge = (st, side) => cmp(add(px(st[`padding-${side}`] === 'ua' ? '0' : st[`padding-${side}`]), px(st[`border-${side}`] === 'ua' ? '0' : st[`border-${side}`])), zero) === 0;
-                    const plainBlock = st => st.display === 'block' && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static';
+                    const plainBlock = st => st.display === 'block' && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static' && !/\b(?:layout|paint)\b/.test(String(st.contain ?? 'none'));
                     flow.forEach((child, k) => {
                       if (!plainBlock(child.style) || child.box.text || !(child.box.children ?? []).length) return;
                       const childAncestors = [...ancestors, { box: child.box, style: child.style, inline: null, block: null, type: child.style['container-type'], names: [] }];
@@ -4085,7 +4092,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         for (const g of owner.children ?? []) {
                           let pieces;
                           try { pieces = styles(g, children.region, at, ownerStyle, false); } catch { return null; }
-                          const keys = new Set(pieces.map(p => JSON.stringify([p.style.display, p.style.position, p.style['margin-top'], p.style['margin-bottom'], p.style['padding-top'], p.style['padding-bottom'], p.style['border-top'], p.style['border-bottom'], p.style['block-size'], p.style['overflow-x'], p.style['overflow-y']])));
+                          const keys = new Set(pieces.map(p => JSON.stringify([p.style.display, p.style.position, p.style['margin-top'], p.style['margin-bottom'], p.style['padding-top'], p.style['padding-bottom'], p.style['border-top'], p.style['border-bottom'], p.style['block-size'], p.style['overflow-x'], p.style['overflow-y'], p.style.contain])));
                           if (keys.size !== 1) return null;
                           const st = pieces[0].style;
                           if (st.display !== 'none' && st.position !== 'absolute') out.push({ box: g, style: st });
@@ -4140,10 +4147,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       const edge = side => cmp(add(px(style[`padding-${side}`] === 'ua' ? '0' : style[`padding-${side}`]), px(style[`border-${side}`] === 'ua' ? '0' : style[`border-${side}`])), zero) > 0;
                       const unknownCollapse = why => { throw Object.assign(new Error(`${box.label}: ${why}; that margin collapsing is not modeled`), { code: 'U_LAYOUT_CSS', box, region: children.region }); };
                       // A container that establishes a formatting context (a grid or flex item, overflow hidden/auto/
-                      // scroll, absolute) keeps its children's margins inside it (measured): nothing collapses through.
+                      // scroll, absolute, contain: layout or paint) keeps its children's margins inside it (measured): nothing collapses through.
                       const parentStyle = parents.at(-1)?.style;
                       // (The root element always establishes one.)
-                      const formattingRoot = (!parents.length && box.documentRoot) || (parentStyle && ['grid', 'flex', 'inline-grid', 'inline-flex'].includes(parentStyle.display) && !parentStyle.$blockFlow) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-x'])) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-y'])) || style.position === 'absolute';
+                      const formattingRoot = (!parents.length && box.documentRoot) || (parentStyle && ['grid', 'flex', 'inline-grid', 'inline-flex'].includes(parentStyle.display) && !parentStyle.$blockFlow) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-x'])) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-y'])) || style.position === 'absolute' || /\b(?:layout|paint)\b/.test(String(style.contain ?? 'none'));
                       if (flow.length && cmp(mv(flow[0], 'top'), zero) > 0 && !edge('top') && !formattingRoot) unknownCollapse(`the top margin of ${flow[0].box.label} collapses through its container (no padding or border on top)`);
                       if (flow.length && cmp(mv(flow.at(-1), 'bottom'), zero) > 0 && !edge('bottom') && style['block-size'] === 'auto' && !formattingRoot) unknownCollapse(`the bottom margin of ${flow.at(-1).box.label} collapses through its container (no padding or border below, auto height)`);
                       for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && child.style['block-size'] === 'auto' && !['top', 'bottom'].some(side => cmp(px(child.style[`padding-${side}`] === 'ua' ? '0' : child.style[`padding-${side}`]), zero) > 0))
@@ -4381,7 +4388,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         origin:cs.shift ? offset(contentOrigin,sum(sum(sum(sum(trackStart(cs.values,columnGap,item.start),cs.shift.lead),times(cs.shift.extra,q(item.start))),scalar(marginOf(item, 'left'))),autoLead),sum(sum(trackStart(rs.values,rowGap,item.row),blockLead),scalar(marginOf(item, 'top')))) : null,
                         tracks: { inline: childColumns(item), block: trackSlice(rs.values, rowGap, box, item.row, item.rowSpan) },
                         fitInline: (box.contract?.overflow ?? 'fit') === 'fit', fitBlock: (box.contract?.overflowBlock ?? 'fit') === 'fit' }, r, finalAncestors, item.inherited ?? style, emit).map(result => result.region)));
-                      for (const item of children.children.filter(child=>child.style.position==='absolute')) endings = bounded(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit)));
+                      for (const item of children.children.filter(child=>child.style.position==='absolute')) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit))));
                       for (const r of endings) results.push(finish(box, style, r, inline, contentInline, blockSize, contentBlock, available, parents, emit));
                     }
                   }
