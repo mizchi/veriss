@@ -66,12 +66,17 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
       # Some specs launch Chromium whatever the project is (page scroll with classic scrollbars, CLS facts, vlmkit's
       # integrity and contrast gates), so Chromium is installed in every job.
-      # The system packages (--with-deps, apt) sometimes hang until the job's timeout: each attempt gets 5 minutes.
+      # The system packages (--with-deps, apt) sometimes hang until the job's timeout; they take under a minute when
+      # they do not, so each attempt gets 2 minutes.
       - name: Install the browsers
+        timeout-minutes: 8
         run: |
           for attempt in 1 2 3; do
-            timeout -k 15 300 npx playwright install --with-deps chromium ${{ matrix.browser }} && exit 0
+            timeout -k 10 120 npx playwright install --with-deps chromium ${{ matrix.browser }} && exit 0
             echo "::warning::playwright install attempt $attempt failed or timed out"
+            # timeout stops npx, not the apt-get it ran with sudo: that one keeps the dpkg lock and fails the next attempt.
+            sudo pkill -9 -x apt-get || true; sudo pkill -9 -x dpkg || true
+            sudo dpkg --configure -a || true
           done
           exit 1
       # The tests of this shard: every job lists the same tests and cuts the same plan (the longest test first, each to
@@ -114,12 +119,16 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # As in e2e: each attempt at the system packages gets 5 minutes.
+      # As in e2e: each attempt at the system packages gets 2 minutes.
       - name: Install the browsers
+        timeout-minutes: 8
         run: |
           for attempt in 1 2 3; do
-            timeout -k 15 300 npx playwright install --with-deps chromium && exit 0
+            timeout -k 10 120 npx playwright install --with-deps chromium && exit 0
             echo "::warning::playwright install attempt $attempt failed or timed out"
+            # timeout stops npx, not the apt-get it ran with sudo: that one keeps the dpkg lock and fails the next attempt.
+            sudo pkill -9 -x apt-get || true; sudo pkill -9 -x dpkg || true
+            sudo dpkg --configure -a || true
           done
           exit 1
       - name: Component-lint eval (${{ matrix.attempt }})
