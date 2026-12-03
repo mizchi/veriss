@@ -340,6 +340,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
 
   // occluded-target: a hit-testable box from a later paint layer covers a target.
   const { rowAt, layer, contexts, layerIn, paintsAbove, paintsOverText } = paintOrder(everything);
+  // Whether `cover` hides what `target` shows: its text when it has some (a later in-flow block's background paints under
+  // earlier text: paintsOverText), else its box. What takes the pointer is another order (paintsAbove: occlusion).
+  const paintsOverSeen = (cover, target) => target.box.text ? paintsOverText(cover, target) : paintsAbove(cover, layer(cover), target, layer(target));
   // The page does not scroll for the user: overflow hidden / clip on html (both axes; it goes to the viewport) with a
   // body that does not clip. Measured with the wheel and PageDown in Chromium, Firefox and WebKit (html hidden or clip
   // never scrolls; a body that clips under a visible html does not either, but the layout leaves that Unknown).
@@ -449,11 +452,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // inert-shown: an inert control that nothing paints over looks clickable, but takes no click: the click
   // reaches whatever is under it. (An inert page behind a modal's backdrop is covered there, and not reported.)
   for (const target of placed.filter(row => interactive(row) && visible(row) && inertAt(row) && !row.box.pseudo)) {
-    const own = layer(target);
     let rest = [target.region];
     for (const cover of placed) {
       // (An inert box still paints: over the control it hides it from sight, so it counts here.)
-      if (related(cover.path, target.path) || !visible(cover) || !seen(cover) || !paintsAbove(cover, layer(cover), target, own)) continue;
+      if (related(cover.path, target.path) || !visible(cover) || !seen(cover) || !paintsOverSeen(cover, target)) continue;
       const region = overlap(target, cover);
       if (region) rest = rest.flatMap(piece => subtract(piece, region));
     }
@@ -889,13 +891,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
 
   // focus-obscured: a later painted box contains a focusable box. focus-area: nothing to show focus on.
   for (const target of focusedRows(placed.filter(focusable))) {
-    const own = layer(target);
     for (const cover of placed) {
       if (related(cover.path, target.path) || !visible(cover) || !seen(cover)) continue;
       // A zero-size box is reported by focus-area, not as obscured.
       // A focusable box with text stays seen where its text paints over the cover (a later in-flow block's background).
-      const above = layer(cover);
-      if (!paintsAbove(cover, above, target, own) || (target.box.text && !paintsOverText(cover, target))) continue;
+      if (!paintsOverSeen(cover, target)) continue;
       let region = intersect(target.region, cover.region);
       region = below(below(region, scalar(0), target.inline), scalar(0), target.block);
       region = atMost(region, cover.origin.inline, target.origin.inline); region = atMost(region, cover.origin.block, target.origin.block);
@@ -1025,11 +1025,16 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // (it is not scrolled or clipped with the text): it counts as outside.
   for (const s of everything.filter(row => row.overflowClips && located(row) && row.path !== root?.path && !row.box.documentRoot).map(located)) {
     const texts = geometry.filter(row => clipsIt(s, row) && row.box.text && visible(row) && !hiddenFrom(row.path) && !row.origin);
-    if (!texts.length) continue;
+    // (And focusable boxes without text that are not controls, which a cover hides by painting over their box; a control
+    // has the occlusion Unknown above. Their end of the scroll range is judged at offset 0: scroll-end-covered below.)
+    const boxes = geometry.filter(row => clipsIt(s, row) && !row.box.text && focusable(row) && !interactive(row) && visible(row) && !hiddenFrom(row.path) && !row.origin && !row.box.pseudo);
+    if (!texts.length && !boxes.length) continue;
     const port = paddingBox(s);
     for (const cover of occlusionRows) {
       if (cover.path === s.path || isAncestor(cover.path, s.path) || clipsIt(s, cover) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
-      if (!paintsAbove(cover, layer(cover), s, layer(s))) continue;
+      // (What it paints over: a later in-flow block's background paints under the text inside the box.)
+      const under = [...texts, ...boxes].filter(t => paintsOverSeen(cover, t));
+      if (!under.length) continue;
       let region = intersect(s.region, cover.region);
       region = atMost(region, sum(s.origin.inline, scalar(sliver)), right(cover)); region = atMost(region, sum(cover.origin.inline, scalar(sliver)), right(s));
       region = atMost(region, sum(s.origin.block, scalar(sliver)), bottom(cover)); region = atMost(region, sum(cover.origin.block, scalar(sliver)), bottom(s));
@@ -1037,8 +1042,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       // position), and only the viewport ranges in which the box holds the text.
       const visibleParts = region ? visibleOverlap(port, cover) : [];
       const pieces = !region ? [] : visibleParts === null ? [region] : visibleParts.map(piece => intersect(piece, region)).filter(Boolean);
-      const hit = pieces.filter(piece => texts.some(t => intersect(t.region, piece)));
-      for (const piece of hit) report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', s.scroller ? `${cover.box.label} paints over part of ${s.box.label}, a scroll container (overflow: ${s.overflowValue}): whether it covers the text inside is not checked (positions there depend on the scroll offset). Keep controls outside the scrolling area, or give the content room beside them` : `${cover.box.label} paints over part of ${s.box.label}, which clips its overflow (overflow: clip): whether it covers the text inside is not checked. Keep the covering box off it, or give the content room beside it`, s, piece, { rule: 'text-start-obscured', cover: cover.path });
+      const hit = pieces.filter(piece => under.some(t => intersect(t.region, piece)));
+      const what = under.some(t => t.box.text) ? 'the text inside' : 'the focusable boxes inside';
+      for (const piece of hit) report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', s.scroller ? `${cover.box.label} paints over part of ${s.box.label}, a scroll container (overflow: ${s.overflowValue}): whether it covers ${what} is not checked (positions there depend on the scroll offset). Keep controls outside the scrolling area, or give the content room beside them` : `${cover.box.label} paints over part of ${s.box.label}, which clips its overflow (overflow: clip): whether it covers ${what} is not checked. Keep the covering box off it, or give the content room beside it`, s, piece, { rule: 'text-start-obscured', cover: cover.path });
       if (hit.length) break;
     }
   }
@@ -1084,7 +1090,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
         }
         if (!base) {
           for (const cover of placed) {
-            if (related(cover.path, s.path) || !visible(cover) || !cover.painted || !opaque(cover) || !cover.origin || !paintsAbove(cover, layer(cover), s, layer(s))) continue;
+            if (related(cover.path, s.path) || !visible(cover) || !cover.painted || !opaque(cover) || !cover.origin || !paintsOverSeen(cover, target)) continue;
             const r = middle(cover);
             if (r) report(findings, 'E_A11Y_SCROLL_END_COVERED', 'error', `${target.box.label} is near the ${axisName === 'block' ? 'bottom' : 'end'} of ${s.box.label}'s scrolling content, and ${cover.box.label} covers it at every scroll offset, even scrolled to the ${axisName === 'block' ? 'bottom' : 'end'} (less content follows it than ${cover.box.label} covers): it can never be seen. Give ${s.box.label} a ${axisName === 'block' ? 'padding-bottom' : 'padding-inline-end'} at least as ${axisName === 'block' ? 'tall' : 'wide'} as ${cover.box.label}`, target, r, { rule: 'scroll-end-covered', cover: cover.path, coverBox: cover.box.label, scroller: s.box.label, axis: axisName, part: 'within' });
           }
@@ -1093,7 +1099,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
         const contentEnd = sum(a.end(target), scalar(a.pad(s)));
         for (const cover of placed) {
           if (related(cover.path, s.path) || !visible(cover) || !cover.painted || !opaque(cover) || !cover.origin) continue;
-          if (!paintsAbove(cover, layer(cover), s, layer(s))) continue;
+          // What it hides is the target (its text, or its box), not the scroll container's box.
+          if (!paintsOverSeen(cover, target)) continue;
           // The cover spans the target on the other axis.
           const region = atMost(atMost(base, a.crossStart(cover), a.crossStart(target)), a.crossEnd(target), a.crossEnd(cover));
           // No overflow: the target stays where it is.
