@@ -1,6 +1,6 @@
 {
   "run": "run-1",
-  "browser": "chromium 156.0.8078.4",
+  "browser": "chromium 156.0.8078.80",
   "cases": 72,
   "breaks": 1,
   "caught": 1,
