@@ -66,8 +66,14 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
       # Some specs launch Chromium whatever the project is (page scroll with classic scrollbars, CLS facts, vlmkit's
       # integrity and contrast gates), so Chromium is installed in every job.
+      # The system packages (--with-deps, apt) sometimes hang until the job's timeout: each attempt gets 5 minutes.
       - name: Install the browsers
-        run: npx playwright install --with-deps chromium ${{ matrix.browser }}
+        run: |
+          for attempt in 1 2 3; do
+            timeout -k 15 300 npx playwright install --with-deps chromium ${{ matrix.browser }} && exit 0
+            echo "::warning::playwright install attempt $attempt failed or timed out"
+          done
+          exit 1
       # The tests of this shard: every job lists the same tests and cuts the same plan (the longest test first, each to
       # the shard it lengthens least, two workers a shard). A test missing from e2e-durations.json counts as the median.
       - name: Plan the shard
@@ -108,7 +114,14 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: npx playwright install --with-deps chromium
+      # As in e2e: each attempt at the system packages gets 5 minutes.
+      - name: Install the browsers
+        run: |
+          for attempt in 1 2 3; do
+            timeout -k 15 300 npx playwright install --with-deps chromium && exit 0
+            echo "::warning::playwright install attempt $attempt failed or timed out"
+          done
+          exit 1
       - name: Component-lint eval (${{ matrix.attempt }})
         env:
           ATTEMPT: ${{ matrix.attempt }}
