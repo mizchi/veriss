@@ -40,3 +40,15 @@ test('strict diagonal cuts retain open projections and degenerate equality regio
   assert.equal(equality.vertices.length, 2);
   assert.equal(projection(equality, 'y').maxInclusive, true);
 });
+
+test('clipping a region by a constraint it already holds does not add a copy of it', () => {
+  let region = rectangle({ min: q(0), max: q(100) }, { min: q(0), max: q(100) });
+  const edges = [[{ x: q(1), y: q(0), b: q(-10) }, true], [{ x: q(0), y: q(1), b: q(-20) }, false], [{ x: q(-1), y: q(1), b: q(30) }, false]];
+  for (const [slack, strict] of edges) region = clip(region, slack, strict);
+  const once = region.constraints.length;
+  // Intersecting a region with regions cut from it (what the occlusion judges do pair by pair) re-applies its edges.
+  for (let i = 0; i < 50; i++) for (const [slack, strict] of edges) region = clip(region, { ...slack }, strict);
+  assert.equal(region.constraints.length, once);
+  // The same line with the other strictness is another constraint (it decides the boundary).
+  assert.equal(clip(region, { x: q(0), y: q(1), b: q(-20) }, true).constraints.length, once + 1);
+});

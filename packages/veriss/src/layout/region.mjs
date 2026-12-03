@@ -35,7 +35,12 @@ export function clip(region, slack, strict = false) {
   const kept = unique(vertices);
   if (!kept.length) return null;
   const binding = c => kept.some(v => cmp(evaluate(c.slack, v), z) <= 0);
-  const result = { vertices: kept, constraints: [...region.constraints, { slack, strict }].filter(binding) };
+  // A constraint the list already holds (the same slack and strictness: a region clipped again by an edge it was cut
+  // with, as when it is intersected with a piece of itself) is not added again. It changes nothing in the region, but
+  // every later clip re-checks each copy at every vertex: pairwise intersections piled up hundreds of copies of a few
+  // edges (the occlusion judges on a frame) and made each clip cost that much more.
+  const same = c => c.strict === strict && !cmp(c.slack.x, slack.x) && !cmp(c.slack.y, slack.y) && !cmp(c.slack.b, slack.b);
+  const result = { vertices: kept, constraints: (region.constraints.some(same) ? region.constraints : [...region.constraints, { slack, strict }]).filter(binding) };
   // The centroid lies in the relative interior, including degenerate lines/points.
   const point = sample(result);
   if (result.constraints.some(c => cmp(evaluate(c.slack, point), z) < (c.strict ? 1 : 0))) return null;
