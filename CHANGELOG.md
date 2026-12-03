@@ -10,7 +10,7 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ## 0.2.0 (unreleased)
 
-Since 0.1.2: #80–#101, #107, #113, plus the open PRs listed under [Pending](#pending-open-prs-this-release-waits-for).
+Since 0.1.2: #80–#116 and #118.
 The API only gains exports; the findings change (new warnings, new Unknown codes, and results that flip between
 `verified`, `violated` and `unknown`), hence 0.2.0.
 
@@ -20,13 +20,13 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
   use at 0.2.0 together; `^0.1.x` does not include 0.2.0, so a dependent pinned to `^0.1.2` stays on 0.1.2 until it is
   bumped.
 - **`verified` may become `unknown`.** New Unknown codes (`U_LAYOUT_ABSOLUTE_OVERHANG`, `U_LAYOUT_ROUNDING`,
-  `U_A11Y_ORDER`, `U_SVG_BOUNDS`; pending: `U_A11Y_FRAME_OCCLUDED`, `U_A11Y_FRAME_INVISIBLE_BLOCKER`,
+  `U_A11Y_ORDER`, `U_SVG_BOUNDS`, `U_A11Y_FRAME_OCCLUDED`, `U_A11Y_FRAME_INVISIBLE_BLOCKER`,
   `U_A11Y_CLIPPED`, `U_LAYOUT_TEXT_CLIPPED`, and `U_LAYOUT_BROWSER` for a text contract with no Firefox width under
   `ua: 'firefox'`) make some pages that used to be `verified` come out `unknown`. A CI step that asserts
   `status === 'verified'` should either accept `unknown` or list the codes it tolerates.
 - **`unknown` may become decided.** Many former Unknowns are now decided (losing unmodeled declarations, flex automatic
-  minimums, fit-content, `contain`, `clip-path`, `::-webkit-scrollbar`, …). A page that used to pass as `unknown`
-  can now be `violated`.
+  minimums, fit-content, `contain`, `clip-path`, `::-webkit-scrollbar`, an image alone in a link, …). A page that used
+  to pass as `unknown` can now be `violated`.
 - **Some errors are gone or renamed.** An absolute box that overhangs its containing block is no longer
   `E_LAYOUT_ABSOLUTE_START` / `_END` by itself; it is judged by its consequence (`E_LAYOUT_ABSOLUTE_CLIPPED`,
   `E_LAYOUT_ABSOLUTE_START` / `_END` only when unreachable or the scroll range grows by more than 24px, otherwise the
@@ -35,10 +35,10 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
 - **UA profiles.** `ua: 'webkit'` and `ua: 'firefox'` are now platform-agnostic: a value the Linux and macOS builds
   disagree on is Unknown (`U_LAYOUT_BROWSER`). Use `webkit-linux` / `webkit-macos` / `firefox-linux` /
   `firefox-macos` to get the previous (Linux) or the macOS values.
-- **Lint recommended set (pending #109, #114).** `W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE` and `W_CSS_STYLE_ATTRIBUTE_DROPPED`
+- **Lint recommended set (#109, #114).** `W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE` and `W_CSS_STYLE_ATTRIBUTE_DROPPED`
   join the adapter-core recommended rules, so `veriss-svelte` / `veriss-react` / `veriss-linaria` / `veriss-vue` may
   report new warnings on unchanged code.
-- **Style attributes (pending #114).** A `style` attribute is parsed as the browser parses it. Braces, nested rules and
+- **Style attributes (#114).** A `style` attribute is parsed as the browser parses it. Braces, nested rules and
   at-rules inside it no longer leak into the cascade, so a page that relied on that (by accident) lays out
   differently.
 
@@ -60,6 +60,22 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
 - `--page-css` can be given more than once (#88).
 - New findings: `W_LAYOUT_ABSOLUTE_SCROLL_GROWTH`, `U_LAYOUT_ABSOLUTE_OVERHANG` (#99), `U_A11Y_ORDER` (#80),
   `U_LAYOUT_ROUNDING` (a shortfall within 1/16px that the browsers' layout rounding may not draw; #83).
+- `veriss/motion` `createMotionTrack(initial, steps)`: a renderer- and clock-independent numeric track (tweens,
+  holds, jumps and steps in sequence; value, segment name and end state at an absolute time; reverse seeking), with
+  TypeScript types (#115).
+- `measureText` returns `firefox: {width, bound}` and text contracts carry `engines.firefox`, so `ua: 'firefox'`
+  (and `firefox-linux` / `firefox-macos`) use Firefox's text width. A measured contract with no Firefox width (CJK,
+  or resolved by an older version) is `U_LAYOUT_BROWSER` under `ua: 'firefox'`; default, Chromium and WebKit
+  analyses are unchanged (#110).
+- An iframe is a covered side in the occlusion checks: `U_A11Y_FRAME_OCCLUDED` and `U_A11Y_FRAME_INVISIBLE_BLOCKER`
+  (with `frame: true`) for a cover over a visible, non-inert iframe, including one inside an `overflow: hidden` box
+  (#103).
+- `W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT` (F140): a percentage-sized `<img>` in a shrink-to-fit flex or grid
+  container, where WebKit differs from Chromium and Firefox (#108).
+- `W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE`: an absolute box whose containing block is outside the scroll container that
+  holds it, so it does not scroll with its row. In the lint recommended set (#109).
+- `W_CSS_STYLE_ATTRIBUTE_DROPPED`: a declaration the browser drops from a `style` attribute. In the lint recommended
+  set (#114).
 - `clickLook: true` on `E_A11Y_OCCLUDED` / `E_A11Y_INVISIBLE_BLOCKER` findings whose target is a `cursor: pointer`
   box with no role or focus (#99).
 
@@ -79,6 +95,24 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
 - `E_LAYOUT_IMAGE_UNRESERVED` is not reported for an image alone in a box whose size does not follow it (#99).
 - `ua: 'webkit'` / `ua: 'firefox'` are platform-agnostic (#81).
 - `aspect-ratio` on a non-replaced inline box is `W_LAYOUT_DECLARATION_INERT` (#83).
+- Paint-only Unknowns for `clip-path` / `clip`: `U_A11Y_CLIPPED` and `U_LAYOUT_TEXT_CLIPPED` (original code in `was`)
+  replace whole-box Unknowns. `contain: layout | paint | content` is modeled, `clip: rect(auto, auto, auto, auto)`
+  clips nothing, and `::-webkit-scrollbar` is sized: each scrollbar profile is also analysed as
+  `<name>+webkit-scrollbar` (#106).
+- The root's `overflow-y: auto` scrollbar narrows the page only where it shows. A page whose scrollbar showing is
+  undecided is `U_LAYOUT_SCROLLBAR`; the over-approximate `W_LAYOUT_VW_SCROLLBAR` on a page that fits is gone (#102).
+- Content-based automatic minimum for flex items with a px or `%` width: former `U_LAYOUT_FLEX` rows are decided (a
+  nowrap label row overflowing the page becomes `violated`), as are `overflow: hidden` items with `width: auto`
+  (#105).
+- More layouts decided: text-aligned lone inline-level boxes, `fit-content` with px `min-width` / `max-width`, a px
+  `flex-basis` with a px `width` (#112), and an image alone in a link (`a` / `span`) on its block's line, the banner
+  pattern, with more auto and `%` heights decided for a lone replaced element (#118).
+- `style` attributes are parsed as the browser parses them; CSS-mistake notes from an attribute are reported with the
+  selector `.a [style]`, `style="dynamic"` is static text, and simple `fill` / `stroke` styles on SVG shapes are read
+  (#114).
+- An out-of-flow child's endings are deduplicated. This fixes the slowdown #99 introduced on pages with absolute
+  scroll containers (a real-world page: ~250 s → ~7 s; ~25 s before #99); findings are unchanged apart from exact
+  duplicate rows (#116).
 
 ### Fixed
 
@@ -94,50 +128,18 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
 - Critical CSS keeps SVG paint references, `:has()`-dependent backgrounds, empty cascade layers, and shadows /
   outlines / filters that reach the first view from below it (#90, #91).
 - A flex item's `min-width` wins over a smaller `max-width` in §9.7 clamping (#101).
+- No false `E_LAYOUT_PROTRUSION` on body and its children under a classic scrollbar profile when the root scrollbar
+  does not show (#102).
+- Earlier in-flow text paints over a later block's background (CSS 2 Appendix E): fewer `E_A11Y_TEXT_OBSCURED` /
+  `_START_OBSCURED` / `_LINE_OBSCURED` / `E_A11Y_FOCUS_OBSCURED`, and a later flex item over earlier text is an
+  occlusion, not `E_LAYOUT_TEXT_COLLISION` (#104).
+- `E_A11Y_SCROLL_END_COVERED`, the text Unknown of `U_A11Y_SCROLLED_COVER` and `W_A11Y_INERT_SHOWN` are judged against
+  the content they hide: fewer false positives, and `W_A11Y_INERT_SHOWN` is reported in one new case (#111).
 
 ### Not in the packages
 
-Pages demos and catalog (#93, #94, #95, #97, #100, #107, #113), CI and the fuzz dashboard (#83, #84, #85, #86), the
-Svelte app example (#88), and the Lean reference for L1 stage 2 (#101).
-
-### Pending: open PRs this release waits for
-
-Not merged yet. Refresh this list, and move each entry into the sections above, before tagging.
-
-- #102 fix(layout): the root's `overflow-y: auto` scrollbar narrows the page only where it shows. Removes false
-  `E_LAYOUT_PROTRUSION` on body and its children under a classic scrollbar profile; a page whose scrollbar showing is
-  undecided is `U_LAYOUT_SCROLLBAR`; the over-approximate `W_LAYOUT_VW_SCROLLBAR` on a page that fits is gone.
-- #103 feat(a11y): an iframe is a covered side in the occlusion checks. New Unknowns `U_A11Y_FRAME_OCCLUDED` and
-  `U_A11Y_FRAME_INVISIBLE_BLOCKER` (with `frame: true`) for a cover over a visible, non-inert iframe.
-- #104 fix(a11y): earlier in-flow text paints over a later block's background (CSS 2 Appendix E). Fewer
-  `E_A11Y_TEXT_OBSCURED` / `_START_OBSCURED` / `_LINE_OBSCURED` / `E_A11Y_FOCUS_OBSCURED`; a later flex item over
-  earlier text is an occlusion, not `E_LAYOUT_TEXT_COLLISION`.
-- #105 feat(layout): content-based automatic minimum for flex items with a px or `%` width. Former `U_LAYOUT_FLEX`
-  rows are decided (a nowrap label row overflowing the page becomes `violated`); `overflow: hidden` items with
-  `width: auto` are decided.
-- #106 Paint-only Unknowns for `clip-path` / `clip`, `contain: layout | paint | content` modeled,
-  `::-webkit-scrollbar` sized. New Unknowns `U_A11Y_CLIPPED` and `U_LAYOUT_TEXT_CLIPPED` (original code in `was`)
-  replace whole-box Unknowns; `clip: rect(auto, auto, auto, auto)` clips nothing; each scrollbar profile is also
-  analysed as `<name>+webkit-scrollbar`.
-- #108 feat(rules): `W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT` (F140) for a percentage-sized `<img>` in a
-  shrink-to-fit flex or grid container, where WebKit differs from Chromium and Firefox.
-- #109 feat(layout): `W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE` for an absolute box whose containing block is outside the
-  scroll container that holds it, so it does not scroll with its row. Added to the lint recommended set.
-- #110 fix(text): Firefox's text width under `ua: 'firefox'` (and `firefox-linux` / `firefox-macos`).
-  `measureText` returns `firefox: {width, bound}`; text contracts carry `engines.firefox`. A measured contract with no
-  Firefox width (CJK, or resolved by an older version) is `U_LAYOUT_BROWSER` under `ua: 'firefox'`. Default,
-  Chromium and WebKit analyses are unchanged.
-- #111 fix(a11y): `E_A11Y_SCROLL_END_COVERED`, the text Unknown of `U_A11Y_SCROLLED_COVER` and `W_A11Y_INERT_SHOWN`
-  are judged against the content they hide (fewer false positives; `W_A11Y_INERT_SHOWN` is reported in one new case).
-- #112 feat(layout): text-aligned lone inline-level boxes, `fit-content` with px `min-width` / `max-width`, and a px
-  `flex-basis` with a px `width`: more Unknowns decided.
-- #114 feat(html): `style` attributes parsed as the browser parses them. New warning `W_CSS_STYLE_ATTRIBUTE_DROPPED`
-  (also in the lint recommended set); CSS-mistake notes from an attribute are reported with the selector `.a [style]`;
-  `style="dynamic"` is static text; simple `fill` / `stroke` styles on SVG shapes are read.
-- #116 perf(layout): an out-of-flow child's endings are deduplicated. Fixes the slowdown #99 introduced on pages with
-  absolute scroll containers (a real-world page: ~250 s → ~7 s; ~25 s before #99). Findings unchanged apart from
-  exact duplicate rows.
-- #115 (`veriss/motion` `createMotionTrack`, plus Pages demos) is open as well; include it if it lands before the tag.
+Pages demos and catalog (#93, #94, #95, #97, #100, #107, #113, #115), CI and the fuzz dashboard (#83, #84, #85, #86,
+#119, #120), the Svelte app example (#88), and the Lean reference for L1 stage 2 (#101).
 
 ## 0.1.2 — 2026-11-28
 
