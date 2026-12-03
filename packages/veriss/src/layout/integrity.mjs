@@ -124,7 +124,7 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
   // Paint order: where the upper text sits on a box with an opaque background (itself or an ancestor) that paints above
   // the lower text and holds the upper text's extent, the lower text is covered there, not crossed: that is occlusion
   // (E_A11Y_TEXT_OBSCURED's business when it hides the whole text), listed as exempted.
-  const { layer, paintsAbove } = paintOrder(geometry);
+  const { layer, paintsAbove, paintsOverText } = paintOrder(geometry);
   const within = (path, of) => path === of || isAncestor(path, of);
   const covers = placed.filter(row => row.painted && row.paint?.visibility === 'visible' && opaqueBackground(row));
   // Where `cover` holds an extent: its border box contains the extent's first (widest-known) interval on both axes.
@@ -138,10 +138,9 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
     let rest = [region];
     for (const cover of covers) {
       if (!within(cover.path, upper.path) || within(cover.path, lower.path)) continue;
-      // Its background must paint in a positioned layer that does not hold the lower text: in-flow block backgrounds
-      // paint below all in-flow text of their context (CSS 2 Appendix E, steps 4 and 7).
-      const coverLayer = layer(cover);
-      if (!coverLayer || within(coverLayer, lower.path) || !paintsAbove(cover, coverLayer, lower, layer(lower))) continue;
+      // Its background must paint above the lower text, not only above its box: in-flow block backgrounds paint below
+      // all in-flow text of their context (CSS 2 Appendix E, steps 4 and 7; paintsOverText).
+      if (!paintsOverText(cover, lower)) continue;
       rest = rest.flatMap(piece => { const hit = holds(piece, cover, upperExtent); if (!hit) return [piece]; out.push({ region: hit, cover }); return subtract(piece, hit); });
       if (!rest.length) break;
     }

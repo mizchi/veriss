@@ -67,8 +67,14 @@ if (proof.status !== 'verified') throw new Error(JSON.stringify(proof));
 ```
 
 The HTML adapter accepts one fragment root. Unsupported rendering attributes,
-foreign/replaced elements, and parse recovery produce `unknown`. Inline `style`
-attributes currently need a different adapter; pass CSS as a complete stylesheet.
+foreign/replaced elements, and parse recovery produce `unknown`. `style` attributes
+are part of the cascade: each one is parsed as a declaration list, the way the browser
+parses it, and applies to its element only, above every selector and layer and below an
+`!important` it does not match (its own `!important` beats the sheet's). Custom properties
+set in a style attribute reach the sheet's `var()`. What the browser drops from a style
+attribute (a rule, an at-rule, a stray `}`, an invalid value) is dropped and reported as
+a warning (`W_CSS_STYLE_ATTRIBUTE_DROPPED`, or the declaration's CSS-mistake warning).
+Pass the page's stylesheets as `css`; inline `style` attributes can stay in the markup.
 
 Images: pass the natural size of each image file as `images: {'/logo.png': {width: 120, height: 30}}`.
 An `img`'s `width`/`height` attributes reserve a ratio only until its file loads, so an `img` whose size

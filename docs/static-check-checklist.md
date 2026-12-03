@@ -449,6 +449,7 @@
 - [x] **F139. 綴り違いの media feature**(`W_CSS_MEDIA_FEATURE_UNKNOWN`、vlmkit の `unknown-media-feature`。以前は `U_LAYOUT_QUERY`): ブラウザーの知らない feature の query は当たらず、`not (…)` でも当たらない(3 ブラウザーで `(min-widht: 1px)`・`(widht > 1px)`・`screen and (hovr: hover)`・`not (prefers-reduced-motoin: reduce)` を実測。対照の `(min-width: 1px)`・`(scripting: enabled)`・`(update: fast)`・`(-webkit-min-device-pixel-ratio: 1)` は当たる)。仕様の feature から編集距離 2 以内のときだけ報告し、規則は当たらないものとして解析する(Unknown にしない)。仕様にあるがどのブラウザーも実装しない `prefers-reduced-data` は綴り違いではないので今までどおり。query を並べたものは、ほかの query が当たりうるので対象外。知らない feature は「偽」ではなく「不明」なので、`(min-widht: 1px) or (min-width: 1px)` と `not ((min-widht: 1px) and (max-width: 0px))` は当たる(3 ブラウザーで実測。対照の `(min-widht: 1px) and (min-width: 1px)`・`not screen and (min-widht: 1px)` は当たらない)。`or` か、組を囲む `not` のある query は報告せず、今までどおり Unknown にする
   ので、`@media (min-width: var(--bp))` は無効な query になり、その規則は決して当たらない(3 つのブラウザーで 800px でも当たらない)。
   解析も当たらない規則として扱う。query を並べたもの(`print, (…var…)`)は、ほかの query が当たりうるので今までどおり。
+- [x] **F141. `style` 属性の中の規則・at-rule・`}`**(`W_CSS_STYLE_ATTRIBUTE_DROPPED`。以前は HTML adapter が属性の値を `* { … }` の中にそのまま入れたので、`style="height:10px}.b{height:99px"` の `.b{…}` や `@media` の中の宣言がその要素に当たっていた): `style` 属性は宣言の並びで、at-rule は `;` かそのブロックの終わりまで、`&:hover{…}` のような規則と宣言でないものは次の `;` まで、対のない `}` を含む宣言は丸ごと捨てられる(Chromium・Firefox・WebKit で `el.style` と矩形を実測、`e2e/layout-style-attribute.spec.mjs`)。宣言 1 つで決まる CSS の誤り(F86・F93 など)は属性の中でもシートと同じ警告を出す
 - 試して当てはまらなかったもの: `progress`・`input[type=range]` の `appearance: none` は、3 つのブラウザーとも何かを描く
   (消えない)ので報告しない。
 
