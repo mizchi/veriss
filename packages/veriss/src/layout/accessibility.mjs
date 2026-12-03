@@ -136,10 +136,16 @@ export const accessibilityProfiles = { all: () => true, core: rule => ['core', '
 export function paintFacts(style) {
   // Visually hidden (sr-only): clipped to nothing, or at most 1px tall hiding its overflow. Read, not seen.
   const hiddenVisually = style['clip-path'] === 'empty' || style.clip === 'empty' || (['hidden', 'clip'].includes(style['overflow-x']) && /^\d+(?:\.\d+)?px$/.test(String(style['block-size'])) && Number(String(style['block-size']).slice(0, -2)) <= 1);
+  // A partial clip (clip-path other than none or "everything", or clip on an absolutely positioned box): the box and its
+  // descendants paint and take the pointer only inside it, which is not modeled (the rules that read it are Unknown).
+  const idle = new Set(['none', 'auto', 'empty', 'initial', 'unset', 'revert', 'revert-layer', 'inherit', undefined]);
+  const clipText = !idle.has(style['clip-path']) ? `clip-path: ${style['clip-path']}` : ['absolute', 'fixed'].includes(style.position) && !idle.has(style.clip) ? `clip: ${style.clip}` : null;
+  // clip-path other than none makes a stacking context (CSS Masking 1 §3).
+  const clipStacks = !['none', 'initial', 'unset', 'revert', 'revert-layer', 'inherit', undefined].includes(style['clip-path']);
   // (paintUnmodeled: a rule the analysis cannot read may repaint this box: its colors are not judged.)
-  return { ...(style.$paintUnmodeled ? { paintUnmodeled: true } : {}), ...(style.$droppedImage ? { droppedImage: style.$droppedImage } : {}), ...(style.$iconPaint !== undefined ? { iconPaint: style.$iconPaint } : {}), ...(hiddenVisually ? { hiddenVisually: true } : {}), caretColor: style['caret-color'], objectFit: style['object-fit'], scrollBehavior: style['scroll-behavior'], touchAction: style['touch-action'], color: style.color, backgroundColor: style['background-color'], backgroundImage: style['background-image'], opacity: style.opacity,
+  return { ...(clipText ? { clip: clipText } : {}), ...(style.$paintUnmodeled ? { paintUnmodeled: true } : {}), ...(style.$droppedImage ? { droppedImage: style.$droppedImage } : {}), ...(style.$iconPaint !== undefined ? { iconPaint: style.$iconPaint } : {}), ...(hiddenVisually ? { hiddenVisually: true } : {}), caretColor: style['caret-color'], objectFit: style['object-fit'], scrollBehavior: style['scroll-behavior'], touchAction: style['touch-action'], color: style.color, backgroundColor: style['background-color'], backgroundImage: style['background-image'], opacity: style.opacity,
     visibility: style.visibility, pointerEvents: style['pointer-events'], fontSize: style['font-size'], fontStyle: style['font-style'], fontWeight: style['font-weight'], position: style.position, decoration: style['text-decoration-line'],
-    isolation: style.isolation, transform: style.transform, ...(style['transform-style'] === 'preserve-3d' && style.display !== 'inline' ? { preserve3d: true } : {}), backdropFilter: style['backdrop-filter'] ?? 'none', filter: style.filter ?? 'none', ...(style.$stacks ? { stacks: true } : {}), willChange: style['will-change'] ?? 'auto', scrollMargin: { top: style['scroll-margin-top'], bottom: style['scroll-margin-bottom'] }, scrollPadding: { top: style['scroll-padding-top'], bottom: style['scroll-padding-bottom'] }, outlineStyle: style['outline-style'], outlineWidth: style['outline-width'], outlineColor: style['outline-color'], outlineOffset: style['outline-offset'], clippedAway: style['clip-path'] === 'empty' || (style.clip === 'empty' && ['absolute', 'fixed'].includes(style.$fixed ? 'fixed' : style.position)), borderColors: { top: style['border-top-color'], right: style['border-right-color'], bottom: style['border-bottom-color'], left: style['border-left-color'] }, boxShadow: style['box-shadow'], cursor: style.cursor, listStyleType: style['list-style-type'],
+    isolation: style.isolation, transform: style.transform, ...(style['transform-style'] === 'preserve-3d' && style.display !== 'inline' ? { preserve3d: true } : {}), backdropFilter: style['backdrop-filter'] ?? 'none', filter: style.filter ?? 'none', ...(style.$stacks || clipStacks || /\b(?:layout|paint)\b/.test(style.contain ?? 'none') ? { stacks: true } : {}), willChange: style['will-change'] ?? 'auto', scrollMargin: { top: style['scroll-margin-top'], bottom: style['scroll-margin-bottom'] }, scrollPadding: { top: style['scroll-padding-top'], bottom: style['scroll-padding-bottom'] }, outlineStyle: style['outline-style'], outlineWidth: style['outline-width'], outlineColor: style['outline-color'], outlineOffset: style['outline-offset'], clippedAway: style['clip-path'] === 'empty' || (style.clip === 'empty' && ['absolute', 'fixed'].includes(style.$fixed ? 'fixed' : style.position)), borderColors: { top: style['border-top-color'], right: style['border-right-color'], bottom: style['border-bottom-color'], left: style['border-left-color'] }, boxShadow: style['box-shadow'], cursor: style.cursor, listStyleType: style['list-style-type'],
     animations: animationsOf(style).map(a => ({ name: a.name, duration: a.duration, count: a.count, playState: a.playState, direction: a.direction })),
     transitions: transitionsOf(style).map(t => ({ property: t.property, duration: t.duration })) };
 }
@@ -2560,6 +2566,28 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
         const plural = covered.size === 1 ? 'is' : 'are';
         judge({ layerRow, pieces, covered }, candidates, unplaced, { lead: named => `${named} ${plural} inert (they take no click or focus) while ${layerRow.box.label} shows`, scope: 'outside the inert part', none: 'no control outside the inert part', extra: { inert: true } });
       }
+    }
+  }
+  // clipped: a partial clip (clip-path, or clip on an absolute box) lets the box and its descendants paint and take the
+  // pointer only inside it, which is not modeled. What it covers is then not decided (a finding whose cover it clips
+  // is Unknown instead), nor is the visible area of a target inside it (target-size, where nothing else is reported).
+  // Without the clip each rule holds as an upper bound: a clip only takes painted area away, so "not covered" stands.
+  const clipperOf = path => { for (let p = path; p; p = parentPath(p)) { const r = everything.find(g => g.path === p && g.paint?.clip); if (r) return r; } return null; };
+  if (everything.some(row => row.paint?.clip)) {
+    const clippedNote = (label, clipper) => `${label}${clipper.path === undefined ? '' : ` is ${clipper.box.label === label ? 'clipped' : `inside ${clipper.box.label}, clipped`} by ${clipper.paint.clip}, which lets it paint and take the pointer only in part of its box`}`;
+    for (const list of [findings, warnings]) for (let i = list.length - 1; i >= 0; i--) {
+      const f = list[i];
+      // (target-overlap: either target's hit area may be cut where they meet.)
+      const [culprit, clipper] = [f.cover, f.rule === 'click-trap' || f.rule === 'target-overlap' ? f.path : null, f.rule === 'target-overlap' ? f.other : null].filter(Boolean).map(path => [path, clipperOf(path)]).find(([, c]) => c) ?? [];
+      if (!clipper) continue;
+      list.splice(i, 1);
+      const label = everything.find(g => g.path === culprit)?.box.label ?? culprit;
+      unknowns.push({ ...f, code: 'U_A11Y_CLIPPED', severity: 'unknown', was: f.code, message: `${f.message}; but ${clippedNote(label, clipper)}: ${f.rule === 'target-overlap' ? 'whether their hit areas meet' : f.rule === 'click-trap' ? 'what it covers' : `whether it covers ${f.box}`} there is not decided` });
+    }
+    const sized = new Set(findings.filter(f => f.rule === 'target-size').map(f => f.path));
+    for (const row of geometry.filter(row => interactive(row) && visible(row) && row.origin && !hiddenFrom(row.path) && !sized.has(row.path))) {
+      const clipper = clipperOf(row.path);
+      if (clipper) report(unknowns, 'U_A11Y_CLIPPED', 'unknown', `${clippedNote(row.box.label, clipper)}: its visible target area is not decided`, row, row.region, { rule: 'target-size', clipper: clipper.path });
     }
   }
   return { findings: dedupe(findings), warnings: dedupe(warnings), unknowns: dedupe(unknowns), exempted: dedupe(exempted), notes };

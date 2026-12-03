@@ -547,6 +547,9 @@ test('Prism Press switches all plates and inks, stores proofs and samples stable
       }
     }
     expect(snapshots.size).toBe(9);
+    for (const frame of ['.easel', '.impression']) {
+      expect(await page.locator(frame).evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const cls = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
     await expect(page.locator('[data-cls]')).toHaveText(cls ? '0.0000' : '未対応');
@@ -585,6 +588,7 @@ test('Prism Press detects a moving control and honors reduced motion', async ({p
   await page.locator('[data-plate="fold"]').click();
   await expect(page.locator('[data-drift]')).toHaveText('12 px');
   expect(await page.locator('.impression').evaluate(el => el.getAnimations({subtree:true}).length)).toBe(0);
+  await expect(page.locator('.fx')).toBeHidden();
   await page.locator('.inspection-scope summary').click();
   await expect(page.locator('[data-drift-target]')).toHaveText('fold');
   await page.getByRole('button', {name: /反例を試す/}).click();
@@ -723,4 +727,73 @@ test('Prism Press map postmarks deliver each route and stay in sync with the pap
   }
   const supportsCLS = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
   await expect(page.locator('[data-cls]')).toHaveText(supportsCLS ? '0.0000' : '未対応');
+});
+
+test('Prism Press reroutes the second parcel around a closed bridge and recalls that choice', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 900});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.goto(url + 'examples/press/');
+  await page.getByRole('button', {name: '劇場便を選ぶ'}).click();
+  await page.getByRole('button', {name: /追便を積む/}).click();
+  const desk = page.getByRole('group', {name: '分岐器'});
+  await expect(desk.getByRole('button', {name: /可動橋/})).toContainText('22:36');
+  await expect(desk.getByRole('button', {name: /高架迂回/})).toContainText('22:31');
+  await page.getByRole('button', {name: '劇場の到着印を押す'}).click();
+  await expect(page.locator('[data-manifest]')).toContainText('5分遅着');
+  const map = page.getByRole('group', {name: '経路の分岐'});
+  const bypass = map.getByRole('button', {name: '高架迂回の道を選ぶ'});
+  // Click an actual street segment, then repeat the change from the keyboard.
+  await map.scrollIntoViewIfNeeded();
+  const hit = await bypass.locator('.road-hit').evaluate(line => {
+    const a = line.points.getItem(1), b = line.points.getItem(2);
+    const point = new DOMPoint((a.x + b.x) / 2, (a.y + b.y) / 2).matrixTransform(line.getScreenCTM());
+    return {x: point.x, y: point.y};
+  });
+  await page.mouse.click(hit.x, hit.y);
+  await expect(bypass).toHaveAttribute('aria-pressed', 'true');
+  await desk.getByRole('button', {name: /可動橋/}).click();
+  await bypass.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.clock')).toHaveText('22:31');
+  await expect(page.locator('[data-manifest]')).toContainText('締切ちょうど');
+  await expect(page.locator('[data-manifest]')).toContainText('2通');
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  await page.locator('[data-anchor=print]').click();
+  await page.reload();
+  await page.getByRole('button', {name: '劇場便・Cobalt の見本を開く'}).click();
+  await expect(bypass).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-manifest]')).toContainText('締切ちょうど');
+  await expect(page.getByRole('button', {name: /追便を積む/})).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-anchor=print]')).toBeDisabled();
+  expect(await page.locator('.easel').evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('Prism Press holds at a closed crossing and cancels the old trip when switched in flight', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 920});
+  await page.clock.install({time: new Date('2030-01-01T00:00:00Z')});
+  await page.clock.pauseAt(new Date('2030-01-01T00:01:00Z'));
+  await page.goto(url + 'examples/press/');
+  await page.getByRole('button', {name: '劇場便を選ぶ'}).evaluate(el => el.click());
+  await page.getByRole('button', {name: /追便を積む/}).evaluate(el => el.click());
+  await page.getByRole('button', {name: '劇場の到着印を押す'}).evaluate(el => el.click());
+  await page.clock.runFor(800);
+  await expect(page.locator('[data-dispatch-status]')).toHaveText('中央広場 · 積込中');
+  await expect(page.locator('[data-manifest]')).toContainText('1/2通');
+  await page.clock.runFor(1000);
+  await expect(page.locator('[data-dispatch-status]')).toHaveText('可動橋 · 開橋待ち');
+  await expect(page.locator('.stamp')).toHaveText('開橋待ち');
+  const courier = page.locator('[data-courier]');
+  const before = await courier.getAttribute('data-vertex');
+  const clock = await page.locator('.clock').innerText();
+  await page.clock.runFor(230);
+  await expect(courier).toHaveAttribute('data-vertex', before);
+  await expect(page.locator('.clock')).not.toHaveText(clock);
+  await page.getByRole('group', {name:'分岐器'}).getByRole('button', {name:/高架迂回/}).evaluate(el => el.click());
+  await page.clock.runFor(4300);
+  await expect(page.locator('.clock')).toHaveText('22:31');
+  await expect(page.locator('[data-manifest]')).toContainText('締切ちょうど');
+  await expect(page.locator('[data-drift]')).toHaveText('0 px');
+  const cls = await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'));
+  await expect(page.locator('[data-cls]')).toHaveText(cls ? '0.0000' : '未対応');
 });

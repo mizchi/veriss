@@ -1741,3 +1741,54 @@ test('aspect-ratio on a display: inline span in a line of text is inert, like it
   assert.deepEqual(inertOn('.s{width:200px;aspect-ratio:2}'), ['inline-size', 'aspect-ratio']);
   assert.deepEqual(inertOn('.s{display:inline-block;aspect-ratio:1}'), []);
 });
+
+test('F140: a percentage-sized img in a flex or grid container whose width comes from its content: WebKit sizes it differently', () => {
+  // Measured (Chromium 156, Firefox 157, WebKit 27.2; e2e/layout-css-mistakes.spec.mjs F140): the img is the direct item
+  // of a container whose width is shrink-to-fit (an absolutely positioned, floated or inline-flex / inline-grid box with
+  // width auto). Chromium and Firefox agree; WebKit does not (the grid cases when the image arrives after the first
+  // layout, as from the network; the flex cases always). A block container around the same img agrees everywhere.
+  const html = '<div class="cb"><div class="p"><img class="i" src="a.png" alt="x"></div></div>';
+  const hit = css => { const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: `*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.cb{position:relative;width:300px;height:60px}.i{display:block}${css}`, viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}, images: {'a.png': {width: 202, height: 31}}}); return [r.status, codes(r, 'W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT')]; };
+  const abs = 'position:absolute;top:0;left:0;';
+  const fires = [
+    // grid: a percentage on both axes (WebKit: 0×0, or the ratio-sized width when the height is definite)
+    `.p{${abs}display:grid}.i{width:100%;height:100%}`, `.p{${abs}display:grid}.i{width:50%;height:50%}`, `.p{${abs}display:grid}.i{max-width:100%;height:100%}`,
+    `.p{${abs}display:grid}.i{max-width:100%;max-height:100%}`, `.p{${abs}display:grid;height:16.5px}.i{width:100%;height:100%}`, `.p{${abs}display:grid;grid-template-columns:auto}.i{width:100%;height:100%}`,
+    `.p{${abs}display:grid;width:fit-content}.i{width:100%;height:100%}`, `.p{float:left;display:grid}.i{width:100%;height:100%}`, `.p{display:inline-grid}.i{width:100%;height:100%}`,
+    // row flex with a definite height, the img stretched: a percentage width (WebKit: the container keeps the natural width)
+    `.p{${abs}display:flex;height:16.5px}.i{width:100%}`, `.p{${abs}display:flex;height:16.5px}.i{width:50%}`, `.p{${abs}display:flex;height:16.5px}.i{max-width:100%}`,
+    `.p{${abs}display:flex;height:16.5px;align-items:stretch}.i{width:100%;height:auto}`, `.p{${abs}display:flex;flex-direction:row-reverse;height:16.5px}.i{width:100%}`,
+    `.p{position:absolute;top:0;bottom:43.5px;left:0;display:flex}.i{width:100%}`, `.p{display:inline-flex;height:16.5px}.i{width:100%}`, `.p{float:left;display:flex;height:16.5px}.i{width:100%}`,
+    // column flex with no definite height, the img stretched: a percentage height (WebKit: 0×0)
+    `.p{${abs}display:flex;flex-direction:column}.i{height:100%}`, `.p{${abs}display:flex;flex-direction:column}.i{height:50%}`, `.p{${abs}display:flex;flex-direction:column-reverse}.i{height:100%}`,
+    `.p{${abs}display:flex;flex-direction:column;min-height:40px}.i{height:100%}`, `.p{display:inline-flex;flex-direction:column}.i{height:100%}`,
+  ];
+  for (const css of fires) {
+    const [status, ws] = hit(css);
+    assert.equal(ws.length, 1, css);
+    assert.deepEqual(ws[0].browsers, { agree: ['chromium', 'firefox'], differs: ['webkit'] }, css);
+    assert.equal(ws[0].box, '.i', css);
+    assert.match(ws[0].message, /Safari/, css);
+    assert.match(ws[0].message, /definite width|width: 150px|px/, css);
+    // the layout is not claimed: the percentage against a content-sized box stays Unknown (a float container is rejected
+    // as E_LAYOUT_FLOAT before that)
+    assert.equal(status, css.includes('float') ? 'violated' : 'unknown', css);
+  }
+  const quiet = [
+    // the reported case: a block container (absolutely positioned, height or not) agrees in all three
+    `.p{${abs}height:16.5px}.i{width:100%;height:100%}`, `.p{${abs}}.i{width:100%;height:100%}`, `.p{float:left}.i{width:100%;height:100%}`, `.p{display:inline-block}.i{width:100%}`,
+    // grid: one axis only, width with max-height, a definite width, a fixed track, a wrapped img
+    `.p{${abs}display:grid;height:16.5px}.i{width:100%}`, `.p{${abs}display:grid;height:16.5px}.i{height:100%}`, `.p{${abs}display:grid}.i{width:100%;max-height:100%}`,
+    `.p{${abs}display:grid;width:150px}.i{width:100%;height:100%}`, `.p{position:absolute;top:0;left:0;right:100px;display:grid}.i{width:100%;height:100%}`, `.p{${abs}display:grid;grid-template-columns:150px}.i{width:100%;height:100%}`,
+    `.p{display:grid}.i{width:100%;height:100%}`,
+    // row flex: no definite height, min-height only, the img not stretched, a height on the img, a px width, wrapping, a definite width
+    `.p{${abs}display:flex}.i{width:100%}`, `.p{${abs}display:flex;min-height:16.5px}.i{width:100%}`, `.p{${abs}display:flex;height:16.5px}.i{width:100%;align-self:flex-start}`,
+    `.p{${abs}display:flex;height:16.5px;align-items:center}.i{width:100%}`, `.p{${abs}display:flex;height:16.5px}.i{width:100%;height:100%}`, `.p{${abs}display:flex;height:16.5px}.i{width:100%;height:16.5px}`,
+    `.p{${abs}display:flex;height:16.5px}.i{width:50px}`, `.p{${abs}display:flex;height:16.5px}`, `.p{${abs}display:flex;flex-wrap:wrap;height:16.5px}.i{width:100%}`, `.p{position:absolute;top:0;left:0;right:100px;display:flex;height:16.5px}.i{width:100%}`,
+    // column flex: max-height on the img, a width on the img, not stretched, a definite height or width, in flow
+    `.p{${abs}display:flex;flex-direction:column}.i{max-height:100%}`, `.p{${abs}display:flex;flex-direction:column}.i{height:100%;width:100%}`, `.p{${abs}display:flex;flex-direction:column}.i{height:100%;align-self:flex-start}`,
+    `.p{${abs}display:flex;flex-direction:column;height:16.5px}.i{height:100%}`, `.p{${abs}display:flex;flex-direction:column;width:150px}.i{height:100%}`, `.p{position:absolute;top:0;bottom:20px;left:0;display:flex;flex-direction:column}.i{height:100%}`,
+    `.p{display:flex;flex-direction:column}.i{height:100%}`,
+  ];
+  for (const css of quiet) assert.equal(hit(css)[1].length, 0, css);
+});

@@ -99,12 +99,16 @@ test('what stays Unknown says why', () => {
   assert.ok(unknowns(plain).some(m => m.startsWith('U_LAYOUT_INLINE') && /descent/.test(m) && /vertical-align: top/.test(m)), JSON.stringify(unknowns(plain)));
   // Firefox and WebKit place the baseline with unrounded metrics.
   assert.equal(run('font-family:Roboto;font-size:16px;line-height:20px', 'height="250"', {boxes: {'.slot': {font: roboto(20)}}, ua: 'webkit'}).status, 'unknown');
-  // A height that is not a px length (auto, from an aspect-ratio or the image): whether the strut's ascent reaches above
-  // it is not known (it is not a zero-height box, which would sit the strut's ascent down the line).
+  // A height that is not a px length and not from a ratio (a % of a block whose height is auto): whether the strut's
+  // ascent reaches above it is not known (it is not a zero-height box, which would sit the strut's ascent down the line).
+  const auto = run('font-family:Roboto;font-size:16px;line-height:20px', '', {css: 'iframe{height:50%}', boxes: {'.slot': {font: roboto(20)}}});
+  assert.equal(auto.status, 'unknown');
+  assert.ok(unknowns(auto).some(m => m.startsWith('U_LAYOUT_INLINE') && /height is not a px length/.test(m)), JSON.stringify(unknowns(auto)));
+  // From an aspect-ratio and its px width it is known (300 / 2 = 150px): placed (inline-link-image.test.mjs).
   for (const css of ['iframe{aspect-ratio:2/1}', 'iframe{height:auto;aspect-ratio:2/1}']) {
-    const auto = run('font-family:Roboto;font-size:16px;line-height:20px', '', {css, boxes: {'.slot': {font: roboto(20)}}});
-    assert.equal(auto.status, 'unknown', css);
-    assert.ok(unknowns(auto).some(m => m.startsWith('U_LAYOUT_INLINE') && /height is not a px length/.test(m)), JSON.stringify(unknowns(auto)));
+    const ratio = run('font-family:Roboto;font-size:16px;line-height:20px', '', {css, boxes: {'.slot': {font: roboto(20)}}});
+    assert.deepEqual(unknowns(ratio), [], css);
+    assert.equal(height(ratio, '.slot'), 155, css);
   }
   // Mixed inline content (text beside it) stays Unknown.
   const mixed = analyzeHTML('<html lang="en"><body><main><div class="slot">Ad <iframe title="ad" src="about:blank" width="300" height="250" frameborder="0"></iframe></div></main></body></html>', {name: 'P', viewport: vp, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], css: 'body{margin:0}.slot{font-size:0}'});
