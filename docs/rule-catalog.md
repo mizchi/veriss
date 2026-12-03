@@ -259,6 +259,7 @@ css-lint は `--images <file.json>`)で渡す。`images` にないファイル�
 |---|---|---|
 | `W_LAYOUT_ALIGN_BROWSER_DEPENDENT` | block の `justify-self`・`justify-items`: Chromium・WebKit は寄せ、Firefox は無視(F105) | 差を報告 |
 | `W_CSS_SIZE_BROWSER_DEPENDENT` | `stretch`・`-moz-available`・`intrinsic` など一部だけが受け付けるキーワード(F122) | 差を報告 |
+| `W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT` | 幅が中身で決まる(shrink-to-fit の絶対配置・float・`inline-flex`・`inline-grid`)flex・grid 容器の直下の img を `%` で大きさを決めたもの: grid で両方の軸に `%`(画像が最初の配置の後に届くと WebKit は 0×0 のまま)、高さの決まった横並びの flex で伸ばされた img の幅 `%`(WebKit は容器を元の幅にする)、高さの決まらない縦並びの flex で伸ばされた img の高さ `%`(WebKit は 0×0)。Chromium と Firefox は一致する。容器に幅を与えるか、img を px にする(F140)。block の容器なら 3 つとも一致するので出さない | 差を報告(配置は Unknown のまま) |
 | `W_CSS_SCROLLBAR_WEBKIT_IGNORED` / `W_CSS_SCROLLBAR_FIREFOX_SHOWN` | 標準のスクロールバーのプロパティと `::-webkit-scrollbar`(F130) | 差を報告 |
 | `W_LAYOUT_SELECT_INDENT` | Firefox だけが select の `text-indent` を 2 倍にする(F124) | 差を報告 |
 | `W_CSS_SELECTOR_LIST_VENDOR` / `W_CSS_BR_STYLED` / `W_CSS_OVERFLOW_PROMOTED` | 上の 1・3 にも出したもの(`OVERFLOW_PROMOTED` は `clip` の組だけ) | 差を報告 |

@@ -47,6 +47,53 @@ export function createCssMistakes({ report, facts, tools }) {
     layoutWarnings.push({ code: 'W_LAYOUT_ALIGN_BROWSER_DEPENDENT', severity: 'warning', box: box.label, path: box.path, property, browsers: { aligns: ['chromium', 'webkit'], ignores: ['firefox'] },
       message: `${box.label}: ${property}: ${value} in block layout aligns ${property === 'justify-items' ? 'the children' : 'the box'} (and shrinks an auto width to fit) in Chromium and Safari, but Firefox ignores it, so the page differs by browser. Use margin-inline: auto (with a width) to centre, or make the parent display: grid` });
   }
+  // F140: an img sized by a percentage as the direct item of a flex or grid container whose width is shrink-to-fit (an
+  // absolutely positioned, fixed, floated, inline-flex or inline-grid box with width auto, fit-content, max-content or
+  // min-content): the percentage is resolved against a size that depends on the img itself, and WebKit (27.2) settles
+  // that cycle differently from Chromium (156) and Firefox (157), which agree (measured, e2e F140):
+  //   grid, a percentage on both axes (height %, or max-height % with max-width %, beside width % or max-width %): when
+  //     the image arrives after the first layout (as it does from the network), WebKit keeps the size it had without
+  //     the image (0×0, or with a definite container height the width the ratio gives) and the others re-lay out to
+  //     the natural size; with the image already decoded WebKit agrees (except width / height below 100%);
+  //   row flex with a definite height, the img stretched, width % or max-width % and height auto: WebKit keeps the
+  //     natural width for the container (and distorts the img), the others take the width the stretched height gives;
+  //   column flex without a definite height, the img stretched, height % and width auto: WebKit gives 0×0.
+  // A block container around the same img agrees in all three (the reported Safari-only break no longer reproduces), so
+  // only these are reported. The layout stays Unknown (U_LAYOUT_GEOMETRY): the cycle itself is not modelled.
+  function percentImageBrowserDependent(box, style, parent) {
+    const ps = parent?.style;
+    if (box.tag !== 'img' || box.pseudo || !ps || ps.$blockFlow || layoutWarnings.some(w => w.code === 'W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT' && w.path === box.path)) return;
+    if (['absolute', 'fixed'].includes(String(style.position)) || ['none', 'contents'].includes(String(style.display))) return;
+    if (![ps['writing-mode'], style['writing-mode']].every(m => [undefined, 'horizontal-tb'].includes(m))) return;
+    const display = String(ps.$inlineDisplay ?? ps.display), kind = /grid$/.test(display) ? 'grid' : /flex$/.test(display) ? 'flex' : null;
+    if (!kind) return;
+    const v = key => String(ps[key] ?? 'auto').trim(), auto = key => ['auto', 'initial', 'unset'].includes(v(key));
+    const length = value => /^(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem|vw|vh|vmin|vmax|pt|cm|mm|in|q|ch|ex|lh)$/i.test(value) || /^0+$/.test(value);
+    const outOfFlow = ['absolute', 'fixed'].includes(v('position'));
+    const contentWidth = auto('inline-size') || ['fit-content', 'max-content', 'min-content'].includes(v('inline-size'));
+    const shrinkToFit = contentWidth && ((outOfFlow && (auto('left') || auto('right'))) || (!outOfFlow && !['none', 'auto'].includes(v('float'))) || (!outOfFlow && display.startsWith('inline-')));
+    if (!shrinkToFit) return;
+    const own = key => String(style[key] ?? 'auto').trim(), pct = key => /%$/.test(own(key)) && !/^calc|^var/.test(own(key));
+    // An absolutely positioned box resolves a percentage height against its containing block, which is always definite;
+    // top and bottom together arrive here as block-size: calc(100% - …).
+    const definiteHeight = length(v('block-size')) || (outOfFlow && !auto('block-size') && !/content/.test(v('block-size')));
+    const stretched = ['normal', 'stretch'].includes(v('align-items')) && ['auto', 'normal', 'stretch'].includes(own('align-self'));
+    const column = /^column/.test(v('flex-direction')), nowrap = ['nowrap', 'auto'].includes(v('flex-wrap'));
+    let what = null;
+    if (kind === 'grid') {
+      if (!['none', 'auto'].includes(v('grid-template-columns'))) return;
+      if ((pct('block-size') && (pct('inline-size') || pct('max-inline-size'))) || (pct('max-block-size') && pct('max-inline-size') && !pct('inline-size') && !pct('block-size')))
+        what = 'the grid track takes its width from the img while the img takes its size from the track, and when the image loads after the first layout Safari keeps the size it had without it (0×0, or the width its ratio gives the container height) while Chrome and Firefox lay it out again at its natural size';
+    } else if (!column && nowrap && definiteHeight && stretched && (pct('inline-size') || pct('max-inline-size')) && own('block-size') === 'auto')
+      what = 'Safari makes the container as wide as the img\'s natural width (and stretches the img out of proportion), while Chrome and Firefox take the width its ratio gives the stretched height';
+    else if (column && nowrap && !definiteHeight && stretched && pct('block-size') && own('inline-size') === 'auto')
+      what = 'Safari collapses it to 0×0, while Chrome and Firefox show it at its natural size';
+    if (!what) return;
+    const names = { 'inline-size': 'width', 'block-size': 'height', 'max-inline-size': 'max-width', 'max-block-size': 'max-height' }, props = Object.keys(names).filter(pct);
+    layoutWarnings.push({ code: 'W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT', severity: 'warning', box: box.label, path: box.path, container: parent.box?.label, properties: props, browsers: { agree: ['chromium', 'firefox'], differs: ['webkit'] },
+      css: props.filter(key => style.$sources?.[key]).map(key => ({ property: names[key], file: style.$sources[key].file, line: style.$sources[key].line, selector: style.$sources[key].selector })),
+      message: `${box.label}: ${props.map(key => `${names[key]}: ${own(key)}`).join('; ')} inside the ${display} container ${parent.box?.label ?? ''} whose width comes from its content (shrink-to-fit) is circular: ${what}. Give ${parent.box?.label ?? 'the container'} a definite width (e.g. width: 150px), or size the img in px instead of a percentage` });
+  }
   function inlineTextAlignment(box, style) {
     if (box.pseudo || style.display !== 'inline' || (box.children ?? []).some(c => !c.anonymous) || (box.inline ?? []).length) return;
     const found = [...droppedPairs(style, 'inline-text')];
@@ -368,6 +415,7 @@ export function createCssMistakes({ report, facts, tools }) {
     layerShadowed(box, style);
     columnInert(box, style);
     inlineAutoMargin(box, style, ancestors?.at(-1)?.style);
+    percentImageBrowserDependent(box, style, ancestors?.at(-1));
     if (droppedValue(style, 'float-absolute') && !box.pseudo && !layoutWarnings.some(w => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('float')))
       layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: ['float'], ...(style.$sources?.float ? { css: [{ property: 'float', file: style.$sources.float.file, line: style.$sources.float.line, selector: style.$sources.float.selector }] } : {}),
         message: `${box.label}: float: ${droppedValue(style, 'float-absolute')} has no effect on an absolutely positioned box (its float computes to none). Place it with left / right instead` });
@@ -838,5 +886,5 @@ export function createCssMistakes({ report, facts, tools }) {
         ? `${box.label}: ${written.join(', ')} ${written.length === 1 ? 'has' : 'have'} no effect (a table row or row group has no padding or margins, and its width does not size the columns). Put them on its cells`
         : `${box.label}: ${written.join(', ')} ${written.length === 1 ? 'has' : 'have'} no effect (it is display: contents, which generates no box of its own; its children are laid out in its place). Put them on a child, or use another display`, ...ranges(region) });
   }
-  return { firstInert, firstPseudoInert, stateShadowed, dialogMarginReset, overflowPromoted, containerUnitViewport, selectIndent, optionInert, brStyled, wrapRestored, preserve3dInert, outOfFlowFlexInert, inlineAutoMargin, alignBrowserDependent, inlineTextAlignment, decorationNone, inlineOverflow, inlineStateTransforms, pseudoWithoutContent, cssMistakes, aspectInert, tableRowRadius, contentsInert };
+  return { firstInert, firstPseudoInert, stateShadowed, dialogMarginReset, overflowPromoted, containerUnitViewport, selectIndent, optionInert, brStyled, wrapRestored, preserve3dInert, outOfFlowFlexInert, inlineAutoMargin, alignBrowserDependent, percentImageBrowserDependent, inlineTextAlignment, decorationNone, inlineOverflow, inlineStateTransforms, pseudoWithoutContent, cssMistakes, aspectInert, tableRowRadius, contentsInert };
 }
