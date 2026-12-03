@@ -182,7 +182,10 @@ UA の profile と、作者が先に読み込む reset(7 つ)の組ごとに解�
    - letter-spacing / word-spacing のあるテキスト、右から左に書くテキスト(`direction: rtl`、ヘブライ文字・アラビア文字)。
    - 全角の約物を含むテキスト: Chromium は行末の閉じ括弧・句点を半角に詰める(text-spacing-trim)が、Firefox と WebKit は詰めない(「日本語のテキスト幅検査。」は Chromium で 191.6px 以内、Firefox 192px、WebKit 192.02px)。
 
-   1 行の左から右へ書くテキスト(字間の指定なし)は、どのブラウザーでも字形の幅の合計が同じなので、そのまま解析する(`e2e/layout-ua-profiles.spec.mjs` のボタンのラベル)。
+   1 行の左から右へ書くテキスト(字間の指定なし)は、WebKit では字形の幅の合計が Chromium と同じなので、そのまま解析する(`e2e/layout-ua-profiles.spec.mjs` のボタンのラベル)。
+   Firefox は字形ごとに幅を丸める(フォントの単位の整数、次に 1/60px)ので、長い行は Chromium の上界より広くなりうる(Roboto 12px の 73 文字で 0.15px)。
+   `firefox` では、text 契約に測っておいた Firefox の幅(`textMetrics.engines.firefox`)を使い、それがない契約(CJK を含むテキスト、古い契約)は Unknown にする
+   ([ADR-0010](adr/0010-font-derived-text-metrics.md)「Firefox の丸め」)。
 4. **丸め**: WebKit の 1/64px への丸めは、許容誤差の側で扱えるか確かめる。
 
 差の中身を見るときは `BASELINE_OFF=1` を付けて e2e を流すと、一覧の項目も普通のテストとして失敗を報告します。
