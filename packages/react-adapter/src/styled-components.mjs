@@ -47,8 +47,62 @@ export function styledImports(ast) {
 export function collectStyled(ast, text, names) {
   const defs = new Map(), fragments = new Map();
   if (!names.styled && !names.css) return { defs, fragments };
+  // Module-level consts holding string sets (for a shouldForwardProp that excludes a set of names).
+  const consts = new Map();
+  for (const stmt of ast.program.body) {
+    const decls = stmt.type === 'VariableDeclaration' && stmt.kind === 'const' ? stmt.declarations : stmt.type === 'ExportNamedDeclaration' && stmt.declaration?.type === 'VariableDeclaration' && stmt.declaration.kind === 'const' ? stmt.declaration.declarations : [];
+    for (const d of decls) if (d.id?.type === 'Identifier' && d.init) consts.set(d.id.name, d.init);
+  }
+  // ['a', 'b'], new Set(['a', 'b']), or a module const of either: the names, or null.
+  const stringSet = (node, seen = new Set()) => {
+    if (node?.type === 'Identifier' && consts.has(node.name) && !seen.has(node.name)) return stringSet(consts.get(node.name), new Set([...seen, node.name]));
+    if (node?.type === 'TSAsExpression' || node?.type === 'TSSatisfiesExpression') return stringSet(node.expression, seen);
+    if (node?.type === 'ArrayExpression') return node.elements.every(e => e?.type === 'StringLiteral') ? node.elements.map(e => e.value) : null;
+    if (node?.type === 'NewExpression' && node.callee.type === 'Identifier' && node.callee.name === 'Set' && node.arguments.length === 1) return stringSet(node.arguments[0], seen);
+    return null;
+  };
+  const bodyOf = fn => fn.body.type === 'BlockStatement' ? (fn.body.body.length === 1 && fn.body.body[0].type === 'ReturnStatement' ? fn.body.body[0].argument : null) : fn.body;
+  // shouldForwardProp: prop => !SET.includes(prop) / !SET.has(prop) (SET as stringSet reads it): the names it keeps off the DOM.
+  const excludedBy = fn => {
+    if (!['ArrowFunctionExpression', 'FunctionExpression'].includes(fn?.type) || fn.params[0]?.type !== 'Identifier') return null;
+    const prop = fn.params[0].name, body = bodyOf(fn);
+    if (body?.type !== 'UnaryExpression' || body.operator !== '!' || body.argument.type !== 'CallExpression') return null;
+    const call = body.argument, callee = call.callee;
+    if (callee.type !== 'MemberExpression' || callee.computed || !['includes', 'has'].includes(callee.property.name) || call.arguments.length !== 1 || call.arguments[0].type !== 'Identifier' || call.arguments[0].name !== prop) return null;
+    return stringSet(callee.object);
+  };
+  // attrs: an object literal (or a function of no props returning one) of string, number and boolean values.
+  const attrsOf = arg => {
+    let obj = arg;
+    if (['ArrowFunctionExpression', 'FunctionExpression'].includes(arg?.type)) { if (arg.params.length) return null; obj = bodyOf(arg); }
+    if (obj?.type !== 'ObjectExpression') return null;
+    const out = [];
+    for (const p of obj.properties) {
+      if (p.type !== 'ObjectProperty' || p.computed) return null;
+      const key = p.key.type === 'Identifier' ? p.key.name : p.key.type === 'StringLiteral' ? p.key.value : null;
+      if (key === null || !['StringLiteral', 'NumericLiteral', 'BooleanLiteral'].includes(p.value.type)) return null;
+      out.push([key, p.value.value]);
+    }
+    return out;
+  };
   const tagOf = tag => {
-    // styled.div / styled('div') / styled(Base); a .attrs(...) or generic call is left out (Unknown at use)
+    // styled.div / styled('div') / styled(Base), then .attrs(...) and .withConfig({ shouldForwardProp }) in any order
+    // (attrs apply in order, a later one winning; a config the analysis does not read is kept as unmodeled, Unknown at use)
+    if (tag.type === 'CallExpression' && tag.callee.type === 'MemberExpression' && !tag.callee.computed && ['attrs', 'withConfig'].includes(tag.callee.property.name)) {
+      const inner = tagOf(tag.callee.object);
+      if (!inner) return null;
+      const method = tag.callee.property.name, arg = tag.arguments[0];
+      if (method === 'attrs') {
+        const attrs = attrsOf(arg);
+        return attrs ? { ...inner, attrs: [...(inner.attrs ?? []), ...attrs] } : { ...inner, unmodeled: inner.unmodeled ?? `.attrs(${text.slice(arg?.start ?? 0, arg?.end ?? 0)}) is not a literal object of string, number and boolean values` };
+      }
+      const options = arg?.type === 'ObjectExpression' ? arg.properties : null;
+      const sfp = options?.find(p => p.type === 'ObjectProperty' && !p.computed && (p.key.name ?? p.key.value) === 'shouldForwardProp');
+      if (!options || options.some(p => p.type !== 'ObjectProperty' || p.computed || !['shouldForwardProp', 'displayName', 'componentId'].includes(p.key.name ?? p.key.value))) return { ...inner, unmodeled: inner.unmodeled ?? `.withConfig(...) with options other than shouldForwardProp, displayName and componentId` };
+      if (!sfp) return inner;
+      const excluded = excludedBy(sfp.value);
+      return excluded ? { ...inner, excluded: [...(inner.excluded ?? []), ...excluded] } : { ...inner, unmodeled: inner.unmodeled ?? `shouldForwardProp ${text.slice(sfp.value.start, sfp.value.end)} is not prop => !SET.includes(prop) or !SET.has(prop) over a literal set of names` };
+    }
     if (tag.type === 'MemberExpression' && tag.object.type === 'Identifier' && tag.object.name === names.styled && !tag.computed) return { tag: tag.property.name, base: null };
     if (tag.type === 'CallExpression' && tag.callee.type === 'Identifier' && tag.callee.name === names.styled) {
       const a = tag.arguments[0];

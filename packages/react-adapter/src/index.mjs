@@ -260,6 +260,25 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       if (b?.kind !== 'def') { unknown('U_STYLED_BASE', `${d.name} extends ${d.base}, which is not a styled component${b?.kind === 'missing' ? ` (${b.message})` : ''}; its markup is analysed with that component`); return null; }
       d = b.def;
     }
+    // .attrs / .withConfig the analysis does not read: the props that reach the element are not known
+    const unread = chain.find(d => d.unmodeled);
+    if (unread) { unknown('U_STYLED_CONFIG', `<${name}>: ${unread.name}'s ${unread.unmodeled}; the props it passes or forwards are not known`); return null; }
+    // attrs (base first, a later one winning) are props the component passes itself: they replace the element's own of
+    // the same name in place, and the rest follow (styled-components' order, checked against its server render)
+    const attrs = chain.flatMap(d => d.attrs ?? []);
+    if (attrs.length) {
+      const own = new Map(attrs), literal = v => typeof v === 'string' ? { type: 'StringLiteral', value: v } : { type: 'JSXExpressionContainer', expression: { type: typeof v === 'number' ? 'NumericLiteral' : 'BooleanLiteral', value: v } };
+      const synth = key => ({ type: 'JSXAttribute', name: { type: 'JSXIdentifier', name: key }, value: literal(own.get(key)), loc: node.openingElement.loc });
+      const placed = new Set(), list = [];
+      for (const a of node.openingElement.attributes) {
+        const key = a.type === 'JSXAttribute' && a.name.type === 'JSXIdentifier' ? a.name.name : null;
+        if (key !== null && own.has(key)) { if (!placed.has(key)) { list.push(synth(key)); placed.add(key); } continue; }
+        list.push(a);
+      }
+      for (const key of own.keys()) if (!placed.has(key)) list.push(synth(key));
+      node = { ...node, openingElement: { ...node.openingElement, attributes: list } };
+    }
+    const excluded = new Set(chain.flatMap(d => d.excluded ?? []));
     // overridden: attributes written before the spread, which a prop the spread carries replaces (the later one wins)
     let props = new Map(), forwarded = null, overridden = new Set();
     for (const a of node.openingElement.attributes) {
@@ -312,7 +331,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     }
     const base = chain[0].baseComponent;
     delete chain[0].baseComponent;
-    if (!base) return { tag: chain[0].tag, baseClasses: chain.map(stableClass), scLists: lists };
+    if (!base) return { tag: chain[0].tag, baseClasses: chain.map(stableClass), scLists: lists, node, excluded };
     // styled(Component): that component rendered with these classes as its className, these children and props
     const inner = children(node.children).map(c => ({ html: c.html, choices: Object.fromEntries(Object.entries(c.choices).map(([k, v]) => [`${CALLER}${k}`, v])) }));
     const html = lists.flatMap(l => {
@@ -327,14 +346,14 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
 
   function element(node) {
     const name = node.openingElement.name;
-    let tag = name.type === 'JSXIdentifier' ? name.name : text(name), baseClasses = [], scLists = null;
+    let tag = name.type === 'JSXIdentifier' ? name.name : text(name), baseClasses = [], scLists = null, scExcluded = null;
     const scTag = /^[A-Z]/.test(tag) ? styledTag(sc, tag) : null;
     if (scTag?.kind === 'missing') { unknown('U_REACT_COMPONENT', `child component <${tag}>: ${scTag.message}`); return [{ html: boundary('component', tag), choices: {} }]; }
     if (scTag) {
       const r = styledElement(tag, node, scTag.def);
       if (!r) return [{ html: boundary('component', tag), choices: {} }];
       if (r.html) return r.html;
-      ({ tag, baseClasses, scLists } = r);
+      ({ tag, baseClasses, scLists, node, excluded: scExcluded } = r);
       for (const c of baseClasses) scOwned.add(c);
     } else if (styled.has(tag)) { baseClasses = [styled.get(tag).className]; tag = styled.get(tag).tag; }
     else if (tag === 'Fragment' || tag === 'React.Fragment') return children(node.children);
@@ -362,6 +381,8 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       const key = a.name.type === 'JSXNamespacedName' ? `${a.name.namespace.name}:${a.name.name.name}` : a.name.name;
       // a styled component's transient props ($x) style it and never reach the DOM
       if (scLists && (key.startsWith('$') || key === 'as' || key === 'forwardedAs')) continue;
+      // and the names its shouldForwardProp keeps off the DOM
+      if (scExcluded?.has(key)) continue;
       // React writes checked only on <input> and selected only on <option> (a property elsewhere, no attribute)
       if ((key === 'checked' && tag !== 'input') || (key === 'selected' && tag !== 'option')) continue;
       if (/^on[A-Z]/.test(key) || ['key', 'ref', 'children', 'dangerouslySetInnerHTML'].includes(key)) { if (key === 'dangerouslySetInnerHTML') unknown('U_REACT_HTML', 'dangerouslySetInnerHTML inserts markup that is not known statically'); continue; }
