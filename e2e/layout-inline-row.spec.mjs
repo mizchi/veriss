@@ -37,7 +37,8 @@ async function compare(page, {html, css, widths, boxes, expected}) {
       compared++;
     }
   }
-  expect(compared).toBeGreaterThan(0);
+  // (An Unknown analysis may decide no rectangle at all.)
+  if (expected !== 'unknown') expect(compared).toBeGreaterThan(0);
 }
 
 const parent = '.p{font-size:16px;line-height:24px}';
@@ -63,3 +64,23 @@ const cases = [
   {name: 'an inline-block next to an inline-flex box', css: `${parent}${button}.a{display:inline-block}.b{display:inline-flex;padding-top:10px}.t{display:block}`, html: row('<div class="c a">Save</div><div class="c b"><span class="t b1">Cancel</span></div>'), boxes: {'.a': label('Save'), '.b1': label('Cancel')}},
 ];
 for (const c of cases) test(`inline row, ${c.name}: rectangles match the browser`, async ({page}) => { await compare(page, {...c, widths: [320, 360, 500, 800], expected: 'verified'}); });
+
+// Where the boxes do not fit on the line they wrap (a soft wrap opportunity between two atomic inlines): a box goes to
+// the next line when its margin box does not fit after the others, each line is aligned by text-align, and a box wider
+// than the line starts at its start. Widths from 90px (every box alone on its line) to 320px (one line).
+// Boxes of px width break exactly where the browsers do: verified. A box sized by its text is up to 1/16px wider than
+// in the browsers, so near each break the analysis cannot tell, and a range of widths across a break is Unknown.
+const wrapWidths = [90, 130, 150, 180, 200, 320];
+const many = row('<div class="c a">Save</div><div class="c b">Cancel</div><div class="c d">Delete</div><div class="c a">Save</div>');
+const sized = '.a{width:60px}.b{width:76px}.d{width:70px}';
+const wraps = [
+  {name: 'px-wide inline-blocks', css: `${parent}${button}.c{display:inline-block}${sized}`, html: many, boxes: threeBoxes},
+  ...['center', 'right'].map(align => ({name: `px-wide inline-blocks, text-align ${align}`, css: `${parent}${button}.p{text-align:${align}}.c{display:inline-block}${sized}`, html: many, boxes: threeBoxes})),
+  {name: 'px-wide inline-blocks with margins (the end margin counts)', css: `${parent}${button}.c{display:inline-block;margin:0 10px 0 2px}${sized}`, html: many, boxes: threeBoxes},
+  {name: 'px-wide inline-flex boxes', css: `${parent}${button}.c{display:inline-flex}.t{display:block}.a{width:60px}.b{width:76px}`, html: flexItems, boxes: flexBoxes},
+  // (It overflows the narrower lines: violated, and placed where the browsers place it.)
+  {name: 'a px-wide box wider than the line, centred lines', css: `${parent}${button}.p{text-align:center}.c{display:inline-block}${sized}.b{width:110px}`, html: many, boxes: threeBoxes, expected: 'violated'},
+  {name: 'inline-blocks sized by their text (Unknown near each break)', css: `${parent}${button}.c{display:inline-block}`, html: many, boxes: threeBoxes, expected: 'unknown'},
+  {name: 'inline-blocks sized by their text, text-align center', css: `${parent}${button}.p{text-align:center}.c{display:inline-block}`, html: many, boxes: threeBoxes, expected: 'unknown'},
+];
+for (const c of wraps) test(`inline row that wraps, ${c.name}: rectangles match the browser`, async ({page}) => { await compare(page, {widths: wrapWidths, expected: 'verified', ...c}); });

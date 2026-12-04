@@ -45,7 +45,7 @@ veriss が判定できる形で書くための規約である。エンジンが�
     - 中の img は、px の幅か、px の高さと比(画像ファイルの大きさか `width` / `height` 属性)を持たせる。svg は `width` 属性か px の幅を書く(幅も viewBox もない svg の 300px は、Firefox で min-content が 0 になる)。
     - 中の input・select・textarea には px の幅を書く(既定の幅はブラウザーで違うので、幅が auto だと Unknown: `has a replaced or form element … without a px width`)。
 - block の中に inline-level の箱(`inline-block` / `inline-flex` のボタン)を置くなら、その block の中身をその箱 1 つにする
-  (チェックリスト I22)か、そうした箱だけを空白を挟まずに並べる(I30: 1 行に収まる幅のところだけ。baseline のテキストは同じフォント)。箱は中身の幅になり、`text-align`(start / left / center / right / end、ltr)のとおりに行に載る(行より広ければ行頭)。center / right / end では箱の左右の margin を 0 にする。
+  (チェックリスト I22)か、そうした箱だけを空白を挟まずに並べる(I30: baseline のテキストは同じフォント。折り返すところでは、箱の baseline の高さもそろえる)。箱は中身の幅になり、`text-align`(start / left / center / right / end、ltr)のとおりに行に載る(行より広ければ行頭)。center / right / end では箱の左右の margin を 0 にする。
   - 高さまで判定させるには、箱にテキストを入れ(inline-block は自分のテキストか、上下の margin のない block のテキスト 1 つ、inline-flex はテキストを持つ子 1 つ)、
     `vertical-align: baseline`(既定)、上下の margin 0、親とテキストを同じフォントの family にし、親の `line-height` を px か数値にする。
     親の line-height は、箱の高さより十分小さくする(テキストの baseline の上下に 1〜2px の余り)か、親とテキストを同じフォント(大きさ・weight・line-height も)にする。外れると

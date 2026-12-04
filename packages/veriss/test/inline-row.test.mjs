@@ -50,12 +50,26 @@ test('on one baseline, a box with less room above its text sits lower', () => {
   assert.deepEqual(rect(r, '.n', 500)[1], 42);
 });
 
-test('where the boxes do not fit on the line they would wrap: Unknown there', () => {
+test('where the boxes do not fit on the line they wrap: a box goes to the next line', () => {
   const r = run('.c{width:200px}', buttons, boxes, {min: 300, max: 800, height: {min: 600, max: 900}});
-  assert.equal(r.status, 'unknown');
-  assert.ok(unknowns(r).some(m => /may not fit on one line/.test(m)), JSON.stringify(unknowns(r)));
-  // Wide enough everywhere: decided.
-  assert.equal(run('.c{width:200px}', buttons, boxes, {min: 400, max: 800, height: {min: 600, max: 900}}).status, 'verified');
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  // 400px fit on the line at 400px and wider; below that, .b goes under .a.
+  assert.deepEqual(rect(r, '.c.b', 399).slice(0, 2), [0, 34]);
+  assert.deepEqual(rect(r, '.n', 399)[1], 68);
+  assert.deepEqual(rect(r, '.c.b', 400).slice(0, 2), [200, 0]);
+  assert.deepEqual(rect(r, '.n', 400)[1], 34);
+});
+
+test('a line that may not wrap stays Unknown where it does not fit', () => {
+  // white-space: nowrap: no wrap opportunity, the boxes overflow.
+  const nowrap = run('.p{white-space:nowrap}.c{width:200px}', buttons, boxes, {min: 300, max: 800, height: {min: 600, max: 900}});
+  assert.equal(nowrap.status, 'unknown');
+  assert.ok(unknowns(nowrap).some(m => /may not fit on one line/.test(m)), JSON.stringify(unknowns(nowrap)));
+  // Boxes at different heights on their baseline: which share a line, and so how far each is lowered, changes.
+  const lowered = run('.c{width:200px}.a{padding-top:9px}.b{padding-top:14px;padding-bottom:3px}', buttons, boxes, {min: 300, max: 800, height: {min: 600, max: 900}});
+  assert.equal(lowered.status, 'unknown');
+  // Wide enough everywhere, both are decided.
+  assert.equal(run('.p{white-space:nowrap}.c{width:200px}', buttons, boxes, {min: 400, max: 800, height: {min: 600, max: 900}}).status, 'verified');
 });
 
 test('what the line model does not cover stays Unknown', () => {
@@ -100,6 +114,25 @@ test('content-visibility: auto on a box of the line is Unknown: offscreen its wi
   const r = run('.a{content-visibility:auto}');
   assert.equal(r.status, 'unknown');
   assert.ok(unknowns(r).some(m => /content-visibility/.test(m)), JSON.stringify(unknowns(r)));
+});
+
+// Found in review (#145).
+test('a box sized by its text breaks near a width the analysis cannot pin down: Unknown there, decided away from it', () => {
+  // Text widths are upper bounds (rounded up to 1/64px; Firefox's are up to 0.053px narrower): within 1/16px per box of
+  // a break, a browser may still fit the next box.
+  const across = run('', buttons, boxes, {min: 100, max: 200, height: {min: 600, max: 900}});
+  assert.equal(across.status, 'unknown');
+  assert.ok(unknowns(across).some(m => /cannot tell whether the next box still fits/.test(m)), JSON.stringify(unknowns(across)));
+  // At one width well below the break: .b on the second line.
+  const below = run('', buttons, boxes, {min: 110, max: 110, height: {min: 600, max: 900}});
+  assert.equal(below.status, 'verified', JSON.stringify(unknowns(below)));
+  assert.deepEqual(rect(below, '.c.b', 110).slice(0, 2), [0, 34]);
+});
+
+test('a box wider than its line that can wrap inside shrinks to the line in the browsers: Unknown', () => {
+  const r = run('', '<div class="c a">Save changes</div><div class="c b">Cancel</div>', {'.a': label('Save changes'), '.b': label('Cancel')}, {min: 90, max: 90, height: {min: 600, max: 900}});
+  assert.equal(r.status, 'unknown');
+  assert.ok(unknowns(r).some(m => /wider than its line/.test(m)), JSON.stringify(unknowns(r)));
 });
 
 test('a max-height on the line\'s block is not laid out as a row (the flex rewrite would skip its clamping)', () => {
