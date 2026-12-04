@@ -6,6 +6,7 @@ export {phrasingTags} from './tree.mjs';
 import {Parser} from 'parse5';
 import {analyzeInput} from './analyze.mjs';
 import {analyzeInlineSVG} from './inline-svg.mjs';
+import {flattenShadowRoots} from './shadow-tree.mjs';
 export {analyzeInlineSVG};
 
 /** A deliberately small static-HTML adapter, with no DOM or browser dependency. */
@@ -167,11 +168,18 @@ export function htmlBoxTree(html) {
     }
   }
   if(roots.length!==1 || !asBody && fragment.childNodes.some(n=>n.nodeName==='#text' && n.value.trim())) throw new TypeError('Static HTML adapter requires a single root element');
+  // #48: declarative shadow roots, as the flat tree (shadow-tree.mjs); their stylesheets go with the tree.
+  const shadow=flattenShadowRoots(roots[0]);
   let count=0;
   function convert(node,depth=0) {
     if(++count>2048 || depth>64) throw new TypeError('HTML box tree limit exceeded');
     const attrs=Object.fromEntries(node.attrs.map(a=>[a.name,a.value]));
     for(const attr of node.attrs) {
+      // A template's shadow root attributes: an attached one is the host's shadow root (shadow-tree.mjs); one the parser
+      // did not attach is a plain template, which renders nothing.
+      if(node.tagName==='template' && /^shadowroot(?:mode|delegatesfocus|clonable|serializable)$/.test(attr.name)) continue;
+      // A slotted element's slot attribute named the slot it is in (shadow-tree.mjs).
+      if(attr.name==='slot' && node.$slotIndex!==undefined) continue;
       // An img's or source's size and selection attributes are modeled (width/height hints and aspect-ratio).
       if(['details','dialog'].includes(node.tagName) && attr.name==='open') continue;
       if(node.tagName==='svg' && !attr.namespace && /^(?:width|height|viewbox|xmlns|version|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|stroke-miterlimit|stroke-dasharray|fill-rule|clip-rule|fill-opacity|stroke-opacity|opacity|preserveaspectratio|focusable)$/i.test(attr.name)) continue;
@@ -258,7 +266,7 @@ export function htmlBoxTree(html) {
       facts.svgSize={...(facts.svgSize ?? {}),paint:svgPaint};
       // :empty considers DOM elements and nonempty text (including whitespace), even in a replaced box.
       const svgHasContent=node.childNodes.some(child=>child.tagName || (child.nodeName==='#text' && child.value.length>0));
-      return {tag:'svg',attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...facts,...(svgTitle ? {named:true} : {}),
+      return {...(node.$scope ? {treeScope:node.$scope} : {}),...(node.$shadowScope ? {shadowScope:node.$shadowScope,lightElements:node.$lightElements} : {}),...(node.$slotIndex!==undefined ? {slotIndex:node.$slotIndex} : {}),tag:'svg',attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...facts,...(svgTitle ? {named:true} : {}),
         classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),text:false,runs:[],children:[],
         ...(svgHasContent ? {svgHasContent:true} : {}),...(svgTree.length ? {svgTree} : {})};
     }
@@ -270,7 +278,7 @@ export function htmlBoxTree(html) {
     const html5=node.namespaceURI==='http://www.w3.org/1999/xhtml';
     const optionalEnd=new Set(['html','head','body','p','li','dt','dd','option','optgroup','rt','rp','tr','td','th','thead','tbody','tfoot','colgroup','caption']);
     const restructured=node.fostered ? 'fostered' : node.nestedForm ? 'nested-form' : node.writtenIn ? 'auto-closed' : node.droppedTags ? 'dropped' : !html5 || !node.sourceCodeLocation && ['tbody','tr','colgroup','html','head','body'].includes(node.tagName) ? undefined : !node.sourceCodeLocation ? 'implied' : node.sourceCodeLocation.startTag && !node.sourceCodeLocation.endTag && !optionalEnd.has(node.tagName) && !voidTags.has(node.tagName) ? 'unclosed' : undefined;
-    return {...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map(u=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:unmodeledName ? 'veriss-unmodeled-element' : node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...staticFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
+    return {...(node.$scope ? {treeScope:node.$scope} : {}),...(node.$shadowScope ? {shadowScope:node.$shadowScope,lightElements:node.$lightElements} : {}),...(node.$slotIndex!==undefined ? {slotIndex:node.$slotIndex} : {}),...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map(u=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:unmodeledName ? 'veriss-unmodeled-element' : node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...staticFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
       text:node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:node.childNodes.filter(n=>n.nodeName==='#text').map(n=>n.value).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true} : {}),
@@ -283,6 +291,7 @@ export function htmlBoxTree(html) {
       children:node.tagName==='datalist' ? [] : node.childNodes.filter(n=>n.tagName).map(child=>convert(child,depth+1))};
   }
   const tree=convert(roots[0]);
+  if(shadow.scopes) { tree.treeScopes=shadow.scopes; if(shadow.sheets.length) tree.shadowSheets=shadow.sheets; }
   if(asHtml && metaViewport!==undefined) tree.metaViewport=metaViewport;
   return {tree,diagnostics};
 }

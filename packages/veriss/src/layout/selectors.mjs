@@ -6,6 +6,28 @@ export const greaterRank = (a, b) => { for (let i = 0; i < a.length; i++) if (a[
 const combine = (a, b) => a.map((value, i) => value + b[i]);
 /** The parent element of a box (set by the tree builder; a symbol, so spread copies keep it and JSON skips it). */
 export const PARENT = Symbol('parent');
+// Shadow trees (#48): a selector compiled from a tree scope's stylesheet (0, the document's, or a shadow root's) matches
+// only elements of that scope; :host matches the shadow root's host from inside it. Compiled with no scope (contracts,
+// the analysis's own selectors), a selector matches in every scope.
+let compileScope;
+/** Runs fn with the selectors it compiles scoped to a tree scope (or unscoped: undefined). */
+export function inTreeScope(scope, fn) { const before = compileScope; compileScope = scope; try { return fn(); } finally { compileScope = before; } }
+const scopeOf = box => box.treeScope ?? 0;
+/** The tree scope selectors are being compiled for (undefined: unscoped). */
+export const currentTreeScope = () => compileScope;
+/** Whether a selector's subject is :host: a rule from inside the shadow tree on its host (the inner context). */
+export const hostSubject = selector => selector.parts?.some(p => p.kind === 'host') === true;
+// The parent in the DOM's own tree: the flat tree puts a slotted element under its slot (the host is its parent), and
+// a shadow root's children under the host (which only :host matches from inside).
+const domParent = box => { const scope = scopeOf(box); let p = box[PARENT]; while (p && scopeOf(p) !== scope && p.shadowScope !== scope) p = p[PARENT]; return p; };
+// A host's element children in the DOM: the ones slotted somewhere under it, by their index. One that no slot takes is
+// not in the tree, so where it would count (a sibling, :has()), the answer is not known.
+function slottedChildren(host) {
+  const out = [];
+  (function walk(box) { for (const c of [...(box.children ?? []), ...(box.inline ?? [])]) { if (c.slotIndex !== undefined && domParent(c) === host) out.push(c); else walk(c); } })(host);
+  if (out.length !== (host.lightElements ?? 0)) throw Object.assign(new Error(`${host.label ?? host.tag} has children that no slot of its shadow root takes: selectors that count them are not modeled`), { code: 'U_LAYOUT_SELECTOR' });
+  return out.sort((a, b) => a.slotIndex - b.slotIndex);
+}
 // Split a complex selector at its top-level combinators: [{ combinator, text }], combinator joining it to the left.
 function splitComplex(source) {
   const out = []; let depth = 0, current = '', pending = null, i = 0;
@@ -37,7 +59,7 @@ export function compileSelector(source, depth = 0, complex = false) {
 }
 function compileCompound(source, depth = 0) {
   if (depth > 8 || !source.trim()) throw new Error('Selector nesting limit or empty selector');
-  let rest = source.trim(), specificity = [0, 0, 0], pseudoElement, state;
+  let rest = source.trim(), specificity = [0, 0, 0], pseudoElement, state, host = false;
   const parts = [];
   const tag = rest.match(/^(?:[a-zA-Z][\w-]*|\*)/);
   if (tag) {
@@ -46,6 +68,22 @@ function compileCompound(source, depth = 0) {
     rest = rest.slice(tag[0].length);
   }
   while (rest) {
+    // :host / :host(<compound>) in a shadow tree's stylesheet: its host (featureless: nothing else in the compound
+    // matches it). :host-context() is not modeled.
+    const hostMatch = compileScope ? rest.match(/^:host(?![\w-])(\()?/i) : null;
+    if (hostMatch) {
+      let end = hostMatch[0].length, compound;
+      if (hostMatch[1]) {
+        let level = 1;
+        while (end < rest.length && level) { if (rest[end] === '(') level++; if (rest[end] === ')') level--; end++; }
+        if (level) throw new Error(`Unclosed selector function: ${source}`);
+        compound = inTreeScope(undefined, () => compileCompound(rest.slice(hostMatch[0].length, end - 1), depth + 1));
+        if (compound.state || compound.pseudoElement) throw new Error(`Unsupported selector: ${source}`);
+      }
+      parts.push({ kind: 'host', scope: compileScope, ...(compound ? { compound } : {}) });
+      specificity = combine(combine(specificity, [0, 1, 0]), compound?.specificity ?? [0, 0, 0]);
+      host = true; rest = rest.slice(end); continue;
+    }
     const token = rest.match(/^([.#])([a-zA-Z_][\w-]*)/);
     if (token) {
       parts.push({ kind: token[1] === '.' ? 'class' : 'id', value: token[2] });
@@ -157,7 +195,9 @@ function compileCompound(source, depth = 0) {
     }
     throw new Error(`Unsupported selector: ${source}`);
   }
-  return { source, parts, specificity, pseudoElement, ...(state ? { state } : {}) };
+  // The host is featureless: a compound with :host and anything else never matches it.
+  if (host && parts.some(p => p.kind !== 'host')) parts.push({ kind: 'never' });
+  return { source, parts, specificity, pseudoElement, ...(state ? { state } : {}), ...(compileScope !== undefined && !host ? { treeScope: compileScope } : {}) };
 }
 /** `state` is the set of user-action states that hold (e.g. focus): a state selector matches only then. */
 /**
@@ -198,7 +238,7 @@ let skippedTags = null;
 /** Runs fn with siblings of these tags left out of :nth-child / :first-child / :last-child / + / ~ (a what-if). */
 export function ignoringSiblings(tags, fn) { const before = skippedTags; skippedTags = tags; try { return fn(); } finally { skippedTags = before; } }
 const kept = child => !child.anonymous && !child.pseudo && !skippedTags?.has(child.tag);
-const elementSiblings = box => (box[PARENT]?.children ?? []).filter(kept);
+const elementSiblings = box => box.slotIndex !== undefined ? slottedChildren(domParent(box)).filter(kept) : (box[PARENT]?.children ?? []).filter(kept);
 function related(chain, i, box) {
   if (i >= chain.length) return true;
   const { compound, combinator } = chain[i];
@@ -206,8 +246,8 @@ function related(chain, i, box) {
 }
 /** The elements a combinator reaches from a box: its parent (>), ancestors (descendant), previous sibling (+) or earlier siblings (~). */
 export function neighbors(box, combinator) {
-  if (combinator === '>') return box[PARENT] ? [box[PARENT]] : [];
-  if (combinator === ' ') { const out = []; for (let p = box[PARENT]; p; p = p[PARENT]) out.push(p); return out; }
+  if (combinator === '>') { const p = domParent(box); return p ? [p] : []; }
+  if (combinator === ' ') { const out = []; for (let p = domParent(box); p; p = domParent(p)) out.push(p); return out; }
   const siblings = elementSiblings(box), at = siblings.findIndex(s => s === box || s.path === box.path);
   const before = at > 0 ? siblings.slice(0, at) : [];
   return combinator === '+' ? before.slice(-1) : before.reverse();
@@ -276,7 +316,8 @@ export const isLink = box => (box.tag === 'a' && box.href !== undefined) || (box
 /** The compound (tag, classes, id, :root, :is/:where) alone, ignoring states, pseudo-elements and combinators. */
 export function compoundMatches(selector, box) {
   if (box.anonymous) return false;
-  return selector.parts.every(part => part.kind === 'tag' ? part.value === '*' || box.tag === part.value :
+  if (selector.treeScope !== undefined && scopeOf(box) !== selector.treeScope) return false;
+  return selector.parts.every(part => part.kind === 'never' ? false : part.kind === 'host' ? box.shadowScope === part.scope && (!part.compound || compoundMatches(part.compound, box)) : part.kind === 'tag' ? part.value === '*' || box.tag === part.value :
     part.kind === 'class' ? box.classes.includes(part.value) : part.kind === 'id' ? box.id === part.value :
     part.kind === 'root' ? box.documentRoot === true : part.kind === 'link' ? isLink(box) : part.kind === 'placeholder-shown' ? placeholderShown(box) : part.kind === 'required' ? requiredMatches(box, part.value) : part.kind === 'read-write' ? readWrite(box) === part.value : part.kind === 'lang' ? langMatches(box, part.value) === true : part.kind === 'dir' ? directionality(box) === part.value : part.kind === 'disabled' ? ['button', 'input', 'select', 'textarea', 'fieldset', 'option', 'optgroup'].includes(box.tag) && (box.disabled === true) === part.value : part.kind === 'path' ? box.path === part.value :
     part.kind === 'attribute' ? attributeMatches(part, box) : part.kind === 'structural' ? structuralMatches(part, box) : part.kind === 'has' ? hasMatches(part, box) : part.kind === 'not' ? !part.choices.some(choice => matches(choice, box)) :
@@ -295,6 +336,7 @@ function parseNth(text) {
 const nthHolds = ({ a, b }, index) => a === 0 ? index === b : (index - b) / a >= 0 && Number.isInteger((index - b) / a);
 /** The element siblings of a box (with it), or null when its parent is not in the tree (a component root). */
 function siblingsOf(box) {
+  if (box.slotIndex !== undefined) return slottedChildren(domParent(box)).filter(kept);
   const parent = box[PARENT];
   if (!parent) return box.documentRoot ? [box] : null;
   const list = (parent.children ?? []).some(c => c === box || c.path === box.path) ? parent.children : (parent.inline ?? []);
@@ -315,7 +357,8 @@ function structuralMatches(part, box) {
     default: return nthHolds(part, fromEnd);
   }
 }
-const elementChildren = box => [...(box.children ?? []), ...(box.inline ?? [])].filter(child => !child.anonymous && !child.pseudo);
+// (A host's children are its own, slotted ones; a slot's, its own content only where nothing is assigned to it.)
+const elementChildren = box => (box.shadowScope ? slottedChildren(box) : [...(box.children ?? []), ...(box.inline ?? [])].filter(child => scopeOf(child) === scopeOf(box))).filter(child => !child.anonymous && !child.pseudo);
 const descendants = box => elementChildren(box).flatMap(child => [child, ...descendants(child)]);
 function hasMatches(part, box) {
   // The rest of an argument below an element it matched: each step a child (>) or a descendant of the one before.

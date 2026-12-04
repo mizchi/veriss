@@ -17,7 +17,7 @@ import { supportsCondition, supportsFunctionToken } from './supports.mjs';
 import { flattenNesting } from './nesting.mjs';
 import {customName,variableValue,variableEnvironment,substituteDeclaration} from './variables.mjs';
 
-import { compileSelector, matches, greaterRank, scopeProximity } from './selectors.mjs';
+import { compileSelector, matches, greaterRank, scopeProximity, inTreeScope, currentTreeScope, hostSubject } from './selectors.mjs';
 export { matches, simpleSelector } from './selectors.mjs';
 const pointSize = /^(?:\d+(?:\.\d{1,20})?px|0)$/;
 const remLengths = ['top', 'right', 'bottom', 'left'].flatMap(side => [`margin-${side}`, `padding-${side}`, side]).concat(['inline-size', 'block-size', 'min-inline-size', 'max-inline-size', 'min-block-size', 'max-block-size', 'row-gap', 'column-gap', 'flex-basis', 'font-size']);
@@ -153,9 +153,8 @@ function candidateSelector(text) {
   // ::-moz-focus-inner (normalize.css): Chromium and WebKit drop the rule, and Firefox (157) draws no box for it: a
   // padding, border or margin on it moves no button (measured, e2e/layout-reset-matrix.spec.mjs).
   if (/::-moz-focus-inner\s*$/i.test(text)) return compileSelector(':not(*)');
-  // :host, :host() and :host-context() match only in a shadow tree, which a document's stylesheet never reaches (the
-  // analysis has no shadow trees: a declarative one is Unknown in the HTML adapter).
-  if (/:host(?:-context)?(?![\w-])/i.test(text.replace(/\[[^\]]*\]/g, ''))) return compileSelector(':not(*)');
+  // :host, :host() and :host-context() match only from a shadow tree's own stylesheet: in the document's, nothing.
+  if (!currentTreeScope() && /:host(?:-context)?(?![\w-])/i.test(text.replace(/\[[^\]]*\]/g, ''))) return compileSelector(':not(*)');
   // :-moz-ui-invalid / :-moz-ui-valid in the subject: form controls only.
   const last = text.split(/[\s>+~]+/).at(-1) ?? '';
   if (/:-moz-ui-(?:in)?valid(?![\w-])/i.test(last)) {
@@ -1488,7 +1487,8 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
     if (rootSizing && !elsewhere && affected) note('W_CSS_BOX_SIZING_NOT_INHERITED', { ...rootSizing, affected }); }
   for (const sheet of sheets) {
     repairedOffsets = sheet.repaired ?? [];
-    try { const root = flattenNesting(postcss.parse(sheet.css, { from: sheet.file })); visit(root.nodes, [], null, sheet.file); }
+    // (A shadow tree's sheet, and the document's where the page has shadow trees, select in their own tree scope: #48.)
+    try { const root = flattenNesting(postcss.parse(sheet.css, { from: sheet.file })); inTreeScope(sheet.treeScope, () => visit(root.nodes, [], null, sheet.file)); }
     catch (error) { diagnostic('U_LAYOUT_CSS', error.reason ?? error.message, error.line, sheet.file); }
   }
   // F102: counter-reset / -increment / -set of a counter that no counter() / counters() in the analysed CSS reads change
@@ -1570,7 +1570,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   const values = {
     // Media: track/source never render; audio renders only with controls.
     // ::before/::after are inline by default (CSS Pseudo-Elements 4), whatever their element's tag.
-    display: ['before', 'after'].includes(box.pseudo) ? 'inline' : ['track', 'source', 'template', 'datalist'].includes(box.tag) || (box.tag === 'audio' && !box.controls) ? 'none' : ['span', 'a', 'strong', 'em', 'b', 'i', 'small', 'output', 'label', 'img', 'picture', 'iframe', 'video', 'audio'].includes(box.tag) ? 'inline' : 'block',
+    display: ['before', 'after'].includes(box.pseudo) ? 'inline' : box.tag === 'slot' ? 'contents' : box.tag.includes('-') ? 'inline' : ['track', 'source', 'template', 'datalist', 'style'].includes(box.tag) || (box.tag === 'audio' && !box.controls) ? 'none' : ['span', 'a', 'strong', 'em', 'b', 'i', 'small', 'output', 'label', 'img', 'picture', 'iframe', 'video', 'audio'].includes(box.tag) ? 'inline' : 'block',
     'aspect-ratio': 'auto', 'box-sizing': 'content-box', 'inline-size': 'auto', 'min-inline-size': 'auto', 'max-inline-size': 'none',
     'padding-left': '0', 'padding-right': '0', 'border-left': '0', 'border-right': '0',
     'padding-top': '0', 'padding-bottom': '0', 'border-top': '0', 'border-bottom': '0', 'border-top-color': 'currentcolor', 'border-right-color': 'currentcolor', 'border-bottom-color': 'currentcolor', 'border-left-color': 'currentcolor',
@@ -1730,7 +1730,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
       for (const write of rule.writes ?? []) {
         if (!contested.has(write.property)) continue;
         const layer = rule.layer === null ? (write.important ? -Infinity : Infinity) : write.important ? -rule.layer : rule.layer;
-        const rank = [write.important, rule.attached ? 1 : 0, layer, ...selector.specificity, selector.scope ? -scopeProximity(selector, box, state) : -Infinity];
+        const rank = [write.important, hostSubject(selector) ? (write.important ? 1 : -1) : 0, rule.attached ? 1 : 0, layer, ...selector.specificity, selector.scope ? -scopeProximity(selector, box, state) : -Infinity];
         if (!written.has(write.property) || greaterRank(rank, written.get(write.property).rank)) written.set(write.property, { rank, write });
       }
       for (const declaration of rule.declarations) {
@@ -1742,7 +1742,9 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
         const layer = rule.layer === null ? (declaration.important ? -Infinity : Infinity) : declaration.important ? -rule.layer : rule.layer;
         // The style attribute (element-attached) wins over every selector and layer, below only importance (Cascade 5).
         // Scope proximity (Cascade 6 §6.6): after specificity, the nearer scope root wins; unscoped is farthest.
-        const rank = [declaration.important, rule.attached ? 1 : 0, layer, ...selector.specificity, selector.scope ? -scopeProximity(selector, box, state) : -Infinity];
+        // Context (Cascade 5 §6.1): a :host rule, from inside the host's shadow tree, loses to the document's rules on the
+        // host, and wins with !important.
+        const rank = [declaration.important, hostSubject(selector) ? (declaration.important ? 1 : -1) : 0, rule.attached ? 1 : 0, layer, ...selector.specificity, selector.scope ? -scopeProximity(selector, box, state) : -Infinity];
         const origin = { file: declaration.file, line: declaration.line, selector: selector.source, layer: rule.layerName, specified: declaration.specified ?? declaration.value, ...(declaration.dynamic ? { dynamic: declaration.dynamic } : {}), ...(declaration.wrapShorthand ? { wrapShorthand: declaration.wrapShorthand } : {}), ...(declaration.pending ? { written: declaration.pending.property } : {}), ...conditions(rule), ...(declaration.flip ? { logical: true } : {}) };
         // A logical side resolves by the box's direction (an rtl pass when the first one finds rtl; CSS Logical 1).
         if (declaration.flip) flipped = true;
@@ -1763,15 +1765,15 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   }
   for (const { entry, write } of applied)
     if ((written.get(write.property)?.write ?? write) === write && !unmodeled.some(u => u.line === entry.line && u.message === entry.message)) unmodeled.push(entry);
-  // revert-layer (CSS Cascade 5 §7.3): roll the property back to the best declaration of an earlier layer (rank[2] is the
-  // layer; unlayered declarations are the implicit last layer, Infinity, so there it rolls back to the explicit layers —
+  // revert-layer (CSS Cascade 5 §7.3): roll the property back to the best declaration of an earlier layer (rank[3] is the
+  // layer, after importance, context and attachment; unlayered declarations are the implicit last layer, Infinity, so there it rolls back to the explicit layers —
   // measured in Chromium, Firefox and WebKit). With nothing earlier it is revert (the UA value).
   for (const property of Object.keys(values)) {
     let guard = 0;
     while (values[property] === 'revert-layer' && guard++ < 64) {
       const current = priorities.get(property);
       if (current[0]) throw Object.assign(new Error(`${property}: revert-layer !important is not modeled`), { code: 'U_LAYOUT_CSS' });
-      const earlier = (candidates[property] ?? []).filter(c => !c.important && c.rank[2] < current[2]);
+      const earlier = (candidates[property] ?? []).filter(c => !c.important && c.rank[1] === current[1] && c.rank[3] < current[3]);
       if (!earlier.length) { values[property] = 'revert'; break; }
       const best = earlier.reduce((a, b) => greaterRank(b.rank, a.rank) ? b : a);
       values[property] = best.value; priorities.set(property, best.rank); sources[property] = best.origin;
@@ -1784,10 +1786,10 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   const layerShadowed = [];
   for (const [property, list] of Object.entries(candidates)) {
     const win = priorities.get(property), winner = sources[property];
-    if (!win || win[0] || win[1] || !winner) continue;
+    if (!win || win[0] || win[1] || win[2] || !winner) continue;
     for (const c of list) {
-      if (c.important || c.rank[1] || c.origin === winner || !(c.rank[2] < win[2])) continue;
-      const spec = c.rank.slice(3, 6), wspec = win.slice(3, 6);
+      if (c.important || c.rank[1] || c.rank[2] || c.origin === winner || !(c.rank[3] < win[3])) continue;
+      const spec = c.rank.slice(4, 7), wspec = win.slice(4, 7);
       const higher = spec[0] !== wspec[0] ? spec[0] > wspec[0] : spec[1] !== wspec[1] ? spec[1] > wspec[1] : spec[2] > wspec[2];
       if (higher && String(c.value) !== String(values[property])) layerShadowed.push({ property, loser: c.origin, winner, value: c.value, winnerValue: values[property] });
     }

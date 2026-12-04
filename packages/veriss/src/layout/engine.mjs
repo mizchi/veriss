@@ -295,7 +295,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (runs.length !== anonymous.length) unknown('U_LAYOUT_INTRINSIC', `${box.label} has ${anonymous.length} anonymous text block(s); give its contract one textRuns entry per text run`, undefined, box);
     anonymous.forEach((child, k) => { if (runs[k]) { child.contract = runs[k]; child.contractSelector = `${box.contractSelector} text ${k}`; } });
   }
-  const styleSources = [...(options.reset ?? []).map((sheet, index) => ({ ...sheet, kind: 'reset', file: sheet.file ?? `<reset:${index}>` })), { css: options.css, kind: 'app', file: options.cssFile ?? '<css>' },...inlineSheets];
+  // Shadow trees (#48): where the page has any, the document's sheets select in the document's tree scope, and each
+  // shadow root's sheet in its own.
+  const documentScope = root.treeScopes ? { treeScope: 0 } : {};
+  const styleSources = [...(options.reset ?? []).map((sheet, index) => ({ ...sheet, kind: 'reset', file: sheet.file ?? `<reset:${index}>`, ...documentScope })), { css: options.css, kind: 'app', file: options.cssFile ?? '<css>', ...documentScope },...inlineSheets,...(root.shadowSheets ?? []).map(sheet => ({ ...sheet, kind: 'app' }))];
   const { rules, layers, notes = [], keyframes: keyframeNames = new Set(), dependentDeclarations = [], markerSizing = [], firstPseudo = [], radiusRules = [], contentRules = [], userSelectNone = [], keyframeFrames, fontFaces, registered = new Map(), defaultNamespace = [], startingRules = [], unreadContainers = [] } = parseLayoutCSS(styleSources, (code, message, line, file, detail) => {
     if(detail) diagnostics.push({code,message,...detail});
     else unknown(code,message,line,undefined,file);
