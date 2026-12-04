@@ -625,7 +625,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     for (const key of [...keys(box), ...keys(bodyBox)]) for (const i of ruleIndex.keyed.get(key) ?? []) found.add(i);
     return [...found].sort((a, b) => a - b).map(i => rules[i]);
   };
-  function styles(box, region, ancestors, inherited, emit, gridItem = true, state) {
+  // A cell of a collapsing table takes its share of the shared borders (tableAsGrid sets $collapsed): the cascade's own
+  // widths are read with it cleared.
+  function styles(box, ...rest) { const out = cascadeStyles(box, ...rest); return box.$collapsed ? out.map(s => ({ ...s, style: { ...s.style, ...box.$collapsed } })) : out; }
+  function cascadeStyles(box, region, ancestors, inherited, emit, gridItem = true, state) {
     // What the input could not model on this box (an element with no size adapter, an attribute that renders here,
     // text mixed with elements): Unknown where the layout reaches it.
     if (box.$unknowns?.length && !readingStyles) { const u = box.$unknowns[0]; throw Object.assign(new Error(u.message), { code: u.code, box }); }
@@ -2704,17 +2707,58 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // is empty or its content's min-content bound fits its px column, no spans or caption, and
     // at most one (empty) auto column, which needs an explicit table width; an auto width is the sum.
     const automatic = style['table-layout'] !== 'fixed';
-    // The collapsing border model (CSS 2.2 §17.6.2) without any border is the separated model with no spacing: borders
-    // of 0 collapse to 0, border-spacing does not apply, and the table has no padding (measured equal in Chromium).
-    // With a border on the table, a row group, a row or a cell, the shared borders are not modeled.
+    // The collapsing border model (CSS 2.2 §17.6.2) is laid out as the separated model with no spacing (#59): every
+    // shared line puts half its width on each side, exactly (no pixel rounding), so a cell's border box runs from the
+    // middle of one line to the middle of the next; the table's border is half of each outer line, its padding is
+    // ignored, and its width is the sum of the columns (a content-box width). An outer line is the wider of the
+    // table's border and the cells' (measured in Chromium, equal in Firefox; WebKit splits lines in whole pixels and
+    // sizes the table by its border box, but tables are modeled as Chromium lays them out). Modeled for cells whose
+    // borders are all one solid px width, and a table border that is one solid px width or none; borders on rows or
+    // row groups, other styles and conflicts between widths stay Unknown.
+    const parts = (table.children ?? []).flatMap(section => [section, ...(section.children ?? []).flatMap(row => [row, ...(row.children ?? [])])]).filter(part => part.tag !== 'caption');
+    // tableAsGrid runs more than once (a probe pass, then the layout): each pass reads the cascade's own borders.
+    for (const part of parts) delete part.$collapsed;
     if (style['border-collapse'] === 'collapse') {
-      const zero = v => ['0', '0px', 'none'].includes(String(v));
+      const none = v => ['0', '0px', 'none'].includes(String(v));
       const sides = ['top', 'right', 'bottom', 'left'];
-      if (!sides.every(side => zero(style[`border-${side}`]))) fail('border-collapse: collapse with a border on the table is not modeled (shared borders)');
-      if (!sides.every(side => zero(style[`padding-${side}`]))) fail('border-collapse: collapse with padding on the table is not modeled (the browser ignores it)');
-      const parts = (table.children ?? []).flatMap(section => [section, ...(section.children ?? []).flatMap(row => [row, ...(row.children ?? [])])]).filter(part => part.tag !== 'caption');
-      for (const part of parts) for (const st of styles(part, region, parents, style, false, false)) if (!sides.every(side => zero(st.style[`border-${side}`]))) fail(`border-collapse: collapse with a border on ${part.label} is not modeled (shared borders)`);
-      style = { ...style, 'border-spacing': '0' };
+      // One width (and solid, unless 0) on every side of a box, or null when the sides differ.
+      const uniform = (st, label) => {
+        const widths = new Set(sides.map(side => String(st[`border-${side}`]))), drawn = sides.filter(side => !none(st[`border-${side}`]));
+        if (drawn.some(side => st[`$borderStyle-${side}`] !== 'solid')) fail(`border-collapse: collapse with a ${drawn.map(side => st[`$borderStyle-${side}`]).find(s => s !== 'solid')} border on ${label} is not modeled (only solid borders)`);
+        if (widths.size > 1) return null;
+        const [w] = widths;
+        if (none(w)) return zero;
+        if (!/^\d+(?:\.\d+)?px$/.test(w)) fail(`border-collapse: collapse with a ${w} border on ${label} is not modeled (px widths)`);
+        return px(w);
+      };
+      const tableWidth = uniform(style, table.label);
+      if (tableWidth === null) fail(`border-collapse: collapse with different border widths on ${table.label} is not modeled (shared borders)`);
+      let cellWidth;
+      for (const part of parts) for (const st of styles(part, region, parents, style, false, false)) {
+        const cell = ['td', 'th'].includes(part.tag);
+        if (!cell) { if (!sides.every(side => none(st.style[`border-${side}`]))) fail(`border-collapse: collapse with a border on ${part.label} is not modeled (shared borders)`); continue; }
+        const w = uniform(st.style, part.label);
+        if (w === null || (cellWidth !== undefined && cmp(w, cellWidth) !== 0))
+          fail(`border-collapse: collapse with cells with different borders is not modeled (shared borders: ${part.label})`);
+        cellWidth = w;
+      }
+      const inner = cellWidth ?? zero;
+      const outer = cmp(tableWidth, inner) > 0 ? tableWidth : inner;
+      const half = value => `${lengthText(div(value, q('2')))}px`;
+      if (cmp(outer, zero) !== 0 || cmp(inner, zero) !== 0) {
+        const placedRows = (table.children ?? []).filter(section => section.tag !== 'caption').flatMap(section => section.children ?? []);
+        if (table.children?.[0]?.tag === 'caption') fail('border-collapse: collapse with borders and a caption is not modeled');
+        // (Right to left, the first cell is the right one: with outer lines wider than the inner ones, its halves differ.)
+        if (style.direction === 'rtl' && cmp(outer, inner) !== 0) fail('border-collapse: collapse with a table border wider than the cells\' in a right-to-left table is not modeled');
+        if (placedRows.some(row => (row.children ?? []).some(cell => (cell.colSpan ?? 1) > 1 || (cell.rowSpan ?? 1) > 1))) fail('border-collapse: collapse with borders and colspan or rowspan is not modeled');
+        for (const [r, row] of placedRows.entries()) for (const cell of row.children ?? []) {
+          if (!['td', 'th'].includes(cell.tag)) continue;
+          // The first and last cells of a row, and the first and last rows, touch the outer lines.
+          const first = row.children[0] === cell, last = row.children[row.children.length - 1] === cell;
+          cell.$collapsed = { 'border-top': half(r === 0 ? outer : inner), 'border-bottom': half(r === placedRows.length - 1 ? outer : inner), 'border-left': half(first ? outer : inner), 'border-right': half(last ? outer : inner) };
+        }
+      }
+      style = { ...style, 'border-spacing': '0', ...Object.fromEntries(sides.flatMap(side => [[`border-${side}`, half(outer)], [`padding-${side}`, '0']])) };
     }
     else if (style['border-collapse'] !== 'separate') fail(`border-collapse: ${style['border-collapse']} is not modeled`);
     if (style['inline-size'] === 'auto' && !automatic) fail('A fixed table needs an explicit inline-size');

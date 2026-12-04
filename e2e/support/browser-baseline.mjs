@@ -6,6 +6,15 @@
 // The categories are the CSS baseline the static checks would need per browser (see docs/css-baseline.md).
 export const browserBaseline = [
  {
+  "file": "layout-flex.spec.mjs",
+  "title": "collapsed table borders",
+  "webkit": {
+   "kind": "baseline",
+   "category": "tables",
+   "note": "collapsed borders differ: WebKit splits each shared line in whole pixels (floor before, ceil after) and sizes the table by its border box"
+  }
+ },
+ {
   "file": "layout-accessibility.spec.mjs",
   "title": "a rowspan cell of stacked px blocks grows its rows like Chromium",
   "webkit": {

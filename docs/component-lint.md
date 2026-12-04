@@ -221,7 +221,7 @@ flex や grid の容器で、テキストが button や div、文字のない sp
 - grid item の block 軸の自己整列(`align-items` / `align-self` の start、center、end と、その flex-*/self-* の別名)。item は自分の高さを保ち、area の空きのその割合だけずれる(Chromium と照合した)。baseline は Unknown。
 - h1–h6 と th のテキストは、UA の `font-weight: bold`(700)として測る。strong/b は親に対する `bolder` なので、author が太さを書くまで Unknown。
 - 子が 1 つの block container(`<li><a>…</a></li>`)は、子が `display: inline` のときだけテキストの葉として扱う。`nav > a { display: block }` の a は block の子になる。
-- `border-collapse: collapse` の表。表、行グループ、行、セルのどこにも枠線がなく、表に padding もないとき、`border-spacing: 0` の分離モデルと同じ箱になる(Chromium と照合した)。枠線があれば Unknown。
+- `border-collapse: collapse` の表。表、行グループ、行、セルのどこにも枠線がなければ、`border-spacing: 0` の分離モデルと同じ箱になる(Chromium と照合した)。セルの枠線がすべて同じ幅の solid の px で、表の枠線が同じく一様な solid の px か無いときは、共有する線の幅の半分ずつを両側に置く(端数も丸めない。外周の線は表とセルの太い方で、その半分が表の枠線になる。表の padding と `border-spacing` は無視、表の幅は列の和)。Chromium と Firefox で同じ。WebKit は線を整数で分け(前側が切り捨て、後ろ側が切り上げ)、表の幅を枠線込みにするので異なる(表は Chromium の配置で解析する)(#59)。行・行グループの枠線、solid 以外、セルごとに幅の違う枠線、colspan・rowspan・caption と枠線の組み合わせは Unknown。
 - フォントファイルで測ったテキストは max-content の幅も持つ。表の自動の列幅と、中身で大きさの決まる flex item が解ける。
 - grid item のテキスト入力欄は、幅が auto でも列の幅まで伸びる(Chromium で測った)。block flow の auto の幅は固有の幅なので Unknown。
 - `minmax(Apx, Bpx)` の track(`minmax(0, 480px)` の最大幅の列など)。fr の track より先に B まで伸びる。

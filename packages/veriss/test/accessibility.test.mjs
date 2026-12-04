@@ -818,7 +818,10 @@ test('fixed tables are laid out like their equivalent grid', () => {
   assert.equal(collapsed.status, 'verified', JSON.stringify(collapsed.diagnostics));
   assert.equal(rect(collapsed, 'c0').inlineSize.constant, rect(collapsed, 'c1').inlineSize.constant);
   assert.equal(rect(collapsed, 'c0').inlineStart.constant, '0');
-  for (const extra of ['.t { border-collapse: collapse; border: 1px solid #000; }', '.t { border-collapse: collapse; }\n.c0 { border-bottom: 1px solid #000; }', '.t { inline-size: auto; }'])
+  // A table border alone is half inside on each outer line (#59, test/border-collapse.test.mjs); a cell with a border of
+  // its own on one side differs from the others (shared borders): Unknown.
+  assert.equal(run(table([row(2)]), css('.t { border-collapse: collapse; border: 1px solid #000; }'), {viewport: tableView}).status, 'verified');
+  for (const extra of ['.t { border-collapse: collapse; }\n.c0 { border-bottom: 1px solid #000; }', '.t { inline-size: auto; }'])
     assert.equal(run(table([row(2)]), css(extra), {viewport: tableView}).status, 'unknown', extra);
   assert.equal(run(table([row(2), row(1)]), css(''), {viewport: tableView}).status, 'unknown');
 });
