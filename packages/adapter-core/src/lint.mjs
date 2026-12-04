@@ -162,6 +162,7 @@ export const recommended = {
   E_A11Y_OCCLUDED: ['error', 'keep the control uncovered, or give the cover pointer-events: none'],
   E_A11Y_INVISIBLE_BLOCKER: ['error', 'give the box that paints nothing pointer-events: none, or display: none while it shows nothing'],
   E_A11Y_CLICK_SHADOWED: ['error', 'keep the control above the see-through layer (z-index), or give the layer pointer-events: none'],
+  E_A11Y_DEAD_FRAME: ['error', 'remove the frame (or hide it) when its content closes or does not load'],
   E_A11Y_CLICK_TRAP: ['error', 'give the layer a close button that shows and takes focus (a <button> with a name) in or above it, or do not show the layer'],
   W_A11Y_SCROLL_BLOCKED: ['warning', 'allow vertical panning (touch-action: pan-y), or keep touch-action: none to a smaller box'],
   E_A11Y_LABEL: ['error', 'label the field'],
