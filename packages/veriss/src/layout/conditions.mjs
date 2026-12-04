@@ -2,7 +2,12 @@ import postcss from 'postcss';
 import { q, mul, div } from './linear.mjs';
 
 /** User preference media features, their values and the default each check assumes (the first). */
-export const preferenceValues = { 'prefers-reduced-motion': ['no-preference', 'reduce'], 'prefers-color-scheme': ['light', 'dark'], 'prefers-contrast': ['no-preference', 'more', 'less', 'custom'], 'forced-colors': ['none', 'active'] };
+export const preferenceValues = { 'prefers-reduced-motion': ['no-preference', 'reduce'], 'prefers-color-scheme': ['light', 'dark'], 'prefers-contrast': ['no-preference', 'more', 'less', 'custom'], 'forced-colors': ['none', 'active'],
+  // Input devices (#60), handled like the preferences: the layout is proved for a mouse (the first values), and the
+  // paint checks also run for a touch screen (touchInput).
+  hover: ['hover', 'none'], 'any-hover': ['hover', 'none'], pointer: ['fine', 'coarse', 'none'], 'any-pointer': ['fine', 'coarse', 'none'] };
+/** The touch screen the paint checks also run for: no hover, a coarse pointer (a phone or a tablet). */
+export const touchInput = ['hover:none', 'any-hover:none', 'pointer:coarse', 'any-pointer:coarse'];
 export function parseCondition(params, kind) {
   let name;
   if (kind === 'container') {
@@ -28,7 +33,7 @@ export function parseCondition(params, kind) {
       let m;
       // orientation: portrait is height >= width, landscape is width > height (Media Queries 4).
       // User preferences: not geometry. They become paint-only states (see parseLayoutCSS).
-      if (kind === 'media' && (m = value.match(/^(prefers-reduced-motion|prefers-color-scheme|prefers-contrast|forced-colors)\s*:\s*([a-z-]+)$/i))) {
+      if (kind === 'media' && (m = value.match(/^(prefers-reduced-motion|prefers-color-scheme|prefers-contrast|forced-colors|hover|any-hover|pointer|any-pointer)\s*:\s*([a-z-]+)$/i))) {
         const feature = m[1].toLowerCase(), v = m[2].toLowerCase();
         if (!preferenceValues[feature].includes(v)) throw new Error(`Unsupported ${feature} value: ${v}`);
         atoms.push({ feature, preference: v });

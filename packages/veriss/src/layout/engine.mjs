@@ -6,7 +6,7 @@ import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rect
 import { validateOptions } from './input.mjs';
 import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, setSafeArea, containsFixed, fixedContainer, setUAProfile, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
-import { parseCondition } from './conditions.mjs';
+import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
 import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
 import { compileSelector, PARENT, dynamicAttributeTests, ignoringSiblings, placeholderField, requiredCapable, optionalDivergent, optionalDivergence, asFormField, readWriteKnown, asEditable, langMatches, directionality } from './selectors.mjs';
 import { selectorUsage } from './selector-usage.mjs';
@@ -4793,18 +4793,25 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   if (placedAccessibility) {
     const judged = judgeAccessibility({ geometry, waived, root, domain: initial }, { scrollZero: preferences.includes('scroll-zero'), defaultColors: uaDefaultColors, forcedColorsHandled: rules.some(rule => rule.preferences?.some(p => p.feature === 'forced-colors')), smoothReduced: rules.some(rule => rule.declarations.some(d => d.property === 'scroll-behavior') && (rule.preferences?.some(p => p.feature === 'prefers-reduced-motion'))), keyframeFrames, hostInset: options.hostInset ?? 0, hostBlockInset: options.hostBlockInset ?? 0, viewportBlock: block && options.viewport.height ? height : null, scrollPaddingDeclared: rules.some(rule => rule.declarations.some(d => /^scroll-padding-(?:top|bottom)$/.test(d.property))), viewportMin: options.viewport.min, safeArea: cover && options.safeArea ? { top: 0, right: 0, bottom: 0, left: 0, ...options.safeArea } : null, hinge: options.hinge ?? null, contrast: options.accessibility.contrast ?? 'AA', targetLevel: options.accessibility.targetLevel ?? 'AA', targetSize: options.accessibility.targetSize ?? (options.accessibility.targetLevel === 'AAA' ? 44 : 24), ranges, block });
     diagnostics.push(...judged.findings, ...judged.unknowns);
-    // Dark color scheme: when the CSS has prefers-color-scheme: dark rules, the contrast rules run
-    // again with them (paint only, so the geometry is the same). System colors stay the light ones:
-    // the color-scheme property is outside the subset.
-    if (pristine && rules.some(rule => rule.preferences?.some(p => p.feature === 'prefers-color-scheme' && p.value === 'dark') || rule.declarations.some(d => d.property === 'color-scheme' && /\bdark\b/.test(d.value) && /\blight\b/.test(d.value)))) {
-      const dark = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], ['prefers-color-scheme:dark']);
-      const contrastCodes = new Set(['E_A11Y_CONTRAST', 'U_A11Y_CONTRAST', 'E_A11Y_STATE_CONTRAST', 'E_A11Y_LINK_IN_TEXT', 'U_A11Y_LINK_IN_TEXT', 'E_A11Y_FOCUS_VISIBLE']);
-      // A finding that holds in both schemes is reported once, with `alsoUnder`.
-      const same = (a, b) => a.code === b.code && a.path === b.path && a.message === b.message && JSON.stringify([a.range, a.heightRange, a.regionConstraints, a.state]) === JSON.stringify([b.range, b.heightRange, b.regionConstraints, b.state]);
-      for (const d of dark.diagnostics.filter(d => contrastCodes.has(d.code))) {
-        const light = diagnostics.find(l => same(l, d));
-        if (light) light.alsoUnder = [...(light.alsoUnder ?? []), 'prefers-color-scheme: dark'];
-        else diagnostics.push({ ...d, preference: 'prefers-color-scheme: dark', message: `${d.message} (prefers-color-scheme: dark)` });
+    // Paint variants: the contrast rules run again where the CSS paints differently, and the geometry is the same (the
+    // rules under these queries may only change paint). Dark color scheme: when the CSS has prefers-color-scheme: dark
+    // rules (system colors stay the light ones: the color-scheme property is outside the subset). A touch screen (no
+    // hover, a coarse pointer): when the CSS has rules for an input other than a mouse (#60).
+    const variants = [
+      { when: rules.some(rule => rule.preferences?.some(p => p.feature === 'prefers-color-scheme' && p.value === 'dark') || rule.declarations.some(d => d.property === 'color-scheme' && /\bdark\b/.test(d.value) && /\blight\b/.test(d.value))),
+        preferences: ['prefers-color-scheme:dark'], label: 'prefers-color-scheme: dark' },
+      { when: rules.some(rule => rule.preferences?.some(p => ['hover', 'any-hover', 'pointer', 'any-pointer'].includes(p.feature) && p.value !== preferenceValues[p.feature][0])),
+        preferences: touchInput, label: 'hover: none, pointer: coarse' },
+    ];
+    const contrastCodes = new Set(['E_A11Y_CONTRAST', 'U_A11Y_CONTRAST', 'E_A11Y_STATE_CONTRAST', 'E_A11Y_LINK_IN_TEXT', 'U_A11Y_LINK_IN_TEXT', 'E_A11Y_FOCUS_VISIBLE']);
+    // A finding that holds in the default and a variant is reported once, with `alsoUnder`.
+    const same = (a, b) => a.code === b.code && a.path === b.path && a.message === b.message && JSON.stringify([a.range, a.heightRange, a.regionConstraints, a.state]) === JSON.stringify([b.range, b.heightRange, b.regionConstraints, b.state]);
+    if (pristine) for (const variant of variants.filter(v => v.when)) {
+      const painted = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], variant.preferences);
+      for (const d of painted.diagnostics.filter(d => contrastCodes.has(d.code))) {
+        const base = diagnostics.find(l => !l.preference && same(l, d));
+        if (base) base.alsoUnder = [...(base.alsoUnder ?? []), variant.label];
+        else diagnostics.push({ ...d, preference: variant.label, message: `${d.message} (${variant.label})` });
       }
     }
     // Text inside a scroll container under a box painted over it (U_A11Y_SCROLLED_COVER): laid out again at scroll offset
