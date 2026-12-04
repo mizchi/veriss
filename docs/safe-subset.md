@@ -146,7 +146,6 @@ veriss が判定できる形で書くための規約である。エンジンが�
 | 書き方 | 代わり |
 |---|---|
 | `float`、`columns` | grid / flex |
-| `transform: scale(0)`(畳む・隠す) | `visibility: hidden` か `opacity: 0`、閉じるなら `display: none` |
 | `mix-blend-mode` | なし(描画の合成は判定しない) |
 | `text-box` | `line-height` と padding で揃える |
 | `border-image` | `border` と `background` |

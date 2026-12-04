@@ -92,3 +92,22 @@ test('transform-origin paints the box where the centre map plus (I − A)(O − 
   const rects = await page.evaluate(() => [...document.querySelectorAll('.c')].map(c => [...c.children].map(x => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 16) / 16); })));
   rects.forEach(([a, b], i) => expect(a, `${cases[i][0]} vs ${cases[i][1]}`).toEqual(b));
 });
+
+// #60: a box at scale(0) paints nothing and takes no clicks; the analysis takes its painted box as the centre point, so
+// it covers nothing. In each browser the control under it gets the click and the box's rectangle is that point, and the
+// box at scale(1) (the control) does cover it, which is what makes the comparison not vacuous.
+test('a cover at scale(0) takes no clicks and paints at its centre point', async ({page}) => {
+  await page.setViewportSize({width: 400, height: 300});
+  const transforms = ['transform:scale(0)', 'transform:scaleX(0)', 'transform:scale(0, 1)', 'scale:0', 'transform:translate(10px, 5px) scale(0)', 'transform:scale3d(0, 0, 1)'];
+  for (const t of [...transforms, 'transform:scale(1)']) {
+    await page.setContent(`<!doctype html><html lang="en"><head><style>body{margin:0}main{display:block;position:relative;width:300px;height:100px}.b{display:block;width:80px;height:40px;border:0}.o{position:absolute;left:0;top:0;width:200px;height:80px;background:#000;${t}}</style></head><body><main><button class="b">Go</button><div class="o"></div></main></body></html>`);
+    const hit = await page.evaluate(() => document.elementFromPoint(40, 20)?.className);
+    const rect = await page.evaluate(() => { const r = document.querySelector('.o').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 64) / 64); });
+    if (t === 'transform:scale(1)') { expect(hit, t).toBe('o'); continue; }
+    expect(hit, t).toBe('b');
+    expect(rect[2] === 0 || rect[3] === 0, `${t}: ${rect}`).toBe(true);
+    const r = analyzeHTML('<main><button class="b">Go</button><div class="o"></div></main>', {name: 'S', css: `main{display:block;position:relative;width:300px;height:100px}.b{display:block;width:80px;height:40px;background:#fff;color:#000;border:0;font:16px/20px Arial}.o{position:absolute;left:0;top:0;width:200px;height:80px;background:#000;${t}}`,
+      boxes: {'.b': {minInlineSize: 20, maxInlineSize: 20, intrinsicBlockSize: 20}}, accessibility: true, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}});
+    expect(r.diagnostics.filter(d => d.code === 'E_A11Y_OCCLUDED').map(d => d.box), t).toEqual([]);
+  }
+});
