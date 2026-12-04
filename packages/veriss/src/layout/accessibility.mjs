@@ -111,6 +111,7 @@ import { animationsOf, transitionsOf } from './css.mjs';
 import { exact, number } from './linear.mjs';
 import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height } from './region.mjs';
 import { languageTag } from './text-font.mjs';
+import { matches } from './selectors.mjs';
 import { q, add, mul, cmp, div } from './linear.mjs';
 import { intersect, subtract } from './integrity.mjs';
 import { createContrast, unplacedContrast, large } from '../rules/contrast.mjs';
@@ -228,7 +229,7 @@ export function circleReach(region, dx, dy, r) {
   return { yes, maybe };
 }
 
-export function judgeAccessibility({ geometry, waived = [], root, domain }, { keyframeFrames = new Map(), contrast = 'AA', targetLevel = 'AA', targetSize = targetLevel === 'AAA' ? 44 : 24, ranges, block, viewportMin, hostInset = 0, hostBlockInset = 0, viewportBlock = null, safeArea = null, hinge = null, scrollPaddingDeclared = false, forcedColorsHandled = false, smoothReduced = false, defaultColors = null, scrollZero = false }) {
+export function judgeAccessibility({ geometry, waived = [], root, domain }, { keyframeFrames = new Map(), contrast = 'AA', targetLevel = 'AA', targetSize = targetLevel === 'AAA' ? 44 : 24, ranges, block, viewportMin, hostInset = 0, hostBlockInset = 0, viewportBlock = null, safeArea = null, hinge = null, scrollPaddingDeclared = false, forcedColorsHandled = false, smoothReduced = false, defaultColors = null, scrollZero = false, listeners = [] }) {
   uaColors = defaultColors;
   const findings = [], warnings = [], unknowns = [], notes = [], exempted = [];
   // Generated boxes (::before/::after) paint and receive the pointer (for their element), but carry no DOM semantics.
@@ -1830,6 +1831,28 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       region = atMost(region, times(viewportBlock, q(1 / 2)), row.block);
       region = below(region, viewportBlock, bottom(pageBox));
       if (region) report(warnings, 'W_A11Y_SCROLL_BLOCKED', 'warning', `${row.box.label} has touch-action: ${row.paint.touchAction}, spans the viewport's width and is at least half its height: a swipe that starts on it does not scroll the page. Allow vertical panning (pan-y) or keep touch-action: none to a smaller box`, row, region, { rule: 'scroll-blocked', value: row.paint.touchAction });
+    }
+  }
+  // scroll-blocked from listeners (#51): a non-passive touchstart, touchmove or wheel listener on a document root may
+  // cancel every swipe or wheel turn that starts in that document (a scratch ad's touchmove handler left on after the
+  // reveal). On the page itself, the whole page; in a frame, where the frame is (scrolling does not chain out of a
+  // gesture the frame cancels). A warning unless the capture step saw it cancel (prevents: true).
+  const blocking = listeners.filter(l => !l.passive);
+  if (blocking.length && pageBox && root.tag === 'html' && !stillPage && viewportBlock) {
+    const scrolls = row => below(row.region, viewportBlock, bottom(pageBox));
+    const say = group => [...new Set(group.map(l => `${l.type} on ${l.target}`))].join(', ');
+    const emit = (group, row, region, where) => {
+      const sure = group.some(l => l.prevents);
+      report(sure ? findings : warnings, sure ? 'E_A11Y_SCROLL_BLOCKED' : 'W_A11Y_SCROLL_BLOCKED', sure ? 'error' : 'warning', `${where} has a non-passive ${say(group)} listener${group.length > 1 ? 's' : ''}${sure ? ' that cancels the gesture' : ', which may cancel the gesture'}: a swipe or wheel turn that starts ${row === pageBox ? 'anywhere on the page' : `on ${row.box.label}`} does not scroll the page. Register it with { passive: true }, or remove it once it is no longer needed`, row, region, { rule: 'scroll-blocked', listeners: group.map(l => ({ ...l })) });
+    };
+    const own = blocking.filter(l => l.frame === undefined);
+    const region = own.length && scrolls(pageBox);
+    if (region) emit(own, pageBox, region, 'The page');
+    for (const frame of new Set(blocking.filter(l => l.frame !== undefined).map(l => l.frame))) {
+      const group = blocking.filter(l => l.frame === frame);
+      const rows = placed.filter(row => row.box.tag === 'iframe' && !row.box.pseudo && matches(frame, row.box));
+      if (!rows.length) { notes.push(`scroll-blocked: no placed iframe matches the listeners' frame ${frame}`); continue; }
+      for (const row of rows.filter(row => visible(row) && row.paint.pointerEvents !== 'none' && !inertAt(row))) { const r = scrolls(row); if (r) emit(group, row, r, `The frame ${row.box.label}`); }
     }
   }
   for (const box of all.filter(b => b.lang && b.lang !== '<dynamic>' && !languageTag.test(b.lang))) report(findings, 'E_A11Y_LANG_VALID', 'error', `${box.label} has lang=${JSON.stringify(box.lang)}, which is not a language tag`, whole(box), domain, { rule: 'lang-valid' });
