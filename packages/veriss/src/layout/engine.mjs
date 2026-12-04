@@ -1631,6 +1631,13 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   }
   function layoutFlex({ box, style, region, inline, contentInline, knownBlock, blockEdges, available, parents, ancestors, contentOrigin, collect, emit }) {
     const out = [], { main, wrap } = validateFlexContainer(style);
+    // An inline row (inlineRow) is one line only where its boxes fit on it: where they do not, they would wrap.
+    const inlineRowFits = r => {
+      if (!style.$inlineRow) return [r];
+      const split = partition(r.region, r.free, '>=');
+      if (split.no.length) throw Object.assign(new Error(`${box.label}'s inline-level boxes may not fit on one line (where the line is narrower than they are, they wrap onto more lines): that line layout is not modeled`), { code: 'U_LAYOUT_INLINE', box, region: split.no[0] });
+      return split.yes.map(region => ({ ...r, region }));
+    };
     const fitInline = (box.contract?.overflow ?? 'fit') === 'fit', fitBlock = (box.contract?.overflowBlock ?? 'fit') === 'fit';
     const mainGap = gapSize(style[main === 'inline' ? 'column-gap' : 'row-gap']), crossGap = gapSize(style[main === 'inline' ? 'row-gap' : 'column-gap']);
     const explainTracks = axis => () => explanation(sizeChain([...parents, { box, style }], axis, { hostInset: options.hostInset }), trackProperties(axis).map(property => fact(box, style, property)));
@@ -1869,6 +1876,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         for (const set of sets) {
           let combos = [{ region: set.region, lines: [] }];
           for (const indices of set.lines) combos = bounded(combos.flatMap(c => resolveFlexLine(c.region, contentInline, indices.map(i => items[i]), gaps(mainGap, indices.length))
+            .flatMap(r => inlineRowFits(r))
             .flatMap(r => mainStarts(r.region, r.values, r.free, indices.map(i => items[i]), mainGap, main, style['justify-content'])
               .map(m => ({ region: m.region, lines: [...c.lines, { indices, values: r.values, starts: m.starts }] })))));
           for (const combo of combos) {
@@ -3653,7 +3661,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // strut's descent hangs by amounts browsers round differently (38, 39 and 37.891px under a 34px box): Unknown.
   // Returns why the line is not modeled, or null where it is.
   const lineAligned = ['center', 'right', 'end'];
-  function loneInlineLevel(box, style, kid, region, ancestors) {
+  function loneInlineLevel(box, style, kid, region, ancestors, detail = null) {
     const ks = kid.style, display = ks.$inlineDisplay;
     const reject = why => { throw Object.assign(new Error(why), { $lone: true }); };
     try {
@@ -3670,7 +3678,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // container-type: inline-size or size contains its inline size: its shrink-to-fit width ignores its content
       // (CSS Containment 3 §3.1), which is not modeled.
       if (String(ks['container-type'] ?? 'normal') !== 'normal') reject(`container-type: ${ks['container-type']} contains its size, so its shrink-to-fit width ignores its content, which is not modeled`);
-      if (!block) return null;
+      if (!block) { if (detail) detail.top = null; return null; }
       if (String(ks['vertical-align'] ?? 'baseline') !== 'baseline') reject(`vertical-align: ${ks['vertical-align']} is not modeled`);
       if (['margin-top', 'margin-bottom'].some(k => !['0', '0px'].includes(String(ks[k])))) reject('its vertical margins are part of its line, which is not modeled');
       const len = (st, k, label) => { const v = String(st[k] ?? '0'); if (v === '0') return zero; if (!/^\d+(?:\.\d+)?px$/.test(v)) reject(`${label}'s ${k} ${v} is not a px length`); return px(v); };
@@ -3763,8 +3771,56 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const fits = room => cmp(room, spare) >= 0 || (same && cmp(room, zero) === 0);
       if (!fits(roomAbove) || !fits(roomBelow))
         reject(`the strut of ${box.label} (its font at line-height ${strut.lineHeight}px) reaches within ${number(spare)}px of ${kid.box.label}'s edges around its baseline (${number(roomAbove)}px to spare above, ${number(roomBelow)}px below): the line may be taller than the box, by amounts browsers round differently`);
+      // (For a line of several boxes, inlineRow: where the baseline is from the box's top edge is top plus the text's
+      // own ascent and half-leading, the same for every box whose text has the same font; an inline-block's baseline is
+      // its last line's, so its text must be on one line.)
+      if (detail) {
+        if (display === 'inline-block' && !oneLine(text.contract)) reject(`its baseline is its last line's, and ${text.label} may wrap: next to other boxes on its line that is not modeled (give its text a one-line contract)`);
+        Object.assign(detail, { top, font: JSON.stringify([font.family, font.size, font.lineHeight, font.weight ?? 400, font.style ?? 'normal', metrics.ascent, metrics.descent]) });
+      }
       return null;
     } catch (error) { if (error.$lone) return error.message; throw error; }
+  }
+  // #57: a block container whose children are all inline-level boxes (inline-block or inline-flex, in flow, with no
+  // whitespace between them in the markup, or a font-size of 0) lays them out on one line: side by side from the line's
+  // start, each at its shrink-to-fit width (its max-content width where the line holds them all), moved together by
+  // text-align center, right or end. That is a flex row of items that neither grow nor shrink, justified as the
+  // line is aligned. On their common baseline, each box is placed as loneInlineLevel admits it alone (the strut fits
+  // inside it with room to spare, so the line is as tall as its boxes), and where all their baseline texts share one
+  // font, a box sits lower than the one whose text starts lowest by the difference of the two: a margin-top on the
+  // flex item, its top edge then on the line's top. Where the boxes do not all fit on the line (they would wrap), and
+  // anything loneInlineLevel does not admit, stays Unknown.
+  // Returns the flex style to lay the container out with, or null where the children are not such boxes (the block
+  // flow below then reports what it does not model, as before).
+  const atomicInline = st => ['inline-block', 'inline-flex', 'inline-grid'].includes(String(st.$inlineDisplay)) && st.$inlineLevel && st.position === 'static' && st.float === 'none' && !st.$fixed;
+  function inlineRow(box, style, region, ancestors) {
+    const kids = box.children ?? [];
+    if (style.display !== 'block' || box.text || box.pseudo || (box.inline ?? []).length || kids.length < 2) return null;
+    if (box.whitespace && !['0', '0px'].includes(String(style['font-size']))) return null;
+    if (!['normal', 'start', 'flex-start', 'stretch'].includes(String(style['align-content'] ?? 'normal'))) return null;
+    const items = [];
+    for (const kid of kids) {
+      // (The first child decides cheaply whether to look further: most block containers hold block-level boxes.)
+      const list = styles(kid, region, ancestors, style, false);
+      if (!list.every(c => atomicInline(c.style)) || new Set(list.map(c => JSON.stringify(c.style))).size !== 1) return null;
+      items.push({ box: kid, style: list[0].style });
+    }
+    const unknown = (item, why) => Object.assign(new Error(`${item.box.label} is inline-level inside the block container ${box.label}, on one line with ${items.length - 1} other box${items.length > 2 ? 'es' : ''}: ${why}`), { code: 'U_LAYOUT_INLINE', box: item.box, region });
+    const details = items.map(item => {
+      const detail = {}, why = loneInlineLevel(box, style, item, region, ancestors, detail);
+      if (why) throw unknown(item, why);
+      return detail;
+    });
+    const offsets = new Map();
+    if (block) {
+      const font = details[0].font;
+      const other = details.findIndex(d => d.font !== font);
+      if (other >= 0) throw unknown(items[other], `its baseline text is in another font (family, size, line-height or weight) than ${items[0].box.label}'s: where the two baselines meet depends on the browsers' rounding of each font's metrics, which is not modeled`);
+      const lowest = details.map(d => d.top).reduce((a, b) => cmp(a, b) < 0 ? b : a);
+      items.forEach((item, i) => offsets.set(item.box.path, sub(lowest, details[i].top)));
+    }
+    const align = String(style['text-align']);
+    return { ...style, display: 'flex', 'flex-direction': 'row', 'flex-wrap': 'nowrap', 'align-items': 'flex-start', 'align-content': 'normal', 'justify-content': align === 'center' ? 'center' : ['right', 'end'].includes(align) ? 'flex-end' : 'flex-start', 'column-gap': '0px', 'row-gap': '0px', $inlineRow: offsets };
   }
 
   function solve(box, available, region, parents = [], inherited, emit = true) {
@@ -4168,6 +4224,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
               // align-content applies to block containers (measured): center and end move the content; the rest is start.
               // justify-items on a block container aligns its block-level children and shrinks an auto width to fit
               // (measured: justify-items: end puts an empty child at the right edge, 0px wide); that is not modeled.
+              { const row = inlineRow(box, style, bs.region, ancestors); if (row) style = row; }
               if (style.display === 'block' && !box.text && !['normal', 'stretch', 'legacy', 'auto'].includes(String(style['justify-items'] ?? 'normal'))) { alignBrowserDependent(box, 'justify-items', style['justify-items']); throw Object.assign(new Error(`${box.label}: justify-items: ${style['justify-items']} on a block container aligns its children and shrinks them to fit, which is not modeled`), { code: 'U_LAYOUT_CSS', box }); }
               if (style.display === 'block' && !box.text) style = { ...style, display: 'grid', 'grid-template-columns': 'minmax(0,1fr)', 'grid-template-rows': 'none', 'grid-auto-rows': 'auto', 'grid-auto-flow': 'row', 'grid-template-areas': 'none', 'align-content': ['center', 'safe center'].includes(String(style['align-content'])) ? 'center' : ['end', 'flex-end'].includes(String(style['align-content'])) ? 'end' : 'start', 'justify-content': 'normal', 'align-items': 'normal', 'justify-items': 'normal', 'row-gap': 'normal', 'column-gap': 'normal', $blockFlow: true };
               if (!['grid', 'flex'].includes(style.display)) { issue('E_LAYOUT_CONTAINER', 'Layout containers must use grid or the flex subset', box, bs.region); continue; }
@@ -4196,6 +4253,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                           layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: child.label, path: child.path, properties: autos, css: autos.filter(key => c.style.$sources?.[key]).map(key => ({ property: key, file: c.style.$sources[key].file, line: c.style.$sources[key].line, selector: c.style.$sources[key].selector })),
                             message: `${child.label}: ${autos.join(' and ')}: auto ${autos.length === 1 ? 'is' : 'are'} 0 in block flow (its parent ${box.label} is display: block), so it is not centred or pushed down vertically. Make the parent display: flex (or grid) for auto margins to take the free space` });
                       }
+                    }
+                    // An inline row's boxes (inlineRow): flex items that keep their size, lowered to the common baseline.
+                    if (style.$inlineRow) {
+                      if (!atomicInline(c.style)) throw Object.assign(new Error(`${child.label} is inline-level inside the block container ${box.label}: its line layout is not modeled`), { code: 'U_LAYOUT_INLINE', box: child, region: c.region });
+                      const lower = style.$inlineRow.get(child.path);
+                      c = { ...c, style: { ...c.style, $inlineLevel: false, $inlineRowItem: true, 'flex-grow': '0', 'flex-shrink': '0', 'flex-basis': 'auto', 'align-self': 'auto', order: '0', ...(lower && cmp(lower, zero) ? { 'margin-top': `${lengthText(lower)}px` } : {}) } };
                     }
                     if (c.style.display !== 'contents') return [{ region: c.region, children: [...s.children, { box: child, style: c.style, inherited: inheritedStyle }] }];
                     if (child.text || child.contract || child.targets?.length) throw new Error('display: contents with text, contracts or noshift targets needs anonymous or absent boxes');
@@ -4236,6 +4299,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                 const summary = box.tag === 'details' ? box.children.find(child => child.tag === 'summary') : null;
                 for (const child of box.children) if (child !== rendered?.box && !(box.tag === 'details' && box.detailsOpen === false && child !== summary)) visit(child, style);
                 if (!box.pseudo) pseudo('after');
+                if (style.$inlineRow) for (const state of states) for (const child of state.children) if (child.box.pseudo) throw Object.assign(new Error(`${child.box.label} is generated on the line of ${box.label}'s inline-level boxes: that line layout is not modeled`), { code: 'U_LAYOUT_INLINE', box, region: state.region });
                 // order: items are laid out (and painted) in order-modified document order, a stable sort by order. Modeled
                 // where in-flow items cannot overlap (so paint order does not matter): flex items, and grid items that are
                 // all auto-placed; with a transform or relative offsets on a reordered item it stays Unknown. Tab order
