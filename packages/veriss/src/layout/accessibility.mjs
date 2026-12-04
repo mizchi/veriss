@@ -57,6 +57,7 @@
 //                      (Windows high contrast) replace the background and drop the shadow, so the control loses its shape
 //   meta-viewport    → E_A11Y_META_VIEWPORT     the viewport meta tag disables zoom (user-scalable=no, or maximum-scale below 2) (SC 1.4.4)
 //   touch-zoom       → E_A11Y_TOUCH_ZOOM        touch-action on html or body leaves out pinch-zoom (none, or pan-* only) (SC 1.4.4)
+//   scroll-blocked   → W_A11Y_SCROLL_BLOCKED    a box as wide as the viewport and half its height whose touch-action leaves out vertical panning
 //   page-h1 / region / bypass → W_A11Y_PAGE_H1 / W_A11Y_REGION / W_A11Y_BYPASS  page roots: no rendered h1, text outside landmarks, no skip link before navigation
 //   landmark-top-level / duplicate-landmark → W_A11Y_LANDMARK_TOP_LEVEL / W_A11Y_DUPLICATE_LANDMARK
 //   p-as-heading     → W_A11Y_P_AS_HEADING      a paragraph styled as a heading (bold or larger) before ordinary text
@@ -118,7 +119,7 @@ export const accessibilityRules = ['accessible-name', 'text-contrast', 'occluded
   'empty-heading', 'heading-order', 'nested-interactive', 'duplicate-id', 'aria-reference', 'positive-tabindex', 'multiple-main',
   'scrollable-region-focusable', 'reflow', 'focus-obscured', 'focus-area', 'pointer-disabled', 'small-text', 'target-size', 'image-alt', 'form-label', 'label-for', 'list-structure', 'radio-group', 'landmark-name', 'role-valid', 'interactive-role-focusable', 'link-in-text-block', 'table-headers', 'td-headers', 'fieldset-name', 'label-in-name', 'link-purpose', 'link-text',
   'role-parent', 'role-children', 'role-attr', 'aria-attr', 'aria-value', 'presentation-conflict', 'empty-th', 'redundant-alt', 'title-only', 'input-button-name', 'autocomplete', 'scope',
-  'html-lang', 'lang-valid', 'meta-viewport', 'touch-zoom', 'forced-colors', 'page-h1', 'region', 'bypass', 'landmark-top-level', 'duplicate-landmark', 'p-as-heading', 'orientation', 'focus-visible', 'text-spacing', 'state-contrast', 'frame-title', 'video-caption', 'autoplay-audio', 'hover-only',
+  'html-lang', 'lang-valid', 'meta-viewport', 'touch-zoom', 'scroll-blocked', 'forced-colors', 'page-h1', 'region', 'bypass', 'landmark-top-level', 'duplicate-landmark', 'p-as-heading', 'orientation', 'focus-visible', 'text-spacing', 'state-contrast', 'frame-title', 'video-caption', 'autoplay-audio', 'hover-only',
   'clickable-look', 'list-style-semantics', 'motion', 'blink', 'definition-list', 'accesskeys', 'server-side-image-map', 'aria-hidden-body',
   'color-only-state', 'input-image-alt', 'fragment-target', 'page-main', 'icon-font-name', 'generated-name', 'focus-clipped', 'hidden-overridden', 'state-mismatch', 'focus-transparent', 'error-message', 'modal-background', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'new-window', 'form-submit', 'native-aria-conflict', 'focus-semantics', 'focus-offscreen', 'focus-scrolled-under', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'visual-presentation', 'focus-contrast', 'field-boundary', 'placeholder-contrast', 'checked-indicator', 'focus-clipped-away', 'fragment-under-bar', 'flash', 'text-obscured', 'focus-appearance', 'focus-ring-clipped', 'hidden-control', 'select-indicator', 'live-hidden', 'tabindex-removed', 'contents-focus', 'icon-contrast', 'caret-hidden', 'label-pointer', 'bar-covered', 'bar-transparent', 'autofocus', 'scroll-end-covered', 'scroll-start-unreachable', 'behind-background', 'page-start-unreachable', 'invisible-blocker', 'click-trap'];
 
@@ -127,7 +128,7 @@ export const accessibilityRules = ['accessible-name', 'text-contrast', 'occluded
 // legitimate designs can trip; legacy: rare or obsolete markup. profile 'core' keeps core and dom only.
 const tierLists = {
   core: ['invisible-blocker', 'click-trap', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'page-start-unreachable', 'behind-background', 'scroll-start-unreachable', 'scroll-end-covered', 'bar-transparent', 'bar-covered', 'live-hidden', 'select-indicator', 'hidden-control', 'focus-ring-clipped', 'focus-appearance', 'text-obscured', 'flash', 'fragment-under-bar', 'focus-clipped-away', 'checked-indicator', 'placeholder-contrast', 'field-boundary', 'focus-contrast', 'visual-presentation', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'focus-scrolled-under', 'focus-offscreen', 'text-contrast', 'state-contrast', 'link-in-text-block', 'target-size', 'target-overlap', 'occluded-target', 'reflow', 'focus-obscured', 'focus-clipped', 'focus-transparent', 'focus-visible', 'focus-area', 'hidden-focusable', 'hover-only', 'pointer-disabled', 'scrollable-region-focusable', 'text-spacing', 'accessible-name', 'form-label', 'label-in-name', 'empty-heading', 'empty-th', 'icon-font-name', 'generated-name', 'hidden-overridden', 'state-mismatch', 'modal-background', 'fragment-target', 'orientation', 'multiple-main', 'heading-order'],
-  heuristic: ['color-only-state', 'visual-order', 'p-as-heading', 'link-text', 'link-purpose', 'new-window', 'redundant-alt', 'title-only', 'form-submit', 'clickable-look', 'list-style-semantics', 'small-text', 'region', 'bypass', 'page-h1', 'page-main', 'landmark-name', 'landmark-top-level', 'duplicate-landmark', 'radio-group', 'fieldset-name', 'motion', 'autoplay-audio'],
+  heuristic: ['scroll-blocked', 'color-only-state', 'visual-order', 'p-as-heading', 'link-text', 'link-purpose', 'new-window', 'redundant-alt', 'title-only', 'form-submit', 'clickable-look', 'list-style-semantics', 'small-text', 'region', 'bypass', 'page-h1', 'page-main', 'landmark-name', 'landmark-top-level', 'duplicate-landmark', 'radio-group', 'fieldset-name', 'motion', 'autoplay-audio'],
   legacy: ['blink', 'server-side-image-map', 'accesskeys', 'aria-hidden-body'],
 };
 export const ruleTier = rule => Object.entries(tierLists).find(([, list]) => list.includes(rule))?.[0] ?? 'dom';
@@ -1789,6 +1790,24 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   for (const row of geometry.filter(row => (row.box === root && root.tag === 'html') || (row.box.tag === 'body' && root.children?.includes(row.box)) || (row.box === root && root.tag === 'body'))) {
     const action = String(row.paint?.touchAction ?? 'auto');
     if (action !== 'auto' && action !== 'manipulation' && !/\bpinch-zoom\b/.test(action)) report(findings, 'E_A11Y_TOUCH_ZOOM', 'error', `${row.box.label} has touch-action: ${action}, which disables pinch-zoom for the whole page`, row, row.region, { rule: 'touch-zoom', value: action });
+  }
+  // scroll-blocked (#51): a swipe that starts on a box whose touch-action leaves out vertical panning (none, pan-x,
+  // pinch-zoom) does not scroll the page. A box that spans the viewport's width leaves no room beside it, and at half
+  // the viewport's height or more it takes most swipes. Only on a page taller than the viewport, and only the outermost
+  // such box; a box inside one that clips or scrolls (other than the page) is left out, as what is hit there is
+  // smaller than the box. Measured in Chromium with touch scroll gestures (pointer-events: none lets the swipe through).
+  const blocksPan = row => { const action = String(row.paint?.touchAction ?? 'auto'); return action !== 'auto' && action !== 'manipulation' && !/\bpan-(?:y|up|down)\b/.test(action); };
+  const pageBox = geometry.find(row => row.path === root.path && row.origin && row.block);
+  if (pageBox && root.tag === 'html' && !stillPage && viewportBlock) {
+    for (const row of placed.filter(row => blocksPan(row) && !row.box.pseudo && !['html', 'body'].includes(row.box.tag) && visible(row) && row.paint.pointerEvents !== 'none' && !inertAt(row))) {
+      const above = ancestorRows(row).filter(a => a.path !== root.path && a.box.tag !== 'body');
+          if (above.some(a => blocksPan(a) || a.overflowX !== 'visible' || a.overflowY !== 'visible')) continue;
+          let region = atMost(row.region, row.origin.inline, scalar(0));
+      region = atMost(region, domainWidth, right(row));
+      region = atMost(region, times(viewportBlock, q(1 / 2)), row.block);
+      region = below(region, viewportBlock, bottom(pageBox));
+      if (region) report(warnings, 'W_A11Y_SCROLL_BLOCKED', 'warning', `${row.box.label} has touch-action: ${row.paint.touchAction}, spans the viewport's width and is at least half its height: a swipe that starts on it does not scroll the page. Allow vertical panning (pan-y) or keep touch-action: none to a smaller box`, row, region, { rule: 'scroll-blocked', value: row.paint.touchAction });
+    }
   }
   for (const box of all.filter(b => b.lang && b.lang !== '<dynamic>' && !languageTag.test(b.lang))) report(findings, 'E_A11Y_LANG_VALID', 'error', `${box.label} has lang=${JSON.stringify(box.lang)}, which is not a language tag`, whole(box), domain, { rule: 'lang-valid' });
 
