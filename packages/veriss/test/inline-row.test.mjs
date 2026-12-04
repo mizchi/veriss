@@ -115,3 +115,26 @@ test('content-visibility: auto on a box of the line is Unknown: offscreen its wi
   assert.equal(r.status, 'unknown');
   assert.ok(unknowns(r).some(m => /content-visibility/.test(m)), JSON.stringify(unknowns(r)));
 });
+
+// Found in review (#145).
+test('a box sized by its text breaks near a width the analysis cannot pin down: Unknown there, decided away from it', () => {
+  // Text widths are upper bounds (rounded up to 1/64px; Firefox's are up to 0.053px narrower): within 1/16px per box of
+  // a break, a browser may still fit the next box.
+  const across = run('', buttons, boxes, {min: 100, max: 200, height: {min: 600, max: 900}});
+  assert.equal(across.status, 'unknown');
+  assert.ok(unknowns(across).some(m => /cannot tell whether the next box still fits/.test(m)), JSON.stringify(unknowns(across)));
+  // At one width well below the break: .b on the second line.
+  const below = run('', buttons, boxes, {min: 110, max: 110, height: {min: 600, max: 900}});
+  assert.equal(below.status, 'verified', JSON.stringify(unknowns(below)));
+  assert.deepEqual(rect(below, '.c.b', 110).slice(0, 2), [0, 34]);
+});
+
+test('a box wider than its line that can wrap inside shrinks to the line in the browsers: Unknown', () => {
+  const r = run('', '<div class="c a">Save changes</div><div class="c b">Cancel</div>', {'.a': label('Save changes'), '.b': label('Cancel')}, {min: 90, max: 90, height: {min: 600, max: 900}});
+  assert.equal(r.status, 'unknown');
+  assert.ok(unknowns(r).some(m => /wider than its line/.test(m)), JSON.stringify(unknowns(r)));
+});
+
+test('a max-height on the line\'s block is not laid out as a row', () => {
+  assert.equal(run('.p{max-height:20px}').status, 'unknown');
+});

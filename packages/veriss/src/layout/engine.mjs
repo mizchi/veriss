@@ -1586,7 +1586,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // ---- flex layout (ADR-0011) ----------------------------------------------
   const constantItem = item => ({ ...item, base: scalar(item.base), minimum: scalar(item.minimum), maximum: item.maximum !== undefined ? scalar(item.maximum) : null, innerBase: sub(sub(item.base, item.edges), item.marginMain ?? zero) });
   // Greedy line breaking by outer hypothetical sizes (constants), split by width thresholds.
-  function breakLines(region, available, hypothetical, gap) {
+  // band (an inline row's line breaking): the sizes may be up to band(count) wider than the browsers' (text widths are
+  // upper bounds), so where the next item does not fit by less than that, whether it does is not known: band.fail().
+  function breakLines(region, available, hypothetical, gap, band = null) {
     const n = hypothetical.length, done = [];
     let states = [{ region, start: 0, lines: [] }];
     while (states.length) {
@@ -1602,7 +1604,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           const need = sum(hypothetical.slice(state.start, p.end + 1).map(h => h && typeof h === 'object' && 'b' in h ? h : scalar(h)).reduce(sum, scalar(zero)), scalar(mul(gap, q(p.end - state.start))));
           const split = partition(p.region, diff(available, need), '>=');
           for (const r of split.yes) pending.push({ region: r, end: p.end + 1 });
-          for (const r of split.no) next.push({ region: r, start: p.end, lines: [...state.lines, line] });
+          for (const r of split.no) {
+            if (band && cmp(band.width(state.start, p.end + 1), zero) > 0 && partition(r, diff(available, diff(need, scalar(band.width(state.start, p.end + 1)))), '>=').yes.length) band.fail(r);
+            next.push({ region: r, start: p.end, lines: [...state.lines, line] });
+          }
         }
       }
       states = bounded(next);
@@ -1874,14 +1879,25 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // Lines break by the hypothetical main sizes: the base clamped by the maximum, then the minimum (§9.3, §9.7;
         // measured: a 180px item with max-width: 20px takes 20px of its line).
         const hypothetical = wrap ? items.map((item, i) => item.baseBelowMinimum ? item.minimum : model[i].item.percentBasis !== undefined ? (item.baseAboveMaximum ? maximumConstant(item.maximum, item.minimum) : item.base) : maximumConstant(item.maximum && constantLess(item.maximum, item.base) ? item.maximum : item.base, item.minimum).b) : items.map(item => item.base);
-        const sets = wrap ? breakLines(part.region, contentInline, hypothetical, mainGap) : [{ region: part.region, lines: model.length ? [model.map((_, i) => i)] : [] }];
+        // (An inline row: up to 1/16px of slack per box sized by its content, over the 1/64px the text widths are rounded
+        // up by and Firefox's narrower text, measured up to 0.053px; a box of px width is exact.)
+        const contentSized = i => !/^\d+(?:\.\d+)?px$/.test(String(model[i].child.style['inline-size']));
+        const band = style.$inlineRow ? { width: (from, to) => mul(q([...Array(to - from).keys()].filter(k => contentSized(from + k)).length), q('0.0625')), fail: r => { throw Object.assign(new Error(`${box.label}'s inline-level boxes break onto a new line near a width where their measured sizes cannot tell whether the next box still fits (within 1/16px per box): that line break is not known`), { code: 'U_LAYOUT_INLINE', box, region: r }); } } : null;
+        const sets = wrap ? breakLines(part.region, contentInline, hypothetical, mainGap, band) : [{ region: part.region, lines: model.length ? [model.map((_, i) => i)] : [] }];
         for (const set of sets) {
           let combos = [{ region: set.region, lines: [] }];
           for (const indices of set.lines) combos = bounded(combos.flatMap(c => resolveFlexLine(c.region, contentInline, indices.map(i => items[i]), gaps(mainGap, indices.length))
             .flatMap(r => inlineRowFits(r))
             // (A box wider than the line, alone on it, starts at the line's start whatever text-align says: CSS Text 3
             // §6.1, measured; flex would center it unsafely.)
-            .flatMap(r => style.$inlineRow && wrap ? (() => { const split = partition(r.region, r.free, '>='); return [...split.yes.map(region => ({ ...r, region, justify: style['justify-content'] })), ...split.no.map(region => ({ ...r, region, justify: 'flex-start' }))]; })() : [{ ...r, justify: style['justify-content'] }])
+            .flatMap(r => style.$inlineRow && wrap ? (() => {
+              const split = partition(r.region, r.free, '>=');
+              // A box wider than the line is shrink-to-fit there: min(max-content, max(min-content, the line)). Only a
+              // box of px width keeps its width; any other may be narrower in the browsers: Unknown.
+              const fixed = indices.every(i => /^\d+(?:\.\d+)?px$/.test(String(model[i].child.style['inline-size'])));
+              if (split.no.length && !fixed) throw Object.assign(new Error(`${box.label}: one of its inline-level boxes is wider than its line, where it shrinks to fit the line if its content can wrap; that width is not modeled (give it a px width)`), { code: 'U_LAYOUT_INLINE', box, region: split.no[0] });
+              return [...split.yes.map(region => ({ ...r, region, justify: style['justify-content'] })), ...split.no.map(region => ({ ...r, region, justify: 'flex-start' }))];
+            })() : [{ ...r, justify: style['justify-content'] }])
             .flatMap(r => mainStarts(r.region, r.values, r.free, indices.map(i => items[i]), mainGap, main, r.justify)
               .map(m => ({ region: m.region, lines: [...c.lines, { indices, values: r.values, starts: m.starts }] })))));
           for (const combo of combos) {
@@ -3807,6 +3823,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // widens it (Chromium and Firefox add it to the collapsed space).
     if (box.whitespace && (!['0', '0px'].includes(String(style['font-size'])) || !['normal', '0', '0px'].includes(String(style['letter-spacing'] ?? 'normal')))) return null;
     if (!['normal', 'start', 'flex-start', 'stretch'].includes(String(style['align-content'] ?? 'normal'))) return null;
+    // (A max-height or min-height clamps a flex container in a way that is not modeled: left to the block flow.)
+    if (String(style['max-block-size'] ?? 'none') !== 'none' || !['auto', '0', '0px'].includes(String(style['min-block-size'] ?? 'auto'))) return null;
     const items = [];
     for (const kid of kids) {
       // (The first child decides cheaply whether to look further: most block containers hold block-level boxes.)

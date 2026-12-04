@@ -849,7 +849,10 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   行に収まらないところでは折り返す: atomic inline の間には空白がなくても改行の機会があり(CSS Text 3 §5.1)、箱は margin box
   (行末の margin も)が前の箱の後に収まらなければ次の行へ行く。flex-wrap が item の外側の大きさで行を分けるのと同じ。各行は
   text-align で寄り、行の間は空かない(align-content: flex-start)。行より広い箱は行頭に置く(flex は中央寄せではみ出すので、
-  その行だけ flex-start)。3 ブラウザーで一致を測った。`white-space: nowrap` で行に収まらない範囲と、baseline の高さが箱ごとに
+  その行だけ flex-start)。3 ブラウザーで一致を測った。テキストで幅の決まる箱の幅は上限(1/64px に切り上げ、Firefox は
+  最大 0.053px 狭い)なので、次の箱が入らないと判定した所から箱ごとに 1/16px の帯の中は、ブラウザーでは入りうる: Unknown
+  (幅の範囲が改行の境目をまたぐと、その範囲は Unknown になる。px の幅の箱は帯を持たない)。行より広い箱は、中で折り返せると
+  行の幅まで縮む(shrink-to-fit)ので、px の幅でない限り Unknown。max-height / min-height のある block は行として組まない。`white-space: nowrap` で行に収まらない範囲と、baseline の高さが箱ごとに
   違う形の折り返し(どの箱が同じ行に入るかで下げる量が変わる)、フォントの違う baseline、`display: inline` の箱、箱の間の空白、生成内容、I22 が認めないものは Unknown
   のまま。単体 `packages/veriss/test/inline-row.test.mjs`、e2e `e2e/layout-inline-row.spec.mjs`(3 ブラウザーで 320〜800px の
   矩形を照合。異なる padding・border で baseline に揃う形、inline-flex の固定の高さ、inline-block と inline-flex の混在)。
