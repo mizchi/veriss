@@ -2696,3 +2696,46 @@ test('fixed covers and scrolling: the offsets where a transparent fixed box take
   await page.mouse.move(100, 100); await page.mouse.wheel(0, 300); await page.waitForTimeout(300);
   expect(await page.evaluate(() => { const r = document.querySelector('.l').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className; }), 'wrapped: scrolled free').toBe('l');
 });
+
+test('scroll-blocked: where the static rule warns, touch swipes across the box do not scroll the page in Chromium', async ({browser}) => {
+  // #51, the CSS form. Swipes start at the left, middle and right of the box's middle row; the warning claims a box as
+  // wide as the viewport and at least half its height on which none of them scrolls the page.
+  test.skip(test.info().project.name !== 'chromium', 'touch scroll gestures through the Chrome DevTools Protocol (Chromium only)');
+  test.setTimeout(120_000);
+  const context = await browser.newContext({viewport: {width: 400, height: 600}, hasTouch: true, isMobile: true});
+  const page = await context.newPage(), cdp = await context.newCDPSession(page);
+  const base = 'html{color:#000;background:#fff}body{margin:0}main{display:block}.f{display:block;height:3000px}';
+  const cases = [
+    ['height:400px;touch-action:none', true], ['height:400px;touch-action:pan-x', true], ['height:400px;touch-action:pinch-zoom', true],
+    ['position:fixed;inset:0;touch-action:none', true],
+    ['height:400px;touch-action:pan-y', false], ['height:400px;touch-action:pan-down', false], ['height:400px;touch-action:manipulation', false],
+    ['height:400px;touch-action:none;pointer-events:none', false], ['width:200px;height:400px;touch-action:none', false], ['height:200px;touch-action:none', false],
+  ];
+  for (const [box, warn] of cases) {
+    const css = `${base}.b{display:block;${box}}`, html = '<main><div class="b"></div><div class="f"></div></main>';
+    const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, accessibility: true,
+      scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], viewport: {min: 400, max: 400, height: {min: 600, max: 600}}});
+    expect(report.status, report.diagnostics.map(d => d.message).join(' | ')).not.toBe('unknown');
+    const warned = report.accessibility.warnings.some(w => w.code === 'W_A11Y_SCROLL_BLOCKED');
+    expect(warned, box).toBe(warn);
+    await page.setContent(`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><style>${css}</style></head><body>${html}</body></html>`);
+    const rect = await page.evaluate(() => { scrollTo(0, 0); const r = document.querySelector('.b').getBoundingClientRect(); return {top: r.top, height: r.height}; });
+    const y = Math.round(rect.top + Math.min(rect.height, 600 - rect.top) / 2);
+    const scrolled = [];
+    for (const x of [20, 200, 380]) {
+      await page.evaluate(() => scrollTo(0, 0));
+      // The touch-action regions reach the compositor a frame or two after a change.
+      await page.waitForTimeout(300);
+      // A finger moved up by 200px in 20px steps (Input.synthesizeScrollGesture's touch does not scroll in headless
+      // Chromium on Linux, touch events do).
+      await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
+      for (let dy = 20; dy <= 200; dy += 20) await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x, y: Math.max(1, y - dy)}]});
+      await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+      await page.waitForTimeout(300);
+      scrolled.push(await page.evaluate(() => scrollY > 0));
+    }
+    const blockedEverywhere = scrolled.every(s => !s) && rect.height >= 300;
+    expect(blockedEverywhere, `${box}: scrolled at x=20/200/380: ${scrolled.join('/')}, height ${rect.height}`).toBe(warned);
+  }
+  await context.close();
+});
