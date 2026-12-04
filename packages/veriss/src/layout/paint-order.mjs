@@ -35,7 +35,11 @@ export const opaqueBackground = row => { const c = parseColor(row.paint.backgrou
  * tree-order rules apply.
  */
 export function paintOrder(everything) {
-  const rowAt = path => everything.find(g => g.path === path);
+  // Rows by path (the first row of a path, as a scan would find it). The rows are complete when the judges ask: layout
+  // has pushed every geometry row by then. A lookup for each ancestor of each compared pair made a scan O(N³) (#12).
+  const byPath = new Map();
+  for (const g of everything) if (!byPath.has(g.path)) byPath.set(g.path, g);
+  const rowAt = path => byPath.get(path);
   // The nearest positioned ancestor-or-self (its path), or null.
   const layer = row => { for (let p = row.path; p; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') return p; } return null; };
   const contexts = row => { const out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsContext(r)) out.unshift(r); } return out; };
