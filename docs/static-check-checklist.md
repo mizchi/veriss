@@ -827,7 +827,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   なる(HTML だけでは見分けられないので、印は直列化器が付ける)。知らない値(`data-veriss-omitted="..."`)も、何かを省いたことは
   分かるので同じく Unknown にする。表示しない部分木の中の host は Unknown にしない。ほかの adapter の Unknown と同じく、host 自身が
   `display: none` でも、スタイルを計算した時点で Unknown になる。単体 `packages/veriss/test/omitted-shadow-root.test.mjs`。
-  残り: 宣言的 shadow DOM(`<template shadowrootmode>`)の箱を配置して描画と hit-test に入れること、`:host`・`::slotted`・`::part`。
+  宣言的 shadow DOM(`<template shadowrootmode="open|closed">`)は、shadow root を持てる要素(div・span・section など、
+  `-` を含むカスタム要素)の子にあれば、その要素の shadow root として読む(`packages/veriss/src/shadow-tree.mjs`)。描くのは flat tree で、
+  host の子の代わりに shadow root の子を置き、各 `<slot>`(UA の `display: contents`)に、割り当てられた host の子
+  (同じ名前の、木の順で最初の slot。テキストは名前のない slot)を置き、何も割り当てられない slot は自分の中身を描く。どの slot にも
+  入らない host の子は描かない。shadow tree の中の `<style>` はその木だけに当たり、文書の css はその木に届かない(継承は届く)。
+  `:host`・`:host(<compound>)` は中から host を選び、文書の規則には通常の宣言で負け、`!important` では勝つ(CSS Cascade 5 §6.1
+  の context)。組み合わせ子・構造擬似クラス・`:has()` は DOM 自身の木でたどる(slot に入った要素の親は host)。描かれない host の
+  子を数える必要があるときは Unknown。これで shadow root の中の覆う層が重なりの検査に入る。`::slotted()`・`::part()`・
+  `:host-context()`、`shadowrootdelegatesfocus`、shadow tree から読み込むスタイルシートは Unknown のまま。ID 参照(`for`・
+  `aria-labelledby` など)は木ごとに分けていない。単体 `packages/veriss/test/shadow-dom.test.mjs`、e2e
+  `e2e/layout-shadow-dom.spec.mjs`(3 ブラウザーで、箱の矩形と、elementFromPoint で見た覆われ方を照合)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
