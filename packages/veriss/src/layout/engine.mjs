@@ -603,11 +603,34 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const width = +(borderBox ? content + inlineEdges : content).toFixed(6);
     return { ...style, 'inline-size': `${width}px` };
   }
+  // The rules a box can match, in source order: a selector whose subject compound names an id, a class or a tag is
+  // found under that key; any other (universal, attribute, :is(), a style attribute's path) is tried on every box.
+  // Matching every rule on every call made the work rules × boxes, and with a class per node the rules grow with the
+  // boxes (#56). Built on first use, after the style attribute and keyframe rules are added; rebuilt if rules grow.
+  let ruleIndex = null;
+  const ruleCandidates = (box, bodyBox) => {
+    if (ruleIndex?.size !== rules.length) {
+      const keyed = new Map(), add = (key, i) => { let list = keyed.get(key); if (!list) keyed.set(key, list = []); if (list.at(-1) !== i) list.push(i); };
+      rules.forEach((rule, i) => {
+        for (const selector of rule.selectors ?? []) {
+          const parts = selector.parts ?? [];
+          const id = parts.find(part => part.kind === 'id'), cls = parts.find(part => part.kind === 'class'), tag = parts.find(part => part.kind === 'tag' && part.value !== '*');
+          add(id ? `#${id.value}` : cls ? `.${cls.value}` : tag ? `<${tag.value}` : '*', i);
+        }
+      });
+      ruleIndex = { size: rules.length, keyed };
+    }
+    const keys = element => element ? [`#${element.id}`, ...(element.classes ?? []).map(c => `.${c}`), `<${element.tag}`] : [];
+    const found = new Set(ruleIndex.keyed.get('*'));
+    for (const key of [...keys(box), ...keys(bodyBox)]) for (const i of ruleIndex.keyed.get(key) ?? []) found.add(i);
+    return [...found].sort((a, b) => a - b).map(i => rules[i]);
+  };
   function styles(box, region, ancestors, inherited, emit, gridItem = true, state) {
     // What the input could not model on this box (an element with no size adapter, an attribute that renders here,
     // text mixed with elements): Unknown where the layout reaches it.
     if (box.$unknowns?.length && !readingStyles) { const u = box.$unknowns[0]; throw Object.assign(new Error(u.message), { code: u.code, box }); }
-    spend(rules.length + 1);
+    const candidates = ruleCandidates(box, box.documentRoot ? (box.children ?? []).find(child => child.tag === 'body') : null);
+    spend(candidates.length + 1);
     if (preferences.length) state = new Set([...(state ?? []), ...preferences]);
     if (box.pseudo) state = new Set([...(state ?? []), `::${box.pseudo}`]);
     // The focused re-layout: the one focused box (focus-at:<path>) has :focus/:focus-visible, its ancestors :focus-within.
@@ -620,7 +643,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (box.nativeStates?.checked && !state?.has('unchecked')) state = new Set([...(state ?? []), 'checked']);
     // (For the viewport, body's ::-webkit-scrollbar rules too: Chromium draws the page scrollbar from them; computeStyle.)
     const bodyBox = box.documentRoot ? (box.children ?? []).find(child => child.tag === 'body') : null;
-    const relevant = rules.filter(rule => rule.selectors.some(selector => matches(selector, box, state) || (bodyBox && rule.webkitScrollbar && matches(selector, bodyBox, state))));
+    const relevant = candidates.filter(rule => rule.selectors.some(selector => matches(selector, box, state) || (bodyBox && rule.webkitScrollbar && matches(selector, bodyBox, state))));
     const contexts = new Map();
     for (const rule of relevant) for (const condition of rule.contexts) if (!contexts.has(condition)) contexts.set(condition, context(condition, ancestors));
     // An img in a picture: the first earlier source with a srcset whose media matches (and whose type Chromium
