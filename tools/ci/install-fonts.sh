@@ -6,23 +6,28 @@
 set -euo pipefail
 # On a runner as a user with sudo; in the Playwright container (e2e, eval) as root, where there is no sudo.
 sudo=$(command -v sudo || true)
-# The runner's apt mirror (azure.archive.ubuntu.com) is sometimes unreachable or serves a suite without its Release file
-# (exit 100). Then retry with the main archive, and with another mirror after that.
-apt_update() {
-  $sudo apt-get update -q && return 0
-  for mirror in http://archive.ubuntu.com/ubuntu/ http://ftp.jaist.ac.jp/pub/Linux/ubuntu/; do
-    echo "apt-get update failed; retrying with $mirror" >&2
-    for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
-      if [ -f "$f" ]; then $sudo sed -i -E "s#https?://[^ /]*(archive|security)\.ubuntu\.com/ubuntu/?|https?://ftp\.jaist\.ac\.jp/pub/Linux/ubuntu/?#$mirror#g" "$f"; fi
-    done
-    $sudo apt-get update -q && return 0
-  done
-  return 1
-}
-apt_update
 # curl and fontconfig are on the runner, not in the container.
-$sudo apt-get install -y -q --no-install-recommends curl ca-certificates fontconfig fonts-crosextra-caladea fonts-crosextra-carlito fonts-jetbrains-mono \
-  fonts-dejavu-core fonts-liberation fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf fonts-unifont fonts-opensymbol
+packages=(curl ca-certificates fontconfig fonts-crosextra-caladea fonts-crosextra-carlito fonts-jetbrains-mono
+  fonts-dejavu-core fonts-liberation fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf fonts-unifont fonts-opensymbol)
+apt_install() { $sudo apt-get update -q && $sudo apt-get install -y -q --no-install-recommends "${packages[@]}"; }
+# The runner's apt mirror (azure.archive.ubuntu.com) is sometimes unreachable or serves a suite without its Release file.
+# apt-get update only warns when it cannot reach a mirror (then install finds no candidate), and the packages
+# themselves may fail to download: so update and install together, and on failure retry both with the main archive,
+# and with another mirror after that.
+use_mirror() {
+  for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+    if [ -f "$f" ]; then $sudo sed -i -E "s#https?://[^ /]*(archive|security)\.ubuntu\.com/ubuntu/?|https?://ftp\.jaist\.ac\.jp/pub/Linux/ubuntu/?#$1#g" "$f"; fi
+  done
+}
+installed=
+if apt_install; then installed=1; else
+  for mirror in http://archive.ubuntu.com/ubuntu/ http://ftp.jaist.ac.jp/pub/Linux/ubuntu/; do
+    echo "apt failed; retrying with $mirror" >&2
+    use_mirror "$mirror"
+    if apt_install; then installed=1; break; fi
+  done
+fi
+[ -n "$installed" ] || { echo "apt failed on every mirror" >&2; exit 1; }
 deb=$(mktemp -d)/fonts-inter.deb
 inter_path=pool/universe/f/fonts-inter/fonts-inter_4.0+ds-1_all.deb
 fetch_inter() {
