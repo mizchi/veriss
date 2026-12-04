@@ -570,6 +570,12 @@
   `E_A11Y_OCCLUDED` の文言に「スクロールでは抜けられない」と書く。あわせて、html の hidden / clip は viewport に移るので fixed の箱を
   閉じ込めない(以前は Unknown)。body の hidden / clip(html が visible のとき、または html も hidden のとき)は解析が Unknown のまま。
   e2e `fixed covers and scrolling` で 3 ブラウザー
+- [x] **H23. frame の中身の要約**(`frames` option、`E_A11Y_DEAD_FRAME`、`E_A11Y_CLICK_TRAP`)(#50): frame の中身は入力にないので、
+  開いた広告と閉じた(空の)広告を区別できず、どちらも `U_A11Y_CLICK_TRAP` だった。呼び出し側が frame の文書を別に解析した要約
+  (`{selector, paintsContent, contentBlockSize?, controls, dismiss}`)を渡すと、閉じる部品のない frame の層は trap(error)、ある frame は出口になる。
+  中身が描かない frame がページのリンクに重なれば、frame に `E_A11Y_DEAD_FRAME`。e2e `layout-frame-summaries` で 3 ブラウザー: 中身を高さ 0 に
+  畳んだ frame の下のリンクは画素が frame のない場合と同じで `elementFromPoint` は frame を返す。閉じるボタンが `display: none` の広告の層は
+  リンクのクリックを取る。要約はブラウザーで frame の文書から作り(overflow で切られる部分を除く)、それを渡した解析と照合する
 - 未対応(Unknown のまま): `<dialog open>`・`showModal()`・`popover` の top layer と `::backdrop`、
   `onclick` などのイベント属性(クリックできることは DOM に出ないので、利用者が `role="button"` などで示す)。flex アイテムの中の、文字の幅で決まる flex アイテム
 
