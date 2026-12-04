@@ -5,7 +5,7 @@ export const boxTags = new Set('canvas template datalist dialog details summary 
 // Form controls and images have UA intrinsic sizes and padding: checked only with resets and explicit sizes.
 export const controlTags = new Set(['button', 'input', 'select', 'textarea']), replacedTags = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
-const supportedOptions = new Set(['hinge', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts']);
+const supportedOptions = new Set(['hinge', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners']);
 export const supportedContract = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns']);
 function finiteSize(value, name) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
@@ -35,6 +35,13 @@ export function validateOptions(options) {
   // safeArea: the device's safe-area insets in px ({top, right, bottom, left}), used by env(safe-area-inset-*) when the
   // page declares viewport-fit=cover.
   if (options.safeArea !== undefined && (!options.safeArea || typeof options.safeArea !== 'object' || Object.keys(options.safeArea).some(k => !['top', 'right', 'bottom', 'left'].includes(k)) || Object.values(options.safeArea).some(v => !Number.isInteger(v) || v < 0 || v > 200))) throw new Error('Invalid safeArea option: {top, right, bottom, left} in whole px (0 to 200)');
+  // listeners (#51): the touchstart / touchmove / wheel listeners on a document root (window, document, html, body) of
+  // the page or of a frame (frame: a simple selector of the iframe), as a capture step reads them
+  // (DOMDebugger.getEventListeners); prevents: the capture step saw the handler cancel a synthetic event.
+  if (options.listeners !== undefined && (!Array.isArray(options.listeners) || options.listeners.length > 256 || options.listeners.some(l => !l || typeof l !== 'object'
+    || Object.keys(l).some(k => !['frame', 'target', 'type', 'passive', 'prevents'].includes(k)) || !['window', 'document', 'html', 'body'].includes(l.target)
+    || !['touchstart', 'touchmove', 'wheel'].includes(l.type) || typeof l.passive !== 'boolean' || (l.prevents !== undefined && typeof l.prevents !== 'boolean')
+    || (l.frame !== undefined && (typeof l.frame !== 'string' || !l.frame || l.frame.length > 256 || !simpleSelector.test(l.frame)))))) throw new Error('Invalid listeners option: [{frame?, target: window | document | html | body, type: touchstart | touchmove | wheel, passive, prevents?}]');
   // images: the natural size of static image files by src (read at build time), {src: {width, height}} in pixels.
   if (options.images !== undefined && (!options.images || typeof options.images !== 'object' || Array.isArray(options.images) || Object.keys(options.images).length > 1024
     || Object.values(options.images).some(size => !size || Object.keys(size).some(k => !['width', 'height'].includes(k)) || !Number.isSafeInteger(size.width) || !Number.isSafeInteger(size.height) || size.width <= 0 || size.height <= 0))) throw new Error('Invalid images option: {src: {width, height}} with positive integer pixels');

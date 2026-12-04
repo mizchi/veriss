@@ -163,6 +163,7 @@ export const recommended = {
   E_A11Y_INVISIBLE_BLOCKER: ['error', 'give the box that paints nothing pointer-events: none, or display: none while it shows nothing'],
   E_A11Y_CLICK_SHADOWED: ['error', 'keep the control above the see-through layer (z-index), or give the layer pointer-events: none'],
   E_A11Y_CLICK_TRAP: ['error', 'give the layer a close button that shows and takes focus (a <button> with a name) in or above it, or do not show the layer'],
+  E_A11Y_SCROLL_BLOCKED: ['error', 'register the touch / wheel listener with { passive: true }, or remove it once it is no longer needed'],
   W_A11Y_SCROLL_BLOCKED: ['warning', 'allow vertical panning (touch-action: pan-y), or keep touch-action: none to a smaller box'],
   E_A11Y_LABEL: ['error', 'label the field'],
   E_A11Y_CONTROL_HIDDEN: ['error', 'hide the field visually (opacity: 0 or a clip), not with display: none'],

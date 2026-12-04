@@ -34,6 +34,10 @@ export interface LayoutOptions {
    * file loads; stated in `assumptions`). Default false: an img whose size depends on the attributes' ratio is Unknown.
    */
   trustImageAttributes?: boolean;
+  /** Touch and wheel listeners on a document root of the page or of a frame (frame: a simple selector of the iframe), as a
+   * capture step reads them (CDP DOMDebugger.getEventListeners). A non-passive one may cancel scrolling: W_A11Y_SCROLL_BLOCKED,
+   * or E_A11Y_SCROLL_BLOCKED with prevents: true (the capture step saw the handler cancel a synthetic event). #51 */
+  listeners?: { frame?: string; target: 'window' | 'document' | 'html' | 'body'; type: 'touchstart' | 'touchmove' | 'wheel'; passive: boolean; prevents?: boolean }[];
   /** A dual-screen device's hinge in viewport px: what lies under it is not shown (the hinge-target rule). */
   hinge?: { left: number; top: number; width: number; height: number };
 }
