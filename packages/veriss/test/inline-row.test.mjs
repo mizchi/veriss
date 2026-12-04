@@ -135,6 +135,6 @@ test('a box wider than its line that can wrap inside shrinks to the line in the 
   assert.ok(unknowns(r).some(m => /wider than its line/.test(m)), JSON.stringify(unknowns(r)));
 });
 
-test('a max-height on the line\'s block is not laid out as a row', () => {
+test('a max-height on the line\'s block is not laid out as a row (the flex rewrite would skip its clamping)', () => {
   assert.equal(run('.p{max-height:20px}').status, 'unknown');
 });
