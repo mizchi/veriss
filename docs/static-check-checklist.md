@@ -114,6 +114,7 @@
   幅・outline-width・幅と高さ・scroll-padding など)では、負の結果を 0 にする(CSS Values 4 §10.12)。3 ブラウザーの `getComputedStyle`
   と 19 通りで一致(e2e `layout-calc-px.spec.mjs`)。% や vw・em の項、var()、長さどうしの積、長さと数の和、0 での割り算、有限小数に
   ならない結果(`10px / 3`)は畳まず、今までどおりそれを読む側が判定する。
+
 ## E. 新しい警告のパターン
 
 - [x] **E1. スクロールバーの出現によるシフト**(`W_LAYOUT_SCROLLBAR_SHIFT`): 内容の高さが viewport を超えうるのに
