@@ -101,3 +101,7 @@ test('content-visibility: auto on a box of the line is Unknown: offscreen its wi
   assert.equal(r.status, 'unknown');
   assert.ok(unknowns(r).some(m => /content-visibility/.test(m)), JSON.stringify(unknowns(r)));
 });
+
+test('a max-height on the line\'s block is not laid out as a row (the flex rewrite would skip its clamping)', () => {
+  assert.equal(run('.p{max-height:20px}').status, 'unknown');
+});

@@ -3804,6 +3804,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // widens it (Chromium and Firefox add it to the collapsed space).
     if (box.whitespace && (!['0', '0px'].includes(String(style['font-size'])) || !['normal', '0', '0px'].includes(String(style['letter-spacing'] ?? 'normal')))) return null;
     if (!['normal', 'start', 'flex-start', 'stretch'].includes(String(style['align-content'] ?? 'normal'))) return null;
+    // (A max-height or min-height clamps a flex container in a way that is not modeled: left to the block flow.)
+    if (String(style['max-block-size'] ?? 'none') !== 'none' || !['auto', '0', '0px'].includes(String(style['min-block-size'] ?? 'auto'))) return null;
     const items = [];
     for (const kid of kids) {
       // (The first child decides cheaply whether to look further: most block containers hold block-level boxes.)
