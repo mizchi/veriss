@@ -16,6 +16,7 @@ import postcss from 'postcss';
 import { product, merge, choose, conditionKey, analyzeStates, notCompiled, scopeEscapes, boundary, literalChoicesAgree, lowerNested, relocateSelectorWarnings, relocateFindings } from 'veriss-adapter-core';
 import { loadModule, binding, styledTag, evaluateStyled, evaluateExpression, isUnknownValue, symbolOf, symbolInfo, styledClass, stableClass, TooManyVariants } from './styled-components.mjs';
 import { typeMembers, literalValues, isTextType } from './types.mjs';
+import { propLeak } from './dom-props.mjs';
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
@@ -108,6 +109,19 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   // styled-components: the classes it generates for this component's elements (owned by it; component scope), and the
   // createGlobalStyle components, whose CSS applies to the whole page (an escape from the component).
   const scOwned = new Set(), globalStyles = new Map(), globalEscapes = [];
+  // Props that reach a DOM element without being an attribute there (#26), one per JSX attribute.
+  const propLeaks = new Map();
+  const leakMessage = (tag, key, value, leak, styledName) => {
+    const shown = value === undefined ? '…' : String(value);
+    const what = leak.kind === 'case' ? `React warns "Invalid DOM property \`${key}\`. Did you mean \`${leak.react}\`?"`
+      : leak.kind === 'boolean' ? `React warns "Received \`${value}\` for a non-boolean attribute \`${key}\`" and leaves it out`
+      : leak.kind === 'unrecognized' ? `React warns "React does not recognize the \`${key}\` prop on a DOM element" and ${typeof value === 'boolean' ? 'leaves it out' : `writes ${key}="${shown}" on <${tag}>`}`
+      : `React writes ${key}="${shown}" on <${tag}>, which is not an HTML attribute`;
+    const fix = leak.kind === 'case' ? `write ${leak.react}`
+      : styledName ? `${styledName} passes it on to the DOM (styled-components forwards every prop but transient ones): name it $${key}, or leave it out with .withConfig({ shouldForwardProp })`
+      : leak.kind === 'boolean' ? 'pass a string, or undefined to leave it out' : `remove it, or name it data-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`;
+    return `<${styledName ?? tag} ${key}>: ${what}. ${fix[0].toUpperCase()}${fix.slice(1)}`;
+  };
   for (const stmt of ast.program.body) {
     const decls = stmt.type === 'VariableDeclaration' ? stmt.declarations : stmt.type === 'ExportNamedDeclaration' && stmt.declaration?.type === 'VariableDeclaration' ? stmt.declaration.declarations : [];
     for (const d of decls) {
@@ -347,6 +361,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   function element(node) {
     const name = node.openingElement.name;
     let tag = name.type === 'JSXIdentifier' ? name.name : text(name), baseClasses = [], scLists = null, scExcluded = null;
+    const written = tag;
     const scTag = /^[A-Z]/.test(tag) ? styledTag(sc, tag) : null;
     if (scTag?.kind === 'missing') { unknown('U_REACT_COMPONENT', `child component <${tag}>: ${scTag.message}`); return [{ html: boundary('component', tag), choices: {} }]; }
     if (scTag) {
@@ -383,6 +398,13 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       if (scLists && (key.startsWith('$') || key === 'as' || key === 'forwardedAs')) continue;
       // and the names its shouldForwardProp keeps off the DOM
       if (scExcluded?.has(key)) continue;
+      // a prop that is not an attribute here (React writes it, or warns about it)
+      const leakKey = a.loc ? `${a.loc.start.line}:${a.loc.start.column}:${key}` : null;
+      if (leakKey && !propLeaks.has(leakKey)) {
+        const v = a.value === null ? true : a.value?.type === 'StringLiteral' ? a.value.value : a.value?.type === 'JSXExpressionContainer' && ['StringLiteral', 'NumericLiteral', 'BooleanLiteral'].includes(a.value.expression.type) ? a.value.expression.value : undefined;
+        const leak = propLeak(tag, key, v);
+        if (leak) propLeaks.set(leakKey, { code: 'W_REACT_PROP_LEAK', severity: 'warning', prop: key, kind: leak.kind, tag, ...(scLists ? { component: written } : {}), line: a.loc.start.line, column: a.loc.start.column + 1, message: leakMessage(tag, key, v, leak, scLists ? written : null) });
+      }
       // React writes checked only on <input> and selected only on <option> (a property elsewhere, no attribute)
       if ((key === 'checked' && tag !== 'input') || (key === 'selected' && tag !== 'option')) continue;
       if (/^on[A-Z]/.test(key) || ['key', 'ref', 'children', 'dangerouslySetInnerHTML'].includes(key)) { if (key === 'dangerouslySetInnerHTML') unknown('U_REACT_HTML', 'dangerouslySetInnerHTML inserts markup that is not known statically'); continue; }
@@ -592,7 +614,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   if (ignoredDynamics.size && !inject) assumptions.add(`dynamic values ignored by options.dynamicValues (${[...ignoredDynamics].sort().join(', ')}): their declarations are left out and not checked`);
   const used = new Set([...css.matchAll(/-veriss-dynamic\((\d+)\)/g)].map(m => Number(m[1])));
   for (const [selector, line] of [...linariaLines]) { const plain = selector.replace(/:global\(([^()]*)\)/g, '$1'); if (!linariaLines.has(plain)) linariaLines.set(plain, line); }
-  return { states, css, unknowns, assumptions: [...assumptions], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}) };
+  return { states, css, unknowns, assumptions: [...assumptions], propLeaks: [...propLeaks.values()], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}) };
 }
 
 /**
@@ -642,6 +664,8 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
     const d = id !== undefined && id !== false && byId.get(Number(id));
     return d ? { ...f, component: d.component, css: { file: d.file, line: d.line }, message: `${d.message}; it wins the cascade on ${f.box}, so the layout depends on it: declare its values as dynamicValues['${d.key}']` } : f;
   });
+  // Props that leak to the DOM: at the JSX attribute, in every state (the attribute is the source's, whatever renders).
+  for (const leak of expanded.propLeaks ?? []) report.findings.push({ ...leak, box: `<${leak.component ?? leak.tag}>`, states: expanded.states.map(st => st.choices) });
   if (expanded.dynamics.length) report.coverage = { ...report.coverage, assumptions: [...(report.coverage?.assumptions ?? []), `${expanded.dynamics.length} dynamic value(s) undeclared: checked only where a higher-ranked declaration beats them`] };
   return report;
 }
