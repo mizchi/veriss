@@ -35,7 +35,7 @@ test('a cover whose inset() still reaches the target covers it there', () => {
 });
 
 test('what the inset does not model stays Unknown', () => {
-  for (const clip of ['inset(0 0 0 60% round 4px)', 'inset(-10px 0 0 0)', 'inset(0 0 0 60%) content-box', 'polygon(0 0, 100% 0, 100% 50%, 0 50%)']) {
+  for (const clip of ['inset(0 0 0 60% round 4px)', 'inset(-10px 0 0 0)', 'inset(0 0 0 60%) content-box', 'polygon(0 0, 100% 0, 0 100%)']) {
     const r = card(`.layer{clip-path:${clip}}`);
     assert.deepEqual(codes(r, 'E_A11Y_OCCLUDED'), [], clip);
     assert.ok(codes(r, 'U_A11Y_CLIPPED').length > 0, clip);
