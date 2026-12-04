@@ -37,7 +37,7 @@ test('a clip-path the browser drops (not a shape, a box or url()) stays Unknown 
 test('a box a partial clip-path clips does not certainly cover what is under it: U_A11Y_CLIPPED, not E_A11Y_OCCLUDED', () => {
   const covered = panel('', {accessibility: true});
   assert.deepEqual(codes(covered, 'E_A11Y_OCCLUDED').map(d => d.box), ['.b']);
-  const clipped = panel('.layer{clip-path:polygon(0 0, 0 100%, 10% 100%, 10% 0)}', {accessibility: true});
+  const clipped = panel('.layer{clip-path:polygon(0 0, 0 100%, 10% 100%)}', {accessibility: true});
   assert.deepEqual(codes(clipped, 'E_A11Y_OCCLUDED'), []);
   // Each cover finding (occluded, focus obscured, the click trap of the layer) is Unknown instead, naming the clip.
   assert.deepEqual(codes(clipped, 'U_A11Y_CLIPPED').map(d => [d.was, d.box]).sort(), [['E_A11Y_CLICK_TRAP', '.layer'], ['E_A11Y_FOCUS_OBSCURED', '.b'], ['E_A11Y_OCCLUDED', '.b']]);

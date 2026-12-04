@@ -430,12 +430,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     return out;
   };
   const occlusionRows = everything.map(located).filter(Boolean);
-  // clip-path: inset() on a cover (#49): the box paints and takes the pointer only inside the inset rectangle, so as a
-  // cover it is that rectangle (where the insets leave nothing, it covers nothing). Lengths in px or % of the border
-  // box, not negative, without round, on an untransformed box; anything else returns the row as it is, and its findings
-  // stay Unknown (U_A11Y_CLIPPED below). Its descendants are clipped too, which is not modeled.
+  // clip-path on a cover (#49): the box paints and takes the pointer only inside its clip shape, so as a cover it is
+  // that shape: inset() (a rectangle; where the insets leave nothing, it covers nothing) or a rectilinear polygon()
+  // (every edge horizontal or vertical: a union of rectangles). Lengths in px or % of the border box (calc() of the two
+  // for polygon points), on an untransformed box; anything else is not modeled: the row stays as it is, and its
+  // findings stay Unknown (U_A11Y_CLIPPED below). Its descendants are clipped too, which is not modeled.
+  const transformed = row => [row.paint.transform, row.paint.translate, row.paint.scale, row.paint.rotate].some(v => v && v !== 'none');
   const insetOf = row => {
-    if (!row.paint?.clip || row.paint.transform && row.paint.transform !== 'none' || row.paint.translate && row.paint.translate !== 'none' || row.paint.scale && row.paint.scale !== 'none' || row.paint.rotate && row.paint.rotate !== 'none') return null;
+    if (!row.paint?.clip || transformed(row)) return null;
     const m = /^clip-path: (?:border-box\s+)?inset\(([^()]*)\)(?:\s+border-box)?$/.exec(row.paint.clip);
     if (!m) return null;
     const parts = m[1].trim().split(/\s+/);
@@ -443,15 +445,116 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     const [top, right = top, bottom = top, left = right] = parts;
     return { top, right, bottom, left };
   };
-  const modeledClip = row => insetOf(row) !== null;
-  const asCover = row => {
+  // A polygon point coordinate: 0, px, %, or calc() of them (+ - and * / by numbers): { pct, px } (rationals), or null.
+  const coordinate = text => {
+    const tokens = text.match(/calc\(|\d+(?:\.\d+)?(?:px|%)?|[-+*/()]|\S/g) ?? [];
+    let i = 0;
+    const zero = q(0), num = v => v && v.pct === undefined;
+    const combine = (a, b, sign) => (num(a) && num(b)) ? { n: add(a.n, mul(b.n, q(sign))) } : (!num(a) && !num(b)) ? { pct: add(a.pct, mul(b.pct, q(sign))), px: add(a.px, mul(b.px, q(sign))) } : null;
+    const scale = (v, k) => num(v) ? { n: mul(v.n, k) } : { pct: mul(v.pct, k), px: mul(v.px, k) };
+    const factor = () => {
+      const t = tokens[i++];
+      if (t === '-') { const v = factor(); return v && scale(v, q(-1)); }
+      if (t === '(' || t === 'calc(') { const v = expr(); if (tokens[i++] !== ')') return null; return v; }
+      const m = /^(\d+(?:\.\d+)?)(px|%)?$/.exec(t ?? '');
+      if (!m) return null;
+      return m[2] === 'px' ? { pct: zero, px: q(m[1]) } : m[2] === '%' ? { pct: q(m[1]), px: zero } : { n: q(m[1]) };
+    };
+    const term = () => {
+      let v = factor();
+      while (v && (tokens[i] === '*' || tokens[i] === '/')) {
+        const op = tokens[i++], w = factor();
+        if (!w) return null;
+        if (op === '*') v = num(v) ? scale(w, v.n) : num(w) ? scale(v, w.n) : null;
+        else v = num(w) && cmp(w.n, zero) !== 0 ? scale(v, div(q(1), w.n)) : null;
+      }
+      return v;
+    };
+    const expr = () => {
+      let v = term();
+      while (v && (tokens[i] === '+' || tokens[i] === '-')) { const op = tokens[i++], w = term(); v = w && combine(v, w, op === '+' ? 1 : -1); }
+      return v;
+    };
+    const v = expr();
+    if (!v || i !== tokens.length) return null;
+    // a bare 0 is a length
+    return num(v) ? (cmp(v.n, zero) === 0 ? { pct: zero, px: zero } : null) : v;
+  };
+  const polygonOf = row => {
+    if (!row.paint?.clip || transformed(row)) return null;
+    const m = /^clip-path: (?:border-box\s+)?polygon\((.*)\)(?:\s+border-box)?$/.exec(row.paint.clip);
+    if (!m) return null;
+    // split on top-level commas (calc() holds none, but keep to the outermost level)
+    const parts = []; let depth = 0, from = 0;
+    for (let k = 0; k < m[1].length; k++) { const c = m[1][k]; if (c === '(') depth++; else if (c === ')') depth--; else if (c === ',' && depth === 0) { parts.push(m[1].slice(from, k).trim()); from = k + 1; } }
+    parts.push(m[1].slice(from).trim());
+    let rule = 'nonzero';
+    if (['nonzero', 'evenodd'].includes(parts[0])) rule = parts.shift();
+    // each point: two coordinates, split at the top-level space between them
+    const points = parts.map(part => {
+      let d = 0;
+      for (let k = 0; k < part.length; k++) { const c = part[k]; if (c === '(') d++; else if (c === ')') d--; else if (/\s/.test(c) && d === 0) { const x = coordinate(part.slice(0, k).trim()), y = coordinate(part.slice(k).trim()); return x && y ? { x, y } : null; } }
+      return null;
+    });
+    if (points.length < 3 || points.some(pt => !pt)) return null;
+    return { rule, points };
+  };
+  const modeledClip = row => insetOf(row) !== null || polygonPieces(row) !== null;
+  const same = (a, b) => ['x', 'y', 'b'].every(k => cmp(a[k], b[k]) === 0);
+  // A rectilinear polygon as rectangles: the viewport range is split where the order of its x (or y) coordinates
+  // changes; in each part the coordinates make a grid, and a grid cell is inside by the winding number (nonzero) or its
+  // parity (evenodd) of the vertical edges to its right. null when a slanted edge (or an unread point) leaves it unknown.
+  const polygonPieces = row => {
+    const shape = polygonOf(row);
+    if (!shape) return null;
+    const expr = (c, size) => sum(times(size, div(c.pct, q(100))), scalar(c.px));
+    const pts = shape.points.map(pt => ({ x: expr(pt.x, row.inline), y: expr(pt.y, row.block) }));
+    const edges = pts.map((a, k) => [a, pts[(k + 1) % pts.length]]);
+    if (edges.some(([a, b]) => !same(a.x, b.x) && !same(a.y, b.y))) return null;
+    const distinct = list => list.reduce((out, e) => out.some(o => same(o, e)) ? out : [...out, e], []);
+    const xs = distinct(pts.map(pt => pt.x)), ys = distinct(pts.map(pt => pt.y));
+    // split the region until the order of every pair (of xs, and of ys) is fixed: a <= b or b < a
+    let cells = [{ region: row.region, before: new Map() }];
+    for (const list of [xs, ys]) for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+      cells = cells.flatMap(cell => {
+        const le = atMost(cell.region, list[a], list[b]), gt = below(cell.region, list[b], list[a]);
+        return [le && { region: le, before: new Map([...cell.before, [`${list === xs ? 'x' : 'y'}${a}:${b}`, true]]) }, gt && { region: gt, before: new Map([...cell.before, [`${list === xs ? 'x' : 'y'}${a}:${b}`, false]]) }].filter(Boolean);
+      });
+      if (cells.length > 256) return null;
+    }
+    const pieces = [];
+    for (const cell of cells) {
+      const order = (list, axis) => list.map((e, k) => k).sort((a, b) => a === b ? 0 : a < b ? (cell.before.get(`${axis}${a}:${b}`) ? -1 : 1) : (cell.before.get(`${axis}${b}:${a}`) ? 1 : -1));
+      const ox = order(xs, 'x'), oy = order(ys, 'y');
+      const rank = (list, sorted, e) => sorted.indexOf(list.findIndex(o => same(o, e)));
+      for (let j = 0; j + 1 < oy.length; j++) for (let i = 0; i + 1 < ox.length; i++) {
+        // the winding number at the cell's centre (i + 1/2, j + 1/2), in ranks: vertical edges to its right
+        let winding = 0;
+        for (const [a, b] of edges) {
+          if (!same(a.x, b.x)) continue;
+          const ex = rank(xs, ox, a.x), y1 = rank(ys, oy, a.y), y2 = rank(ys, oy, b.y);
+          if (ex > i && Math.min(y1, y2) <= j && j < Math.max(y1, y2)) winding += y2 > y1 ? 1 : -1;
+        }
+        if (shape.rule === 'evenodd' ? winding % 2 === 0 : winding === 0) continue;
+        const x0 = xs[ox[i]], x1 = xs[ox[i + 1]], y0 = ys[oy[j]], y1 = ys[oy[j + 1]];
+        const inline = diff(x1, x0), block = diff(y1, y0);
+        const region = below(below(cell.region, scalar(0), inline), scalar(0), block);
+        if (region) pieces.push({ ...row, region, origin: { inline: sum(row.origin.inline, x0), block: sum(row.origin.block, y0) }, inline, block });
+      }
+    }
+    return pieces;
+  };
+  // What a row covers: its clip shape's rectangles (none where the shape leaves nothing), or the row itself.
+  const coverPieces = row => {
+    const pieces = polygonPieces(row);
+    if (pieces) return pieces;
     const inset = insetOf(row);
-    if (!inset) return row;
+    if (!inset) return [row];
     const length = (value, size) => value.endsWith('%') ? times(size, div(q(value.slice(0, -1)), q(100))) : scalar(value === '0' ? 0 : value.slice(0, -2));
     const l = length(inset.left, row.inline), r = length(inset.right, row.inline), t = length(inset.top, row.block), b = length(inset.bottom, row.block);
     const inline = diff(diff(row.inline, l), r), blockSize = diff(diff(row.block, t), b);
     const region = below(below(row.region, scalar(0), inline), scalar(0), blockSize);
-    return region ? { ...row, region, origin: { inline: sum(row.origin.inline, l), block: sum(row.origin.block, t) }, inline, block: blockSize } : null;
+    return region ? [{ ...row, region, origin: { inline: sum(row.origin.inline, l), block: sum(row.origin.block, t) }, inline, block: blockSize }] : [];
   };
   // A box that looks clickable (W_A11Y_CLICK_LOOK): cursor: pointer set on it (not inherited), with no focus, no
   // interactive role, and no control or label around it. Its click handler is outside the tree, but the pointer cursor
@@ -536,14 +639,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   const coversOf = target => {
     const own = layer(target);
     return hitPlaced.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && paintsAbove(cover, layer(cover), target, own))
-      .map(asCover).filter(Boolean).map(cover => ({ cover, region: overlap(target, cover) })).filter(c => c.region);
+      .flatMap(coverPieces).map(cover => ({ cover, region: overlap(target, cover) })).filter(c => c.region);
   };
   // The regions where a box that paints lies over the target (any box: what it shows, not what takes the click; one with
   // pointer-events: none or inert too), each where both are under the pointer. Where a clipping ancestor has no known
   // position, the whole overlap is taken: the click lands on a cover there either way.
-  const paintedOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).map(asCover).filter(Boolean).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
+  const paintedOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
   // click-shadowed (#47): the boxes that paint over the target, each with where (what paintedOver unions).
-  const paintersOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).map(asCover).filter(Boolean).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
+  const paintersOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
   // See-through: a box whose own paint is only a background color, seen through (its opacity with its ancestors', or the
   // color's alpha, below 0.9), with no image, text, replaced content, border or shadow that may hide what is under it.
   const opacityNumber = value => { const t = String(value ?? '1').trim(); const n = t.endsWith('%') ? parseFloat(t) / 100 : Number(t); return Number.isFinite(n) ? n : 1; };
@@ -589,7 +692,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     // (Where a clipping ancestor of either box has no known position, whether they meet under the pointer is not
     // decided: Unknown.)
     const covers = occlusionRows.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && paintsAbove(cover, layer(cover), target, own))
-      .map(asCover).filter(Boolean).flatMap(cover => {
+      .flatMap(coverPieces).flatMap(cover => {
         const pieces = visibleOverlap(target, cover);
         if (pieces === null) { report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', `${cover.box.label} may cover ${target.box.label}, but a box that clips one of them has no known position (it is inside a scroll container): whether it covers it is not checked`, target, overlap(target, cover), { rule: 'occluded-target', cover: cover.path }); return []; }
         // A box that only looks clickable is not covered where a control (or another box that looks clickable) lies
@@ -841,8 +944,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     const own = layer(target), inner = target.bounds.inner && { ...target, ...target.bounds.inner }, outer = { ...target, ...target.bounds.outer };
     // Where a box that paints is over the link, it is not seen as it is (an occlusion); elsewhere a cover that paints
     // nothing is an invisible blocker (see invisible-blocker above).
-    const seenOver = hitPlaced.filter(c => !related(c.path, target.path) && c.path !== target.parentText && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).map(asCover).filter(Boolean).map(c => overlap(outer, c)).filter(Boolean);
-    for (const cover of hitPlaced.map(asCover).filter(Boolean)) {
+    const seenOver = hitPlaced.filter(c => !related(c.path, target.path) && c.path !== target.parentText && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).map(c => overlap(outer, c)).filter(Boolean);
+    for (const cover of hitPlaced.flatMap(coverPieces)) {
       if (related(cover.path, target.path) || cover.path === target.parentText || !visible(cover)) continue;
       if (!paintsAbove(cover, layer(cover), target, own)) continue;
       // (An inert cover takes no click either: the click reaches what is under it. It still paints: seenOver above.)
@@ -952,7 +1055,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
 
   // focus-obscured: a later painted box contains a focusable box. focus-area: nothing to show focus on.
   for (const target of focusedRows(placed.filter(focusable))) {
-    for (const cover of placed.map(asCover).filter(Boolean)) {
+    for (const cover of placed.flatMap(coverPieces)) {
       if (related(cover.path, target.path) || !visible(cover) || !seen(cover)) continue;
       // A zero-size box is reported by focus-area, not as obscured.
       // A focusable box with text stays seen where its text paints over the cover (a later in-flow block's background).
@@ -2133,7 +2236,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // target-size: SC 2.5.8 (AA, 24px, with the spacing exception) or SC 2.5.5 (AAA, 44px, no spacing exception).
   // Violations are collected per target, then the declared exceptions are applied.
   const violations = new Map(), undecided = new Map();
-  const add = (map, target, entry) => map.set(target.path, [...(map.get(target.path) ?? []), entry]);
+  const note = (map, target, entry) => map.set(target.path, [...(map.get(target.path) ?? []), entry]);
   const S = q(targetSize), radius = div(S, q(2));
   const center = row => ({ inline: sum(row.origin.inline, times(row.inline, q(1 / 2))), block: sum(row.origin.block, times(row.block, q(1 / 2))) });
   const undersized = row => { const narrow = below(row.region, row.inline, scalar(S)), wide = row.region && clip(row.region, diff(row.inline, scalar(S))); return [narrow, below(wide, row.block, scalar(S))].filter(Boolean); };
@@ -2165,7 +2268,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       overlap = below(overlap, other.origin.inline, right(target)); overlap = below(overlap, target.origin.inline, right(other));
       overlap = below(overlap, other.origin.block, bottom(target)); overlap = below(overlap, target.origin.block, bottom(other));
       if (!overlap || !paintsAbove(other, layer(other), target, layer(target))) continue;
-      add(undecided, target, { region: overlap, other, reason: `${other.box.label} is painted over part of its enlarged hit area` });
+      note(undecided, target, { region: overlap, other, reason: `${other.box.label} is painted over part of its enlarged hit area` });
       rest = rest.flatMap(r => subtract(r, overlap));
     }
     return rest.map(region => ({ ...target, region }));
@@ -2173,8 +2276,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   for (const target of exposed) {
     const small = undersized(target);
     if (!small.length) continue;
-    if (targetLevel === 'AAA') { for (const region of small) add(violations, target, { region, other: null }); continue; }
-    if (!target.origin) { for (const region of small) add(undecided, target, { region, other: null, reason: 'its position is not proved, so the spacing exception cannot be checked' }); continue; }
+    if (targetLevel === 'AAA') { for (const region of small) note(violations, target, { region, other: null }); continue; }
+    if (!target.origin) { for (const region of small) note(undecided, target, { region, other: null, reason: 'its position is not proved, so the spacing exception cannot be checked' }); continue; }
     const hits = [], doubtful = [];
     for (const other of exposed) {
       if (related(other.path, target.path)) continue;
@@ -2204,8 +2307,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     // h ⊆ g exactly: no point of h violates a constraint of g (strictness included).
     const within = (h, g) => g.constraints.every(c => !clip(h, times(c.slack, q(-1)), !c.strict));
     const kept = hits.filter((h, i) => !hits.some((g, j) => j !== i && within(h.region, g.region) && (!within(g.region, h.region) || j < i)));
-    for (const hit of kept) add(violations, target, hit);
-    if (!kept.length) for (const piece of doubtful) add(undecided, target, { ...piece, reason: `its circle's distance to ${piece.other.box.label} is not decided here` });
+    for (const hit of kept) note(violations, target, hit);
+    if (!kept.length) for (const piece of doubtful) note(undecided, target, { ...piece, reason: `its circle's distance to ${piece.other.box.label} is not decided here` });
   }
   // Exceptions: an equivalent control that renders and passes where the violation holds, or an essential presentation.
   const rowsOf = path => { const rows = exposed.filter(row => row.path === path); return rows.length ? rows : geometry.filter(row => row.path === path); };
