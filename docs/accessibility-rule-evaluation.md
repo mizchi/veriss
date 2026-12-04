@@ -60,6 +60,7 @@ WCAG の達成基準そのものではなく、達成方法(Technique)や推測�
 | small-text | 対応する達成基準がない |
 | region / bypass / page-h1 / page-main / landmark-name / landmark-top-level / duplicate-landmark / radio-group / fieldset-name | ベストプラクティスの範囲。部品単体の検査では文脈が足りない |
 | motion / autoplay-audio | 停止の手段(ボタン)が script 側にある場合を見られない |
+| scroll-blocked | 画面を覆う地図やお絵描きの canvas など、ページのスクロールより自分のジェスチャーを優先する設計。2 本指やスクロールバーで動かせる場合もある |
 
 ## D. 価値が低い(稀、または時代遅れ)
 
