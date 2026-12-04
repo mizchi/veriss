@@ -5,6 +5,9 @@
 // cannot be removed) is charged the rest of the page. Removing a box changes its parent's layout, so the weights are an
 // estimate of what each reason holds back, not a proof.
 //
+// A U_LAYOUT_LIMIT carries where the analysis's work went (diagnostic.work, #56): summed over every limit hit, it is
+// printed after the weights (by kind, and the boxes whose style matching cost the most).
+//
 // Input: snapshot files, each JSON {html, css} (the page's HTML with <body>, and its CSS as one string).
 // Usage: node tools/blocker-weights.mjs [--font <family>=<file>]... [--strip-attrs a,b,c] [--steps N] [--out result.json] <snapshot.json>...
 //   --font         measure the text in that family with the font file (wrapping text, break-all, …)
@@ -35,7 +38,7 @@ const count = node => 1 + elementsOf(node).reduce((a, n) => a + count(n), 0);
 const reasonOf = d => `${d.code} ${String(d.message).replace(/-?\d+(\.\d+)?px/g, 'Npx').replace(/(?:[.#][\w-]+)+|[a-z]+@P[\d/]+/g, '.x').slice(0, 140)}`;
 const formTags = new Set(['input', 'select', 'textarea', 'img', 'video', 'canvas', 'iframe', 'table', 'td', 'th', 'col', 'colgroup', 'embed', 'object', 'hr', 'font']);
 
-const weights = new Map(), pages = [];
+const weights = new Map(), pages = [], limits = [];
 for (const file of files) {
   const snapshot = JSON.parse(readFileSync(file, 'utf8'));
   let html = snapshot.html;
@@ -55,6 +58,7 @@ for (const file of files) {
     const result = analyzeStates({states: [{html: body}], css: snapshot.css}, {name: 'P', page: wrap, viewport: {min: 320, max: 1440, height: {min: 600, max: 900}}, defaultFontSize: 16, defaultColors: true, scrollIntent: 'css', accessibility: true, integrity: true, selectors: true, assumeText: true, ...(textMetrics ? {textMetrics, fonts} : {}), scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});
     const unknown = (result.states[0].report.diagnostics ?? []).filter(d => d.severity === 'unknown');
     if (!unknown.length) { status = result.status; break; }
+    for (const limit of unknown.filter(u => u.code === 'U_LAYOUT_LIMIT' && u.work)) limits.push({file, step, work: limit.work});
     const d = unknown.find(d => /^P(?:\/\d+)+$/.test(String(d.path ?? '')));
     if (!d) { note = 'page-level Unknown'; chain.push({reason: reasonOf(unknown[0]), boxes: total - charged(), rest: true}); break; }
     const tree = parse(wrap(body));
@@ -75,6 +79,19 @@ for (const file of files) {
 }
 const all = pages.reduce((a, p) => a + p.elements, 0);
 const ranked = [...weights].sort((a, b) => b[1].boxes - a[1].boxes).map(([reason, w]) => ({reason, boxes: w.boxes, share: w.boxes / all, pages: w.pages.size}));
-if (out) writeFileSync(out, JSON.stringify({pages, weights: ranked}, null, 1));
+if (out) writeFileSync(out, JSON.stringify({pages, weights: ranked, limits}, null, 1));
 console.log(`${pages.length} pages, ${all} elements; decided once their Unknown boxes are removed: ${pages.filter(p => p.status !== 'unknown').length}`);
 for (const w of ranked.slice(0, 40)) console.log(`${String(w.boxes).padStart(6)} boxes ${(100 * w.share).toFixed(1).padStart(5)}%  ${String(w.pages).padStart(3)} pages  ${w.reason}`);
+if (limits.length) {
+  const add = (map, key, n) => map.set(key, (map.get(key) ?? 0) + n);
+  const kinds = new Map(), boxes = new Map();
+  for (const {work} of limits) {
+    for (const [kind, n] of Object.entries(work.byKind)) add(kinds, kind, n);
+    for (const {box, units} of work.styleMatchingByBox) add(boxes, box, units);
+  }
+  const spent = [...kinds.values()].reduce((a, n) => a + n, 0);
+  console.log(`\nU_LAYOUT_LIMIT: ${limits.length} hits on ${new Set(limits.map(l => l.file)).size} pages; the work they spent, by kind:`);
+  for (const [kind, n] of [...kinds].sort((a, b) => b[1] - a[1])) console.log(`${String(n).padStart(10)} ${(100 * n / spent).toFixed(1).padStart(5)}%  ${kind}`);
+  console.log('style matching, by box (the five costliest of each hit):');
+  for (const [box, n] of [...boxes].sort((a, b) => b[1] - a[1]).slice(0, 10)) console.log(`${String(n).padStart(10)}  ${box}`);
+}

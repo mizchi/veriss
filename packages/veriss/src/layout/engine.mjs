@@ -266,11 +266,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // Paint facts of the options.ancestors chain (html, body, …) for the accessibility rules.
   let ancestorPaint = [];
   let work = 0;
-  const spend = count => {
+  // Where this analysis's work went (#56), for the U_LAYOUT_LIMIT diagnostic: by kind (style matching: the rules tried
+  // on each box; layout states: the pieces the layout splits a box's region into; custom properties), and the boxes
+  // whose style matching cost the most.
+  const workByKind = new Map(), styleWorkByBox = new Map();
+  const workReport = () => ({ total: work, byKind: Object.fromEntries([...workByKind].sort((a, b) => b[1] - a[1])),
+    styleMatchingByBox: [...styleWorkByBox].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([box, units]) => ({ box, units })) });
+  const spend = (count = 1, kind = 'other') => {
     work += count;
-    if(budget) {budget.remaining-=count;if(budget.remaining<0) throw Object.assign(new Error('Combined layout analysis work limit exceeded'),{code:'U_LAYOUT_LIMIT'});}
-    if (work > 2_000_000) throw Object.assign(new Error('Layout analysis work limit exceeded'),{code:'U_LAYOUT_LIMIT'});
+    workByKind.set(kind, (workByKind.get(kind) ?? 0) + count);
+    if(budget) {budget.remaining-=count;if(budget.remaining<0) throw Object.assign(new Error('Combined layout analysis work limit exceeded'),{code:'U_LAYOUT_LIMIT',work:workReport()});}
+    if (work > 2_000_000) throw Object.assign(new Error('Layout analysis work limit exceeded'),{code:'U_LAYOUT_LIMIT',work:workReport()});
   };
+  const spendVariables = count => spend(count, 'custom properties');
   const unknown = (code, message, line, box, file = options.cssFile ?? '<css>') => diagnostics.push({ code, severity: 'unknown', message, ...(line ? { css: { file, line } } : {}), ...(box ? { box: box.label, path: box.path, source: box.source } : {}) });
   const ranges = region => ({ range: projection(region, 'x'), ...(block ? { heightRange: projection(region, 'y'), region: serialize(region) } : {}) });
   const issue = (code, message, box, region, axis) => diagnostics.push({ code, severity: 'error', message, box: box.label, path: box.path, source: box.source, ...(axis ? { axis } : {}), ...ranges(region) });
@@ -437,7 +445,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     for (const rule of frame) { rule.selectors = [{ source: `${options.$animationFrame.path} [keyframe]`, parts: [{ kind: 'path', value: options.$animationFrame.path }], specificity: [0, 0, 0] }]; rule.attached = true; rules.push(rule); }
   }
   for (const rule of rules) rule.layerName = rule.layer === null ? undefined : layers[rule.layer];
-  const bounded = values => { spend(values.length); if (values.length > 512) throw new Error('Layout state limit exceeded'); return values; };
+  const bounded = values => { spend(values.length, 'layout states'); if (values.length > 512) throw new Error('Layout state limit exceeded'); return values; };
   // The regions an out-of-flow child leaves behind, each once: its scrollbar frames (or any other variant of its own
   // layout) come back as endings of the same region, and the parent's layout continues per ending, so a duplicate
   // would lay out every later sibling and ancestor again (once per frame of every absolute scroller on the way up).
@@ -636,7 +644,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // text mixed with elements): Unknown where the layout reaches it.
     if (box.$unknowns?.length && !readingStyles) { const u = box.$unknowns[0]; throw Object.assign(new Error(u.message), { code: u.code, box }); }
     const candidates = ruleCandidates(box, box.documentRoot ? (box.children ?? []).find(child => child.tag === 'body') : null);
-    spend(candidates.length + 1);
+    spend(candidates.length + 1, 'style matching');
+    styleWorkByBox.set(box.label, (styleWorkByBox.get(box.label) ?? 0) + candidates.length + 1);
     if (preferences.length) state = new Set([...(state ?? []), ...preferences]);
     if (box.pseudo) state = new Set([...(state ?? []), `::${box.pseudo}`]);
     // The focused re-layout: the one focused box (focus-at:<path>) has :focus/:focus-visible, its ancestors :focus-within.
@@ -682,7 +691,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const p = sample(r), activeContext = compiled => compiled.groups.some(group => group.every(atom => compare(cmp(evaluate(atom.slack, p), zero), atom.relation)));
       const active = rule => rule.contexts.every(condition => activeContext(contexts.get(condition)));
       let style;
-      try {style=computeStyle(relevant,box,active,inherited,{spend,state});}
+      try {style=computeStyle(relevant,box,active,inherited,{spend:spendVariables,state});}
       catch(error) {error.box ??= box;throw error;}
       // A declaration the analysis does not model applies to this box: what is laid out from this style is Unknown. The
       // style checks (readingStyles: the style stage's walk) still read the rest.
@@ -4704,7 +4713,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (error.code?.startsWith('E_LAYOUT_')) issue(error.code, error.message, error.box ?? box, error.region ?? region, error.axis);
       else if (error.code === 'U_LAYOUT_FIXED_CONTAINED') diagnostics.push({ code: error.code, severity: 'unknown', message: error.message, box: error.box.label, path: error.box.path, source: error.box.source, ancestor: error.ancestor, ancestorPath: error.ancestorPath, property: error.property, ...ranges(error.region) });
       else if (error.code === 'U_LAYOUT_SUBGRID') diagnostics.push({ code: error.code, severity: 'unknown', message: error.message, box: error.box.label, path: error.box.path, source: error.box.source, axis: error.axis, ...ranges(error.region) });
-      else unknown(error.code?.startsWith('U_LAYOUT_') ? error.code : 'U_LAYOUT_GEOMETRY', error.message, error.css?.line, error.box ?? box,error.css?.file);
+      else { unknown(error.code?.startsWith('U_LAYOUT_') ? error.code : 'U_LAYOUT_GEOMETRY', error.message, error.css?.line, error.box ?? box,error.css?.file); if (error.work) diagnostics.at(-1).work = error.work; }
     }
     return results;
   }
@@ -4724,7 +4733,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         })));
       }
       for (const environment of environments) (ancestorPaint = environment.paint ?? [], solve(root, { root: true,origin:{inline:scalar(0),block:scalar(0)}, inline: diff(width, scalar(options.hostInset ?? 0)), block: block && options.viewport.height ? diff(height, scalar(options.hostBlockInset ?? 0)) : null }, environment.region, [], environment.style));
-    } catch (error) { unknown(error.code?.startsWith('U_LAYOUT_') ? error.code : 'U_LAYOUT_ANCESTOR', error.message,error.css?.line,undefined,error.css?.file); }
+    } catch (error) { unknown(error.code?.startsWith('U_LAYOUT_') ? error.code : 'U_LAYOUT_ANCESTOR', error.message,error.css?.line,undefined,error.css?.file); if (error.work) diagnostics.at(-1).work = error.work; }
   }
   // The style stage's checks (checklist F): one walk over every box and every state of its style, with no layout, so
   // the mistakes in the CSS are reported whatever the layout makes of them (and wherever it is Unknown). Each warning
