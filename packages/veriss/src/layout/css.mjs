@@ -551,7 +551,8 @@ function expand(property, value) {
   if (property === 'color-scheme' && !wide.has(value) && !/^(?:normal|(?:only\s+)?(?:light|dark)(?:\s+(?:light|dark))?(?:\s+only)?)$/.test(value)) throw new Error(`Unsupported color-scheme: ${value}`);
   // Stacking order (paint and hit testing only): auto or an integer.
   // transform: a list of px translations, scales and quarter-turn rotations (axis-aligned, about the centre).
-  // It composes to p ↦ C + A(p − C) + t: A has one nonzero entry per row, t is each translation mapped by the
+  // It composes to p ↦ C + A(p − C) + t: A has at most one nonzero entry per row (none for a zero scale, which paints
+  // the box as its centre point: it covers nothing and takes no clicks, #60), t is each translation mapped by the
   // linear parts before it. Stored exactly as affine(a b c d tx ty) with rational entries.
   // backdrop-filter: blur(…) paints the backdrop (a solid backdrop stays that color); will-change: a hint. Neither
   // moves a box, but both make the element the containing block of its fixed and absolute descendants (Filter Effects 2,
@@ -600,12 +601,12 @@ function expand(property, value) {
     if (wide.has(value) || value === 'none') return [[property, value]];
     const fns = value.match(/[a-z][a-z0-9]*\([^)]*\)/g) ?? [];
     if (!fns.length || value.replace(/[a-z][a-z0-9]*\([^)]*\)/g, '').trim()) throw new Error(`Unsupported transform: ${value}`);
-    const fail = () => { throw new Error(`Unsupported transform: ${value} (only px translate, positive scale and quarter-turn rotation are modeled)`); };
+    const fail = () => { throw new Error(`Unsupported transform: ${value} (only px translate, non-negative scale and quarter-turn rotation are modeled)`); };
     // A length: px, or a percentage of the box's own width (x) or height (y): [px, fraction].
     // A length: px, a percentage of the box's own width (x) or height (y), or em (the element's font-size): [px, fraction, em].
     const len = v => { const m = /^(-?\d+(?:\.\d{1,20})?)px$|^(0)$|^(-?\d+(?:\.\d{1,4})?)%$|^(-?\d+(?:\.\d{1,4})?)em$|^(-?\d+(?:\.\d{1,4})?)rem$/.exec(v.trim()); if (!m) fail();
       return m[3] !== undefined ? [q(0), mul(q(m[3]), q('0.01')), q(0), q(0)] : m[4] !== undefined ? [q(0), q(0), q(m[4]), q(0)] : m[5] !== undefined ? [q(0), q(0), q(0), q(m[5])] : [q(m[1] ?? '0'), q(0), q(0), q(0)]; };
-    const factor = v => { const t = v.trim().replace(/^\./, '0.'); if (!/^\d+(?:\.\d{1,20})?$/.test(t) || Number(t) <= 0) fail(); return q(t); };
+    const factor = v => { const t = v.trim().replace(/^\./, '0.'); if (!/^\d+(?:\.\d{1,20})?$/.test(t) || Number(t) < 0) fail(); return q(t); };
     // t = t0 + W·u + H·v (W, H the box's border-box size) for percentage translations.
     let A = [q(1), q(0), q(0), q(1)], t = [q(0), q(0)], u = [q(0), q(0)], w = [q(0), q(0)], e = [q(0), q(0)], r = [q(0), q(0)];
     const apply = ([a, b, c, d], [x, y]) => [add(mul(a, x), mul(b, y)), add(mul(c, x), mul(d, y))];

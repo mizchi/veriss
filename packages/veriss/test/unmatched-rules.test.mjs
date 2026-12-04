@@ -9,7 +9,7 @@ const run = (css, html = '<div class="a"></div>') => analyzeHTML(`<html lang="en
 const unknowns = r => r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message);
 
 test('an unmodeled declaration in a rule that matches no element leaves the analysis decided', () => {
-  for (const css of ['.zzz{text-box:cap alphabetic}', '.zzz{stroke-width:3}', '.zzz{border-image:url(a.png) 30}', '.zzz{transform:scale(0)}', 'nav .zzz span{border-top-left-radius:8px}']) {
+  for (const css of ['.zzz{text-box:cap alphabetic}', '.zzz{stroke-width:3}', '.zzz{border-image:url(a.png) 30}', '.zzz{mix-blend-mode:multiply}', 'nav .zzz span{border-top-left-radius:8px}']) {
     const r = run(css);
     assert.deepEqual(unknowns(r), [], css);
     assert.equal(r.status, 'verified', css);
@@ -17,7 +17,7 @@ test('an unmodeled declaration in a rule that matches no element leaves the anal
 });
 
 test('the same declaration on an element it matches is Unknown there, with the rule\'s line', () => {
-  for (const [css, what] of [['.a{text-box:cap alphabetic}', /text-box/], ['.a{transform:scale(0)}', /scale\(0\)/]]) {
+  for (const [css, what] of [['.a{text-box:cap alphabetic}', /text-box/], ['.a{mix-blend-mode:multiply}', /mix-blend-mode/]]) {
     const r = run(css);
     assert.equal(r.status, 'unknown', css);
     assert.ok(unknowns(r).some(m => what.test(m)), `${css}: ${unknowns(r)}`);
