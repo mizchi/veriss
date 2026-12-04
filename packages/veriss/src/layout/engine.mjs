@@ -4834,7 +4834,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // the target and the cover): covered at the initial scroll offset is an error there, by a box that paints
       // (E_A11Y_OCCLUDED) or by one that paints nothing (E_A11Y_INVISIBLE_BLOCKER).
       // (A frame's pairs are Unknown: U_A11Y_FRAME_OCCLUDED, U_A11Y_FRAME_INVISIBLE_BLOCKER.)
-      for (const d of zero.diagnostics.filter(d => ['E_A11Y_OCCLUDED', 'E_A11Y_INVISIBLE_BLOCKER', 'U_A11Y_FRAME_OCCLUDED', 'U_A11Y_FRAME_INVISIBLE_BLOCKER'].includes(d.code))) {
+      for (const d of zero.diagnostics.filter(d => ['E_A11Y_OCCLUDED', 'E_A11Y_CLICK_SHADOWED', 'E_A11Y_INVISIBLE_BLOCKER', 'U_A11Y_FRAME_OCCLUDED', 'U_A11Y_FRAME_INVISIBLE_BLOCKER'].includes(d.code))) {
         const u = scrolledCovers.find(u => u.rule === 'occluded-target' && u.targets?.includes(d.path) && u.cover === d.cover);
         if (u && !diagnostics.some(x => x.code === d.code && x.path === d.path && x.cover === d.cover && JSON.stringify([x.range, x.heightRange, x.regionConstraints]) === JSON.stringify([d.range, d.heightRange, d.regionConstraints])))
           diagnostics.push({ ...d, scrollOffset: 0, message: `${d.message} (at the initial scroll position of ${u.box}; other scroll offsets are not checked)` });
@@ -4845,7 +4845,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // invisible blocker, or a layer like a trap without a way out. Nobody can scroll an overflow: hidden box, so the
     // page laid out at scroll offset 0 gives where that content hit-tests: the occlusion, blocker and trap findings of
     // the covered controls and the layers are taken from there.
-    const hitCodes = new Set(['E_A11Y_OCCLUDED', 'E_A11Y_INVISIBLE_BLOCKER', 'U_A11Y_FRAME_OCCLUDED', 'U_A11Y_FRAME_INVISIBLE_BLOCKER', 'E_A11Y_CLICK_TRAP', 'U_A11Y_CLICK_TRAP']);
+    const hitCodes = new Set(['E_A11Y_OCCLUDED', 'E_A11Y_CLICK_SHADOWED', 'E_A11Y_INVISIBLE_BLOCKER', 'U_A11Y_FRAME_OCCLUDED', 'U_A11Y_FRAME_INVISIBLE_BLOCKER', 'E_A11Y_CLICK_TRAP', 'U_A11Y_CLICK_TRAP']);
     const hiddenRows = geometry.filter(row => row.overflow === 'clip' && row.overflowValue === 'hidden' && !row.box.documentRoot && row.path !== root.path);
     // A box inside one that paints in a layer of its own (positioned, z-index, transform, opacity) may be the only cover
     // of a control the hidden box itself paints under: the first pass places neither it nor any finding.
