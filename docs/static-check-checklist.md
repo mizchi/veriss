@@ -108,6 +108,12 @@
   意図して Unknown のまま残すもの: 行を高くする画像(行の高さがブラウザーごとに違う)、bidi の混ざった rtl の文字列(並べ替えを
   測らない)、大きさや family の違う inline。
 
+- [x] **D4. px と数だけの `calc()`(#60)**: `calc(8px * -1)` のような、px と数の四則の calc は、margin・padding・gap・border の幅・
+  min-width・`left`/`top`・`translate()`・letter-spacing・text-indent・scroll-margin で Unknown だった(px の値しか読まなかった)。
+  宣言を読むときに px の定数に畳む(`packages/veriss/src/layout/calc-px.mjs`)。負の長さを取らない property(padding・gap・border の
+  幅・outline-width・幅と高さ・scroll-padding など)では、負の結果を 0 にする(CSS Values 4 §10.12)。3 ブラウザーの `getComputedStyle`
+  と 19 通りで一致(e2e `layout-calc-px.spec.mjs`)。% や vw・em の項、var()、長さどうしの積、長さと数の和、0 での割り算、有限小数に
+  ならない結果(`10px / 3`)は畳まず、今までどおりそれを読む側が判定する。
 ## E. 新しい警告のパターン
 
 - [x] **E1. スクロールバーの出現によるシフト**(`W_LAYOUT_SCROLLBAR_SHIFT`): 内容の高さが viewport を超えうるのに

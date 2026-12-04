@@ -1,5 +1,6 @@
 import postcss from 'postcss';
 import { calcOperatorProblem } from './calc-syntax.mjs';
+import { foldPxCalc } from './calc-px.mjs';
 import { drop } from './dropped.mjs';
 import { colorSyntaxProblem, parseColor } from '../color/index.mjs';
 import { backgroundProblem, imageProblem, imageURL, shorthandImageToken, STRAY_COLON } from './background-syntax.mjs';
@@ -271,6 +272,8 @@ function expand(property, value) {
   // Area names and keyframes names are case-sensitive identifiers (their keywords are lowercased where they are read).
   if (!['container', 'container-name', 'content', 'grid-template-areas', 'grid-area', 'animation', 'animation-name'].includes(property) && !(['grid-row', 'grid-column'].includes(property) && /^-?[A-Za-z_][\w-]*$/.test(value.trim()))) value = value.toLowerCase();
   if (property === 'container-name' && value.toLowerCase() === 'none') value = 'none';
+  // calc() of px lengths and numbers is the px constant the browsers compute (#60).
+  value = foldPxCalc(property, value);
   // white-space also writes text-wrap-mode (CSS Text 4); its mark says white-space itself decides after substitution.
   if (property === 'white-space') return [['white-space', value], ['text-wrap-mode', 'white-space']];
   // aspect-ratio: auto, a ratio (w / h, or one number), or both (auto w / h): normalized to 'auto', 'w/h' or 'auto w/h'.
