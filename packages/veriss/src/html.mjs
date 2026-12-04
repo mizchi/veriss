@@ -207,10 +207,20 @@ export function htmlBoxTree(html) {
       if(!attr.namespace && attr.name==='readonly' && !(node.tagName==='textarea' || (node.tagName==='input' && /^(?:|text|search|url|tel|email|password|number|date|month|week|time|datetime-local)$/.test(String(attrs.type ?? '').trim().toLowerCase())))) (node.notAttributes ??= []).push('readonly');
       if(attr.namespace || !/^(?:list|class|id|style|dir|target|title|role|lang|tabindex|href|disabled|alt|src|type|for|name|value|placeholder|required|readonly|checked|autocomplete|headers|scope|controls|autoplay|muted|loop|playsinline|poster|kind|srclang|label|accesskey|ismap|colspan|rowspan|hidden|inert|autofocus|popover|popovertarget|popovertargetaction|aria-[\w-]+|data-[\w-]+)$/.test(attr.name) && renderingAttributes.has(attr.name)) (node.adapterUnknowns ??= []).push({code:'U_LAYOUT_HTML',message:`HTML rendering attribute needs an adapter: ${attr.name}`});
     }
+    // #48: serialized HTML drops a shadow root's content, so a layer inside one (a page-covering ad, say) would go unseen.
+    // A serializer that leaves out what an element renders marks it with data-veriss-omitted; the HTML alone cannot tell.
+    if(Object.hasOwn(attrs,'data-veriss-omitted')) {
+      const omitted=String(attrs['data-veriss-omitted']).trim().toLowerCase();
+      (node.adapterUnknowns ??= []).push({code:'U_LAYOUT_HTML',message:omitted==='shadow-root' ? 'The serializer omitted this element\'s shadow root: what it renders is not modeled' : `The serializer omitted something this element renders: ${omitted || '(no value)'}`});
+    }
     // An inline svg is one replaced box: its content is SVG, not CSS boxes, so its children are not converted.
     const inlineSvg=node.tagName==='svg' && node.namespaceURI==='http://www.w3.org/2000/svg';
     // (On the element: Unknown where the layout reaches it.)
     if(node.namespaceURI!=='http://www.w3.org/1999/xhtml' && !inlineSvg) (node.adapterUnknowns ??= []).push({code:'U_LAYOUT_HTML',message:'Foreign element needs a size adapter'});
+    // #129: a name the box tree cannot carry (a prefix as in Office's <o:p>, or _ and . in it). The browser keeps it as an
+    // unknown element; it is not modeled here, so it gets a placeholder tag (which no type selector names) and is Unknown.
+    const unmodeledName=!/^[a-z][a-z0-9-]*$/.test(node.tagName);
+    if(unmodeledName) (node.adapterUnknowns ??= []).push({code:'U_LAYOUT_HTML',message:`Element name is not modeled: ${node.tagName}`});
     // Its <title> child names it (SVG accessibility API mappings), like an aria-label.
     const svgTitle=inlineSvg ? node.childNodes.find(n=>n.tagName==='title')?.childNodes.filter(n=>n.nodeName==='#text').map(n=>n.value).join('').trim() : undefined;
     // The colors it draws with: its fill/stroke attributes and those of its shapes (one value each across the shapes,
@@ -260,7 +270,7 @@ export function htmlBoxTree(html) {
     const html5=node.namespaceURI==='http://www.w3.org/1999/xhtml';
     const optionalEnd=new Set(['html','head','body','p','li','dt','dd','option','optgroup','rt','rp','tr','td','th','thead','tbody','tfoot','colgroup','caption']);
     const restructured=node.fostered ? 'fostered' : node.nestedForm ? 'nested-form' : node.writtenIn ? 'auto-closed' : node.droppedTags ? 'dropped' : !html5 || !node.sourceCodeLocation && ['tbody','tr','colgroup','html','head','body'].includes(node.tagName) ? undefined : !node.sourceCodeLocation ? 'implied' : node.sourceCodeLocation.startTag && !node.sourceCodeLocation.endTag && !optionalEnd.has(node.tagName) && !voidTags.has(node.tagName) ? 'unclosed' : undefined;
-    return {...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map(u=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...staticFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
+    return {...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map(u=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:unmodeledName ? 'veriss-unmodeled-element' : node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...staticFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
       text:node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:node.childNodes.filter(n=>n.nodeName==='#text').map(n=>n.value).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true} : {}),
