@@ -815,6 +815,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - 残り(Unknown のまま): % の max-width の flex の item、中身で大きさの決まる flex の item
   (`flex-basis: auto` で幅も auto)。そのほかは、
   [安全なサブセット](safe-subset.md) の「代わりの書き方」に回す。
+- [x] **I29. 直列化で落ちた shadow root**(#48 の最初の一歩): DOM を HTML に書き出すと shadow root の中身は消えるので、
+  ページ全体を覆う広告の層が shadow root の中にあると、空の `<div>` に見えて重なりの検査をすべて通っていた。shadow root を省いた
+  直列化器が、その host に `data-veriss-omitted="shadow-root"` を付けると、host は配置が届いたところで `U_LAYOUT_HTML`(Unknown)に
+  なる(HTML だけでは見分けられないので、印は直列化器が付ける)。知らない値(`data-veriss-omitted="..."`)も、何かを省いたことは
+  分かるので同じく Unknown にする。表示しない部分木の中の host は Unknown にしない。ほかの adapter の Unknown と同じく、host 自身が
+  `display: none` でも、スタイルを計算した時点で Unknown になる。単体 `packages/veriss/test/omitted-shadow-root.test.mjs`。
+  残り: 宣言的 shadow DOM(`<template shadowrootmode>`)の箱を配置して描画と hit-test に入れること、`:host`・`::slotted`・`::part`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
