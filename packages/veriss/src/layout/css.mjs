@@ -1245,7 +1245,8 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
       }
       // A state rule (:hover, :focus, …) may only repaint: the layout is proved for the base state.
       // Preference rules (prefers-reduced-motion, prefers-color-scheme, …) likewise: layout is proved under the default preferences.
-      if (preferences.length && node.nodes.some(d => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase()))) { problem('U_LAYOUT_QUERY', `Preference media rules may only change paint and animation; ${node.selector} changes layout`, node.source.start.line); continue; }
+      // They may also turn smooth scrolling on or off (the reduced-motion pattern): it animates a jump, never lays out.
+      if (preferences.length && node.nodes.some(d => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase()) && d.prop.toLowerCase() !== 'scroll-behavior')) { problem('U_LAYOUT_QUERY', `Preference media rules may only change paint and animation; ${node.selector} changes layout`, node.source.start.line); continue; }
       // A :focus/:focus-visible rule may also move an absolutely positioned box by its insets (the skip-link pattern);
       // the engine models that for the accessibility checks only and keeps every other proof Unknown.
       const insetMove = /^(?:left|right|top|bottom|inset(?:-inline|-block)?)$/;
