@@ -78,6 +78,7 @@ export const recommended = {
   W_CSS_PLACEHOLDER_IGNORED: ['warning', 'style the field itself: ::placeholder ignores margin, height, display and position'],
   W_CSS_GRID_AREAS_INVALID: ['warning', 'give every row the same number of cells and make each area one rectangle'],
   W_CSS_LANG_CODE: ['warning', 'use the language code (ja, zh, cs, el, da, uk), not the country code'],
+  W_REACT_PROP_LEAK: ['warning', 'keep the prop off the DOM: a transient $prop or shouldForwardProp for a styled component, data-* for data, the React name for a misspelled attribute'],
   W_HTML_ATTRIBUTE_NOT_HTML: ['warning', 'set the DOM property in script (indeterminate), or use the HTML form (textarea content, option selected, value, checked)'],
   W_LAYOUT_NEGATIVE_Z_BEHIND: ['warning', 'give the parent isolation: isolate so a negative z-index stays inside it'],
   W_LAYOUT_MARGIN_COLLAPSE_THROUGH: ['warning', 'give the parent padding (or display: flow-root) so the child margin stays inside its background'],

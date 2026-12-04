@@ -144,6 +144,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 | `E_HTML_PARAGRAPH_CONTENT` | DOM で組み立てた木の、`<p>` の中の div・ul・table・見出し(J7) | 仕様のみ(DOM の木では描画は変わらず、解析した HTML と食い違う) |
 | `W_HTML_ATTRIBUTE_INERT` | div の `width`・`bgcolor` など当てはまらない見た目の属性(F28) | 検査可 |
 | `W_HTML_ATTRIBUTE_NOT_HTML` | HTML に書いた `indeterminate`、a の `disabled`、checkbox の `readonly`、number の `maxlength` など(F64〜F67) | 検査可 |
+| `W_REACT_PROP_LEAK` | React の部品で、HTML・SVG の属性でも React 自身の名前でもない prop が DOM の要素に届く(`<Fill percentage={40}>`、`<Thumb isDragging>`、`error={false}`、`tabindex`)。styled-components v6 は transient(`$x`)以外の prop をすべて渡す。React が何をするか(属性として書く、「does not recognize」「non-boolean attribute」「Did you mean」と警告する)を、JSX の属性の行に書く。`.withConfig({ shouldForwardProp })` で外した名前は報告しない(#26) | 検査可(React の振る舞いは react-dom/server で照合。値が動的なものは名前だけで判定) |
 
 ## 6. 配置(収まり・はみ出し・重なり)
 

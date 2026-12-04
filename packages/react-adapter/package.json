@@ -19,7 +19,9 @@
   ],
   "dependencies": {
     "@babel/parser": "7.29.12",
-    "postcss": "8.5.32"
+    "html-element-attributes": "3.5.0",
+    "postcss": "8.5.32",
+    "svg-element-attributes": "2.2.0"
   },
   "peerDependencies": {
     "veriss": "^0.2.0",
@@ -30,7 +32,6 @@
     "@babel/plugin-syntax-jsx": "7.29.7",
     "@linaria/core": "8.2.0",
     "@linaria/react": "8.2.0",
-    "veriss-adapter-core": "workspace:*",
     "@stylexjs/babel-plugin": "0.19.1",
     "@stylexjs/stylex": "0.19.1",
     "@wyw-in-js/transform": "2.4.0",
@@ -38,7 +39,8 @@
     "react": "19.1.10",
     "react-dom": "19.1.10",
     "styled-components": "6.1.19",
-    "veriss": "workspace:*"
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*"
   },
   "engines": {
     "node": ">=24"

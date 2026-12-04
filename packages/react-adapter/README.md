@@ -63,6 +63,16 @@ the DOM; transient props (`$x`) stay off either way. Both were checked against s
 Any other `.attrs` or `.withConfig` (a function of props, `isPropValid`, an object value) is `U_STYLED_CONFIG`: the
 props that reach the element are not known.
 
+*Props that leak to the DOM.* A prop that reaches a DOM element without being an HTML or SVG attribute
+(html-element-attributes, svg-element-attributes) or React's own name for one is `W_REACT_PROP_LEAK`, at the JSX
+attribute, saying what React does with it: a name with capitals it does not know warns "does not recognize the prop"
+(and is written unless its value is a boolean), a lowercase one is written silently, `true` or `false` on a name that
+is not a boolean attribute warns "Received `false` for a non-boolean attribute" and is left out, and a known name in
+the wrong case warns "Did you mean". On a styled element, transient props and the names its `shouldForwardProp`
+excludes are not leaks; the finding suggests either. React's names and the ones it takes `false` on are generated from
+react-dom (`node scripts/react-dom-names.mjs > src/react-dom-names.mjs`; a test fails when they are out of date), and
+the verdicts are checked against react-dom/server's markup and warnings.
+
 Styled components, `css``` fragments and constants imported from other modules (`import * as Styled from './styled'`,
 `<Styled.Container>`, `${trimVertical}` from a typography module) are read through `resolveModule(specifier,
 importerFile) -> {file, source} | null`; each template is evaluated in the module that holds it, and its warnings carry
