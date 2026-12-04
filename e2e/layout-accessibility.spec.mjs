@@ -2725,8 +2725,12 @@ test('scroll-blocked: where the static rule warns, touch swipes across the box d
       await page.evaluate(() => scrollTo(0, 0));
       // The touch-action regions reach the compositor a frame or two after a change.
       await page.waitForTimeout(300);
-      await cdp.send('Input.synthesizeScrollGesture', {x, y, yDistance: -200, gestureSourceType: 'touch', speed: 800});
-      await page.waitForTimeout(200);
+      // A finger moved up by 200px in 20px steps (Input.synthesizeScrollGesture's touch does not scroll in headless
+      // Chromium on Linux, touch events do).
+      await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
+      for (let dy = 20; dy <= 200; dy += 20) await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x, y: Math.max(1, y - dy)}]});
+      await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+      await page.waitForTimeout(300);
       scrolled.push(await page.evaluate(() => scrollY > 0));
     }
     const blockedEverywhere = scrolled.every(s => !s) && rect.height >= 300;
