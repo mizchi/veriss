@@ -5,7 +5,7 @@ export const boxTags = new Set('canvas template datalist dialog details summary 
 // Form controls and images have UA intrinsic sizes and padding: checked only with resets and explicit sizes.
 export const controlTags = new Set(['button', 'input', 'select', 'textarea']), replacedTags = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
-const supportedOptions = new Set(['hinge', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners']);
+const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners']);
 export const supportedContract = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns']);
 function finiteSize(value, name) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
@@ -35,6 +35,15 @@ export function validateOptions(options) {
   // safeArea: the device's safe-area insets in px ({top, right, bottom, left}), used by env(safe-area-inset-*) when the
   // page declares viewport-fit=cover.
   if (options.safeArea !== undefined && (!options.safeArea || typeof options.safeArea !== 'object' || Object.keys(options.safeArea).some(k => !['top', 'right', 'bottom', 'left'].includes(k)) || Object.values(options.safeArea).some(v => !Number.isInteger(v) || v < 0 || v > 200))) throw new Error('Invalid safeArea option: {top, right, bottom, left} in whole px (0 to 200)');
+  // frames (#50): what a frame's document holds, as the caller read it on its own (with veriss or a browser): selector, a
+  // simple selector of the iframe; paintsContent, false when its content paints nothing but a flat background;
+  // contentBlockSize, its content's laid-out height in px; controls, the visible hit-testable controls in it; dismiss,
+  // whether one of them closes or dismisses it.
+  if (options.frames !== undefined && (!Array.isArray(options.frames) || options.frames.length > 256 || options.frames.some(f => !f || typeof f !== 'object'
+    || Object.keys(f).some(k => !['selector', 'paintsContent', 'contentBlockSize', 'controls', 'dismiss'].includes(k))
+    || typeof f.selector !== 'string' || !f.selector || f.selector.length > 256 || !simpleSelector.test(f.selector)
+    || typeof f.paintsContent !== 'boolean' || typeof f.dismiss !== 'boolean' || !Number.isSafeInteger(f.controls) || f.controls < 0
+    || (f.contentBlockSize !== undefined && (typeof f.contentBlockSize !== 'number' || !Number.isFinite(f.contentBlockSize) || f.contentBlockSize < 0 || f.contentBlockSize > 1_000_000))))) throw new Error('Invalid frames option: [{selector, paintsContent, contentBlockSize?, controls, dismiss}]');
   // listeners (#51): the touchstart / touchmove / wheel listeners on a document root (window, document, html, body) of
   // the page or of a frame (frame: a simple selector of the iframe), as a capture step reads them
   // (DOMDebugger.getEventListeners); prevents: the capture step saw the handler cancel a synthetic event.

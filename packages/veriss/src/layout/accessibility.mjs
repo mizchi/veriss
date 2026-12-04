@@ -10,7 +10,8 @@
 //   invisible-blocker → E_A11Y_INVISIBLE_BLOCKER a box that paints nothing is the top hit-test target over a control that shows (replaces E_A11Y_OCCLUDED for the pair)
 //   click-shadowed   → E_A11Y_CLICK_SHADOWED    a see-through layer of the target's own widget lies over all of it and takes the pointer (replaces E_A11Y_OCCLUDED there)
 //   occluded-target / invisible-blocker on an iframe → U_A11Y_FRAME_OCCLUDED / U_A11Y_FRAME_INVISIBLE_BLOCKER (its content is not analysed)
-//   click-trap       → E_A11Y_CLICK_TRAP / U_A11Y_CLICK_TRAP  a layer covers page controls for good and has no control that shows and can be operated (Unknown: it shows a frame)
+//   click-trap       → E_A11Y_CLICK_TRAP / U_A11Y_CLICK_TRAP  a layer covers page controls for good and has no control that shows and can be operated (Unknown: it shows a frame with no summary)
+//   dead-frame       → E_A11Y_DEAD_FRAME        a frame whose summary says its content does not paint covers page controls (frames option, #50)
 //   target-overlap   → E_A11Y_TARGET_OVERLAP    two interactive targets intersect
 //   visual-order     → W_A11Y_ORDER             a later sibling is placed visually before an earlier one (SC 1.3.2)
 //   hidden-focusable → E_A11Y_HIDDEN_FOCUSABLE  a rendered focusable element inside aria-hidden
@@ -123,13 +124,13 @@ export const accessibilityRules = ['accessible-name', 'text-contrast', 'occluded
   'role-parent', 'role-children', 'role-attr', 'aria-attr', 'aria-value', 'presentation-conflict', 'empty-th', 'redundant-alt', 'title-only', 'input-button-name', 'autocomplete', 'scope',
   'html-lang', 'lang-valid', 'meta-viewport', 'touch-zoom', 'scroll-blocked', 'forced-colors', 'page-h1', 'region', 'bypass', 'landmark-top-level', 'duplicate-landmark', 'p-as-heading', 'orientation', 'focus-visible', 'text-spacing', 'state-contrast', 'frame-title', 'video-caption', 'autoplay-audio', 'hover-only',
   'clickable-look', 'list-style-semantics', 'motion', 'blink', 'definition-list', 'accesskeys', 'server-side-image-map', 'aria-hidden-body',
-  'color-only-state', 'input-image-alt', 'fragment-target', 'page-main', 'icon-font-name', 'generated-name', 'focus-clipped', 'hidden-overridden', 'state-mismatch', 'focus-transparent', 'error-message', 'modal-background', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'new-window', 'form-submit', 'native-aria-conflict', 'focus-semantics', 'focus-offscreen', 'focus-scrolled-under', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'visual-presentation', 'focus-contrast', 'field-boundary', 'placeholder-contrast', 'checked-indicator', 'focus-clipped-away', 'fragment-under-bar', 'flash', 'text-obscured', 'focus-appearance', 'focus-ring-clipped', 'hidden-control', 'select-indicator', 'live-hidden', 'tabindex-removed', 'contents-focus', 'icon-contrast', 'caret-hidden', 'label-pointer', 'bar-covered', 'bar-transparent', 'autofocus', 'scroll-end-covered', 'scroll-start-unreachable', 'behind-background', 'page-start-unreachable', 'invisible-blocker', 'click-trap', 'click-shadowed'];
+  'color-only-state', 'input-image-alt', 'fragment-target', 'page-main', 'icon-font-name', 'generated-name', 'focus-clipped', 'hidden-overridden', 'state-mismatch', 'focus-transparent', 'error-message', 'modal-background', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'new-window', 'form-submit', 'native-aria-conflict', 'focus-semantics', 'focus-offscreen', 'focus-scrolled-under', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'visual-presentation', 'focus-contrast', 'field-boundary', 'placeholder-contrast', 'checked-indicator', 'focus-clipped-away', 'fragment-under-bar', 'flash', 'text-obscured', 'focus-appearance', 'focus-ring-clipped', 'hidden-control', 'select-indicator', 'live-hidden', 'tabindex-removed', 'contents-focus', 'icon-contrast', 'caret-hidden', 'label-pointer', 'bar-covered', 'bar-transparent', 'autofocus', 'scroll-end-covered', 'scroll-start-unreachable', 'behind-background', 'page-start-unreachable', 'invisible-blocker', 'click-trap', 'click-shadowed', 'dead-frame'];
 
 // Usefulness tiers (docs/accessibility-rule-evaluation.md). core: depends on the CSS result and is proved over the
 // viewport region and states; dom: decided by the DOM alone (lint overlaps); heuristic: a Technique or a guess that
 // legitimate designs can trip; legacy: rare or obsolete markup. profile 'core' keeps core and dom only.
 const tierLists = {
-  core: ['invisible-blocker', 'click-trap', 'click-shadowed', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'page-start-unreachable', 'behind-background', 'scroll-start-unreachable', 'scroll-end-covered', 'bar-transparent', 'bar-covered', 'live-hidden', 'select-indicator', 'hidden-control', 'focus-ring-clipped', 'focus-appearance', 'text-obscured', 'flash', 'fragment-under-bar', 'focus-clipped-away', 'checked-indicator', 'placeholder-contrast', 'field-boundary', 'focus-contrast', 'visual-presentation', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'focus-scrolled-under', 'focus-offscreen', 'text-contrast', 'state-contrast', 'link-in-text-block', 'target-size', 'target-overlap', 'occluded-target', 'reflow', 'focus-obscured', 'focus-clipped', 'focus-transparent', 'focus-visible', 'focus-area', 'hidden-focusable', 'hover-only', 'pointer-disabled', 'scrollable-region-focusable', 'text-spacing', 'accessible-name', 'form-label', 'label-in-name', 'empty-heading', 'empty-th', 'icon-font-name', 'generated-name', 'hidden-overridden', 'state-mismatch', 'modal-background', 'fragment-target', 'orientation', 'multiple-main', 'heading-order'],
+  core: ['invisible-blocker', 'click-trap', 'click-shadowed', 'dead-frame', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'page-start-unreachable', 'behind-background', 'scroll-start-unreachable', 'scroll-end-covered', 'bar-transparent', 'bar-covered', 'live-hidden', 'select-indicator', 'hidden-control', 'focus-ring-clipped', 'focus-appearance', 'text-obscured', 'flash', 'fragment-under-bar', 'focus-clipped-away', 'checked-indicator', 'placeholder-contrast', 'field-boundary', 'focus-contrast', 'visual-presentation', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'focus-scrolled-under', 'focus-offscreen', 'text-contrast', 'state-contrast', 'link-in-text-block', 'target-size', 'target-overlap', 'occluded-target', 'reflow', 'focus-obscured', 'focus-clipped', 'focus-transparent', 'focus-visible', 'focus-area', 'hidden-focusable', 'hover-only', 'pointer-disabled', 'scrollable-region-focusable', 'text-spacing', 'accessible-name', 'form-label', 'label-in-name', 'empty-heading', 'empty-th', 'icon-font-name', 'generated-name', 'hidden-overridden', 'state-mismatch', 'modal-background', 'fragment-target', 'orientation', 'multiple-main', 'heading-order'],
   heuristic: ['scroll-blocked', 'color-only-state', 'visual-order', 'p-as-heading', 'link-text', 'link-purpose', 'new-window', 'redundant-alt', 'title-only', 'form-submit', 'clickable-look', 'list-style-semantics', 'small-text', 'region', 'bypass', 'page-h1', 'page-main', 'landmark-name', 'landmark-top-level', 'duplicate-landmark', 'radio-group', 'fieldset-name', 'motion', 'autoplay-audio'],
   legacy: ['blink', 'server-side-image-map', 'accesskeys', 'aria-hidden-body'],
 };
@@ -230,7 +231,7 @@ export function circleReach(region, dx, dy, r) {
   return { yes, maybe };
 }
 
-export function judgeAccessibility({ geometry, waived = [], root, domain }, { keyframeFrames = new Map(), contrast = 'AA', targetLevel = 'AA', targetSize = targetLevel === 'AAA' ? 44 : 24, ranges, block, viewportMin, hostInset = 0, hostBlockInset = 0, viewportBlock = null, safeArea = null, hinge = null, scrollPaddingDeclared = false, forcedColorsHandled = false, smoothReduced = false, defaultColors = null, scrollZero = false, listeners = [] }) {
+export function judgeAccessibility({ geometry, waived = [], root, domain }, { keyframeFrames = new Map(), contrast = 'AA', targetLevel = 'AA', targetSize = targetLevel === 'AAA' ? 44 : 24, ranges, block, viewportMin, hostInset = 0, hostBlockInset = 0, viewportBlock = null, safeArea = null, hinge = null, frames: frameSummaries = [], scrollPaddingDeclared = false, forcedColorsHandled = false, smoothReduced = false, defaultColors = null, scrollZero = false, listeners = [] }) {
   uaColors = defaultColors;
   const findings = [], warnings = [], unknowns = [], notes = [], exempted = [];
   // Generated boxes (::before/::after) paint and receive the pointer (for their element), but carry no DOM semantics.
@@ -257,7 +258,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // overflow: hidden box, so offset 0 is where its content hit-tests; inside a box that scrolls (auto, scroll) it is not
   // known, so those boxes stay out (as in the first pass).
   const ancestorRows = row => { const out = []; for (let p = row.path.includes('/') ? row.path.slice(0, row.path.lastIndexOf('/')) : ''; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') { const r = everything.find(g => g.path === p); if (r) out.push(r); } return out; };
-  const userScrolled = row => scrollZero && ancestorRows(row).some(a => a.overflow === 'scroll' && !a.box.documentRoot && a.path !== root?.path);
+  const inScroller = row => ancestorRows(row).some(a => a.overflow === 'scroll' && !a.box.documentRoot && a.path !== root?.path);
+  const userScrolled = row => scrollZero && inScroller(row);
   const hitPlaced = placed.filter(row => !userScrolled(row));
   const boxes = new Map(geometry.map(row => [row.path, row.box]));
   // aria-hidden on any ancestor in the box tree (display: contents elements have no geometry row).
@@ -2593,6 +2595,31 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       if (!isFrame(row) && !takesFocus(row)) why.push('cannot take focus and has no role (only cursor: pointer)');
       return why;
     };
+    // Frame summaries (#50): what the caller read of a frame's document on its own.
+    const summaryOf = row => frameSummaries.find(f => matches(f.selector, row.box));
+    for (const f of frameSummaries) if (!geometry.some(row => isFrame(row) && row.region && matches(f.selector, row.box))) notes.push(`frames: no placed iframe matches ${f.selector}`);
+    // dead-frame: a frame that covers page controls while its content does not paint (or is less than half its height):
+    // the frame was left behind (an ad collapsed its content on close, the host kept the iframe). Reported on the frame:
+    // the controls' occlusions stay, but the fix is the frame's.
+    for (const row of hitPlaced) {
+      const told = isFrame(row) && !invisible(row) && summaryOf(row);
+      if (!told) continue;
+      const dead = !told.paintsContent ? row.region : told.contentBlockSize !== undefined ? below(row.region, scalar(String(told.contentBlockSize * 2)), row.block) : null;
+      if (!dead) continue;
+      const covered = new Map(), pieces = [];
+      for (const pair of coverPairs) {
+        if (pair.cover.path !== row.path) continue;
+        const piece = intersect(pair.region, dead);
+        if (!piece) continue;
+        covered.set(pair.target.path, pair.target);
+        pieces.push(...minus([piece], pieces));
+      }
+      if (!covered.size) continue;
+      const labels = [...covered.values()].sort((a, b) => treeOrder(a.path, b.path)).map(r => r.box.label);
+      const named = `${labels.length} control${labels.length === 1 ? '' : 's'} of the page (${labels.slice(0, 5).join(', ')}${labels.length > 5 ? ', …' : ''})`;
+      const content = told.paintsContent ? `is ${told.contentBlockSize}px tall, less than half the frame's height` : 'paints nothing';
+      for (const piece of pieces) report(findings, 'E_A11Y_DEAD_FRAME', 'error', `${row.box.label} covers ${named}, but its content ${content} (frames summary): the frame is left behind and takes their clicks. Remove ${row.box.label} (or hide it) when its content closes or does not load`, row, piece, { rule: 'dead-frame', covered: labels, summary: told });
+    }
     const byLayer = new Map();
     for (const pair of coverPairs) {
       const { target, cover } = pair;
@@ -2637,6 +2664,12 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
         const coveredWhy = covers.length ? `is covered by ${covers.map(c => `${c.box.label}${paintsNothing(c) ? ', which paints nothing' : ''}`).join(' and ')}` : '';
         failing.push({ box: row.box.label, path: row.path, why: why.length ? [...why, ...(coveredWhy ? [coveredWhy] : [])].join(' and ') : coveredWhy ? `${coveredWhy} (or has no size or is off-screen here)` : 'has no size or is off-screen here' });
       }
+      // A frame with a summary is decided: a way out when its content paints and has a dismiss control, none otherwise.
+      const told = row => isFrame(row) && summaryOf(row);
+      const freeing = row => told(row) && told(row).paintsContent && told(row).dismiss;
+      const noExit = row => told(row) && !freeing(row);
+      const sayNone = row => ({ box: row.box.label, path: row.path, why: `is a frame whose content ${told(row).paintsContent ? 'has no dismiss control' : 'paints nothing'} (frames summary)` });
+      for (const row of [...frames.map(f => f.row), ...unplaced]) if (noExit(row) && !failing.some(f => f.path === row.path)) failing.push(sayNone(row));
       const coveredRows = [...covered.values()].sort((a, b) => treeOrder(a.path, b.path));
       const labels = coveredRows.map(r => r.box.label);
       const named = `${labels.length} control${labels.length === 1 ? '' : 's'} of the page (${labels.slice(0, 5).join(', ')}${labels.length > 5 ? ', …' : ''})`;
@@ -2645,13 +2678,19 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       let trapped = pieces;
       for (const exit of exits) trapped = minus(trapped, exit.where);
       for (const { row, where } of frames) {
+        if (noExit(row)) continue;
+        if (freeing(row)) { trapped = minus(trapped, where); continue; }
         const maybe = meet(trapped, where);
         for (const piece of maybe) report(unknowns, 'U_A11Y_CLICK_TRAP', 'unknown', `${how.lead(named)}, and nothing ${how.scope} that the analysis can see is a way out (${reasons}); but ${row.path === layerRow.path ? `${layerRow.box.label} is a frame` : `${layerRow.box.label} shows ${row.box.label}`}, whose content is not analysed: the way out may be inside it`, layerRow, piece, { ...extra, frame: row.path });
         trapped = minus(trapped, where);
       }
       for (const row of unplaced) {
+        if (noExit(row)) continue;
         const maybe = meet(trapped, [row.region]);
-        for (const piece of maybe) report(unknowns, 'U_A11Y_CLICK_TRAP', 'unknown', `${how.lead(named)}, and nothing ${how.scope} that the analysis can place is a way out (${reasons}); but the position of ${row.box.label} is not known (it is inside a box that scrolls): it may be the way out`, layerRow, piece, { ...extra, unplaced: row.path });
+        // A frame without a summary: its content is not known either. The reason is said only when it is a box that scrolls.
+        const what = isFrame(row) && !told(row) ? `the position and content of ${row.box.label} are not known` : `the position of ${row.box.label} is not known`;
+        const why = inScroller(row) ? ' (it is inside a box that scrolls)' : '';
+        for (const piece of maybe) report(unknowns, 'U_A11Y_CLICK_TRAP', 'unknown', `${how.lead(named)}, and nothing ${how.scope} that the analysis can place is a way out (${reasons}); but ${what}${why}: it may be the way out`, layerRow, piece, { ...extra, unplaced: row.path });
         trapped = minus(trapped, [row.region]);
       }
       for (const piece of trapped) report(findings, 'E_A11Y_CLICK_TRAP', 'error', `${how.lead(named)} and ${how.scope === 'in it' ? 'offers' : 'there is'} no way out: ${reasons}. Give ${layerRow.box.label} a close button that shows and takes focus (a <button> with a name)${how.scope === 'in it' ? ' in or above the layer' : ''}, or do not show the layer`, layerRow, piece, extra);

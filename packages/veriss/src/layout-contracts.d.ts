@@ -34,6 +34,11 @@ export interface LayoutOptions {
    * file loads; stated in `assumptions`). Default false: an img whose size depends on the attributes' ratio is Unknown.
    */
   trustImageAttributes?: boolean;
+  /** What a frame's document holds, read by the caller on its own (with veriss or a browser): selector, a simple selector
+   * of the iframe; paintsContent, false when its content paints nothing but a flat background; contentBlockSize, its
+   * content's laid-out height in px; controls, the visible hit-testable controls in it; dismiss, whether one of them
+   * closes it. Decides U_A11Y_CLICK_TRAP behind the frame and reports E_A11Y_DEAD_FRAME. #50 */
+  frames?: { selector: string; paintsContent: boolean; contentBlockSize?: number; controls: number; dismiss: boolean }[];
   /** Touch and wheel listeners on a document root of the page or of a frame (frame: a simple selector of the iframe), as a
    * capture step reads them (CDP DOMDebugger.getEventListeners). A non-passive one may cancel scrolling: W_A11Y_SCROLL_BLOCKED,
    * or E_A11Y_SCROLL_BLOCKED with prevents: true (the capture step saw the handler cancel a synthetic event). #51 */
