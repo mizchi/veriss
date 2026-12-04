@@ -41,10 +41,12 @@ const summarize = () => {
 
 const load = async (page, layer, layerCSS, content) => {
   await page.setContent(`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><style>${css}${layerCSS}</style></head><body>${host}${layer}</body></html>`);
-  await page.evaluate(html => { document.querySelector('.f').srcdoc = html; }, contents[content]);
-  await expect.poll(() => page.frames()[1]?.evaluate(() => document.readyState === 'complete' && document.body !== null).catch(() => false)).toBe(true);
-  await page.frames()[1].evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-  return { selector: '.f', ...await page.frames()[1].evaluate(summarize) };
+  // The srcdoc document (marked), not the initial about:blank one: evaluating that one races the navigation.
+  await page.evaluate(html => { document.querySelector('.f').srcdoc = html.replace('<html>', '<html data-summary-doc>'); }, contents[content]);
+  const frame = page.frames()[1];
+  await expect.poll(() => frame.evaluate(() => document.readyState === 'complete' && document.documentElement.hasAttribute('data-summary-doc')).catch(() => false)).toBe(true);
+  await frame.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return { selector: '.f', ...await frame.evaluate(summarize) };
 };
 const reportOf = (layer, layerCSS, summary) => analyzeHTML(`<html lang="en"><body>${host}${layer}</body></html>`,
   {name: 'F', css: css + layerCSS, accessibility: true, frames: [summary], boxes: {'.l': line, '.m': line}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], viewport: {min: 400, max: 400, height: {min: 600, max: 600}}});
