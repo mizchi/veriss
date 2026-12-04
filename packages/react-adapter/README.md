@@ -52,8 +52,16 @@ evaluator does not follow) leave the declaration out and are reported (`U_STYLED
 one, forwardRef/memo included) renders that component with the generated classes as its `className` (taken through
 `className`, `props.className` or a rest spread), the wrapper's children, and the props it was given: a condition on a
 prop given as a literal is decided by it, one given as an expression is the wrapper's condition, and the component's
-other conditions are named `Component:key`. `styled(Component)` of a package component, a dynamic `as`, other spreads
-on a styled element and `.attrs` are Unknown.
+other conditions are named `Component:key`. `styled(Component)` of a package component, a dynamic `as` and other
+spreads on a styled element are Unknown.
+
+`.attrs({...})` (an object literal, or a function of no props returning one, of string, number and boolean values) is
+props the component passes itself: they win over the element's own of the same name, take its place among the
+attributes, feed the template, and render. `.withConfig({ shouldForwardProp: prop => !SET.includes(prop) })` (or
+`!SET.has(prop)`, with `SET` an array or `new Set` of string literals, inline or a module const) keeps those names off
+the DOM; transient props (`$x`) stay off either way. Both were checked against styled-components' own server render.
+Any other `.attrs` or `.withConfig` (a function of props, `isPropValid`, an object value) is `U_STYLED_CONFIG`: the
+props that reach the element are not known.
 
 Styled components, `css``` fragments and constants imported from other modules (`import * as Styled from './styled'`,
 `<Styled.Container>`, `${trimVertical}` from a typography module) are read through `resolveModule(specifier,
