@@ -17,9 +17,10 @@ const up64 = v => Math.ceil(v * 64 - 1e-9) / 64;
 const chromiumOnly = page => { test.skip(test.info().project.name !== 'chromium', 'uses the Chrome DevTools Protocol (Chromium only)'); return page.context().newCDPSession(page); };
 
 
-// A control that does not take the click: covered by a box that paints (E_A11Y_OCCLUDED) or by one that paints nothing
+// A control that does not take the click: covered by a box that paints (E_A11Y_OCCLUDED, or E_A11Y_CLICK_SHADOWED where it
+// is seen through it) or by one that paints nothing
 // (E_A11Y_INVISIBLE_BLOCKER, which replaces the former for that pair).
-const blocks = d => d.code === 'E_A11Y_OCCLUDED' || d.code === 'E_A11Y_INVISIBLE_BLOCKER';
+const blocks = d => d.code === 'E_A11Y_OCCLUDED' || d.code === 'E_A11Y_CLICK_SHADOWED' || d.code === 'E_A11Y_INVISIBLE_BLOCKER';
 const results = new URL('../evals/results/layout-accessibility/', import.meta.url);
 const widths = [1280, 768, 375], height = 800;
 const reset = '*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}';
@@ -2426,7 +2427,7 @@ test('occlusion inside overflow hidden / clip boxes matches hit testing (fixed s
   ]) {
     const html = `<div class="${cls}">${buttons}</div><div class="sh"></div>`;
     const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: base + css, viewport: {min: 375, max: 375, height: {min: 667, max: 667}}, accessibility: true});
-    const statics = [...new Set(report.diagnostics.filter(d => d.code === 'E_A11Y_OCCLUDED').map(d => d.path))].sort();
+    const statics = [...new Set(report.diagnostics.filter(d => ['E_A11Y_OCCLUDED', 'E_A11Y_CLICK_SHADOWED'].includes(d.code)).map(d => d.path))].sort();
     expect(report.status, name).not.toBe('verified');
     await page.setViewportSize({width: 375, height: 667});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${base}${css}</style></head><body>${html}</body></html>`);
@@ -2565,7 +2566,7 @@ test('a cover inside an overflow: hidden box that itself paints under the contro
   for (const [extra, code] of [['', 'E_A11Y_INVISIBLE_BLOCKER'], ['.c{background:#000}', 'E_A11Y_OCCLUDED'], ['.c{pointer-events:none}', null]]) {
     const css = base + extra;
     const report = analyzeHTML(html, {name: 'P', viewport, accessibility: true, boxes: {'.l': line, '.m': line}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], css});
-    const reported = [...new Set(report.diagnostics.filter(d => ['E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_OCCLUDED'].includes(d.code)).map(d => `${d.code} ${d.box}`))].sort();
+    const reported = [...new Set(report.diagnostics.filter(d => ['E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_OCCLUDED', 'E_A11Y_CLICK_SHADOWED'].includes(d.code)).map(d => `${d.code} ${d.box}`))].sort();
     await page.setContent(`<!doctype html>${html.replace('<body>', `<head><style>${css}</style></head><body>`)}`);
     const hit = await page.evaluate(() => ['.l', '.m'].map(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className; }));
     expect(hit, extra || 'transparent').toEqual(code ? ['c', 'c'] : ['l', 'm']);
@@ -2581,7 +2582,7 @@ test('cursor: pointer boxes: the occlusion verdicts agree with the hit test', as
   const base = '*{box-sizing:border-box;margin:0}body{display:block;background:#fff}main{display:block}.box{position:relative;height:250px;background:#000}';
   const cases = [
     // [name, markup, css, the pointer box, the box hit at its middle, reported]
-    ['close under the overlay', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:10000;background:rgba(0,0,0,.8);cursor:pointer}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'ov', ['E_A11Y_OCCLUDED .x']],
+    ['close under the overlay', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:10000;background:rgba(0,0,0,.8);cursor:pointer}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'ov', ['E_A11Y_CLICK_SHADOWED .x']],
     ['close above the overlay', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:1000;background:rgba(0,0,0,.8);cursor:pointer}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'x', []],
     ['a frame over a click layer', '<div class="box"><iframe class="f" title="ad" src="about:blank"></iframe><div class="k"></div></div>', '.f{position:absolute;left:0;top:0;width:100%;height:100%;border:0;z-index:100}.k{position:absolute;inset:0;cursor:pointer}', '.k', 'f', ['E_A11Y_OCCLUDED .k']],
     ['a transparent layer over the close div', '<div class="box"><div class="ov"></div><div class="x"></div></div>', '.ov{position:absolute;inset:0;z-index:10000}.x{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}', '.x', 'ov', ['E_A11Y_INVISIBLE_BLOCKER .x']],
@@ -2590,7 +2591,7 @@ test('cursor: pointer boxes: the occlusion verdicts agree with the hit test', as
   for (const [name, markup, extra, target, hitClass, expected] of cases) {
     const html = `<html lang="en"><body><main>${markup}</main></body></html>`, css = base + extra;
     const report = analyzeHTML(html, {name: 'P', viewport, accessibility: true, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], css});
-    const reported = [...new Set(report.diagnostics.filter(d => ['E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_OCCLUDED'].includes(d.code)).map(d => `${d.code} ${d.box}`))].sort();
+    const reported = [...new Set(report.diagnostics.filter(d => ['E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_OCCLUDED', 'E_A11Y_CLICK_SHADOWED'].includes(d.code)).map(d => `${d.code} ${d.box}`))].sort();
     await page.setContent(`<!doctype html>${html.replace('<body>', `<head><style>${css}</style></head><body>`)}`);
     const hit = await page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className; }, target);
     expect(hit, name).toBe(hitClass);

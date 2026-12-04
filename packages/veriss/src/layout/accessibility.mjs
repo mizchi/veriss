@@ -8,6 +8,7 @@
 //   text-contrast    → E_A11Y_CONTRAST          WCAG 2.2 SC 1.4.3 (AA) or 1.4.6 (AAA)
 //   occluded-target  → E_A11Y_OCCLUDED          a box painted later, hit-testable, covers part of a target
 //   invisible-blocker → E_A11Y_INVISIBLE_BLOCKER a box that paints nothing is the top hit-test target over a control that shows (replaces E_A11Y_OCCLUDED for the pair)
+//   click-shadowed   → E_A11Y_CLICK_SHADOWED    a see-through layer of the target's own widget lies over all of it and takes the pointer (replaces E_A11Y_OCCLUDED there)
 //   occluded-target / invisible-blocker on an iframe → U_A11Y_FRAME_OCCLUDED / U_A11Y_FRAME_INVISIBLE_BLOCKER (its content is not analysed)
 //   click-trap       → E_A11Y_CLICK_TRAP / U_A11Y_CLICK_TRAP  a layer covers page controls for good and has no control that shows and can be operated (Unknown: it shows a frame)
 //   target-overlap   → E_A11Y_TARGET_OVERLAP    two interactive targets intersect
@@ -121,13 +122,13 @@ export const accessibilityRules = ['accessible-name', 'text-contrast', 'occluded
   'role-parent', 'role-children', 'role-attr', 'aria-attr', 'aria-value', 'presentation-conflict', 'empty-th', 'redundant-alt', 'title-only', 'input-button-name', 'autocomplete', 'scope',
   'html-lang', 'lang-valid', 'meta-viewport', 'touch-zoom', 'scroll-blocked', 'forced-colors', 'page-h1', 'region', 'bypass', 'landmark-top-level', 'duplicate-landmark', 'p-as-heading', 'orientation', 'focus-visible', 'text-spacing', 'state-contrast', 'frame-title', 'video-caption', 'autoplay-audio', 'hover-only',
   'clickable-look', 'list-style-semantics', 'motion', 'blink', 'definition-list', 'accesskeys', 'server-side-image-map', 'aria-hidden-body',
-  'color-only-state', 'input-image-alt', 'fragment-target', 'page-main', 'icon-font-name', 'generated-name', 'focus-clipped', 'hidden-overridden', 'state-mismatch', 'focus-transparent', 'error-message', 'modal-background', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'new-window', 'form-submit', 'native-aria-conflict', 'focus-semantics', 'focus-offscreen', 'focus-scrolled-under', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'visual-presentation', 'focus-contrast', 'field-boundary', 'placeholder-contrast', 'checked-indicator', 'focus-clipped-away', 'fragment-under-bar', 'flash', 'text-obscured', 'focus-appearance', 'focus-ring-clipped', 'hidden-control', 'select-indicator', 'live-hidden', 'tabindex-removed', 'contents-focus', 'icon-contrast', 'caret-hidden', 'label-pointer', 'bar-covered', 'bar-transparent', 'autofocus', 'scroll-end-covered', 'scroll-start-unreachable', 'behind-background', 'page-start-unreachable', 'invisible-blocker', 'click-trap'];
+  'color-only-state', 'input-image-alt', 'fragment-target', 'page-main', 'icon-font-name', 'generated-name', 'focus-clipped', 'hidden-overridden', 'state-mismatch', 'focus-transparent', 'error-message', 'modal-background', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'new-window', 'form-submit', 'native-aria-conflict', 'focus-semantics', 'focus-offscreen', 'focus-scrolled-under', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'visual-presentation', 'focus-contrast', 'field-boundary', 'placeholder-contrast', 'checked-indicator', 'focus-clipped-away', 'fragment-under-bar', 'flash', 'text-obscured', 'focus-appearance', 'focus-ring-clipped', 'hidden-control', 'select-indicator', 'live-hidden', 'tabindex-removed', 'contents-focus', 'icon-contrast', 'caret-hidden', 'label-pointer', 'bar-covered', 'bar-transparent', 'autofocus', 'scroll-end-covered', 'scroll-start-unreachable', 'behind-background', 'page-start-unreachable', 'invisible-blocker', 'click-trap', 'click-shadowed'];
 
 // Usefulness tiers (docs/accessibility-rule-evaluation.md). core: depends on the CSS result and is proved over the
 // viewport region and states; dom: decided by the DOM alone (lint overlaps); heuristic: a Technique or a guess that
 // legitimate designs can trip; legacy: rare or obsolete markup. profile 'core' keeps core and dom only.
 const tierLists = {
-  core: ['invisible-blocker', 'click-trap', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'page-start-unreachable', 'behind-background', 'scroll-start-unreachable', 'scroll-end-covered', 'bar-transparent', 'bar-covered', 'live-hidden', 'select-indicator', 'hidden-control', 'focus-ring-clipped', 'focus-appearance', 'text-obscured', 'flash', 'fragment-under-bar', 'focus-clipped-away', 'checked-indicator', 'placeholder-contrast', 'field-boundary', 'focus-contrast', 'visual-presentation', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'focus-scrolled-under', 'focus-offscreen', 'text-contrast', 'state-contrast', 'link-in-text-block', 'target-size', 'target-overlap', 'occluded-target', 'reflow', 'focus-obscured', 'focus-clipped', 'focus-transparent', 'focus-visible', 'focus-area', 'hidden-focusable', 'hover-only', 'pointer-disabled', 'scrollable-region-focusable', 'text-spacing', 'accessible-name', 'form-label', 'label-in-name', 'empty-heading', 'empty-th', 'icon-font-name', 'generated-name', 'hidden-overridden', 'state-mismatch', 'modal-background', 'fragment-target', 'orientation', 'multiple-main', 'heading-order'],
+  core: ['invisible-blocker', 'click-trap', 'click-shadowed', 'inert-shown', 'safe-area-target', 'hinge-target', 'target-offscreen', 'page-start-unreachable', 'behind-background', 'scroll-start-unreachable', 'scroll-end-covered', 'bar-transparent', 'bar-covered', 'live-hidden', 'select-indicator', 'hidden-control', 'focus-ring-clipped', 'focus-appearance', 'text-obscured', 'flash', 'fragment-under-bar', 'focus-clipped-away', 'checked-indicator', 'placeholder-contrast', 'field-boundary', 'focus-contrast', 'visual-presentation', 'fixed-hides-content', 'fixed-covers-part', 'text-start-obscured', 'page-clipped', 'image-fallback-contrast', 'focus-scrolled-under', 'focus-offscreen', 'text-contrast', 'state-contrast', 'link-in-text-block', 'target-size', 'target-overlap', 'occluded-target', 'reflow', 'focus-obscured', 'focus-clipped', 'focus-transparent', 'focus-visible', 'focus-area', 'hidden-focusable', 'hover-only', 'pointer-disabled', 'scrollable-region-focusable', 'text-spacing', 'accessible-name', 'form-label', 'label-in-name', 'empty-heading', 'empty-th', 'icon-font-name', 'generated-name', 'hidden-overridden', 'state-mismatch', 'modal-background', 'fragment-target', 'orientation', 'multiple-main', 'heading-order'],
   heuristic: ['scroll-blocked', 'color-only-state', 'visual-order', 'p-as-heading', 'link-text', 'link-purpose', 'new-window', 'redundant-alt', 'title-only', 'form-submit', 'clickable-look', 'list-style-semantics', 'small-text', 'region', 'bypass', 'page-h1', 'page-main', 'landmark-name', 'landmark-top-level', 'duplicate-landmark', 'radio-group', 'fieldset-name', 'motion', 'autoplay-audio'],
   legacy: ['blink', 'server-side-image-map', 'accesskeys', 'aria-hidden-body'],
 };
@@ -238,7 +239,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // `region` keeps the exact constraints: a 2-D region (e.g. width > height) is not the product of its two ranges.
   const push = (list, code, severity, message, row, region, extra) => list.push({ code, severity, message, box: row.box.label, path: row.path, source: row.box.source, ...ranges(region), ...(block ? { regionConstraints: serialize(region).constraints } : {}), witness: witness(region), ...extra });
   // Covered, hidden behind or under a bar: outside an open aria-modal dialog that is the intent (see `modals`).
-  const coverCodes = new Set(['E_A11Y_OCCLUDED', 'E_A11Y_INVISIBLE_BLOCKER', 'U_A11Y_FRAME_OCCLUDED', 'U_A11Y_FRAME_INVISIBLE_BLOCKER', 'E_A11Y_FOCUS_OBSCURED', 'E_A11Y_FOCUS_SCROLLED_UNDER', 'E_A11Y_FIXED_HIDES', 'E_A11Y_FIXED_HIDES_PART']);
+  const coverCodes = new Set(['E_A11Y_OCCLUDED', 'E_A11Y_CLICK_SHADOWED', 'E_A11Y_INVISIBLE_BLOCKER', 'U_A11Y_FRAME_OCCLUDED', 'U_A11Y_FRAME_INVISIBLE_BLOCKER', 'E_A11Y_FOCUS_OBSCURED', 'E_A11Y_FOCUS_SCROLLED_UNDER', 'E_A11Y_FIXED_HIDES', 'E_A11Y_FIXED_HIDES_PART']);
   const report = (list, code, severity, message, row, region, extra) => { for (const piece of coverCodes.has(code) && row.path ? outsideModals(row, region) : [region]) push(list, code, severity, message, row, piece, extra); };
   const visible = row => row.paint.visibility === 'visible';
   // Interactive: buttons, links with href (or a dynamic one), and form fields (not type=hidden or disabled-hidden).
@@ -538,6 +539,33 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // pointer-events: none or inert too), each where both are under the pointer. Where a clipping ancestor has no known
   // position, the whole overlap is taken: the click lands on a cover there either way.
   const paintedOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).map(asCover).filter(Boolean).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
+  // click-shadowed (#47): the boxes that paint over the target, each with where (what paintedOver unions).
+  const paintersOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).map(asCover).filter(Boolean).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
+  // See-through: a box whose own paint is only a background color, seen through (its opacity with its ancestors', or the
+  // color's alpha, below 0.9), with no image, text, replaced content, border or shadow that may hide what is under it.
+  const opacityNumber = value => { const t = String(value ?? '1').trim(); const n = t.endsWith('%') ? parseFloat(t) / 100 : Number(t); return Number.isFinite(n) ? n : 1; };
+  const seeThrough = row => {
+    if (row.box.text || generatedText(row.box) || replacedTags.has(row.box.tag) || (row.paint.backgroundImage ?? 'none') !== 'none' || ((row.paint.boxShadow ?? 'none') !== 'none')) return false;
+    if (Object.values(row.borders ?? {}).some(width => width > 0)) return false;
+    const alpha = (row.chain ?? [row.paint]).reduce((a, l) => a * opacityNumber(l?.opacity), 1);
+    const color = parseColor(row.paint.backgroundColor);
+    return alpha < 0.9 || (color !== null && color !== undefined && color.a < 0.9);
+  };
+  // One widget: the nearest positioned box that holds both is not the page (a modal's scrim over the page is another's).
+  const sameWidget = (a, b) => {
+    let p = a.path;
+    while (p && !(b.path === p || isAncestor(p, b.path))) p = parentPath(p);
+    for (; p; p = parentPath(p)) { const r = rowAt(p); if (!r || r.box.documentRoot || ['html', 'body'].includes(r.box.tag) || p === root.path) return false; if (r.position && r.position !== 'static') return true; }
+    return false;
+  };
+  // Where the cover holds the whole target and everything painted over it there is see-through: the user sees the
+  // target and taps the cover.
+  const shadowedPart = (target, cover, piece, painters) => {
+    if (paintsNothing(cover) || !seeThrough(cover) || !sameWidget(target, cover) || invisible(target)) return null;
+    if (painters.some(p => intersect(p.region, piece) && !seeThrough(p.row))) return null;
+    let region = atMost(piece, cover.origin.inline, target.origin.inline); region = atMost(region, cover.origin.block, target.origin.block);
+    region = atMost(region, right(target), right(cover)); return atMost(region, bottom(target), bottom(cover));
+  };
   const hitTargets = new Set(targets);
   // occluded-target and invisible-blocker: every located box (inside an overflow: clip box too, and at scroll offset 0
   // inside a scroll container), each cover counted only where both are under the pointer (visibleOverlap).
@@ -573,6 +601,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     // Where something that paints covers the target, it is not seen as it is: the covers are occlusions there. Every box
     // painted over it counts, one with pointer-events: none or inert too (it takes no click, but hides the target).
     const seenOver = paintedOver(target);
+    const painters = paintersOver(target);
     const targetShows = !invisible(target);
     for (const { cover, region } of covers) {
       let fresh = [region];
@@ -592,12 +621,17 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
           if (!ownStretch(top, target) && !unplacedPaint(top)) { report(list, blockerCode, severity, blockerMessage(target, top) + lookNote, target, piece, { rule: 'invisible-blocker', cover: top.path, why: paintsNothing(top), ...look }); continue; }
           occluded.push(piece);
         }
-        for (const piece of occluded) {
+        for (const whole of occluded) {
           // The other boxes over the target in the same viewport range: removing this cover alone does not free it.
-          const others = [...new Set(covers.filter(c => c.cover !== cover && intersect(c.region, piece)).map(c => c.cover))];
+          const others = [...new Set(covers.filter(c => c.cover !== cover && intersect(c.region, whole)).map(c => c.cover))];
+          // Seen through the cover, which takes the tap (#47): click-shadowed there instead.
+          const shadowed = !isFrame && !others.length ? shadowedPart(target, cover, whole, painters) : null;
+          if (shadowed) report(list, 'E_A11Y_CLICK_SHADOWED', severity, `${target.box.label} shows through ${cover.box.label}, which is see-through and lies over all of it, painted later: taps land on ${cover.box.label}, not on what the user sees. Keep ${target.box.label} above ${cover.box.label} (z-index), or give ${cover.box.label} pointer-events: none${lookNote}`, target, shadowed, { rule: 'click-shadowed', cover: cover.path, ...look });
+          for (const piece of shadowed ? subtract(whole, shadowed) : [whole]) {
           const also = others.length ? `; ${others.map(c => c.box.label).join(', ')} ${others.length > 1 ? 'are' : 'is'} over it there too` : '';
           const still = stillPage && inFixed(cover) && !inFixed(target) ? `; ${stillWhy}, so scrolling cannot free it` : '';
           report(list, occludedCode, severity, occludedMessage(target, cover) + also + still + lookNote, target, piece, { rule: 'occluded-target', cover: cover.path, ...(others.length ? { alsoCoveredBy: others.map(c => c.path) } : {}), ...look });
+          }
         }
       }
       reported.push(region);
@@ -2645,7 +2679,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       const [culprit, clipper] = [f.cover, f.rule === 'click-trap' || f.rule === 'target-overlap' ? f.path : null, f.rule === 'target-overlap' ? f.other : null].filter(Boolean).map(path => [path, clipperOf(path)]).find(([, c]) => c) ?? [];
       if (!clipper) continue;
       // (A cover whose own inset() clip is modeled was judged on the clipped rectangle: #49.)
-      if (clipper.path === culprit && culprit === f.cover && !f.scrolled && ['occluded-target', 'invisible-blocker', 'focus-obscured'].includes(f.rule) && modeledClip(clipper) && !clipperOf(parentPath(culprit))) continue;
+      if (clipper.path === culprit && culprit === f.cover && !f.scrolled && ['occluded-target', 'invisible-blocker', 'click-shadowed', 'focus-obscured'].includes(f.rule) && modeledClip(clipper) && !clipperOf(parentPath(culprit))) continue;
       list.splice(i, 1);
       const label = everything.find(g => g.path === culprit)?.box.label ?? culprit;
       unknowns.push({ ...f, code: 'U_A11Y_CLIPPED', severity: 'unknown', was: f.code, message: `${f.message}; but ${clippedNote(label, clipper)}: ${f.rule === 'target-overlap' ? 'whether their hit areas meet' : f.rule === 'click-trap' ? 'what it covers' : `whether it covers ${f.box}`} there is not decided` });

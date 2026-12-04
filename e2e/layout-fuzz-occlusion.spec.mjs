@@ -6,9 +6,10 @@ import {test, expect} from '@playwright/test';
 import {analyzeHTML} from '../packages/veriss/src/html.mjs';
 import {generateOcclusionCase} from './support/occlusion-fuzz.mjs';
 import {viewports} from './support/visibility-fuzz.mjs';
-// A control that does not take the click: covered by a box that paints (E_A11Y_OCCLUDED) or by one that paints nothing
+// A control that does not take the click: covered by a box that paints (E_A11Y_OCCLUDED, or E_A11Y_CLICK_SHADOWED where it
+// is seen through it) or by one that paints nothing
 // (E_A11Y_INVISIBLE_BLOCKER, which replaces the former for that pair).
-const blocks = d => d.code === 'E_A11Y_OCCLUDED' || d.code === 'E_A11Y_INVISIBLE_BLOCKER';
+const blocks = d => d.code === 'E_A11Y_OCCLUDED' || d.code === 'E_A11Y_CLICK_SHADOWED' || d.code === 'E_A11Y_INVISIBLE_BLOCKER';
 
 const seeds = Number(process.env.FUZZ_SEEDS ?? 20), first = Number(process.env.FUZZ_FIRST ?? 1);
 const inRange = (range, v) => !range || ((range.minInclusive ? v >= range.min : v > range.min) && (range.maxInclusive ? v <= range.max : v < range.max));

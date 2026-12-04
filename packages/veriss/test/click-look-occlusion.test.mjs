@@ -13,10 +13,12 @@ const run = (body, css) => analyzeHTML(`<html lang="en"><body><main>${body}</mai
 const find = (report, code) => report.diagnostics.filter(d => d.code === code);
 const close = '.close{position:absolute;top:5px;right:5px;width:30px;height:30px;z-index:1200;cursor:pointer;background:#fff}';
 
-test('a cursor: pointer div under a later layer that takes the pointer is occluded', () => {
+test('a cursor: pointer div under a later layer that takes the pointer is occluded (click-shadowed: it shows through)', () => {
+  // The layer is see-through and of the same widget, so the close div is seen and still not clickable (#47).
   const r = run('<div class="box"><div class="overlay"></div><div class="close"></div></div>',
     '.overlay{position:absolute;inset:0;z-index:10000;background:rgba(0,0,0,.8);cursor:pointer}' + close);
-  const hits = find(r, 'E_A11Y_OCCLUDED').filter(d => d.box === '.close');
+  assert.deepEqual(find(r, 'E_A11Y_OCCLUDED').filter(d => d.box === '.close'), []);
+  const hits = find(r, 'E_A11Y_CLICK_SHADOWED').filter(d => d.box === '.close');
   assert.ok(hits.length > 0, JSON.stringify(r.diagnostics.map(d => `${d.code}(${d.box})`)));
   assert.ok(hits.every(d => typeof d.cover === 'string'));
   assert.ok(hits.every(d => d.clickLook === true));
