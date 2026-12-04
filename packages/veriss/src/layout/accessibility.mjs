@@ -2647,8 +2647,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       const freeing = row => told(row) && told(row).paintsContent && told(row).dismiss;
       const noExit = row => told(row) && !freeing(row);
       const sayNone = row => ({ box: row.box.label, path: row.path, why: `is a frame whose content ${told(row).paintsContent ? 'has no dismiss control' : 'paints nothing'} (frames summary)` });
-      for (const { row } of frames) if (noExit(row)) failing.push(sayNone(row));
-      for (const row of unplaced) if (noExit(row)) failing.push(sayNone(row));
+      for (const row of [...frames.map(f => f.row), ...unplaced]) if (noExit(row) && !failing.some(f => f.path === row.path)) failing.push(sayNone(row));
       const coveredRows = [...covered.values()].sort((a, b) => treeOrder(a.path, b.path));
       const labels = coveredRows.map(r => r.box.label);
       const named = `${labels.length} control${labels.length === 1 ? '' : 's'} of the page (${labels.slice(0, 5).join(', ')}${labels.length > 5 ? ', …' : ''})`;
