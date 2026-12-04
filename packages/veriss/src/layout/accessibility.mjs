@@ -169,8 +169,38 @@ import { paintOrder, opaqueBackground, isAncestor, related, parentPath, treeOrde
 const right = row => sum(row.origin.inline, row.inline), bottom = row => sum(row.origin.block, row.block);
 const below = (region, value, limit) => region && clip(region, diff(limit, value), true); // value < limit
 const atMost = (region, value, limit) => region && clip(region, diff(limit, value)); // value <= limit
+// Each row's border box bounded over its viewport region, in doubles: a linear expression on a convex polygon is
+// extreme at a vertex. Two rows whose bounds leave a gap on one axis (more than the doubles' rounding) overlap nowhere,
+// so the exact clipping below is skipped for them: what makes judging every (target, cover) pair cheap (#12).
+const boundsCache = new WeakMap();
+const boundsOf = row => {
+  let b = boundsCache.get(row);
+  if (b === undefined) {
+    b = null;
+    const vertices = row.region?.vertices;
+    if (vertices?.length && row.origin && row.inline && row.block) {
+      const at = (e, v) => number(e.x) * number(v.x) + number(e.y) * number(v.y) + number(e.b);
+      const extent = (start, size) => {
+        let lo = Infinity, hi = -Infinity;
+        for (const v of vertices) { const s = at(start, v); lo = Math.min(lo, s); hi = Math.max(hi, s + at(size, v)); }
+        return [lo, hi];
+      };
+      b = { inline: extent(row.origin.inline, row.inline), block: extent(row.origin.block, row.block) };
+      if (![...b.inline, ...b.block].every(Number.isFinite)) b = null;
+    }
+    boundsCache.set(row, b);
+  }
+  return b;
+};
+const apart = (a, b) => {
+  const x = boundsOf(a), y = boundsOf(b);
+  if (!x || !y) return false;
+  const gap = (s, t) => s[1] + 1e-6 * (1 + Math.abs(s[1])) < t[0];
+  return gap(x.inline, y.inline) || gap(y.inline, x.inline) || gap(x.block, y.block) || gap(y.block, x.block);
+};
 /** Where the two border boxes overlap (open intervals: touching is not overlapping). */
 function overlap(a, b) {
+  if (apart(a, b)) return null;
   let region = intersect(a.region, b.region);
   region = below(region, a.origin.inline, right(b)); region = below(region, b.origin.inline, right(a));
   region = below(region, a.origin.block, bottom(b)); region = below(region, b.origin.block, bottom(a));
@@ -347,6 +377,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   const { rowAt, layer, contexts, layerIn, paintsAbove, paintsOverText } = paintOrder(everything);
   // Whether `cover` hides what `target` shows: its text when it has some (a later in-flow block's background paints under
   // earlier text: paintsOverText), else its box. What takes the pointer is another order (paintsAbove: occlusion).
+  // A cover that is apart from the target (boundsOf) overlaps it nowhere: tested before the paint order, which walks
+  // both boxes' ancestors. (A clipped cover is left to its pieces, which overlap() tests.)
+  const near = (cover, target) => !!cover.paint?.clip || !apart(cover, target);
   const paintsOverSeen = (cover, target) => target.box.text ? paintsOverText(cover, target) : paintsAbove(cover, layer(cover), target, layer(target));
   // The page does not scroll for the user: overflow hidden / clip on html (both axes; it goes to the viewport) with a
   // body that does not clip. Measured with the wheel and PageDown in Chromium, Firefox and WebKit (html hidden or clip
@@ -638,15 +671,15 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // The hit-testable boxes painted over a box, each with the region where it overlaps it.
   const coversOf = target => {
     const own = layer(target);
-    return hitPlaced.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && paintsAbove(cover, layer(cover), target, own))
+    return hitPlaced.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && near(cover, target) && paintsAbove(cover, layer(cover), target, own))
       .flatMap(coverPieces).map(cover => ({ cover, region: overlap(target, cover) })).filter(c => c.region);
   };
   // The regions where a box that paints lies over the target (any box: what it shows, not what takes the click; one with
   // pointer-events: none or inert too), each where both are under the pointer. Where a clipping ancestor has no known
   // position, the whole overlap is taken: the click lands on a cover there either way.
-  const paintedOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
+  const paintedOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
   // click-shadowed (#47): the boxes that paint over the target, each with where (what paintedOver unions).
-  const paintersOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
+  const paintersOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
   // See-through: a box whose own paint is only a background color, seen through (its opacity with its ancestors', or the
   // color's alpha, below 0.9), with no image, text, replaced content, border or shadow that may hide what is under it.
   const opacityNumber = value => { const t = String(value ?? '1').trim(); const n = t.endsWith('%') ? parseFloat(t) / 100 : Number(t); return Number.isFinite(n) ? n : 1; };
@@ -691,7 +724,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     // two in-flow block boxes paint (and hit-test) in tree order, the later one on top.
     // (Where a clipping ancestor of either box has no known position, whether they meet under the pointer is not
     // decided: Unknown.)
-    const covers = occlusionRows.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && paintsAbove(cover, layer(cover), target, own))
+    const covers = occlusionRows.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && near(cover, target) && paintsAbove(cover, layer(cover), target, own))
       .flatMap(coverPieces).flatMap(cover => {
         const pieces = visibleOverlap(target, cover);
         if (pieces === null) { report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', `${cover.box.label} may cover ${target.box.label}, but a box that clips one of them has no known position (it is inside a scroll container): whether it covers it is not checked`, target, overlap(target, cover), { rule: 'occluded-target', cover: cover.path }); return []; }
