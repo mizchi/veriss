@@ -77,8 +77,9 @@ test('a box whose baseline is its bottom edge stays Unknown', () => {
 test('alignments and neighbours that are not modeled stay Unknown', () => {
   for (const css of ['.p{text-align:justify}', '.p{text-indent:10px}', '.c{vertical-align:middle}', '.c{margin-top:4px}', '.c{margin-left:auto}'])
     assert.equal(run(`.c{display:inline-block}${css}`).status, 'unknown', css);
-  // Two boxes share the line.
-  assert.equal(run('.c{display:inline-block}', '<div class="c">Save</div><div class="c">Save</div>').status, 'unknown');
+  // Two boxes share the line with a space between them (the parent's font: not modeled). Without one, they are an
+  // inline row (test/inline-row.test.mjs).
+  assert.equal(run('.c{display:inline-block}', '<div class="c">Save</div> <div class="c">Save</div>').status, 'unknown');
 });
 
 // container-type: inline-size (or size) contains the box's inline size: its intrinsic width ignores its content (CSS

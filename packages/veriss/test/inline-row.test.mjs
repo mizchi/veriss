@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+import {analyzeHTML} from '../src/html.mjs';
+import {loadTextMetrics} from '../src/text-node.mjs';
+
+// Several inline-level boxes on one line of a block (#57): inline-block and inline-flex siblings with no whitespace
+// between them in the markup sit side by side from the line's start (or moved by text-align), on their common
+// baseline. Where they would not fit on the line (they wrap), or what a box alone on its line would not admit
+// (checklist I22), stays Unknown. The rectangles are the browsers' (e2e/layout-inline-row.spec.mjs).
+const file = fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url));
+const metrics = await loadTextMetrics({fonts: {Roboto: {file}}});
+const font = (size, lineHeight) => ({family: 'Roboto', size, lineHeight, weight: 400});
+const base = '*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}body{font-family:Roboto;font-weight:400}'
+  + '.p{font-size:16px;line-height:24px}.c{display:inline-block;font-size:14px;line-height:20px;padding:6px 12px;border:1px solid #000}';
+const label = (content, f = font(14, 20)) => ({text: {font: f, content}, wrap: 'one-line'});
+const buttons = '<div class="c a">Save</div><div class="c b">Cancel</div>';
+const boxes = {'.a': label('Save'), '.b': label('Cancel')};
+const run = (css, inner = buttons, extra = boxes, viewport = {min: 320, max: 800, height: {min: 600, max: 900}}) =>
+  analyzeHTML(`<html lang="en"><body><div class="p">${inner}</div><div class="n"></div></body></html>`, metrics.resolveOptions({name: 'P', css: base + css, viewport, boxes: extra}));
+const value = (a, vw) => Number(String(a.coefficient).split('/').reduce((p, c) => p / c)) * vw + Number(String(a.constant).split('/').reduce((p, c) => p / c));
+const rect = (r, box, vw) => { const s = r.sizes.find(s => s.box === box && s.rect && s.range.min <= vw && vw <= s.range.max); return s && ['inlineStart', 'blockStart', 'inlineSize', 'blockSize'].map(k => Math.round(value(s.rect[k], vw) * 1e6) / 1e6); };
+const unknowns = r => r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message);
+const width = content => metrics.resolveBoxes({x: label(content)}).x.minInlineSize + 26;
+
+test('two inline-blocks sit side by side on one line, as tall as they are', () => {
+  const r = run('');
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  const save = width('Save'), cancel = width('Cancel');
+  assert.deepEqual(rect(r, '.c.a', 500), [0, 0, save, 34]);
+  assert.deepEqual(rect(r, '.c.b', 500), [save, 0, cancel, 34]);
+  assert.deepEqual(rect(r, '.n', 500)[1], 34);
+});
+
+test('text-align: right moves the line\'s boxes together', () => {
+  const r = run('.p{text-align:right}');
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  const save = width('Save'), cancel = width('Cancel');
+  assert.deepEqual(rect(r, '.c.a', 500)[0], Math.round((500 - save - cancel) * 1e6) / 1e6);
+  assert.deepEqual(rect(r, '.c.b', 500)[0], Math.round((500 - cancel) * 1e6) / 1e6);
+});
+
+test('on one baseline, a box with less room above its text sits lower', () => {
+  const r = run('.a{padding-top:9px}.b{padding-top:14px;padding-bottom:3px}');
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  // .b's text starts 5px lower in its box: .a moves down by 5px, and the line ends at the lower of the two bottoms.
+  const [, ay, , ah] = rect(r, '.c.a', 500), [, by, , bh] = rect(r, '.c.b', 500);
+  assert.deepEqual([ay, ah], [5, 37]);
+  assert.deepEqual([by, bh], [0, 39]);
+  assert.deepEqual(rect(r, '.n', 500)[1], 42);
+});
+
+test('where the boxes do not fit on the line they would wrap: Unknown there', () => {
+  const r = run('.c{width:200px}', buttons, boxes, {min: 300, max: 800, height: {min: 600, max: 900}});
+  assert.equal(r.status, 'unknown');
+  assert.ok(unknowns(r).some(m => /may not fit on one line/.test(m)), JSON.stringify(unknowns(r)));
+  // Wide enough everywhere: decided.
+  assert.equal(run('.c{width:200px}', buttons, boxes, {min: 400, max: 800, height: {min: 600, max: 900}}).status, 'verified');
+});
+
+test('what the line model does not cover stays Unknown', () => {
+  // Whitespace between the boxes is a space of the parent's font.
+  assert.equal(run('', '<div class="c a">Save</div> <div class="c b">Cancel</div>').status, 'unknown');
+  // Baselines from texts in different fonts meet where the browsers' rounding puts them.
+  const mixed = run('.b{font-size:18px;line-height:24px}', buttons, {'.a': label('Save'), '.b': label('Cancel', font(18, 24))});
+  assert.equal(mixed.status, 'unknown');
+  assert.ok(unknowns(mixed).some(m => /another font/.test(m)), JSON.stringify(unknowns(mixed)));
+  // An inline-block's baseline is its last line's: text that may wrap.
+  assert.equal(run('', buttons, {'.a': label('Save'), '.b': {...label('Cancel'), wrap: 'normal'}}).status, 'unknown');
+  // display: inline boxes (a span next to another) are not atomic: their line layout is not modeled.
+  assert.equal(run('.c{display:inline}').status, 'unknown');
+  // vertical-align other than baseline.
+  assert.equal(run('.b{vertical-align:middle}').status, 'unknown');
+});
+
+// Found in review (#144): shapes that look like a line of boxes but are not one, or not where the line model puts them.
+test('a details is not a line: its summary and its other content render apart', () => {
+  const html = open => `<html lang="en"><body><details class="p"${open ? ' open' : ''}><summary class="c a">Save</summary><div class="c b">Cancel</div></details><div class="n"></div></body></html>`;
+  const run = open => analyzeHTML(html(open), metrics.resolveOptions({name: 'P', css: `${base}details.p{display:block}summary.c{display:inline-block}.b{padding-top:14px}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, boxes}));
+  // Closed: only the summary renders, alone on its line (the hidden content does not lower it). Measured in Chromium:
+  // the summary at y 0, the details 34px tall.
+  const closed = run(false);
+  assert.equal(closed.status, 'verified', JSON.stringify(unknowns(closed)));
+  assert.deepEqual(rect(closed, '.c.a', 500)[1], 0);
+  assert.deepEqual(rect(closed, '.p', 500)[3], 34);
+  // Open: the rest goes below the summary, in a block of its own (not modeled).
+  assert.equal(run(true).status, 'unknown');
+});
+
+test('whitespace at font-size 0 is no gap only without letter-spacing', () => {
+  const spaced = '<div class="c a">Save</div> <div class="c b">Cancel</div>';
+  const zero = run('.p{font-size:0px;line-height:0px}', spaced);
+  assert.equal(zero.status, 'verified', JSON.stringify(unknowns(zero)));
+  assert.deepEqual(rect(zero, '.c.b', 500)[0], width('Save'));
+  // Chromium and Firefox add letter-spacing to the collapsed space between the boxes.
+  assert.equal(run('.p{font-size:0px;line-height:0px;letter-spacing:8px}.c{letter-spacing:0}', spaced).status, 'unknown');
+});
+
+test('content-visibility: auto on a box of the line is Unknown: offscreen its width collapses to its padding', () => {
+  const r = run('.a{content-visibility:auto}');
+  assert.equal(r.status, 'unknown');
+  assert.ok(unknowns(r).some(m => /content-visibility/.test(m)), JSON.stringify(unknowns(r)));
+});
+
+test('a max-height on the line\'s block is not laid out as a row (the flex rewrite would skip its clamping)', () => {
+  assert.equal(run('.p{max-height:20px}').status, 'unknown');
+});
