@@ -1077,7 +1077,7 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
           const condition = parseCondition(node.params, node.name.toLowerCase());
           const wanted = condition.groups.flat().filter(atom => atom.preference);
           if (wanted.length) {
-            if (condition.groups.length !== 1 || wanted.length !== condition.groups[0].length || new Set(wanted.map(atom => atom.feature)).size !== wanted.length) throw new Error('Preference media queries (prefers-*, forced-colors) must be a single group of distinct preferences, without size features');
+            if (condition.groups.length !== 1 || wanted.length !== condition.groups[0].length || new Set(wanted.map(atom => atom.feature)).size !== wanted.length) throw new Error('Preference media queries (prefers-*, forced-colors, hover, pointer) must be a single group of distinct preferences, without size features');
             visit(node.nodes, contexts, layer, filename, depth + 1, [...preferences, ...wanted.map(({ feature, preference }) => ({ feature, value: preference }))]);
             continue;
           }

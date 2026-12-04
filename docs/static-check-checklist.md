@@ -58,6 +58,11 @@
   (11-30px、`appearance: none` でも padding は変わらない)。`e2e/layout-ua-profiles.spec.mjs` と `e2e/layout-reset-matrix.spec.mjs` は
   `process.platform` の profile で照合し、プラットフォームに依らない profile がどちらかの profile と食い違う配置を決めないことを確かめる
   (macOS で 3 ブラウザー 84 件。Linux の値は CI で照合する)。
+- [x] **C7. 入力の機器のメディアクエリ(#60)**: `hover`・`any-hover`・`pointer`・`any-pointer` は以前 Unknown だった。利用者の設定
+  (`prefers-*`)と同じく描画だけを変える状態として扱い、レイアウトはマウス(`hover: hover`・`pointer: fine`。3 ブラウザーの desktop の
+  context がこれ)で証明する。タッチ向けの規則があればコントラストの規則をタッチの画面(`hover: none`・`pointer: coarse`。Chromium と
+  WebKit の mobile の context がこれ)でも走らせる(e2e `layout-input-media.spec.mjs`)。レイアウトを変える規則、値のない `(hover)`、
+  幅と混ぜた条件は Unknown のまま。
 
 ## D. 配置のモデル
 
