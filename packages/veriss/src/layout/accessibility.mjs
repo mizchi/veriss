@@ -426,6 +426,29 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     return out;
   };
   const occlusionRows = everything.map(located).filter(Boolean);
+  // clip-path: inset() on a cover (#49): the box paints and takes the pointer only inside the inset rectangle, so as a
+  // cover it is that rectangle (where the insets leave nothing, it covers nothing). Lengths in px or % of the border
+  // box, not negative, without round, on an untransformed box; anything else returns the row as it is, and its findings
+  // stay Unknown (U_A11Y_CLIPPED below). Its descendants are clipped too, which is not modeled.
+  const insetOf = row => {
+    if (!row.paint?.clip || row.paint.transform && row.paint.transform !== 'none' || row.paint.translate && row.paint.translate !== 'none' || row.paint.scale && row.paint.scale !== 'none' || row.paint.rotate && row.paint.rotate !== 'none') return null;
+    const m = /^clip-path: (?:border-box\s+)?inset\(([^()]*)\)(?:\s+border-box)?$/.exec(row.paint.clip);
+    if (!m) return null;
+    const parts = m[1].trim().split(/\s+/);
+    if (parts.length > 4 || parts.some(p => !/^(?:0|\d+(?:\.\d+)?(?:px|%))$/.test(p))) return null;
+    const [top, right = top, bottom = top, left = right] = parts;
+    return { top, right, bottom, left };
+  };
+  const modeledClip = row => insetOf(row) !== null;
+  const asCover = row => {
+    const inset = insetOf(row);
+    if (!inset) return row;
+    const length = (value, size) => value.endsWith('%') ? times(size, div(q(value.slice(0, -1)), q(100))) : scalar(value === '0' ? 0 : value.slice(0, -2));
+    const l = length(inset.left, row.inline), r = length(inset.right, row.inline), t = length(inset.top, row.block), b = length(inset.bottom, row.block);
+    const inline = diff(diff(row.inline, l), r), blockSize = diff(diff(row.block, t), b);
+    const region = below(below(row.region, scalar(0), inline), scalar(0), blockSize);
+    return region ? { ...row, region, origin: { inline: sum(row.origin.inline, l), block: sum(row.origin.block, t) }, inline, block: blockSize } : null;
+  };
   // A box that looks clickable (W_A11Y_CLICK_LOOK): cursor: pointer set on it (not inherited), with no focus, no
   // interactive role, and no control or label around it. Its click handler is outside the tree, but the pointer cursor
   // says it has one, so a box over it that takes the pointer is an occlusion as for a control (an ad's close div).
@@ -509,14 +532,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   const coversOf = target => {
     const own = layer(target);
     return hitPlaced.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && paintsAbove(cover, layer(cover), target, own))
-      .map(cover => ({ cover, region: overlap(target, cover) })).filter(c => c.region);
+      .map(asCover).filter(Boolean).map(cover => ({ cover, region: overlap(target, cover) })).filter(c => c.region);
   };
   // The regions where a box that paints lies over the target (any box: what it shows, not what takes the click; one with
   // pointer-events: none or inert too), each where both are under the pointer. Where a clipping ancestor has no known
   // position, the whole overlap is taken: the click lands on a cover there either way.
-  const paintedOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
+  const paintedOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).map(asCover).filter(Boolean).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
   // click-shadowed (#47): the boxes that paint over the target, each with where (what paintedOver unions).
-  const paintersOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
+  const paintersOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).map(asCover).filter(Boolean).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
   // See-through: a box whose own paint is only a background color, seen through (its opacity with its ancestors', or the
   // color's alpha, below 0.9), with no image, text, replaced content, border or shadow that may hide what is under it.
   const opacityNumber = value => { const t = String(value ?? '1').trim(); const n = t.endsWith('%') ? parseFloat(t) / 100 : Number(t); return Number.isFinite(n) ? n : 1; };
@@ -562,7 +585,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     // (Where a clipping ancestor of either box has no known position, whether they meet under the pointer is not
     // decided: Unknown.)
     const covers = occlusionRows.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && paintsAbove(cover, layer(cover), target, own))
-      .flatMap(cover => {
+      .map(asCover).filter(Boolean).flatMap(cover => {
         const pieces = visibleOverlap(target, cover);
         if (pieces === null) { report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', `${cover.box.label} may cover ${target.box.label}, but a box that clips one of them has no known position (it is inside a scroll container): whether it covers it is not checked`, target, overlap(target, cover), { rule: 'occluded-target', cover: cover.path }); return []; }
         // A box that only looks clickable is not covered where a control (or another box that looks clickable) lies
@@ -814,8 +837,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     const own = layer(target), inner = target.bounds.inner && { ...target, ...target.bounds.inner }, outer = { ...target, ...target.bounds.outer };
     // Where a box that paints is over the link, it is not seen as it is (an occlusion); elsewhere a cover that paints
     // nothing is an invisible blocker (see invisible-blocker above).
-    const seenOver = hitPlaced.filter(c => !related(c.path, target.path) && c.path !== target.parentText && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).map(c => overlap(outer, c)).filter(Boolean);
-    for (const cover of hitPlaced) {
+    const seenOver = hitPlaced.filter(c => !related(c.path, target.path) && c.path !== target.parentText && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).map(asCover).filter(Boolean).map(c => overlap(outer, c)).filter(Boolean);
+    for (const cover of hitPlaced.map(asCover).filter(Boolean)) {
       if (related(cover.path, target.path) || cover.path === target.parentText || !visible(cover)) continue;
       if (!paintsAbove(cover, layer(cover), target, own)) continue;
       // (An inert cover takes no click either: the click reaches what is under it. It still paints: seenOver above.)
@@ -925,7 +948,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
 
   // focus-obscured: a later painted box contains a focusable box. focus-area: nothing to show focus on.
   for (const target of focusedRows(placed.filter(focusable))) {
-    for (const cover of placed) {
+    for (const cover of placed.map(asCover).filter(Boolean)) {
       if (related(cover.path, target.path) || !visible(cover) || !seen(cover)) continue;
       // A zero-size box is reported by focus-area, not as obscured.
       // A focusable box with text stays seen where its text paints over the cover (a later in-flow block's background).
@@ -2636,6 +2659,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       // (target-overlap: either target's hit area may be cut where they meet.)
       const [culprit, clipper] = [f.cover, f.rule === 'click-trap' || f.rule === 'target-overlap' ? f.path : null, f.rule === 'target-overlap' ? f.other : null].filter(Boolean).map(path => [path, clipperOf(path)]).find(([, c]) => c) ?? [];
       if (!clipper) continue;
+      // (A cover whose own inset() clip is modeled was judged on the clipped rectangle: #49.)
+      if (clipper.path === culprit && culprit === f.cover && !f.scrolled && ['occluded-target', 'invisible-blocker', 'click-shadowed', 'focus-obscured'].includes(f.rule) && modeledClip(clipper) && !clipperOf(parentPath(culprit))) continue;
       list.splice(i, 1);
       const label = everything.find(g => g.path === culprit)?.box.label ?? culprit;
       unknowns.push({ ...f, code: 'U_A11Y_CLIPPED', severity: 'unknown', was: f.code, message: `${f.message}; but ${clippedNote(label, clipper)}: ${f.rule === 'target-overlap' ? 'whether their hit areas meet' : f.rule === 'click-trap' ? 'what it covers' : `whether it covers ${f.box}`} there is not decided` });
