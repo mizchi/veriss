@@ -207,6 +207,12 @@ export function htmlBoxTree(html) {
       if(!attr.namespace && attr.name==='readonly' && !(node.tagName==='textarea' || (node.tagName==='input' && /^(?:|text|search|url|tel|email|password|number|date|month|week|time|datetime-local)$/.test(String(attrs.type ?? '').trim().toLowerCase())))) (node.notAttributes ??= []).push('readonly');
       if(attr.namespace || !/^(?:list|class|id|style|dir|target|title|role|lang|tabindex|href|disabled|alt|src|type|for|name|value|placeholder|required|readonly|checked|autocomplete|headers|scope|controls|autoplay|muted|loop|playsinline|poster|kind|srclang|label|accesskey|ismap|colspan|rowspan|hidden|inert|autofocus|popover|popovertarget|popovertargetaction|aria-[\w-]+|data-[\w-]+)$/.test(attr.name) && renderingAttributes.has(attr.name)) (node.adapterUnknowns ??= []).push({code:'U_LAYOUT_HTML',message:`HTML rendering attribute needs an adapter: ${attr.name}`});
     }
+    // #48: serialized HTML drops a shadow root's content, so a layer inside one (a page-covering ad, say) would go unseen.
+    // A serializer that leaves out what an element renders marks it with data-veriss-omitted; the HTML alone cannot tell.
+    if(Object.hasOwn(attrs,'data-veriss-omitted')) {
+      const omitted=String(attrs['data-veriss-omitted']).trim().toLowerCase();
+      (node.adapterUnknowns ??= []).push({code:'U_LAYOUT_HTML',message:omitted==='shadow-root' ? 'The serializer omitted this element\'s shadow root: what it renders is not modeled' : `The serializer omitted something this element renders: ${omitted || '(no value)'}`});
+    }
     // An inline svg is one replaced box: its content is SVG, not CSS boxes, so its children are not converted.
     const inlineSvg=node.tagName==='svg' && node.namespaceURI==='http://www.w3.org/2000/svg';
     // (On the element: Unknown where the layout reaches it.)
