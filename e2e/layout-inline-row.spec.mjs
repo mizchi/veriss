@@ -56,6 +56,10 @@ const cases = [
   {name: 'inline-blocks of different padding on one baseline', css: `${parent}${button}.c{display:inline-block}.a{padding-top:9px}.b{padding-top:14px;padding-bottom:3px}.d{border-top-width:5px}`, html: three, boxes: threeBoxes},
   {name: 'inline-flex boxes with a text item each', css: `${parent}${button}.c{display:inline-flex}.t{display:block}`, html: flexItems, boxes: flexBoxes},
   {name: 'inline-flex boxes of fixed heights, items centred', css: `${parent}${button}.c{display:inline-flex;align-items:center;padding:0 12px}.a{height:34px}.b{height:44px}.t{display:block}`, html: flexItems, boxes: flexBoxes},
+  // Whitespace between the boxes at font-size 0 is a space of no width (with no letter-spacing).
+  {name: 'inline-blocks with whitespace between them in a font-size 0 parent', css: `.p{font-size:0px;line-height:0px}${button}.c{display:inline-block}`, html: row('<div class="c a">Save</div> <div class="c b">Cancel</div>\n<div class="c d">Delete</div>'), boxes: threeBoxes},
+  // A closed details renders only its summary: alone on its line, its hidden sibling does not lower it.
+  {name: 'a closed details: the summary alone', css: `${parent}${button}details.p{display:block}summary.c{display:inline-block}.b{padding-top:14px}`, html: '<details class="p"><summary class="c a">Save</summary><div class="c b">Cancel</div></details><div class="n" style="height:10px"></div>', boxes: {'.a': label('Save'), '.b': label('Cancel')}},
   {name: 'an inline-block next to an inline-flex box', css: `${parent}${button}.a{display:inline-block}.b{display:inline-flex;padding-top:10px}.t{display:block}`, html: row('<div class="c a">Save</div><div class="c b"><span class="t b1">Cancel</span></div>'), boxes: {'.a': label('Save'), '.b1': label('Cancel')}},
 ];
 for (const c of cases) test(`inline row, ${c.name}: rectangles match the browser`, async ({page}) => { await compare(page, {...c, widths: [320, 360, 500, 800], expected: 'verified'}); });

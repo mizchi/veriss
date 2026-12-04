@@ -72,3 +72,32 @@ test('what the line model does not cover stays Unknown', () => {
   // vertical-align other than baseline.
   assert.equal(run('.b{vertical-align:middle}').status, 'unknown');
 });
+
+// Found in review (#144): shapes that look like a line of boxes but are not one, or not where the line model puts them.
+test('a details is not a line: its summary and its other content render apart', () => {
+  const html = open => `<html lang="en"><body><details class="p"${open ? ' open' : ''}><summary class="c a">Save</summary><div class="c b">Cancel</div></details><div class="n"></div></body></html>`;
+  const run = open => analyzeHTML(html(open), metrics.resolveOptions({name: 'P', css: `${base}details.p{display:block}summary.c{display:inline-block}.b{padding-top:14px}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, boxes}));
+  // Closed: only the summary renders, alone on its line (the hidden content does not lower it). Measured in Chromium:
+  // the summary at y 0, the details 34px tall.
+  const closed = run(false);
+  assert.equal(closed.status, 'verified', JSON.stringify(unknowns(closed)));
+  assert.deepEqual(rect(closed, '.c.a', 500)[1], 0);
+  assert.deepEqual(rect(closed, '.p', 500)[3], 34);
+  // Open: the rest goes below the summary, in a block of its own (not modeled).
+  assert.equal(run(true).status, 'unknown');
+});
+
+test('whitespace at font-size 0 is no gap only without letter-spacing', () => {
+  const spaced = '<div class="c a">Save</div> <div class="c b">Cancel</div>';
+  const zero = run('.p{font-size:0px;line-height:0px}', spaced);
+  assert.equal(zero.status, 'verified', JSON.stringify(unknowns(zero)));
+  assert.deepEqual(rect(zero, '.c.b', 500)[0], width('Save'));
+  // Chromium and Firefox add letter-spacing to the collapsed space between the boxes.
+  assert.equal(run('.p{font-size:0px;line-height:0px;letter-spacing:8px}.c{letter-spacing:0}', spaced).status, 'unknown');
+});
+
+test('content-visibility: auto on a box of the line is Unknown: offscreen its width collapses to its padding', () => {
+  const r = run('.a{content-visibility:auto}');
+  assert.equal(r.status, 'unknown');
+  assert.ok(unknowns(r).some(m => /content-visibility/.test(m)), JSON.stringify(unknowns(r)));
+});

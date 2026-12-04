@@ -725,7 +725,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // only its height changes offscreen (W_LAYOUT_CONTENT_VISIBILITY_SIZE).
       if (style['content-visibility'] === 'auto') {
         const ps = ancestors.at(-1)?.style;
-        const contentSized = !ps || !(ps.$blockFlow || ['block', 'list-item'].includes(ps.display) || (ps.display === 'grid' && !/\b(?:auto|min-content|max-content|fit-content)\b/.test(String(ps['grid-template-columns'])) && String(ps['grid-template-columns']) !== 'none')) || ['absolute', 'fixed'].includes(style.position) || style.$fixed;
+        const contentSized = !ps || !(ps.$blockFlow || ['block', 'list-item'].includes(ps.display) || (ps.display === 'grid' && !/\b(?:auto|min-content|max-content|fit-content)\b/.test(String(ps['grid-template-columns'])) && String(ps['grid-template-columns']) !== 'none')) || ['absolute', 'fixed'].includes(style.position) || style.$fixed
+          // (An inline-level box is shrink-to-fit: its width is its content's, in block flow too.)
+          || Boolean(style.$inlineLevel);
         if (contentSized) throw Object.assign(new Error(`${box.label}: content-visibility: auto size-contains it offscreen, and its width depends on its content here; that is not modeled`), { code: 'U_LAYOUT_CSS', box });
       }
       // A list item lays out as a block: its outside marker takes no part in the layout (measured). An inside marker
@@ -3796,7 +3798,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   function inlineRow(box, style, region, ancestors) {
     const kids = box.children ?? [];
     if (style.display !== 'block' || box.text || box.pseudo || (box.inline ?? []).length || kids.length < 2) return null;
-    if (box.whitespace && !['0', '0px'].includes(String(style['font-size']))) return null;
+    // (A details renders its summary and the rest in slots of their own, and a fieldset its legend apart: not a line.)
+    if (['details', 'fieldset'].includes(box.tag)) return null;
+    // Whitespace between the boxes is a space of the container's font: none at font-size 0, unless letter-spacing
+    // widens it (Chromium and Firefox add it to the collapsed space).
+    if (box.whitespace && (!['0', '0px'].includes(String(style['font-size'])) || !['normal', '0', '0px'].includes(String(style['letter-spacing'] ?? 'normal')))) return null;
     if (!['normal', 'start', 'flex-start', 'stretch'].includes(String(style['align-content'] ?? 'normal'))) return null;
     const items = [];
     for (const kid of kids) {
