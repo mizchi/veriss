@@ -50,12 +50,26 @@ test('on one baseline, a box with less room above its text sits lower', () => {
   assert.deepEqual(rect(r, '.n', 500)[1], 42);
 });
 
-test('where the boxes do not fit on the line they would wrap: Unknown there', () => {
+test('where the boxes do not fit on the line they wrap: a box goes to the next line', () => {
   const r = run('.c{width:200px}', buttons, boxes, {min: 300, max: 800, height: {min: 600, max: 900}});
-  assert.equal(r.status, 'unknown');
-  assert.ok(unknowns(r).some(m => /may not fit on one line/.test(m)), JSON.stringify(unknowns(r)));
-  // Wide enough everywhere: decided.
-  assert.equal(run('.c{width:200px}', buttons, boxes, {min: 400, max: 800, height: {min: 600, max: 900}}).status, 'verified');
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  // 400px fit on the line at 400px and wider; below that, .b goes under .a.
+  assert.deepEqual(rect(r, '.c.b', 399).slice(0, 2), [0, 34]);
+  assert.deepEqual(rect(r, '.n', 399)[1], 68);
+  assert.deepEqual(rect(r, '.c.b', 400).slice(0, 2), [200, 0]);
+  assert.deepEqual(rect(r, '.n', 400)[1], 34);
+});
+
+test('a line that may not wrap stays Unknown where it does not fit', () => {
+  // white-space: nowrap: no wrap opportunity, the boxes overflow.
+  const nowrap = run('.p{white-space:nowrap}.c{width:200px}', buttons, boxes, {min: 300, max: 800, height: {min: 600, max: 900}});
+  assert.equal(nowrap.status, 'unknown');
+  assert.ok(unknowns(nowrap).some(m => /may not fit on one line/.test(m)), JSON.stringify(unknowns(nowrap)));
+  // Boxes at different heights on their baseline: which share a line, and so how far each is lowered, changes.
+  const lowered = run('.c{width:200px}.a{padding-top:9px}.b{padding-top:14px;padding-bottom:3px}', buttons, boxes, {min: 300, max: 800, height: {min: 600, max: 900}});
+  assert.equal(lowered.status, 'unknown');
+  // Wide enough everywhere, both are decided.
+  assert.equal(run('.p{white-space:nowrap}.c{width:200px}', buttons, boxes, {min: 400, max: 800, height: {min: 600, max: 900}}).status, 'verified');
 });
 
 test('what the line model does not cover stays Unknown', () => {

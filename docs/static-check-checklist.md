@@ -845,8 +845,12 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   flex の行と同じなので、そのように組む。縦は共通の baseline に載る: 各箱は I22 で単独に載せられる条件(strut が箱の中に余りを
   持って収まる)を満たし、baseline のテキストがすべて同じフォント(family・大きさ・line-height・weight と ascent / descent)
   のとき、テキストの始まりがいちばん低い箱に合わせて、ほかの箱をその差だけ下げる(flex の item の margin-top。行の高さは箱の
-  下端のいちばん低いところまで)。inline-block の baseline は最後の行なので、そのテキストは 1 行の契約に限る。箱が行に収まら
-  ない(折り返す)範囲、フォントの違う baseline、`display: inline` の箱、箱の間の空白、生成内容、I22 が認めないものは Unknown
+  下端のいちばん低いところまで)。inline-block の baseline は最後の行なので、そのテキストは 1 行の契約に限る。
+  行に収まらないところでは折り返す: atomic inline の間には空白がなくても改行の機会があり(CSS Text 3 §5.1)、箱は margin box
+  (行末の margin も)が前の箱の後に収まらなければ次の行へ行く。flex-wrap が item の外側の大きさで行を分けるのと同じ。各行は
+  text-align で寄り、行の間は空かない(align-content: flex-start)。行より広い箱は行頭に置く(flex は中央寄せではみ出すので、
+  その行だけ flex-start)。3 ブラウザーで一致を測った。`white-space: nowrap` で行に収まらない範囲と、baseline の高さが箱ごとに
+  違う形の折り返し(どの箱が同じ行に入るかで下げる量が変わる)、フォントの違う baseline、`display: inline` の箱、箱の間の空白、生成内容、I22 が認めないものは Unknown
   のまま。単体 `packages/veriss/test/inline-row.test.mjs`、e2e `e2e/layout-inline-row.spec.mjs`(3 ブラウザーで 320〜800px の
   矩形を照合。異なる padding・border で baseline に揃う形、inline-flex の固定の高さ、inline-block と inline-flex の混在)。
 

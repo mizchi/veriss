@@ -1635,7 +1635,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const out = [], { main, wrap } = validateFlexContainer(style);
     // An inline row (inlineRow) is one line only where its boxes fit on it: where they do not, they would wrap.
     const inlineRowFits = r => {
-      if (!style.$inlineRow) return [r];
+      if (!style.$inlineRow || wrap) return [r];
       const split = partition(r.region, r.free, '>=');
       if (split.no.length) throw Object.assign(new Error(`${box.label}'s inline-level boxes may not fit on one line (where the line is narrower than they are, they wrap onto more lines): that line layout is not modeled`), { code: 'U_LAYOUT_INLINE', box, region: split.no[0] });
       return split.yes.map(region => ({ ...r, region }));
@@ -1879,7 +1879,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           let combos = [{ region: set.region, lines: [] }];
           for (const indices of set.lines) combos = bounded(combos.flatMap(c => resolveFlexLine(c.region, contentInline, indices.map(i => items[i]), gaps(mainGap, indices.length))
             .flatMap(r => inlineRowFits(r))
-            .flatMap(r => mainStarts(r.region, r.values, r.free, indices.map(i => items[i]), mainGap, main, style['justify-content'])
+            // (A box wider than the line, alone on it, starts at the line's start whatever text-align says: CSS Text 3
+            // §6.1, measured; flex would center it unsafely.)
+            .flatMap(r => style.$inlineRow && wrap ? (() => { const split = partition(r.region, r.free, '>='); return [...split.yes.map(region => ({ ...r, region, justify: style['justify-content'] })), ...split.no.map(region => ({ ...r, region, justify: 'flex-start' }))]; })() : [{ ...r, justify: style['justify-content'] }])
+            .flatMap(r => mainStarts(r.region, r.values, r.free, indices.map(i => items[i]), mainGap, main, r.justify)
               .map(m => ({ region: m.region, lines: [...c.lines, { indices, values: r.values, starts: m.starts }] })))));
           for (const combo of combos) {
             // The last item's end margin may stick out (it hides nothing; measured for grid and flex items).
@@ -3825,8 +3828,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const lowest = details.map(d => d.top).reduce((a, b) => cmp(a, b) < 0 ? b : a);
       items.forEach((item, i) => offsets.set(item.box.path, sub(lowest, details[i].top)));
     }
+    // Where they do not fit, the boxes wrap: there is a soft wrap opportunity between two atomic inlines (CSS Text 3
+    // §5.1), and a box goes to the next line when its margin box (its end margin too) does not fit after the others,
+    // as flex-wrap breaks lines by the items' outer sizes; each line is aligned by text-align, and the lines stack with
+    // no space between them (align-content: flex-start). Measured in Chromium, Firefox and WebKit. Not with
+    // white-space: nowrap (no wrap opportunity: they overflow, Unknown), nor where the boxes sit at different heights
+    // on their baseline: which boxes share a line, and so how far each is lowered, then changes with the width.
+    const wraps = String(style['white-space']) !== 'nowrap' && [...offsets.values()].every(v => cmp(v, zero) === 0);
     const align = String(style['text-align']);
-    return { ...style, display: 'flex', 'flex-direction': 'row', 'flex-wrap': 'nowrap', 'align-items': 'flex-start', 'align-content': 'normal', 'justify-content': align === 'center' ? 'center' : ['right', 'end'].includes(align) ? 'flex-end' : 'flex-start', 'column-gap': '0px', 'row-gap': '0px', $inlineRow: offsets };
+    return { ...style, display: 'flex', 'flex-direction': 'row', 'flex-wrap': wraps ? 'wrap' : 'nowrap', 'align-items': 'flex-start', 'align-content': 'flex-start', 'justify-content': align === 'center' ? 'center' : ['right', 'end'].includes(align) ? 'flex-end' : 'flex-start', 'column-gap': '0px', 'row-gap': '0px', $inlineRow: offsets };
   }
 
   function solve(box, available, region, parents = [], inherited, emit = true) {
