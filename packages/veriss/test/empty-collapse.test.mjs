@@ -133,3 +133,13 @@ test('a child whose style varies but has a height in every variant is content', 
     assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), `${extra}: ${JSON.stringify(unknowns(r))}`);
   }
 });
+
+test('a percentage height of a container with a px height is a height', () => {
+  const r = run('.p{height:200px}.e{display:block;height:10%;margin:20px 0 13px}.a{margin-bottom:5px}.b{margin-top:5px}', three);
+  assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(r)));
+});
+
+test('a percentage of a border-box container whose padding takes all its height may be zero', () => {
+  const r = run('.p{box-sizing:border-box;height:22px;padding:10px 0}.e{display:block;height:10%;margin:20px 0 13px}.a{margin-bottom:5px}.b{margin-top:5px}', three);
+  assert.equal(r.status === 'verified' && top(r, '.b') !== 51, false, `${r.status} ${top(r, '.b')}`);
+});
