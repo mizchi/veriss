@@ -141,6 +141,64 @@ export function breakOpportunities(text, {wordBreak = 'normal'} = {}) {
   for (let i = 1; i < chars.length; i++) if (breakBefore(chars, classes, i)) out.push(i);
   return out;
 }
+// line-break: strict (CSS Text 3 §5.3) against auto, measured in Chromium, Firefox and WebKit with lang ja and en
+// (e2e/layout-line-break-strict.spec.mjs): every ordered pair of the characters of `lineClass` (all ASCII, kana and
+// fullwidth punctuation, representatives of the Latin-1 letters, ideographs and Hebrew) and of `strictExtras`, rendered
+// at width 0, breaks the same under both except
+// - before a small kana or ー (U+30FC), class CJ (and between one and %): Chromium, and WebKit with lang ja, keep no
+//   break before them under strict;
+// - in WebKit, the ASCII pairs below and '-' before a Latin-1 letter or ×: under strict WebKit breaks ASCII text with
+//   ICU instead of its own pair table.
+// Firefox breaks the same under both (its auto is strict). Random strings without those characters and pairs (with
+// spaces) break at the same places under both in the three browsers.
+const strictConditional = new Set([...'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶー']);
+const strictExtras = new Set([...'¥©®±×★☆／→※° ']);
+const strictWebKitPairs = Object.fromEntries([
+  ['!|}', '#$%&*+0123456789=>@ABCDEFGHIJKLMNOPQRSTUVWXYZ\\^_`abcdefghijklmnopqrstuvwxyz~'], ['"#&*=>~', '(<[{'], ['$', '$%(+[\\{'],
+  ['%),+.:;\\]', '$%+<\\'], ['-', '!"#&\')*-/:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ]^_`abcdefghijklmnopqrstuvwxyz|}~'],
+  ['/', '#$%&(*+0123456789<=>@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\^_`abcdefghijklmnopqrstuvwxyz{~'], ['?', '-|'],
+].flatMap(([firsts, seconds]) => [...firsts].map(c => [c, seconds])));
+const strictPair = (x, y) => Boolean(strictWebKitPairs[x]?.includes(y)) || (x === '-' && /[À-ÿ]/u.test(y));
+const hex = c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+/**
+ * Why line-break: strict may break `segments` elsewhere than auto (a reason), or null when it breaks them at the same
+ * places in Chromium, Firefox and WebKit. segments: the text of a box and of each inline element in it, in any order
+ * (an end of one may meet the start of another). '…' is dynamic text (the adapters' rendering of an expression; a
+ * literal one cannot be told apart): any string of `characters`, or not known without them.
+ */
+export function strictLineBreakIssue(segments, {characters} = {}) {
+  const texts = segments.map(t => String(t).replace(/[\t\n\r\f]/g, ' '));
+  const dynamic = texts.some(t => t.includes('…'));
+  if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (data-text-chars)';
+  const domain = dynamic ? [...new Set(characters)] : [];
+  const all = [...texts.join(''), ...domain];
+  const outside = all.find(c => c !== ' ' && c !== '…' && !lineClass(c) && !strictExtras.has(c));
+  if (outside) return `has ${hex(outside)}, outside the characters measured under strict`;
+  const conditional = all.find(c => strictConditional.has(c));
+  if (conditional) return `has ${conditional} (${hex(conditional)}), with no break before it under strict`;
+  const pair = (x, y) => strictPair(x, y) ? `has ${x}${y}, which WebKit breaks differently under strict` : null;
+  for (const text of texts) { const c = [...text]; for (let i = 1; i < c.length; i++) { const p = pair(c[i - 1], c[i]); if (p) return p; } }
+  // WebKit under auto breaks between a non-ASCII and an ASCII character after ASCII punctuation in the same word with its
+  // ASCII table (れ!‥# and 時間:〜18 do not break before the ASCII one, unlike under strict): a word with ASCII
+  // punctuation, then a non-ASCII character, then an ASCII one, is not modeled.
+  const punctuationThenOther = word => { let stage = 0; for (const ch of word) { if (stage === 0 && asciiPunctuation(ch)) stage = 1; else if (stage === 1 && !ascii(ch)) stage = 2; else if (stage === 2 && ascii(ch)) return true; } return false; };
+  const words = texts.flatMap(t => t.split(/[ …]+/u)).filter(Boolean);
+  const mixed = words.find(punctuationThenOther);
+  if (mixed) return `has ${mixed}: ASCII punctuation, then a non-ASCII character, then an ASCII one, which WebKit breaks differently under strict`;
+  // Where elements or dynamic text meet: the end of a word may meet the start of any word (or a character of the value),
+  // and ASCII punctuation, a non-ASCII character and an ASCII one anywhere in it may end up in one word.
+  if (texts.length > 1 || dynamic) {
+    const ends = new Set(domain), starts = new Set(domain);
+    for (const text of texts) {
+      const c = [...text.replaceAll('…', ' ')];
+      c.forEach((ch, i) => { if (ch === ' ') return; if (i === c.length - 1 || c[i + 1] === ' ') ends.add(ch); if (i === 0 || c[i - 1] === ' ') starts.add(ch); });
+    }
+    for (const x of ends) for (const y of starts) { const p = pair(x, y); if (p) return p; }
+    const every = all.filter(ch => ch !== ' ' && ch !== '…');
+    if (every.some(asciiPunctuation) && every.some(ch => !ascii(ch)) && every.some(ascii)) return 'has ASCII punctuation, non-ASCII and ASCII characters across its inline elements (or dynamic text), which WebKit may break differently under strict';
+  }
+  return null;
+}
 // word-break: break-all (CSS Text 3 §5.2) adds break opportunities inside words. Chromium's, measured pair by pair
 // (tools/measure-break-all.mjs), do not follow one class rule (+ and \\ differ, as do ! and )), so the measured pairs are
 // used as they are. A character outside the measured set stands for its group's measured one (each group was checked to

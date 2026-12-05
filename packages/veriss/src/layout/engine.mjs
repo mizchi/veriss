@@ -27,6 +27,9 @@ import {easedFrames} from './animation-extremes.mjs';
 // The rounding a layout may accumulate past the exact model (see obligation): 1/16px, four 1/64px units, about four 1/60px.
 const LAYOUT_ROUNDING = scalar('0.0625');
 import {textFontMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.mjs';
+import {strictLineBreakIssue} from '../text.mjs';
+// The characters of dynamic text bounded by data-text-max-length alone (as the adapters measure it).
+const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
 import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
 import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
 import { judgeOverhangs } from './overhang.mjs';
@@ -1350,6 +1353,16 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (style['word-break'] === 'break-all' && !nowrap && (box.text || (box.inline ?? []).length) && !box.pseudo) {
       const metrics = box.contract?.textMetrics;
       if (metrics?.kind !== 'lines' || metrics.wordBreak !== 'break-all') throw Object.assign(new Error(`${box.label}: word-break: break-all moves its line breaks inside words; its text is known only measured with it (font files, measured with word-break: break-all)`), { code: 'U_LAYOUT_TEXT_METRICS' });
+    }
+    // line-break: strict (kept by css.mjs where the text can wrap, and inherited) breaks as auto does in Chromium, Firefox
+    // and WebKit unless the text has a character or pair it breaks differently (strictLineBreakIssue): the text of the
+    // box and of the inline elements in it is checked; text not known is Unknown.
+    if (style['line-break'] === 'strict' && (box.text || (box.inline ?? []).length)) {
+      const segments = [], walk = b => { if (b.text && b.textContent === undefined) segments.push('…'); if (b.textContent !== undefined) segments.push(String(b.textContent)); for (const c of [...(b.inline ?? []), ...(b.children ?? [])]) walk(c); };
+      walk(box);
+      const hint = box.attributes?.['data-text-chars'] ?? (box.attributes?.['data-text-max-length'] !== undefined ? printableASCII : undefined);
+      const issue = strictLineBreakIssue(segments, hint !== undefined ? { characters: String(hint) } : {});
+      if (issue) throw new Error(`Unsupported layout property: line-break (strict changes line breaking, which is not modeled: ${box.label}'s text ${issue})`);
     }
     if (box.contract?.textMetrics?.wordBreak === 'break-all' && style['word-break'] !== 'break-all') throw Object.assign(new Error(`${box.label}: its text was measured with word-break: break-all, but its CSS word-break is ${style['word-break'] ?? 'normal'}`), { code: 'U_LAYOUT_TEXT_METRICS' });
     if (emit && ((wrap === 'anywhere' && (nowrap || style['overflow-wrap'] !== 'anywhere')) || (wrap === 'normal' && nowrap) || (wrap === 'nowrap' && !nowrap))) issue('E_LAYOUT_WRAP', `Requested ${wrap} wrapping disagrees with CSS`, box, region);

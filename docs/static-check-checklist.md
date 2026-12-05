@@ -859,6 +859,19 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   違う形の折り返し(どの箱が同じ行に入るかで下げる量が変わる)、フォントの違う baseline、`display: inline` の箱、箱の間の空白、生成内容、I22 が認めないものは Unknown
   のまま。単体 `packages/veriss/test/inline-row.test.mjs`、e2e `e2e/layout-inline-row.spec.mjs`(3 ブラウザーで 320〜800px の
   矩形を照合。異なる padding・border で baseline に揃う形、inline-flex の固定の高さ、inline-block と inline-flex の混在)。
+- [x] **I31. `line-break: strict`**(日本語のサイトの `body { line-break: strict }`): どの値でも Unknown にしていた(継承するので、
+  body で止まるとページ全体が決まらない)。strict と auto の改行を、3 ブラウザー・lang ja と en で、改行モデルの文字(ASCII、かな、
+  全角の約物、Latin-1・漢字・ヘブライ文字の代表)と `¥©®±×★☆／→※°`・NBSP の全組を幅 0 で描いて比べた。違いは、(1)小書きかなと
+  `ー`(クラス CJ)の前: Chromium と、lang ja の WebKit が strict では切らない、(2)WebKit の ASCII の組: strict では ICU で切り、
+  auto の ASCII の表と 469 組が違う(`!a`・`-a`・`/1` など、`-` と Latin-1 の文字・`×`)、(3)WebKit で、ASCII の約物の後に ASCII で
+  ない文字、その後に ASCII の文字が同じ語に続くとき(`時間:〜18`。auto は `〜` と `1` の間を ASCII の表で決めて切らない)。Firefox は
+  どちらも同じに切る(auto が strict)。strict は継承して箱に残し、文字を配置する箱(テキストと、その中の inline の要素)の文字に
+  これらがなければ auto と同じに配置する(`strictLineBreakIssue`、`src/text.mjs`)。あれば Unknown。inline の要素をまたぐところは
+  順序が分からないので、語の端どうしの組と、(3)の 3 種の文字が全体にあるかで判定する。測っていない文字、文字の分からない動的な
+  テキスト(`…`。`data-text-chars` があればその文字のどの並びでも)、`normal`・`loose`・`anywhere` は Unknown のまま。
+  e2e(`e2e/layout-line-break-strict.spec.mjs`)で、受けたランダムな文字列(inline の要素で分けたものを含む)が 3 ブラウザーの
+  lang ja と en で strict と auto の同じ位置で切れ、拒む例(`ショップのカード`、`Hello!world`、`時間:〜18`)が Chromium・WebKit で
+  違って切れる。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
