@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+import {analyzeHTML} from '../src/html.mjs';
+import {loadTextMetrics} from '../src/text-node.mjs';
+import {exactFit, lowerBound} from '../src/text.mjs';
+
+// Found in review: lines whose shaped width is exactly the box's. The line profile stepped at each line's upper bound
+// (80.078125px for ショップの / カードをち / ょっと本て), so at 80px it claimed 4 lines; Chromium fits the 80px lines: 3
+// lines (72px). Chromium (Linux and macOS, --font-render-hinting=none as the layout e2e) fits a line of shaped width s
+// in a box of width W iff W ≥ floor64(s), where s is not a multiple of 1/64px; at such a multiple g it fits from g on
+// both, and from g − 1/64 on macOS only (text.mjs exactFit). That holds at whole px sizes in the font's default
+// instance (or glyphs the weight does not change); elsewhere the count is not known between a line's lower bound and
+// its bound.
+const fixture = name => fileURLToPath(new URL(`../text-metrics/fixtures/${name}`, import.meta.url));
+const metrics = await loadTextMetrics({fonts: {NotoJP: {file: fixture('japanese-variable.ttf')}, Roboto: {file: fixture('roboto-variable.ttf')}}});
+const font = {family: 'NotoJP', size: 16, lineHeight: 24, weight: 400};
+const roboto = {family: 'Roboto', size: 16, lineHeight: 24, weight: 400};
+const content = 'ショップのカードをちょっと本て';
+const lineCount = (profile, w) => profile.filter(e => e.atLeastInlineSize <= w).at(-1).lines;
+
+test('the exact fit rule: floor64 of the shaped width, or a multiple g of 1/64px and the unit below it', () => {
+  assert.deepEqual(exactFit(80.2578125), [80.25, 80.25]); // off the grid: fits from floor64
+  assert.deepEqual(exactFit(80), [80, 80 - 1 / 64]); // on it: fits from 80, may fit from 79.984375
+  assert.deepEqual(exactFit(88.0000004), [88, 88 - 1 / 64]); // letter-spacing's float error stays on the grid
+  assert.deepEqual(exactFit(0), [0, 0]);
+  // Elsewhere the window reaches 1/512 of the width and 2k/64px under it (k script runs).
+  assert.equal(lowerBound(100, 1), Math.floor(100 * (1 - 1 / 512) * 64 - 2) / 64);
+});
+
+test('kana exactly as wide as the box are decided at the box width; only the unit below it is Unknown', () => {
+  // Noto Sans JP at 400 is not its default instance (100), but its kana and kanji do not change with the weight.
+  const {profile} = metrics.breakLines({font, text: content, lang: 'ja'});
+  assert.equal(lineCount(profile, 80), 3); // Chromium: 72px at 80px
+  assert.equal(lineCount(profile, 80 - 1 / 128), null); // fits on macOS, not on Linux
+  assert.equal(lineCount(profile, 80 - 1 / 64), null);
+  assert.equal(lineCount(profile, 80 - 2 / 64), 4);
+  assert.equal(lineCount(profile, 64), 4);
+});
+
+test('Latin lines off the layout-unit grid are decided at every width', () => {
+  // Hello world: 80.2578125px shaped, fits from 80.25 (Chromium on Linux and macOS).
+  const {profile} = metrics.breakLines({font: roboto, text: 'Hello world office', lang: 'en'});
+  assert.ok(profile.every(e => e.lines !== null), JSON.stringify(profile));
+  assert.equal(lineCount(profile, 80.25), 2);
+  assert.equal(lineCount(profile, 80.25 - 1 / 64), 3);
+});
+
+test('a fractional size, or an interpolated weight of Latin letters, keeps a window under each step', () => {
+  // 16.3px: Chromium sets the glyphs up to 0.15% narrower than the shaping (Linux), 0.08% (macOS).
+  const fractional = metrics.breakLines({font: {...roboto, size: 16.3}, text: 'Hello world office', lang: 'en'}).profile;
+  const width = metrics.measureText({font: {...roboto, size: 16.3}, text: 'Hello world', lang: 'en'}).width;
+  assert.equal(lineCount(fractional, lowerBound(width, 1)), null);
+  assert.equal(lineCount(fractional, lowerBound(width, 1) - 1 / 64), 3);
+  // Roboto at 700 (its default is 400): Linux rounds the deltas, up to 0.094px narrower.
+  const bold = metrics.breakLines({font: {...roboto, weight: 700}, text: 'Hello world office', lang: 'en'}).profile;
+  assert.ok(bold.some(e => e.lines === null));
+});
+
+const page = (width, text = content, extra = {}) => analyzeHTML('<html lang="ja"><body><p class="t">' + text + '</p></body></html>', metrics.resolveOptions({
+  name: 'P', viewport: {min: width[0], max: width[1], height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+  css: '*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}body{font-family:NotoJP;font-weight:400;font-size:16px;line-height:24px}' + (extra.css ?? ''),
+  boxes: {'.t': {text: {font: {...font, ...extra.font}, content: text, lang: 'ja'}, wrap: 'normal'}}}));
+const height = r => r.sizes.find(s => s.box === '.t' && s.rect)?.rect.blockSize.constant;
+const unknowns = r => r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message);
+
+test('the text at exactly the width of its lines is laid out with Chromium\'s count', () => {
+  const at = page([80, 80]);
+  assert.equal(at.status, 'verified', JSON.stringify(unknowns(at)));
+  assert.equal(height(at), '72');
+  // A range that crosses the unit below 80px is Unknown there (the platforms differ).
+  const across = page([79, 81]);
+  assert.equal(across.status, 'unknown');
+  assert.ok(across.diagnostics.some(d => d.code === 'U_LAYOUT_INTRINSIC' && /line may fit or not/.test(d.message)), JSON.stringify(unknowns(across)));
+});
+
+// Found in review: ちょ… with 、 and 。 in lines of exactly 5 × 16px (5 × 17.6px with letter-spacing 1.6px) was laid out
+// with 7 lines at 80px (88px); Chromium gives 5.
+test('lines exactly as wide as the box, with and without letter-spacing, take Chromium\'s count', () => {
+  const text = 'ちょちょちょちょちょちょ、ちょちょちょ。ちょちょ';
+  const plain = page([80, 80], text);
+  assert.equal(plain.status, 'verified', JSON.stringify(unknowns(plain)));
+  assert.equal(height(plain), '120');
+  const spaced = page([88, 88], text, {css: '.t{letter-spacing:1.6px}', font: {letterSpacing: 1.6}});
+  assert.equal(spaced.status, 'verified', JSON.stringify(unknowns(spaced)));
+  assert.equal(height(spaced), '120');
+});
+
+// Found in review: 日本語のテキスト幅検査。折り返しを確認します。 in 80px was laid out with 6 lines; every browser gives 5.
+// Chromium (Linux and macOS): 6 lines at 64px, 5 at 80px, 4 at 96px, the same one unit under each. キ|ス kerns −0.48px, so
+// the lines after テキスト start off the grid: at 64 and 96 the count is Unknown, never another one.
+test('a Japanese sentence of many script runs takes Chromium\'s count at whole multiples of the em', () => {
+  const {profile} = metrics.breakLines({font, text: '日本語のテキスト幅検査。折り返しを確認します。', lang: 'ja'});
+  assert.equal(lineCount(profile, 80), 5);
+  for (const [w, lines] of [[64, 6], [96, 4], [63.984375, 6], [79.984375, 5], [95.984375, 4]]) assert.ok([lines, null].includes(lineCount(profile, w)), `${w}`);
+  assert.equal(lineCount(profile, 64 + 1 / 64), 6);
+  assert.equal(lineCount(profile, 96 + 1 / 64), 4);
+});
+
+// Found in review: 日本語ab日本語cd日本語ef in 48px was verified at 144px (6 lines); Chromium gives 120px (5 lines). Its
+// Latin letters change with the weight (400 is not Noto Sans JP's default instance), so the exact rule is off and the
+// unit under each line's bound is Unknown: never 6 lines at 48px, 5 from the bound of 日本語 (48.015625px).
+test('Japanese text with Latin letters in another weight\'s instance is Unknown within each line\'s rounding, never another count', () => {
+  const {profile} = metrics.breakLines({font, text: '日本語ab日本語cd日本語ef', lang: 'ja'});
+  assert.equal(lineCount(profile, 48), null);
+  assert.equal(lineCount(profile, 48.015625), 5);
+  const at = page([48, 48], '日本語ab日本語cd日本語ef');
+  assert.equal(at.status, 'unknown');
+  assert.ok(at.diagnostics.some(d => d.code === 'U_LAYOUT_INTRINSIC'), JSON.stringify(unknowns(at)));
+});
+
+// A line ending inside a kerning pair (パ|ン: +0.05em in Noto Sans JP) fits with that kerning: Chromium picks line ends
+// from the paragraph's shaping. Chromium (Linux and macOS): 日日パン日日 at 16px is 3 lines up to 48.78125px and 2 from
+// 48.796875 = floor64(48 + 0.8); at 20px 3 lines up to 60.96875, 2 from 60.984375 (61 on the grid, macOS).
+test('a line ending inside a positively kerned pair fits from its width with the kerning', () => {
+  const {profile} = metrics.breakLines({font, text: '日日パン日日', lang: 'ja'});
+  assert.equal(lineCount(profile, 48.78125), 3);
+  assert.equal(lineCount(profile, 48.796875), 2);
+  assert.equal(lineCount(profile, 48.5), 3); // the line shaped on its own (48px) would fit here
+  const large = metrics.breakLines({font: {...font, size: 20}, text: '日日パン日日', lang: 'ja'}).profile;
+  assert.equal(lineCount(large, 60.96875), 3);
+  assert.equal(lineCount(large, 61), 2);
+});
+
+// A line starting inside a kerning pair fits up to one unit narrower: Chromium (Linux and macOS) sets ハトハト at 24px in
+// 3 lines from 48.703125px (ハ | トハ | ト, where ハ before ト is 24.72px wide) and 日日ハト日パン日日 at 16px in 3 lines
+// from 48.78125px on macOS (日日ハ | ト日パ | ン日日), one unit under floor64 of the line's width with the kerning, and from
+// 48.796875px on Linux. Off the grid Linux may need one unit over the rule (ン英マ京秒バンを at 12px after バ|ン, 96.6px wide:
+// macOS fits it at 96.59375px, Linux does not).
+test('a line starting inside a kerning pair, or off the layout-unit grid, may fit one unit either side of its width: those units are Unknown', () => {
+  const pairs = metrics.breakLines({font: {...font, size: 24}, text: 'ハトハト', lang: 'ja'}).profile;
+  assert.notEqual(lineCount(pairs, 48.703125), 4);
+  assert.ok([4, null].includes(lineCount(pairs, 48.6875))); // Chromium: 4 (a line starting inside a pair may drop the kerning after it)
+  assert.notEqual(lineCount(pairs, 48.71875), 4); // Chromium: 2
+  assert.equal(lineCount(pairs, 48.734375), 2);
+  const {profile} = metrics.breakLines({font, text: '日日ハト日パン日日', lang: 'ja'});
+  assert.equal(lineCount(profile, 48.78125), null); // Chromium: 3 on macOS, 4 on Linux
+  assert.ok([4, null].includes(lineCount(profile, 48.6))); // Chromium: 4
+  assert.notEqual(lineCount(profile, 48.796875), 4); // Chromium: 3
+  assert.equal(lineCount(profile, 48.8125), 3);
+  const offGrid = metrics.breakLines({font: {...font, size: 12}, text: 'ヒフパト末さヒでぐら〜パトれバン英マ京秒バンをパト読とびバン', lang: 'ja'}).profile;
+  assert.equal(lineCount(offGrid, 96.59375), null); // Chromium: 4 on macOS, 5 on Linux
+  // 17 script runs, 371.28px: macOS fits it from 371.265625px, Linux (each run snapped on its own) from 371.28125px.
+  const runs = metrics.breakLines({font: {...font, size: 12}, text: 'きぅちもヌ〜間せラぷ報え末に前私ァよずらすわくぃギき時：京ギプ', lang: 'ja'}).profile;
+  assert.equal(lineCount(runs, 371.265625), null);
+  assert.equal(lineCount(runs, 371.28125), 1);
+  assert.equal(lineCount(runs, 371.25), 2);
+});
+
+// ー between hiragana and katakana kerns with both (Chromium, Linux and macOS): アーて at 100px is 288px (アー|て shaped
+// apart: 294px), and へっーハト at 24px is 3 lines (へっ | ーハ | ト) from 48.234375px, floor64(23.52 + 24 + 0.72).
+test('ー kerns across the hiragana and katakana runs it joins', () => {
+  assert.equal(metrics.measureText({font: {...font, size: 100}, text: 'アーて', lang: 'ja'}).width, 288);
+  const {profile} = metrics.breakLines({font: {...font, size: 24}, text: 'へっーハト', lang: 'ja'});
+  assert.ok([4, null].includes(lineCount(profile, 48.21875))); // Chromium: 4 (Linux may reshape a line starting at ー whole)
+  assert.equal(lineCount(profile, 48.234375), 3);
+});
+
+// One line's width range (text-align moves the line by it): Chromium drew 'The quick brown fox jumps over the lazy dog' at
+// 19.8px in weight 700 396.046875px wide on Linux (0.41px under the shaped width less 2k/64px), and at 24px in 700
+// 480.515625px. Where the exact fit rule's conditions hold the range keeps 2k/64px under the shaping.
+test('a line\'s width range reaches as narrow as Chromium draws it at fractional sizes and interpolated weights', () => {
+  const text = 'The quick brown fox jumps over the lazy dog';
+  assert.ok(metrics.measureText({font: {...roboto, size: 19.8, weight: 700}, text, lang: 'en'}).range[0] <= 396.046875);
+  assert.ok(metrics.measureText({font: {...roboto, size: 24, weight: 700}, text, lang: 'en'}).range[0] <= 480.515625);
+  const plain = metrics.measureText({font: roboto, text, lang: 'en'});
+  assert.equal(plain.range[0], plain.width - 2 / 64);
+});

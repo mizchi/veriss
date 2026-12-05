@@ -517,9 +517,29 @@ E_LAYOUT_ITEM_SIZE: .cell requires 40px but receives 53/2px on inline axis at vi
 隣接する全角約物(`。」` など)は Chromium が詰めるので入力エラー、行末の閉じ括弧が詰められるかで行数が変わる幅は Unknown。
 Chromium は段落ごとに組んだ字形の位置で行末を決める(測った、`e2e/layout-text-break-kerning.spec.mjs`)。
 - 地の文では、行末が正の kerning の対の途中(Noto Sans JP の `パ|ン` は +0.05em)ならその kerning を足した幅で、行末に掛かる空白の手前なら、`text-align` が start・left(方向で解いた start)のときだけ空白への kerning を(負でも)足した幅で収まる必要がある(right・center・end・justify、`text-align-last: right` では足さない)。契約は揃えを知らないので、両方で行数が変わる幅は Unknown。次の文字への負の kerning は使わない(行を組み直す)。行頭が kerning の対の途中なら、行を組み直して行末の kerning を使わないこともあるので、両方で行数が変わる幅は Unknown。
-- 文字の中に要素(span、リンク、生成内容)があると、要素の境目をまたぐ kerning を外して行末を決めることがある(行末でも行の中でも)。契約はどこに要素があるかを知らないので、対が kerning を持つ文字には要素のある場合の計測(`edgeContract`: 行の中の負の kerning をすべて外した幅と正の kerning をすべて外した幅の間)を付け、要素を含む箱にはそちらを使う。既定はこの要素のある場合の計測で、文字の計測(要素の無い場合)を使うのは、veriss 自身が書かれたままに解析した静的な HTML で、文字がその要素のただ 1 つの子のテキストノードであるときだけ。コメント(`<!---->`)・他の要素・複数のテキストノード(`splitText`、別々の文字列の append)があれば Chromium はノードや要素ごとに item を分けうる。アダプター(React・Vue・Svelte、adapter-core の `wrapTextRuns`)の展開したマークアップは実際の DOM と同じではない(Vue の v-if は `<!--[-->…<!--]-->`、Svelte の `{#if}` はアンカーを置き、React は `.map` の文字列や隣り合う文字の子を別のテキストノードにする)ので、その文字はすべて要素のある場合の計測で判定する(`analyzeHTML` の `expandedMarkup: true`)。表のセルの文字の並び(`textRuns`)、入力として与えた箱の木(`oneTextNode: true` と明示しない限り)、生成内容と合わさった文字も同じ。描いた行の幅は kerning を保つ(測った)ので、変わるのは行分割だけ。
+- 文字の中に要素(span、リンク、生成内容)があると、要素の境目をまたぐ kerning を外して行末を決めることがある(行末でも行の中でも)。また item はそれぞれ別に layout unit に丸まるので、要素の境目ごとにおよそ 1 unit 広くなる(Linux で ン<span>ち</span>ン は 16px で 48.03125px から 1 行)。契約はどこに要素があるかを知らないので、対が kerning を持つ文字や、exact fit の規則で行がその上限より狭い幅に収まる文字には要素のある場合の計測(`edgeContract`: 行の中の負の kerning をすべて外した幅と正の kerning をすべて外した幅の間で、行が収まるのは上限からだけ)を付け、要素を含む箱にはそちらを使う。既定はこの要素のある場合の計測で、文字の計測(要素の無い場合)を使うのは、veriss 自身が書かれたままに解析した静的な HTML で、文字がその要素のただ 1 つの子のテキストノードであるときだけ。コメント(`<!---->`)・他の要素・複数のテキストノード(`splitText`、別々の文字列の append)があれば Chromium はノードや要素ごとに item を分けうる。アダプター(React・Vue・Svelte、adapter-core の `wrapTextRuns`)の展開したマークアップは実際の DOM と同じではない(Vue の v-if は `<!--[-->…<!--]-->`、Svelte の `{#if}` はアンカーを置き、React は `.map` の文字列や隣り合う文字の子を別のテキストノードにする)ので、その文字はすべて要素のある場合の計測で判定する(`analyzeHTML` の `expandedMarkup: true`)。表のセルの文字の並び(`textRuns`)、入力として与えた箱の木(`oneTextNode: true` と明示しない限り)、生成内容と合わさった文字も同じ。描いた行の幅は kerning を保つ(測った)ので、変わるのは行分割だけ。
 ASCII の記号は Chromium の対の表に従う(`well-known` は `-` の後、`ABCD-1234` も分けるが `-1` は分けない、括弧・句読点は語に付く)。
 `$ % + \` と日本語の隣接、Latin-1 の文字と ASCII 記号の隣接は入力エラー。`lang` で字形が変わる文字(Noto Sans JP の `'` など)は各言語で測り、行数が言語で変わる幅は Unknown。
+行が入るかは Chromium の規則で決める: 行の shaping の幅 s(script の run ごとではなく行全体)が 1/64px の格子に乗らなければ、幅 W の箱に
+入るのは W ≥ floor64(s) のとき(Chromium は文字の幅を layout unit に切り上げ、行が箱を 1 unit 越えるのを許す)。s は、行の終わりのカーニングを読み(前述の plain の low/high、要素の境界の widest/narrowest)ごとに足した幅で、規則はどの読みの
+幅にも当て、読みの間で行数が食い違う幅は Unknown(日日パン日日 は 16px で パ|ン の +0.8px を足した floor64(48.8px) から 2 行)。段落の中で 1/64px の格子から外れた位置から始まる行(前の字のカーニングで位置がずれた行や、カーニングの組の途中から
+始まる行)は、Chromium が 2 つの丸めた位置の差で幅を測るので、1000 units per em のフォントでは規則より 1 unit 狭くても(macOS。ハトハト は 24px で
+48.703125px から 3 行)、1 unit 広くないと入らないこともある(Linux)ので、その前後の 1 unit ずつは Unknown。そうした
+位置(カーニングの組の途中、ー の前後)から始まる行は行全体を shaping し直されて、行末の次の字へのカーニングを持たずに入ることもある(Linux:
+へっ の後の ーハ は 16px で 32.140625px に入る)ので、その分も Unknown。Chromium は run ごとに幅を切り上げ、その run の切れ目はモデルの script の run と
+必ずしも一致しない(〜 で切れる: ィくみ〜ごて は 13px で 78.65px、78.65625px から入る。17 の run を持つ きぅちも…京ギプ は 12px で macOS は
+371.265625px から、Linux は 371.28125px から 1 行)。そこで 1000 units per em のフォントでは、字形ごとに切り上げた和より 1 unit 狭い幅から入ることだけを
+確かとし、それより狭い幅は Unknown。組の 2 字目に付くカーニングと、1 つの cluster に
+なる組は測っていないので、その行には規則を使わない。平仮名と片仮名の間の ー は両側とカーニングする(アーて は 100px で 288px、アー と て を別々に
+shaping すると 294px)ので、その組のカーニングを足す。s が格子 g にちょうど乗ると、
+浮動小数の誤差がどちらに出るかで g − 1/64 から入るか g から入るかが分かれる: 2^n units per em のフォント(Roboto)で letter-spacing が 1/64px の
+倍数なら両方で g − 1/64 から、1000 units per em の Noto Sans JP の仮名は Linux で g から、macOS で g − 1/64 から入るので、その 1 unit は Unknown。
+この規則は整数 px の大きさで、字形が既定のインスタンスと同じ幅のとき(静的なフォント、可変フォントの既定の wght、または太さで幅の変わらない仮名)に限る。
+それ以外(小数の大きさ、補間した太さの欧文)は、上限(shaping の幅を 1/64px に切り上げ、run ごとの丸めと誤差を足す)と下限(shaping の幅から 1/512 と
+2k/64px を引いて切り下げ、k は script の run の数)の間の幅が Unknown。どれも Chromium の Linux と macOS(`--font-render-hinting=none`、e2e と同じ)で、
+1/64px 刻みに入る最も狭い幅を測って決めた(Roboto・Noto Sans JP、10〜48px、letter-spacing −0.5〜2px、wght 100〜700、別の乱数の文字列でも
+13,600 行が規則どおり)。小数の大きさでは Chromium が最大 0.148% 狭く描く(macOS では 0.085%)。1 行の幅の範囲(text-align)と inline の箱の位置の下端も、
+規則の条件の外ではこの分だけ下げる。幅の範囲が Unknown の幅をまたぐと、その範囲は Unknown になる(`e2e/layout-text-exact-fit.spec.mjs`)。
 `text` に `"lang": "ja"` を書くとその言語だけで測る。要素の `lang` 属性(継承、CLI では `ancestors` の `lang`、Vite では配信する `<html lang>`)と一致しなければ Unknown。分割位置は en・ja・ko で照合済みで、中国語は対象外。
 [例](https://github.com/mizchi/isle/blob/HEAD/examples/layout-contracts/text-wrap.json)では 48px の行に本文が3行必要になる幅を報告する。
 

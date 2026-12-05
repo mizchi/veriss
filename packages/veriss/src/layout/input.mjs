@@ -89,9 +89,9 @@ export function validateOptions(options) {
   const validateContract = (contract, nested) => {
     if (!contract || typeof contract !== 'object' || Object.keys(contract).some(key => !supportedContract.has(key) || (nested && key === 'textRuns'))) throw new Error('Invalid box contract');
     // edgeContract: the same wrapping text measured for element edges inside it (a contract of kind lines whose pairs
-    // kern; the engine takes it for a box with inline elements).
+    // kern, or whose lines the exact rule fits below their bounds; the engine takes it for a box with inline elements).
     if (contract.edgeContract !== undefined) {
-      if (nested === 'edge' || contract.textMetrics?.kind !== 'lines' || contract.textMetrics.kerning !== true || contract.edgeContract?.textMetrics?.kind !== 'lines' || contract.edgeContract.textMetrics.text !== contract.textMetrics.text) throw new Error('Invalid edgeContract: it belongs to a wrapping text contract whose pairs kern, for the same text');
+      if (nested === 'edge' || contract.textMetrics?.kind !== 'lines' || typeof contract.textMetrics.kerning !== 'boolean' || contract.edgeContract?.textMetrics?.kind !== 'lines' || contract.edgeContract.textMetrics.text !== contract.textMetrics.text) throw new Error('Invalid edgeContract: it belongs to a wrapping text contract measured for kerning, for the same text');
       validateContract(contract.edgeContract, 'edge');
     }
     if (contract.textRuns !== undefined) { if (!Array.isArray(contract.textRuns) || !contract.textRuns.length || contract.textRuns.length > 64) throw new Error('Invalid textRuns contract'); contract.textRuns.forEach(run => validateContract(run, true)); }

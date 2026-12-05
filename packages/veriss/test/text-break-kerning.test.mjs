@@ -70,20 +70,25 @@ test('with element edges: no line count where Chromium may or may not count a ke
   const text = 'すてきなごてんでぜてっのハトがパトトー', font = {...jp, size: 20};
   assert.equal(lineCount(metrics.breakLines({font, text, lang: 'ja'}).profile, 60.265625), 7);
   assert.equal(lineCount(metrics.breakLines({font, text, lang: 'ja', edges: true}).profile, 60.265625), null);
-  // Text whose pairs do not kern breaks the same either way.
-  const plain = metrics.breakLines({font: jp, text: '日本語の検査', lang: 'ja'});
+  // Text whose pairs do not kern breaks the same either way where both give a count; with edges a line fits only from
+  // its bound, as each item snaps on its own (Linux: ン<span>ち</span>ン at 16px fits from 48.03125px).
+  const plain = metrics.breakLines({font: jp, text: 'ンちン', lang: 'ja'}), split = metrics.breakLines({font: jp, text: 'ンちン', lang: 'ja', edges: true});
   assert.equal(plain.kerning, false);
-  assert.deepEqual(metrics.breakLines({font: jp, text: '日本語の検査', lang: 'ja', edges: true}).profile, plain.profile);
+  assert.equal(plain.fitted, true);
+  assert.equal(lineCount(plain.profile, 48), 1);
+  assert.equal(lineCount(split.profile, 48), null);
+  assert.equal(lineCount(split.profile, 48.078125), 1);
+  for (let w = 8; w < 52; w += 1 / 64) if (lineCount(split.profile, w) !== null) assert.equal(lineCount(split.profile, w), lineCount(plain.profile, w), String(w));
 });
 
-test('a text contract carries the edge measurement where its pairs kern', () => {
+test('a text contract carries the edge measurement where its pairs kern or the exact rule fits a line below its bound', () => {
   const {'.t': kerned} = metrics.resolveBoxes({'.t': {text: {font: jp, content: '日日パン日日'}, wrap: 'normal'}});
   assert.equal(kerned.textMetrics.kerning, true);
   assert.equal(kerned.edgeContract.textMetrics.text, '日日パン日日');
   assert.ok(kerned.edgeContract.intrinsicBlockSize.some(e => e.blockSize === null));
-  const {'.t': flat} = metrics.resolveBoxes({'.t': {text: {font: jp, content: '日本語の検査'}, wrap: 'normal'}});
+  const {'.t': flat} = metrics.resolveBoxes({'.t': {text: {font: jp, content: 'ンちン'}, wrap: 'normal'}});
   assert.equal(flat.textMetrics.kerning, false);
-  assert.equal(flat.edgeContract, undefined);
+  assert.ok(flat.edgeContract.intrinsicBlockSize.some(e => e.blockSize === null));
 });
 
 const css = w => `*{margin:0;padding:0;box-sizing:border-box}body{font-family:NotoJP;font-size:16px;line-height:24px}.t{width:${w}px}`;

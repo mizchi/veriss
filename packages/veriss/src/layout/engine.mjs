@@ -300,8 +300,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // a single text node, its only child, in markup veriss parsed as written (oneTextNode). Anything else (inline
   // elements, comments, several text nodes, an adapter's expansion, a cell's text runs, a tree given as input) may be
   // split into items, and Chromium may then fit its lines without the kerning across an item edge (breakLines edges):
-  // it takes the contract measured for edges (edgeContract). Text whose pairs do not kern (kerning: false) breaks the
-  // same either way; a contract measured before kerning was (no kerning) is not used.
+  // it takes the contract measured for edges (edgeContract; each item also snaps on its own, so a line fits only from its
+  // bound). Text without one (kerning: false, no line fitted below its bound) breaks the same either way; a contract
+  // measured before kerning was (no kerning) is not used.
   const forElementEdges = (box, contract) => {
     if (contract?.textMetrics?.kind !== 'lines' || (box.oneTextNode && !(box.inline ?? []).length)) return contract;
     if (contract.edgeContract) return contract.edgeContract;
@@ -1113,7 +1114,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       });
       for (const state of states) {
         if (!state.value) unknown('U_LAYOUT_INTRINSIC', 'Intrinsic block profile does not cover the available inline size', undefined, box);
-        else if (state.value === 'undetermined') { const r = ranges(state.region).range; unknown('U_LAYOUT_INTRINSIC', `The line count is not known at this width: it depends on how Chromium sets the line ends (text-spacing-trim may set a closing bracket half-width; kerning across a break or an element edge may or may not count; content languages may disagree)${r ? ` for viewport width ${r.minExact}..${r.maxExact}` : ''}`, undefined, box); }
+        else if (state.value === 'undetermined') { const r = ranges(state.region).range; unknown('U_LAYOUT_INTRINSIC', `The line count is not known at this width: it depends on how Chromium sets the line ends (a line may fit or not within the rounding of its measured width; text-spacing-trim may set a closing bracket half-width; kerning across a break or an element edge may or may not count; content languages may disagree)${r ? ` for viewport width ${r.minExact}..${r.maxExact}` : ''}`, undefined, box); }
       }
       return states.filter(state => state.value && state.value !== 'undetermined');
     }

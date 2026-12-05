@@ -5,7 +5,7 @@ import {readFile, writeFile, mkdtemp, rm, copyFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {loadTextMetrics, upperBound} from '../packages/veriss/src/text-node.mjs';
-import {scriptRuns, scriptSegments} from '../packages/veriss/src/text.mjs';
+import {scriptRuns, scriptSegments, lowerBound, exactFit} from '../packages/veriss/src/text.mjs';
 
 const fixtures = new URL('../packages/veriss/text-metrics/fixtures/', import.meta.url).pathname;
 const metrics = await loadTextMetrics({fonts: {'Noto Sans JP': {file: fixtures + 'japanese-variable.ttf'}, Roboto: {file: fixtures + 'roboto-variable.ttf'}}});
@@ -110,14 +110,20 @@ test('wrapping text yields an exact line-count profile over the content width', 
   assert.equal(lines.text, text);
   assert.equal(lines.minContent, metrics.measureText({font: jp, text: '査。'}).bound); // 。 never starts a line
   assert.deepEqual(lines.profile[0], {atLeastInlineSize: 0, lines: lines.profile[0].lines});
-  for (let i = 1; i < lines.profile.length; i++) {
-    assert.ok(lines.profile[i].atLeastInlineSize > lines.profile[i - 1].atLeastInlineSize);
-    assert.ok(lines.profile[i].lines < lines.profile[i - 1].lines);
-  }
+  // (null: within the rounding of a line's measured width the count is not known.)
+  const known = lines.profile.filter(entry => entry.lines !== null);
+  for (let i = 1; i < lines.profile.length; i++) assert.ok(lines.profile[i].atLeastInlineSize > lines.profile[i - 1].atLeastInlineSize);
+  for (let i = 1; i < known.length; i++) assert.ok(known[i].lines < known[i - 1].lines);
   assert.equal(lines.profile.at(-1).lines, 1);
-  assert.equal(lines.profile.at(-1).atLeastInlineSize, metrics.measureText({font: jp, text}).bound);
-  // The first sentence on one line, the second on the next, from the first sentence's bound on.
-  const first = metrics.measureText({font: jp, text: '日本語のテキスト幅検査。'}).bound;
+  // One line from where the whole text surely fits: from the exact rule (text.mjs exactFit; macOS) to where its runs,
+  // each snapped on its own, fit (Linux; キ|ス kerns the runs off the grid), at most its bound.
+  assert.ok(lines.profile.at(-1).atLeastInlineSize >= exactFit(metrics.measureText({font: jp, text}).width)[0]);
+  assert.ok(lines.profile.at(-1).atLeastInlineSize <= exactFit(metrics.measureText({font: jp, text}).width)[0] + 1 / 64);
+  assert.ok(lines.profile.at(-1).atLeastInlineSize <= metrics.measureText({font: jp, text}).bound);
+  // The first sentence on one line, the second on the next, from where the first sentence fits (191.52px shaped: from
+  // 191.515625); the unit below it is 3 lines.
+  const [first] = exactFit(metrics.measureText({font: jp, text: '日本語のテキスト幅検査。'}).width);
+  assert.equal(first, 191.515625);
   assert.equal(lineCount(lines.profile, first), 2);
   assert.equal(lineCount(lines.profile, first - 1 / 64), 3);
 });
@@ -125,9 +131,15 @@ test('wrapping text yields an exact line-count profile over the content width', 
 test('Latin words break at spaces; trailing spaces hang and the widest word is the minimum', () => {
   const lines = metrics.breakLines({font: ro, text: 'Hello world office'});
   assert.equal(lines.minContent, Math.max(...['Hello', 'world', 'office'].map(word => metrics.measureText({font: ro, text: word}).bound)));
-  const two = metrics.measureText({font: ro, text: 'Hello world'}).bound;
+  // Hello world: 80.2578125px shaped fits from 80.25 (exactFit); at a fractional size, not below its lower bound.
+  const [two] = exactFit(metrics.measureText({font: ro, text: 'Hello world'}).width);
+  assert.equal(two, 80.25);
   assert.equal(lineCount(lines.profile, two), 2);
   assert.equal(lineCount(lines.profile, two - 1 / 64), 3);
+  const odd = {...ro, size: 16.3}, wide = metrics.breakLines({font: odd, text: 'Hello world office'}).profile, shaped = metrics.measureText({font: odd, text: 'Hello world'});
+  assert.equal(lineCount(wide, shaped.bound), 2);
+  assert.equal(lineCount(wide, shaped.bound - 1 / 64), null);
+  assert.equal(lineCount(wide, lowerBound(shaped.width, 1) - 1 / 64), 3);
   // overflow-wrap: anywhere breaks inside a word that does not fit and lowers the minimum to one letter.
   const anywhere = metrics.breakLines({font: ro, text: 'office', overflowWrap: 'anywhere'});
   assert.equal(anywhere.minContent, Math.max(...[...'office'].map(c => metrics.measureText({font: ro, text: c}).bound)));
@@ -140,7 +152,7 @@ test('a wrapping text contract resolves to the line profile and its block height
   assert.equal(resolved.textMetrics.kind, 'lines');
   assert.equal(resolved.textMetrics.overflowWrap, 'normal');
   assert.equal(resolved.minInlineSize, resolved.textMetrics.minContent);
-  assert.deepEqual(resolved.intrinsicBlockSize, resolved.textMetrics.profile.map(entry => ({atLeastInlineSize: entry.atLeastInlineSize, blockSize: entry.lines * 24})));
+  assert.deepEqual(resolved.intrinsicBlockSize, resolved.textMetrics.profile.map(entry => ({atLeastInlineSize: entry.atLeastInlineSize, blockSize: entry.lines === null ? null : entry.lines * 24})));
   assert.equal(resolved.intrinsicBlockSize.at(-1).blockSize, 24);
 });
 
@@ -178,8 +190,11 @@ test('a text contract with lang is measured in that language only', () => {
   // Noto Sans JP's locl gives ja a wider apostrophe and quotes.
   const any = metrics.breakLines({font: jp, text: "it's 日本"});
   const ja = metrics.breakLines({font: jp, text: "it's 日本", lang: 'ja'}), en = metrics.breakLines({font: jp, text: "it's 日本", lang: 'en'});
-  assert.ok(any.profile.some(entry => entry.lines === null)); // languages disagree somewhere
-  for (const one of [ja, en]) assert.ok(one.profile.every(entry => entry.lines !== null));
+  // Where en takes one line and ja (with its wider apostrophe) does not yet, a text without lang has no count.
+  const oneLine = en.profile.at(-1).atLeastInlineSize;
+  assert.equal(lineCount(en.profile, oneLine), 1);
+  assert.notEqual(lineCount(ja.profile, oneLine), 1);
+  assert.equal(lineCount(any.profile, oneLine), null);
   assert.ok(ja.minContent > en.minContent);
   assert.equal(metrics.measureText({font: jp, text: "it's", lang: 'en'}).bound, upperBound(metrics.measureText({font: jp, text: "it's", lang: 'en'}).width));
   const {'.a': resolved} = metrics.resolveBoxes({'.a': {wrap: 'normal', text: {font: jp, content: "it's 日本", lang: 'ja'}}});
