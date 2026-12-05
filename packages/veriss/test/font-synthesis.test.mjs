@@ -162,3 +162,37 @@ test('weight does not make text large under font-synthesis-weight: none', () => 
   }
   assert.equal(contrast('font-synthesis:weight;', 700).status, 'verified');
 });
+
+// Found in re-review: other descriptors change the face a browser draws the text in, or its metrics, and a descriptor
+// given twice takes its last occurrence.
+test('a face of the measured family that stretches, scales, varies or sets features is Unknown', () => {
+  for (const descriptor of ['font-stretch:75%', 'font-stretch:condensed', 'font-stretch:75% 125%', 'font-width:75%', 'size-adjust:150%', 'ascent-override:90%', 'descent-override:10%', 'line-gap-override:0%',
+    'font-variation-settings:"wght" 900', 'font-feature-settings:"kern" 0']) {
+    for (const weight of [400, 700]) {
+      const r = declared({face: `@font-face{font-family:Roboto;${src};${descriptor}}`, weight});
+      assert.equal(r.status, 'unknown', `${descriptor} ${weight}`);
+      assert.ok(unknowns(r).some(m => /@font-face/.test(m)), `${descriptor} ${JSON.stringify(unknowns(r))}`);
+    }
+  }
+  // A condensed face that covers the weight beside a normal-width one that does not: browsers take the normal width.
+  assert.equal(declared({face: `@font-face{font-family:Roboto;${src};font-stretch:75%;font-weight:100 900}@font-face{font-family:Roboto;src:url(n.woff2);font-weight:400}`}).status, 'unknown');
+  for (const descriptor of ['font-stretch:normal', 'font-stretch:100%', 'font-stretch:auto', 'size-adjust:100%', 'font-variation-settings:normal', 'font-feature-settings:normal', 'ascent-override:normal'])
+    assert.equal(declared({face: `@font-face{font-family:Roboto;${src};${descriptor}}`}).status, 'verified', descriptor);
+});
+
+test('a descriptor given twice in one @font-face takes its last occurrence', () => {
+  assert.equal(declared({face: `@font-face{font-family:Roboto;${src};font-weight:100 900;font-weight:400}`}).status, 'unknown');
+  assert.equal(declared({face: `@font-face{font-family:Roboto;${src};font-weight:400;font-weight:100 900}`}).status, 'verified');
+  assert.equal(declared({face: `@font-face{font-family:Roboto;${src};unicode-range:U+0-FF;unicode-range:U+0-40}`}).status, 'unknown');
+  assert.equal(declared({face: `@font-face{font-family:Roboto;${src};unicode-range:U+0-40;unicode-range:U+0-FF}`}).status, 'verified');
+  // The family: the face is Roboto's only when Roboto comes last.
+  assert.equal(declared({face: `@font-face{font-family:Other;font-family:Roboto;${src};font-weight:400}`}).status, 'unknown');
+  assert.equal(declared({face: `@font-face{font-family:Roboto;font-family:Other;${src};font-weight:400}`}).status, 'verified');
+  // !important makes a descriptor invalid: browsers drop it (the face keeps auto).
+  assert.equal(declared({face: `@font-face{font-family:Roboto;${src};font-weight:400 !important}`}).status, 'verified');
+  // An escaped family name is the family it spells.
+  assert.equal(declared({face: `@font-face{font-family:Robot\\6F;${src};font-weight:400}`}).status, 'unknown');
+  assert.equal(declared({face: `@font-face{font-family:Robot\\6F;${src}}`}).status, 'verified');
+  // The same face twice is one face.
+  assert.equal(declared({face: `@font-face{font-family:Roboto;${src}}@font-face{font-family:Roboto;${src}}`}).status, 'verified');
+});

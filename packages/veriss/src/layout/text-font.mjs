@@ -259,8 +259,16 @@ export function fontFaceMismatch(faces, metrics) {
   if (!font?.family) return null;
   const family = font.family.trim().toLowerCase(), declared = (faces ?? []).filter(face => face.family.trim().toLowerCase() === family);
   if (!declared.length) return null;
+  // Initial values of the descriptors that change the face picked or how it is drawn: a face stretched (browsers match
+  // font-stretch before style and weight, and clamp wdth to it), scaled (size-adjust), with other metrics, variations
+  // or features is not drawn as measured (measured in Chromium and Firefox).
+  const initial = {'font-stretch': ['auto', 'normal', '100%'], 'font-width': ['auto', 'normal', '100%'], 'size-adjust': ['100%'], 'ascent-override': ['normal'], 'descent-override': ['normal'], 'line-gap-override': ['normal'], 'font-variation-settings': ['normal'], 'font-feature-settings': ['normal']};
+  for (const face of declared) for (const [name, value] of Object.entries(face.drawing ?? {}))
+    if (!initial[name].includes(String(value).trim().toLowerCase())) return `an @font-face for ${font.family} has ${name}: ${value}, which changes the face its text is drawn in or how, and is not modeled`;
   if (declared.some(face => face.conditional)) return `an @font-face for ${font.family} applies only under a condition, which decides the face its text is drawn in`;
-  const parsed = declared.map(face => ({face, weight: faceWeight(face.weight, font), normal: [undefined, 'normal', 'auto'].includes(face.style?.trim().toLowerCase()), ranges: faceRanges(face.unicodeRange)}));
+  // The same face declared twice is one face.
+  const distinct = declared.filter((face, i) => declared.findIndex(other => ['weight', 'style', 'unicodeRange', 'src'].every(k => other[k] === face[k])) === i);
+  const parsed = distinct.map(face => ({face, weight: faceWeight(face.weight, font), normal: [undefined, 'normal', 'auto'].includes(face.style?.trim().toLowerCase()), ranges: faceRanges(face.unicodeRange)}));
   const bad = parsed.find(p => !p.weight || !p.ranges);
   if (bad) return `the @font-face for ${font.family} has a ${!bad.weight ? `font-weight ${bad.face.weight}` : `unicode-range ${bad.face.unicodeRange}`} the analysis cannot read, which decides the face its text is drawn in`;
   const text = metrics.text ?? metrics.characters;

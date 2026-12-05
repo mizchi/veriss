@@ -990,7 +990,10 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
       // @font-face declares a web font (no box of its own): its family, font-display and fallback-metric overrides
       // decide whether text can change size when the file arrives (the font-swap rule).
       if (node.type === 'atrule' && node.name.toLowerCase() === 'font-face') {
-        const descriptor = name => (node.nodes ?? []).find(d => d.type === 'decl' && d.prop.toLowerCase() === name)?.value.trim();
+        // A descriptor given twice takes its last occurrence; one with !important is invalid in @font-face, so browsers
+        // drop it. (font-family: the last that names one valid family.)
+        const occurrences = name => (node.nodes ?? []).filter(d => d.type === 'decl' && d.prop.toLowerCase() === name && !d.important).map(d => d.value.trim());
+        const descriptor = name => name === 'font-family' ? occurrences(name).filter(v => !familyProblem(v) && !/,/.test(v.replace(/(["']).*?\1/g, ''))).at(-1) ?? occurrences(name).at(-1) : occurrences(name).at(-1);
         // F113: Chromium, Firefox and WebKit ignore an @font-face with no font-family, an invalid family name, no src or a
         // src item that is neither url() nor local() (measured: it is not in document.fonts); it is ignored here too. An
         // invalid font-display is dropped (the face keeps auto).
@@ -998,7 +1001,8 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
         const faceProblem = rawFamily === undefined ? 'it has no font-family' : (b => b && `the family name ${b} is not valid unquoted`)(familyProblem(rawFamily)) || (/,/.test(rawFamily.replace(/(["']).*?\1/g, '')) ? 'font-family names one family, not a list' : null)
           || (src === undefined ? 'it has no src' : postcss.list.comma(src).find(item => !/^(?:url|local)\(/i.test(item.trim())) !== undefined ? `the src item ${postcss.list.comma(src).find(item => !/^(?:url|local)\(/i.test(item.trim())).trim()} is neither url() nor local()` : null);
         if (faceProblem) { note('W_CSS_FONT_FACE_INVALID', { problem: faceProblem, ignored: true, file: filename, line: node.source.start.line }); continue; }
-        const family = rawFamily.replace(/^["']|["']$/g, '');
+        // CSS escapes in the name (Robot\6F is Roboto).
+        const family = rawFamily.replace(/^["']|["']$/g, '').replace(/\\(?:([0-9a-f]{1,6})[ \t\n]?|(.))/gi, (_, hex, ch) => hex ? String.fromCodePoint(parseInt(hex, 16) || 0xfffd) : ch);
         let display = (descriptor('font-display') ?? 'auto').toLowerCase();
         if (!['auto', 'block', 'swap', 'fallback', 'optional'].includes(display)) { note('W_CSS_FONT_FACE_INVALID', { problem: `font-display ${display} is not auto, block, swap, fallback or optional`, family, file: filename, line: node.source.start.line }); display = 'auto'; }
         fontFaces.push({ family, display, local: /^\s*local\(/i.test(descriptor('src') ?? ''),
@@ -1006,7 +1010,10 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
           overrides: ['size-adjust', 'ascent-override', 'descent-override', 'line-gap-override'].filter(name => descriptor(name) !== undefined),
           // The descriptors that choose the face for a weight, a style and each character (fontFaceMismatch), as written; and
           // whether the face exists only under a condition (@media, @supports, …).
-          weight: descriptor('font-weight'), style: descriptor('font-style'), unicodeRange: descriptor('unicode-range'), conditional: contexts.length > 0, file: filename, line: node.source.start.line });
+          weight: descriptor('font-weight'), style: descriptor('font-style'), unicodeRange: descriptor('unicode-range'), conditional: contexts.length > 0, src,
+          // The descriptors that change the face a browser picks or how it draws it (fontFaceMismatch keeps them Unknown
+          // unless at their initial values).
+          drawing: Object.fromEntries(['font-stretch', 'font-width', 'size-adjust', 'ascent-override', 'descent-override', 'line-gap-override', 'font-variation-settings', 'font-feature-settings'].map(name => [name, descriptor(name)]).filter(([, v]) => v !== undefined)), file: filename, line: node.source.start.line });
         continue;
       }
       if (node.type === 'atrule' && /^(?:-webkit-)?keyframes$/i.test(node.name)) {
