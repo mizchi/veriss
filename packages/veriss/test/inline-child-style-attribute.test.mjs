@@ -131,3 +131,22 @@ test('visibility: hidden keeps the text\'s space (verified with the whole text);
   assert.equal(height(r), 48);
   unknown(wide('日日日<span style="display:contents">日</span>日日', '', '日日日日日日'), /U_LAYOUT_INLINE/);
 });
+
+// The runs (DOM order of text and elements) keep white space for the rendered text above; they must not change what
+// else reads them. HTML collapses only [\t\n\r ] (a no-break space or an ideographic space is text), and a list whose
+// items are separated by white space and comments stays within the box tree's limits.
+test('runs: a no-break or ideographic space between a cell\'s blocks is still a text run; comment-split white space stays one run', () => {
+  const css = reset + '.t{table-layout:fixed;inline-size:300px;border-spacing:0}td{padding:0;vertical-align:top}.k{block-size:30px;display:block}';
+  const runContract = T => ({text: {font, content: T}, wrap: 'normal'});
+  for (const space of ['&nbsp;', '　']) {
+    const r = analyzeHTML(`<html lang="ja"><body><table class="t"><tbody><tr><td class="c">日日<div class="k"></div>${space}<div class="k"></div>日日</td><td></td></tr></tbody></table></body></html>`,
+      metrics.resolveOptions({name: 'P', css, viewport: {min: 400, max: 400, height: {min: 600, max: 600}}, boxes: {'.c': {textRuns: [runContract('日日'), runContract('日日')]}}}));
+    // Three anonymous text blocks (the space is one), not the two the contract gives: Unknown, as on main.
+    assert.equal(r.status, 'unknown', `${space}: ${JSON.stringify(reasons(r))}`);
+  }
+  const {tree} = htmlBoxTree('<p class="t">日 <!--a--> <!--b-->\n<span>本</span> <!--c--> 日</p>');
+  assert.deepEqual(tree.runs, ['日 ', 0, '  日']);
+  // 1400 items, each followed by white space split by a comment: analysed (as on main), not a runs-limit error.
+  const items = Array.from({length: 1400}, () => '<li>i</li> <!--c-->').join('\n');
+  assert.doesNotThrow(() => analyzeHTML(`<html><body><ul class="l">\n${items}\n</ul></body></html>`, {name: 'x', css: 'ul{margin:0;padding:0}', viewport: {min: 300, max: 400}}));
+});

@@ -728,12 +728,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // author is asked to declare its values).
       if (style.$dynamic?.length && !readingStyles) { const d = style.$dynamic[0]; throw Object.assign(new Error(`${box.label}: ${d.property} is the dynamic value ${d.dynamic.written} (${d.selector}, ${d.file}:${d.line}), which wins the cascade here; declare the values it may take`), { code: 'E_LAYOUT_DYNAMIC_VALUE', dynamic: { ...d.dynamic, property: d.property, file: d.file, line: d.line, selector: d.selector }, box, region: r }); }
       // reportTextFonts: the computed font of each text leaf (for a caller that measures it with a font file and
-      // analyses again with a font contract); 'varied' where it differs across the domain.
+      // analyses again with a font contract); {varied: true, classes} where it differs across the domain.
       // (A text field's placeholder too: its text and the field's font.)
       if (options.reportTextFonts && !state && box.tag === 'input' && typeof box.attributes?.placeholder === 'string' && box.attributes.placeholder.trim()) {
         const facts = { placeholder: true, classes: box.classes, text: box.attributes.placeholder, family: style['font-family'], size: style['font-size'], lineHeight: style['line-height'], weight: style['font-weight'], style: style['font-style'], whiteSpace: 'nowrap', overflowWrap: 'normal', letterSpacing: style['letter-spacing'], lang: style.$lang };
         const seen = textFonts.get(box.path);
-        textFonts.set(box.path, seen && (seen === 'varied' || JSON.stringify(seen) !== JSON.stringify(facts)) ? 'varied' : facts);
+        textFonts.set(box.path, seen && (seen.varied || JSON.stringify(seen) !== JSON.stringify(facts)) ? { varied: true, placeholder: true, classes: box.classes } : facts);
       }
       // A text leaf with inline elements (a span, a link) is not one run of one font: reported as varied, with its
       // classes, so that the caller counts it as a text it did not measure (rather than not as a text at all).
@@ -2191,7 +2191,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const text = renderedText(child, hidden);
         if (text === null) return null;
         out += text;
-      } else if (run.trim() === 'dynamic' || run.includes('\u2026')) return null;
+      } else if (run.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '') === 'dynamic' || run.includes('\u2026')) return null;
       else out += run;
     }
     return out;
@@ -2207,7 +2207,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (!hidden.length || !measured) return;
     const partial = hidden.find(([, s]) => s.shown);
     if (partial) throw Object.assign(new Error(`${partial[0].label} inside ${leaf.label}'s text is display: none in some states and shown in others: one text contract cannot measure both texts`), { code: 'U_LAYOUT_INLINE' });
-    const collapse = text => text.replace(/[\t\n\r ]+/g, ' ').trim();
+    const collapse = text => text.replace(/[\t\n\r ]+/g, ' ').replace(/^ | $/g, '');
     const rendered = renderedText(leaf, new Set(hidden.map(([b]) => b)));
     if (typeof measured.text !== 'string' || rendered === null || collapse(rendered) !== collapse(measured.text))
       throw Object.assign(new Error(`${hidden.map(([b]) => b.label).join(', ')} inside ${leaf.label}'s text is display: none, so its text is not rendered; the text contract measured ${typeof measured.text === 'string' ? JSON.stringify(collapse(measured.text)) : 'a set of strings'}${rendered === null ? ', and the rendered text is not known here' : `, not the rendered ${JSON.stringify(collapse(rendered))}`}`), { code: 'U_LAYOUT_INLINE' });
@@ -5801,7 +5801,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     ...(boxes.some(box=>box.layoutContracts?.length) ? {layoutBindings:boxes.flatMap(box=>(box.layoutContracts ?? []).map(declaration=>({path:box.path,declaration})))} : {}),
     ...(geometry.some(row => row.bounds) ? { inlineBounds: geometry.filter(row => row.bounds).flatMap(row => row.bounds.map(piece => ({ box: row.box.label, path: row.path, ...ranges(piece.region), ...(block ? { regionConstraints: serialize(piece.region).constraints } : {}),
       ...Object.fromEntries(['outer', 'inner'].map(key => [key, piece[key] ? { inlineStart: affine(piece[key].origin.inline), blockStart: affine(piece[key].origin.block), inlineSize: affine(piece[key].inline), blockSize: affine(piece[key].block) } : null])) }))) } : {}),
-    ...(scrollbars.length ? {scrollbars} : {}), ...(invalidSubstitutions.length ? {invalidSubstitutions} : {}), ...(layoutWarnings.length ? { layoutWarnings } : {}), ...(pageScroll ? { pageScroll } : {}), ...(transitionSizes.length ? { transitionSizes } : {}), ...(options.reportTextFonts ? { textFonts: [...textFonts].map(([path, facts]) => facts === 'varied' ? { path, varied: true } : { path, ...facts }) } : {}), ...((options.selectors || options.scope) && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant ? { selectors: (() => { const usage = options.selectors ? selectorUsage(rules, boxes, options.scope) : { rows: [], warnings: [] }; return options.scope ? { ...usage, warnings: [...usage.warnings, ...selectorScope(rules.filter(rule => !(options.reset ?? []).some((sheet, i) => rule.file === (sheet.file ?? `<reset:${i}>`))), boxes, options.scope).warnings] } : usage; })() } : {}), ...(generatedTexts.length ? { generatedText: generatedTexts } : {}),
+    ...(scrollbars.length ? {scrollbars} : {}), ...(invalidSubstitutions.length ? {invalidSubstitutions} : {}), ...(layoutWarnings.length ? { layoutWarnings } : {}), ...(pageScroll ? { pageScroll } : {}), ...(transitionSizes.length ? { transitionSizes } : {}), ...(options.reportTextFonts ? { textFonts: [...textFonts].map(([path, facts]) => ({ path, ...facts })) } : {}), ...((options.selectors || options.scope) && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant ? { selectors: (() => { const usage = options.selectors ? selectorUsage(rules, boxes, options.scope) : { rows: [], warnings: [] }; return options.scope ? { ...usage, warnings: [...usage.warnings, ...selectorScope(rules.filter(rule => !(options.reset ?? []).some((sheet, i) => rule.file === (sheet.file ?? `<reset:${i}>`))), boxes, options.scope).warnings] } : usage; })() } : {}), ...(generatedTexts.length ? { generatedText: generatedTexts } : {}),
     ...(options.accessibility ? { accessibility: { rules: accessibilityRules.filter(accessibilityProfiles[options.accessibility.profile ?? 'all']), profile: options.accessibility.profile ?? 'all', contrast: options.accessibility.contrast ?? 'AA', targetLevel: options.accessibility.targetLevel ?? 'AA', targetSize: options.accessibility.targetSize ?? (options.accessibility.targetLevel === 'AAA' ? 44 : 24), warnings: accessibilityWarnings, exempted: accessibilityExempted, notes: accessibilityNotes } } : {}),
     ...(options.integrity ? { integrity: { rules: ['page-overflow-x', 'container-protrusion', 'text-collision', 'target-undersized', 'clipped-content', 'nested-scroll'], targetSize: options.integrity.targetSize ?? 24, protrusion: options.integrity.protrusion ?? 'all', warnings: integrityWarnings, exempted: integrityExempted } } : {}) };
 }
