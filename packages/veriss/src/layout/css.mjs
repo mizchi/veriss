@@ -483,8 +483,13 @@ function expand(property, value) {
     return [['container-name', p[0].toLowerCase() === 'none' ? 'none' : p[0]], ['container-type', (p[1] ?? 'normal').toLowerCase()]];
   }
   if (textPropertySet.has(property)) {
-    // letter-spacing: normal, px or em (made px at the declaring element, its computed value); word-spacing: normal.
-    if (property === 'letter-spacing' && !wide.has(value) && !['normal', '0', '0px'].includes(value) && !/^-?\d+(?:\.\d{1,20})?(?:px|em)$/.test(value)) throw new Error(`Unsupported ${property}: ${value}`);
+    // letter-spacing: normal, px, em or rem (made px at the declaring element, its computed value); word-spacing: normal.
+    // A number may start with its point (.02em) or a sign; it is written back as 0.02em, which the later steps read.
+    if (property === 'letter-spacing' && !wide.has(value) && !['normal', '0', '0px'].includes(value)) {
+      const m = /^([+-]?)(\d{0,12})(?:\.(\d{1,20}))?(px|em|rem)$/i.exec(value);
+      if (!m || (!m[2] && !m[3])) throw new Error(`Unsupported ${property}: ${value}`);
+      return [[property, `${m[1] === '-' ? '-' : ''}${m[2] || '0'}${m[3] ? `.${m[3]}` : ''}${m[4].toLowerCase()}`]];
+    }
     if (property === 'word-spacing' && !wide.has(value) && !['normal', '0', '0px'].includes(value)) throw new Error(`Unsupported ${property}: ${value}`);
     return [[property, value]];
   }
@@ -1979,9 +1984,6 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     if (['nowrap', 'pre'].includes(String(ws)) && sources['white-space'] && sources['text-wrap-mode']) values.$wrapRestored = { whiteSpace: ws, by: sources['text-wrap-mode'], from: sources['white-space'] };
     values['white-space'] = ({ nowrap: 'normal', pre: 'pre-wrap' })[ws] ?? ws;
   }
-  // letter-spacing in em computes to px against the element's own font-size (then inherits as px).
-  const em = /^(-?\d+(?:\.\d{1,20})?)em$/.exec(String(values['letter-spacing'] ?? ''));
-  if (em) values['letter-spacing'] = /^\d+(?:\.\d{1,20})?px$/.test(values['font-size']) ? `${+(Number(em[1]) * Number(values['font-size'].slice(0, -2))).toFixed(6)}px` : 'em-unresolved';
   // $stacks: sticky makes a stacking context whatever its insets (measured in Chromium), even where it never sticks.
   if (values.position === 'sticky') { values.position = 'relative'; values.$sticky = true; values.$stacks = true; }
   // rem box lengths compute to px once the root font size is known (setRootFontSize), so every px-only check sees
@@ -1992,6 +1994,16 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     if (!m) continue;
     const text = decimal(mul(q(m[1]), rootFontSize));
     if (text !== null) values[key] = text === '0' ? '0' : `${text}px`;
+  }
+  // letter-spacing in em computes to px against the element's own font-size (after a rem font-size became px), in rem
+  // against the root's, and then inherits as px (measured in Chromium, Firefox and WebKit: .02em on a 16px body is
+  // 0.32px on its 12px and 24px descendants). The exact decimal of the product; a font-size that is not px leaves it
+  // unresolved (Unknown where text is measured).
+  const spacing = /^(-?\d+(?:\.\d{1,20})?)(r?em)$/.exec(String(values['letter-spacing'] ?? ''));
+  if (spacing) {
+    const base = spacing[2] === 'rem' ? rootFontSize : /^\d+(?:\.\d{1,20})?px$/.test(String(values['font-size'])) ? q(values['font-size'].slice(0, -2)) : null;
+    const text = base ? decimal(mul(q(spacing[1]), base)) : null;
+    values['letter-spacing'] = text === null ? `${spacing[2]}-unresolved` : text === '0' || text === '-0' ? '0' : `${text}px`;
   }
   // scroll-margin / scroll-padding sides in rem: against the root font size (the root's own once the engine has it).
   if (box?.tag !== 'html') foldScrollLengths(values, rootFontSize);
