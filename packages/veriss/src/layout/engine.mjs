@@ -255,6 +255,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   let pageScroll;
   // An inline replaced box alone on its line (lineBox below): the margins that place it in its line box, by path.
   const lineBoxes = new Map();
+  // A grid with no explicit columns whose implicit column could not be sized: the Unknown it raised (by box).
+  const implicitColumnUnknowns = new WeakMap();
   const animated = []; // boxes with a running animation whose keyframes lay out: {box, region, name}
   const domain = validateOptions(options), block = options.block ?? Boolean(options.viewport.height);
   const component = options.name ?? 'Document';
@@ -3265,7 +3267,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const source = String(style['grid-template-columns']);
     // repeat(auto-fill | auto-fit, …) takes no bare fr (invalid there); subgrid has no own tracks.
     if (!probe && (/auto-fill|auto-fit|subgrid/.test(source) || !/fr\b|\bauto\b|min-content|max-content|fit-content/.test(source))) return style;
-    const unknown = why => { throw Object.assign(new Error(!probe ? `${box.label}: a bare fr column (minmax(auto, fr)) ${why}; its minimum is not known`
+    const unknown = why => { throw Object.assign(new Error(!probe ? `${box.label}: ${style.$implicitColumn ? 'the implicit column of a grid with no grid-template-columns' : 'a bare fr column (minmax(auto, fr))'} ${why}; its minimum is not known`
       : within === 'shrink-to-fit' ? `${box.label}: its content ${why}; its shrink-to-fit (fit-content) width is not known (give it a px width)`
       : `${box.label}: its content ${why}; its content width is not known (give it a px width or flex-basis)`), { code: !probe ? 'U_LAYOUT_GRID_FR' : within === 'shrink-to-fit' ? 'U_LAYOUT_GEOMETRY' : 'U_LAYOUT_FLEX', box, region }); };
     let tokens; try { tokens = probe ? ['auto'] : expandTracks(source); } catch { return style; }
@@ -3362,6 +3364,18 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       }
       if (st.display === 'grid' && !st.$blockFlow) {
         const own = frAutoMinimums(target, st, region, at);
+        // No explicit columns: one implicit auto column, which under a min- or max-content constraint is the widest
+        // min- or max-content contribution of its items (Grid §12.5; nothing stretches into an indefinite width).
+        if (String(own['grid-template-columns']) === 'none') {
+          if (own['grid-template-areas'] !== 'none' || String(own['grid-auto-columns'] ?? 'auto') !== 'auto' || own['grid-auto-flow'] !== 'row') unknown(`has a nested grid (${target.label}) whose implicit columns are not modeled`);
+          let widest = zero;
+          for (const kid of kids) {
+            const ks = single(kid, inner, st); if (ks.display === 'none' || ['absolute', 'fixed'].includes(ks.position)) continue;
+            if (!/^(?:auto|1(?:\s*\/\s*span\s+1)?)$/.test(String(ks['grid-column']))) unknown(`has a nested grid item placed by grid-column: ${ks['grid-column']} (${kid.label})`);
+            const c = intrinsic(kid, ks, inner, max); if (cmp(c, widest) > 0) widest = c;
+          }
+          return add(widest, edges(st));
+        }
         const gap = ['normal', '0', '0px'].includes(String(own['column-gap'])) ? zero : length(own['column-gap'], 'column-gap');
         const list = expandTracks(String(own['grid-template-columns']));
         let total = mul(gap, q(String(Math.max(0, list.length - 1))));
@@ -3409,6 +3423,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // only the hypothetical size (flexItem's maximum). The minimum (the content size suggestion) is capped (§4.5).
     if (probe) return { min: clampMax(style, minContent(box, style, parents)), max: minContent(box, style, parents, true) };
     const n = tokens.length, mins = tokens.map(() => zero), minContents = tokens.map(() => zero), maxContents = tokens.map(() => zero);
+    const stretch = ['normal', 'stretch'].includes(String(style['justify-content'] ?? 'normal'));
+    // A lone auto column that stretches ends at max(its minimum, the container): its growth limit (the items'
+    // max-content widths) only bounds the growth the stretch then completes (Grid §12.6–12.7), so it is not needed.
+    const loneStretch = n === 1 && kinds[0] === 'auto' && stretch;
+    // A ::before / ::after in flow is a grid item too, whose width is not known here.
+    if (generatesInFlow(box, style, parents)) unknown('has a generated ::before / ::after item');
     let next = 0;
     for (const item of (box.children ?? []).filter(k => !k.pseudo && !k.anonymous)) {
       const st = single(item, ancestors, style);
@@ -3420,9 +3440,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (!bare[column] && !kinds[column]) continue;
       if (bare[column] || ['auto', 'fit'].includes(kinds[column])) { const c = minimum(item, st); if (cmp(c, mins[column]) > 0) mins[column] = c; }
       if (kinds[column] === 'min') { const c = intrinsic(item, st, ancestors); if (cmp(c, minContents[column]) > 0) minContents[column] = c; }
-      if (['max', 'auto', 'fit'].includes(kinds[column])) { const c = intrinsic(item, st, ancestors, true); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }
+      if (['max', 'auto', 'fit'].includes(kinds[column]) && !loneStretch) { const c = intrinsic(item, st, ancestors, true); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }
     }
-    const stretch = ['normal', 'stretch'].includes(String(style['justify-content'] ?? 'normal'));
     const rewritten = tokens.map((token, i) => {
       if (bare[i]) return cmp(mins[i], zero) > 0 ? `minmax(${lengthText(mins[i])}px, ${bare[i]}fr)` : `minmax(0, ${bare[i]}fr)`;
       if (kinds[i] === 'min') return `${lengthText(minContents[i])}px`;
@@ -4009,7 +4028,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (!['grid', 'flex'].includes(style.display) && style.display !== 'none') { const generatedText = generatedElsewhere(box, state.region, [...parents, { box, style }], style); if (generatedText) box.generated = generatedText; }
         // A cell's width seeds its column (the cell fills the column); its height stretches to the row.
         style = tablePlacement(box, style);
-        style = frAutoMinimums(box, style, state.region, parents);
+        // A grid with no explicit columns (none, and no grid-template-areas) flowing by rows: its items share one
+        // implicit column sized by grid-auto-columns (Grid §7.6). At its initial auto that is laid out as the explicit
+        // column `auto` (an item placed past column 1, which would add columns, stays Unknown in frAutoMinimums).
+        if (['grid', 'inline-grid'].includes(style.display) && !style.$blockFlow && style['grid-template-columns'] === 'none' && style['grid-template-areas'] === 'none'
+          && String(style['grid-auto-columns'] ?? 'auto') === 'auto' && style['grid-auto-flow'] === 'row')
+          style = { ...style, 'grid-template-columns': 'auto', $implicitColumn: true };
+        // Where the column's minimum is not known the grid keeps no columns, and the reason is thrown where its items
+        // are laid out (after the checks of the box itself, such as E_LAYOUT_FLOAT).
+        if (style.$implicitColumn) {
+          try { style = frAutoMinimums(box, style, state.region, parents); implicitColumnUnknowns.delete(box); }
+          catch (error) { implicitColumnUnknowns.set(box, error); style = { ...style, 'grid-template-columns': 'none', $implicitColumn: false }; }
+        }
+        else style = frAutoMinimums(box, style, state.region, parents);
         // min-block-size on a grid or flex container (auto height, not stretched by its parent): Grid §12.7.1 and
         // Flexbox §9.4 size the tracks or the line again against the container at its minimum, so where the natural
         // height falls short it lays out as if its height were the minimum (rows, fr rows and the flex line stretch).
@@ -4448,7 +4479,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                 const childStates = collect(cs.region);
                 for (const children of childStates) {
                   if (!block && children.children.some(child=>child.style.position==='absolute')) throw new Error('Absolute boxes require both-axis analysis');
-                  if (!columns.length && children.children.some(child=>child.style.position!=='absolute')) throw new Error('In-flow Grid children require explicit supported columns');
+                  if (!columns.length && children.children.some(child=>child.style.position!=='absolute')) throw implicitColumnUnknowns.get(box) ?? new Error('In-flow Grid children require explicit supported columns');
                   if (style.$blockFlow) {
                     const flow = children.children.filter(child => child.style.position !== 'absolute');
                     // Two classic inline-level bugs, seen from the DOM and the computed styles alone (the line layout
