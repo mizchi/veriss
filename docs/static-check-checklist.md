@@ -130,6 +130,9 @@
   (`line-break: strict` は今までどおり文字で判定)。e2e `layout-inline-style-attribute.spec.mjs` で、各宣言がブラウザーで段落の
   高さを変えること(対照との比較)と、解析が属性でもクラスでも Unknown になること、行に効かない宣言と契約で測った端は Verified で
   ブラウザーの高さと一致することを確かめる。
+  **誤りの修正(adapter の測らない文字)**: フォントファイルを渡した adapter は、文字の中に inline の要素がある段落や、幅でフォントが
+  変わる文字を測らず(測れない)、1 行と仮定するのに、その数を「仮定した文字」に数えていなかった(仮定を書かずに Verified にした)。
+  engine の `reportTextFonts` がそれらを `{varied: true, classes}` として返し、adapter が仮定した文字に数える。
 
 - [x] **D4. px と数だけの `calc()`(#60)**: `calc(8px * -1)` のような、px と数の四則の calc は、margin・padding・gap・border の幅・
   min-width・`left`/`top`・`translate()`・letter-spacing・text-indent・scroll-margin で Unknown だった(px の値しか読まなかった)。

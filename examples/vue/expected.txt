@@ -1,6 +1,7 @@
 src/broken/ArticleMeta.vue:4:5  error    E_ADAPTER_COMPILE  the component does not compile: Element is missing end tag
     fix: fix the error the compiler reports at this position, so the component builds
 src/broken/ArticleMeta.vue:4  info     U_LAYOUT_FLEX  not checked: .author: its content has text without a max-content width (.author; give it a maxInlineSize contract); its content width is not known (give it a px width or flex-basis)
+src/broken/ArticleMeta.vue  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
 src/broken/ArticleMeta.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/ArticleMeta.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/ArticleMeta.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
@@ -74,4 +75,4 @@ src/broken/ThemedPanel.vue  info     ASSUMPTION  the user-agent default colors (
 src/broken/ThemedPanel.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/ThemedPanel.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
 
-13 error(s), 3 warning(s), 43 not checked or assumed
+13 error(s), 3 warning(s), 44 not checked or assumed
