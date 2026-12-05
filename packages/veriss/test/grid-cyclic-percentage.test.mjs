@@ -119,3 +119,45 @@ test('a nested grid column that is not modeled is named as written', () => {
   const m = r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message).join('\n');
   assert.doesNotMatch(m, /-isle-/);
 });
+
+test('containment applies only to boxes it contains: display: contents keeps its content', () => {
+  // Measured: a display: contents box with container-type contributes its content (60px in a min-content column).
+  const r = run('.s{grid-template-columns:min-content 1fr;width:400px}.p{display:contents;container-type:inline-size}', `<div class="a"><div class="p">${w}</div></div><div class="a"></div>`);
+  if (r.status !== 'unknown') assert.deepEqual(rects(r, 500, /^\.a$/)[0], ['.a', 0, 60]);
+  // Where browsers disagree or the layout is not modeled: a grid with explicit tracks (200px in Chromium and WebKit, 0
+  // in Firefox), a list item, a button.
+  for (const [css, html] of [['.p{display:grid;grid-template-columns:100px 100px}', '<div class="p"><i></i><i></i></div>'], ['.p{display:list-item}', `<div class="p">${w}</div>`], ['.p{display:flex;font:inherit}', `<button class="p">${w}</button>`]])
+    assert.equal(run(`.s{justify-content:start;width:400px}.p{container-type:inline-size;min-height:3px}${css}`, `<div class="a">${html}</div>`).status, 'unknown', css);
+});
+
+test('contain-intrinsic-width (or the inline value of contain-intrinsic-size) is a contained box\'s content width', () => {
+  // Measured in Chromium, Firefox and WebKit: the contribution is that width plus padding and border, clamped by min-
+  // and max-width; with auto (a remembered size) it is not modeled.
+  for (const [css, width] of [['contain-intrinsic-width:100px', 100], ['contain-intrinsic-inline-size:80px', 80], ['contain-intrinsic-size:100px 20px', 100], ['contain-intrinsic-width:100px;padding:0 6px', 112],
+    ['contain-intrinsic-width:100px;padding:0 6px;box-sizing:content-box', 112], ['contain-intrinsic-width:100px;max-width:50px', 50], ['contain-intrinsic-width:100px;min-width:150px', 150], ['contain-intrinsic-width:100px;width:100%', 100]]) {
+    const r = run(`.s{justify-content:start;width:400px}.p{container-type:inline-size;min-height:3px;${css}}`, `<div class="a"><div class="p">${w}</div></div>`);
+    known(r);
+    assert.deepEqual(rects(r, 500, /^\.a$/), [['.a', 0, width]], css);
+  }
+  for (const css of ['contain-intrinsic-width:auto 100px', 'contain-intrinsic-size:auto 100px'])
+    assert.equal(run(`.s{justify-content:start;width:400px}.p{container-type:inline-size;min-height:3px;${css}}`, `<div class="a"><div class="p">${w}</div></div>`).status, 'unknown', css);
+  // A contained flex item with an intrinsic width: not modeled. An absolutely positioned one shrinks to fit that width
+  // (measured: 100px, 112px with padding 0 6px).
+  assert.equal(run('.s{display:flex;width:400px}.a{container-type:inline-size;contain-intrinsic-width:100px}', `<div class="a">${w}</div>`).status, 'unknown');
+  for (const [css, width] of [['', 100], ['padding:0 6px', 112]]) {
+    const r = run(`.s{position:relative;width:400px;height:50px}.a{position:absolute;left:0;top:0;container-type:inline-size;contain-intrinsic-width:100px;${css}}`, `<div class="a">${w}</div>`);
+    known(r);
+    assert.deepEqual(rects(r, 500, /^\.a$/), [['.a', 0, width]], css);
+  }
+});
+
+test('container-type: size: the block value of contain-intrinsic-size is its content height', () => {
+  // Measured in Chromium, Firefox and WebKit: 20px tall (26px with padding 3px 0); auto <length> is not modeled.
+  for (const [css, height] of [['', 20], ['padding:3px 0', 26]]) {
+    const r = run(`.s{justify-content:start;width:400px}.p{container-type:size;contain-intrinsic-size:100px 20px;${css}}`, `<div class="a"><div class="p">${w}</div></div>`);
+    known(r);
+    const p = r.sizes.find(s => s.box === '.p' && s.rect);
+    assert.equal(value(p.rect.blockSize, 500), height, css);
+  }
+  assert.equal(run('.s{justify-content:start;width:400px}.p{container-type:size;contain-intrinsic-size:auto 100px auto 20px}', `<div class="a"><div class="p">${w}</div></div>`).status, 'unknown');
+});

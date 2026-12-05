@@ -857,7 +857,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         }
         // An auto width left after the insets shrinks to fit its content; under inline-size containment
         // (container-type: inline-size / size) the content counts for nothing, so it is its padding and border.
-        if (style['inline-size'] === 'auto' && ['inline-size', 'size'].includes(style['container-type'])) {
+        if (style['inline-size'] === 'auto' && ['inline-size', 'size'].includes(style['container-type']) && String(style['contain-intrinsic-inline-size'] ?? 'none') === 'none') {
           const sides = ['left', 'right'].flatMap(side => [style[`padding-${side}`], style[`border-${side}`]]).map(v => v === 'ua' || v === undefined ? '0' : String(v));
           if (sides.every(v => /^(?:0|\d+(?:\.\d+)?px)$/.test(v))) {
             const edges = sides.reduce((total, v) => total + (v === '0' ? 0 : Number(v.slice(0, -2))), 0);
@@ -3349,9 +3349,23 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (target.tag === 'img' && st?.$untrustedImageRatio) untrustedImageRatio(target, st, region);
       if (replaced.has(target.tag)) unknown(`has a replaced or form element (${target.label}) without a px width`);
       // Inline-size containment (container-type: inline-size or size) sizes the box as if it were empty: its content adds
-      // nothing to its min- or max-content width (CSS Containment 2 §3.2; measured in Chromium, Firefox and WebKit,
-      // e2e/layout-grid-cyclic-percentage.spec.mjs). (contain: size / inline-size / strict is Unknown when parsed.)
-      if (st['container-type'] === 'inline-size' || st['container-type'] === 'size') return edges(st);
+      // nothing to its min- or max-content width, or contain-intrinsic-width when it is a length (CSS Containment 2 §3.2,
+      // CSS Sizing 4 §6; measured in Chromium, Firefox and WebKit, e2e/layout-grid-cyclic-percentage.spec.mjs). Only a
+      // block, flow-root, flex or grid box without explicit columns is modeled: containment does not apply to
+      // display: contents, a table or an inline box; a contained grid's explicit tracks count in Chromium and WebKit
+      // but not in Firefox; a list item's marker and a button's content are laid out differently. auto <length> (a
+      // remembered size) is not modeled. (contain: size / inline-size / strict is Unknown when parsed.)
+      if (st['container-type'] === 'inline-size' || st['container-type'] === 'size') {
+        const ok = (st.display === 'block' || st.display === 'flow-root' || st.display === 'flex' || (st.display === 'grid' && String(st['grid-template-columns']) === 'none'))
+          && !st.$listItem && target.tag !== 'button' && !target.pseudo && !target.text && !target.inline?.length;
+        if (ok) {
+          const intrinsicWidth = String(st['contain-intrinsic-inline-size'] ?? 'none');
+          if (intrinsicWidth === 'none') return edges(st);
+          if (intrinsicWidth === '0' || /^\d+(?:\.\d+)?px$/.test(intrinsicWidth)) return add(intrinsicWidth === '0' ? zero : px(intrinsicWidth), edges(st));
+          unknown(`has a contained box (${target.label}) with contain-intrinsic-width: ${intrinsicWidth}, whose width is not modeled`);
+        }
+        if (st.display !== 'contents') unknown(`has a box with container-type: ${st['container-type']} (${target.label}, display: ${st.display}) whose contained width is not modeled`);
+      }
       if (target.text || target.inline?.length) {
         const key = max ? 'maxInlineSize' : 'minInlineSize';
         // A measured text contract carries its max-content width as textMetrics.width (or, unwrapped, its one width).
@@ -4316,7 +4330,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
             // A container raised to its min-height keeps that height also when it is aligned (not stretched) in its area
             // (measured: align-self: center on a 38px flex container with min-height: 50px is 50px tall).
             else if (available.$minRaised && (available.$raisedBlock || available.block)) fixedBlock = available.$raisedBlock ?? available.block;
-            else if (style['container-type'] === 'size') fixedBlock = blockEdges;
+            // Size containment: the content height is contain-intrinsic-height when that is a length (measured in Chromium,
+            // Firefox and WebKit, e2e/layout-grid-cyclic-percentage.spec.mjs), else none; auto <length> is not modeled.
+            else if (style['container-type'] === 'size') {
+              const intrinsicHeight = String(style['contain-intrinsic-block-size'] ?? 'none');
+              if (intrinsicHeight === 'none' || intrinsicHeight === '0') fixedBlock = blockEdges;
+              else if (/^\d+(?:\.\d+)?px$/.test(intrinsicHeight)) fixedBlock = sum(blockEdges, scalar(px(intrinsicHeight)));
+              else throw Object.assign(new Error(`${box.label}: container-type: size with contain-intrinsic-height: ${intrinsicHeight} is not modeled`), { code: 'U_LAYOUT_CSS', box });
+            }
             if (style['block-size'] !== 'auto' && style['box-sizing'] === 'content-box') fixedBlock = sum(fixedBlock, cssBlockEdges);
           }
           const maxBlock = block && /^\d+(?:\.\d+)?px$/.test(style['max-block-size']) ? sum(scalar(px(style['max-block-size'])), style['box-sizing'] === 'content-box' ? cssBlockEdges : scalar(0)) : null;

@@ -51,6 +51,19 @@ export const cases = [
       {name: `${name}, a min-content column`, css: `.s{grid-template-columns:min-content 1fr}.p{min-height:3px}${css}`, html: `<div class="a"><div class="p">${w}</div></div><div class="a"></div>`},
       {name: `${name}, a flex item`, css: `.s{display:flex;width:50px}.p{min-height:3px}${css}`, html: `<div class="a"><div class="p">${w}</div></div>`},
     ]),
+  // contain-intrinsic-width (or the inline value of contain-intrinsic-size) is the contained box's content width.
+  ...[['contain-intrinsic-width', 'contain-intrinsic-width:100px'], ['contain-intrinsic-inline-size', 'contain-intrinsic-inline-size:80px'], ['contain-intrinsic-size', 'contain-intrinsic-size:100px 20px'],
+    ['contain-intrinsic-width with padding', 'contain-intrinsic-width:100px;padding:0 6px'], ['contain-intrinsic-width, content-box', 'contain-intrinsic-width:100px;padding:0 6px;box-sizing:content-box'],
+    ['contain-intrinsic-width with max-width', 'contain-intrinsic-width:100px;max-width:50px'], ['contain-intrinsic-width with min-width', 'contain-intrinsic-width:100px;min-width:150px']]
+    .flatMap(([name, css]) => [
+      {name: `${name}, justify-content: start`, css: `.s{justify-content:start}.p{container-type:inline-size;min-height:3px;${css}}`, html: `<div class="a"><div class="p">${w}</div></div>`},
+      {name: `${name}, a min-content column`, css: `.s{grid-template-columns:min-content 1fr}.p{container-type:inline-size;min-height:3px;${css}}`, html: `<div class="a"><div class="p">${w}</div></div><div class="a"></div>`},
+    ]),
+  ...[['', 'an absolute contained box shrinks to contain-intrinsic-width'], ['padding:0 6px', 'an absolute contained box with padding shrinks to contain-intrinsic-width']]
+    .map(([css, name]) => ({name, css: `.s{display:block;position:relative;height:50px}.a{position:absolute;left:0;top:0;container-type:inline-size;contain-intrinsic-width:100px;${css}}`, html: `<div class="a">${w}</div>`})),
+  // container-type: size: the block value of contain-intrinsic-size is the content height.
+  ...[['', 'container-type: size with contain-intrinsic-size'], ['padding:3px 0', 'container-type: size with contain-intrinsic-size and padding']]
+    .map(([css, name]) => ({name, css: `.s{justify-content:start}.p{container-type:size;contain-intrinsic-size:100px 20px;${css}}`, html: `<div class="a"><div class="p">${w}</div></div>`})),
   // Negative em and rem margins resolve as px ones do.
   {name: 'negative em margins on a grid item', css: '.s{grid-template-columns:100px 1fr;font-size:10px}.x{margin:0 -1.5em}', html: '<div class="a"></div><div class="a x"></div>'},
   {name: 'negative rem margins on a grid item', css: 'html{font-size:10px}.s{grid-template-columns:100px 1fr}.x{margin:0 -1.5rem}', html: '<div class="a"></div><div class="a x"></div>'},
@@ -60,6 +73,12 @@ export const cases = [
   {name: 'a button grid item with negative margins and wide content', css: '.s{grid-template-columns:100px 1fr}.x{margin:0 -16px;width:auto}.x i{display:block;width:400px;height:4px}', html: '<div class="a"></div><button class="b x"><i></i></button>'},
 ];
 export const unknowns = [
+  // Containment does not apply to display: contents (its content counts: 60px), and a contained grid with explicit
+  // tracks, list item or button is not modeled (the tracks count in Chromium and WebKit, not in Firefox).
+  {name: 'display: contents with container-type in a min-content column', css: '.s{grid-template-columns:min-content 1fr}.p{display:contents;container-type:inline-size}', html: `<div class="a"><div class="p">${w}</div></div><div class="a"></div>`},
+  ...[['a contained grid with explicit tracks', '.p{display:grid;grid-template-columns:100px 100px}', '<div class="p"><i></i><i></i></div>'], ['a contained list item', '.p{display:list-item}', `<div class="p">${w}</div>`],
+    ['a contained button', '.p{display:flex;font:inherit}', `<button class="p">${w}</button>`], ['contain-intrinsic-width: auto 100px', '.p{contain-intrinsic-width:auto 100px}', `<div class="p">${w}</div>`]]
+    .map(([name, css, html]) => ({name, css: `.s{justify-content:start}.p{container-type:inline-size;min-height:3px}${css}`, html: `<div class="a">${html}</div>`})),
   ...['block', 'inline-block'].map(display => ({name: `a display: ${display} button grid item with negative margins`, css: `.s{grid-template-columns:100px 1fr}.x{margin:0 -16px;width:auto;display:${display}}`, html: `<div class="a"></div><button class="b x">${w}</button>`})),
   ...['inline-size', 'size', 'strict'].map(contain => ({name: `contain: ${contain}`, css: `.s{justify-content:start}.p{contain:${contain}}`, html: `<div class="a"><div class="p">${w}</div></div>`})),
   {name: 'a width: 100% input', css: '.s{width:50px}', html: '<div class="a"><input style="width:100%"></div>'},
