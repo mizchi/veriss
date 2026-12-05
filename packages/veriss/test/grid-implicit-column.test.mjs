@@ -61,3 +61,35 @@ test('a floated grid with no columns is still the float violation, not an Unknow
   assert.equal(r.status, 'violated');
   assert.ok(r.diagnostics.some(d => d.code === 'E_LAYOUT_FLOAT'));
 });
+
+test('a nested grid with no columns is as narrow as its items\' minimum contributions (min-content)', () => {
+  // Measured in Chromium, Firefox and WebKit: a min-width, or a scroll container (automatic minimum 0) with an auto
+  // width, contributes that minimum; a px width contributes the width.
+  const nested = (outer, css, inner = `<div class="a">${w}</div><div class="b"></div>`) => run(`.s{display:block}.o{display:grid;${outer}}.o .c{width:auto}.n{display:grid}.n .a{height:auto}${css}`, `<div class="o"><div class="n">${inner}</div><div class="c"></div></div>`);
+  const cases = [
+    ['grid-template-columns:min-content 1fr', '.n .a{overflow:hidden}', 0], ['grid-template-columns:min-content 1fr', '.n .a{min-width:0}', 0],
+    ['grid-template-columns:min-content 1fr', '.n .a{min-width:20px}', 20], ['grid-template-columns:min-content 1fr', '.n .a{min-width:0}.n .b{width:30px}', 30],
+    ['grid-template-columns:min-content 1fr', '.n .a{overflow:hidden;width:100px}', 100], ['grid-template-columns:min-content 1fr', '', 60],
+    ['grid-template-columns:1fr 3fr;width:100px', '.n .a{overflow:hidden}', 25], ['grid-template-columns:fit-content(10px) 1fr', '.n .a{overflow:hidden}', 10],
+    ['grid-template-columns:min-content 1fr', '.n .a{overflow:hidden}', 0, `<div class="m"><div class="a">${w}</div></div><div class="b"></div>`],
+  ];
+  for (const [outer, css, width, inner] of cases) {
+    const r = nested(outer, `${css}.n .m{display:grid}`, inner);
+    known(r);
+    assert.deepEqual(r.sizes.filter(s => s.box === '.n' && s.rect && s.range.min <= 500 && 500 <= s.range.max).map(s => value(s.rect.inlineSize, 500)), [width], `${outer} ${css}`);
+  }
+  // A percentage minimum: Unknown.
+  assert.equal(nested('grid-template-columns:min-content 1fr', '.n .a{min-width:10%}').status, 'unknown');
+  // A 40px grid holding one: it fits (not a violation).
+  assert.equal(nested('width:40px', '.n .a{overflow:hidden}').status, 'verified');
+});
+
+test('an item with a px width contributes its width as its minimum, whatever its min-width or overflow', () => {
+  // Grid §6.6: the minimum contribution of an item whose width is not auto is its min-content contribution (measured:
+  // a 450px item with min-width: 0 widens the column to 450px in Chromium, Firefox and WebKit).
+  for (const css of ['.c{width:450px;min-width:0}', '.c{width:450px;min-width:10px}', '.c{width:450px;overflow:hidden}', '.s{grid-template-columns:auto}.c{width:450px;min-width:0}', '.s{grid-template-columns:1fr}.c{width:450px;overflow:hidden}']) {
+    const r = run(css, '<div class="a"></div><div class="c"></div>');
+    // (A scroll container's own rect is not reported: the stretched sibling shows the column.)
+    assert.deepEqual(rects(r, 300, /^\.a$/), [[0, 450, 0]], css);
+  }
+});

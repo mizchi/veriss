@@ -3,7 +3,8 @@
 // justify-content: normal it stretches to the container, or to the widest minimum contribution of its items where that
 // is wider (the grid overflows); with justify-content: start it is the max-content width capped by the container.
 // Every rectangle the analysis decides is the browser's, in Chromium, Firefox and WebKit
-// (packages/veriss/test/grid-implicit-column.test.mjs). What would add columns or size the implicit one otherwise
+// (packages/veriss/test/grid-implicit-column.test.mjs). Nested in a content-sized column or a flex item, such a grid is
+// as narrow as its items' minimum contributions (min-content) and as wide as their max-content contributions. What would add columns or size the implicit one otherwise
 // (grid-auto-columns, grid-auto-flow: column, an item placed past column 1, grid-template-areas, a generated item, text
 // with no measured width) stays Unknown.
 import {test, expect} from '@playwright/test';
@@ -24,6 +25,25 @@ export const cases = [
   {name: 'justify-items: end', css: '.s{justify-items:end;gap:4px}.a{width:70px}.b{width:90px}', html: '<div class="a"></div><div class="b"></div>'},
   {name: 'justify-content: start: the max-content width', css: '.s{justify-content:start}', html: `<div class="a">${w}</div><div class="b"></div>`},
   {name: 'an inline-grid item, blockified', css: '.s{gap:6px}.s .g{display:inline-grid;height:10px}', html: '<div class="g"><div class="a"></div></div><div class="b"></div>'},
+  // A px width is an item's minimum contribution whatever its min-width or overflow (Grid §6.6).
+  {name: 'a 450px item with min-width: 0 widens the column', css: '.s{gap:10px}.b{width:450px;min-width:0}', html: '<div class="a"></div><div class="b"></div>'},
+  {name: 'a 450px item with min-width: 10px widens the column', css: '.b{width:450px;min-width:10px}', html: '<div class="a"></div><div class="b"></div>'},
+  {name: 'a 450px overflow: hidden item widens the column', css: '.b{width:450px;overflow:hidden}', html: '<div class="a"></div><div class="b"></div>'},
+  // A nested grid with no columns is as narrow as its items' minimum contributions (min-content): a min-width, or a
+  // scroll container's 0 with an auto width; a px width counts in full; overflow: clip is not a scroll container.
+  ...[
+    ['min-content column, overflow: hidden item', 'grid-template-columns:min-content 1fr', '.s .a{overflow:hidden}'],
+    ['min-content column, overflow: clip item', 'grid-template-columns:min-content 1fr', '.s .a{overflow:clip}'],
+    ['min-content column, min-width: 0 item', 'grid-template-columns:min-content 1fr', '.s .a{min-width:0}'],
+    ['min-content column, min-width: 20px item', 'grid-template-columns:min-content 1fr', '.s .a{min-width:20px;margin:0 7px}'],
+    ['min-content column, min-width: 0 and a 30px sibling', 'grid-template-columns:min-content 1fr', '.s .a{min-width:0}.s .b{width:30px}'],
+    ['min-content column, overflow: hidden with a px width', 'grid-template-columns:min-content 1fr', '.s .a{overflow:hidden;width:100px}'],
+    ['1fr 3fr in 100px, overflow: hidden item', 'grid-template-columns:1fr 3fr;width:100px', '.s .a{overflow:hidden}'],
+    ['fit-content(10px) column, overflow: hidden item', 'grid-template-columns:fit-content(10px) 1fr', '.s .a{overflow:hidden}'],
+    ['a 40px grid holding one with an overflow: hidden item', 'width:40px', '.s .a{overflow:hidden}'],
+  ].map(([name, outer, css]) => ({name: `nested: ${name}`, css: `.o{display:grid;${outer}}.s .a{height:auto}${css}`, html: `<div class="a">${w}</div><div class="b"></div>`, outer: true})),
+  {name: 'nested: a grid item that is a no-column grid with an overflow: hidden item', css: '.o{display:grid;grid-template-columns:min-content 1fr}.s .n{display:grid}.s .n .a{overflow:hidden;height:auto}', html: `<div class="n"><div class="a">${w}</div></div><div class="b"></div>`, outer: true},
+  {name: 'nested: a flex item with an overflow: hidden item', css: '.o{display:flex}.o .c{flex:none;width:250px}.s .a{overflow:hidden;height:auto}', html: `<div class="a">${w}</div><div class="b"></div>`, outer: true},
 ];
 export const unknowns = [
   {name: 'grid-auto-columns', css: '.s{grid-auto-columns:100px}', html: '<div class="a"></div><div class="b"></div>'},
@@ -32,10 +52,11 @@ export const unknowns = [
   {name: 'grid-template-areas without columns', css: '.s{grid-template-areas:"x" "y"}', html: '<div class="a"></div><div class="b"></div>'},
   {name: 'a generated ::before item', css: '.s::before{content:"a long generated label"}', html: '<div class="a"></div>'},
   {name: 'text with no measured width', css: '', html: '<div class="a">Some words</div>'},
+  {name: 'a nested grid item with a percentage min-width', css: '.o{display:grid;grid-template-columns:min-content 1fr}.s .a{min-width:10%}', html: '<div class="a"></div>', outer: true},
 ];
 
 for (const c of cases) test(c.name, async ({page}) => {
-  const html = `<div class="s">${c.html}</div>`, css = reset + c.css;
+  const html = c.outer ? `<div class="o"><div class="s">${c.html}</div><div class="c"></div></div>` : `<div class="s">${c.html}</div>`, css = reset + c.css;
   const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'Case', css, viewport: {min: 300, max: 600, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}]});
   expect(report.status, JSON.stringify(report.diagnostics.filter(d => d.severity !== 'info').map(d => d.message))).not.toBe('unknown');
   let compared = 0;
@@ -54,6 +75,6 @@ for (const c of cases) test(c.name, async ({page}) => {
 });
 
 for (const c of unknowns) test(`stays Unknown: ${c.name}`, () => {
-  const report = analyzeHTML(`<html lang="en"><body><div class="s">${c.html}</div></body></html>`, {name: 'Case', css: reset + c.css, viewport: {min: 300, max: 600, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}]});
+  const report = analyzeHTML(`<html lang="en"><body>${c.outer ? `<div class="o"><div class="s">${c.html}</div><div class="c"></div></div>` : `<div class="s">${c.html}</div>`}</body></html>`, {name: 'Case', css: reset + c.css, viewport: {min: 300, max: 600, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}]});
   expect(report.status).toBe('unknown');
 });
