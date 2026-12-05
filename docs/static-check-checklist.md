@@ -859,6 +859,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   違う形の折り返し(どの箱が同じ行に入るかで下げる量が変わる)、フォントの違う baseline、`display: inline` の箱、箱の間の空白、生成内容、I22 が認めないものは Unknown
   のまま。単体 `packages/veriss/test/inline-row.test.mjs`、e2e `e2e/layout-inline-row.spec.mjs`(3 ブラウザーで 320〜800px の
   矩形を照合。異なる padding・border で baseline に揃う形、inline-flex の固定の高さ、inline-block と inline-flex の混在)。
+- [x] **I31. `line-break: strict`**(日本語のサイトの `body { line-break: strict }`): どの値でも Unknown にしていた(継承するので、
+  body で止まるとページ全体が決まらない)。strict と auto の改行を、lang ja と en で、改行モデルの文字(ASCII、かな、全角の約物、
+  Latin-1・漢字・ヘブライ文字の代表)と `¥©®±×★☆／→※°`・NBSP の全組を幅 0 で描き、ランダムな文字列(各 20 万件)でも比べた。
+  Chromium(改行モデルの元)で違うのは小書きかなと `ー`(クラス CJ)の前だけ(strict では切らない)。Firefox はどこも同じ(auto が
+  strict)。strict は継承して箱に残し、配置するテキストに小書きかなと `ー` がなく、測った文字だけなら auto と同じに配置する
+  (`strictLineBreakIssue`、`src/text.mjs`)。見る文字は、箱と中の inline の要素の文字、生成内容(`::before` / `::after`)、契約が測った
+  文字、動的なテキストの `data-text-chars`(`data-text-max-length` だけなら印字できる ASCII)。中の inline の要素が strict のとき
+  (箱が auto でも、Chromium は要素の中に strict を使う)も、箱の文字全体を見る。1 行の契約(`data-text-one-line`)は折り返さないので
+  見ない。WebKit は対象外: strict では ASCII を ICU で切り(`e-mail`・`1/2`・`時間:〜18` が auto と違う)、折り返すテキストは
+  WebKit の ua では元から Unknown(`textBrowserMismatch`)。`normal`・`loose`・`anywhere` は Unknown のまま。
+  単体 `packages/veriss/test/line-break-strict.test.mjs`、e2e `e2e/layout-line-break-strict.spec.mjs`(受けた文字列が Chromium と
+  Firefox で strict と auto の同じ位置で切れる。`ショップのカード` は Chromium で違って切れる。WebKit の違いも記録する)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

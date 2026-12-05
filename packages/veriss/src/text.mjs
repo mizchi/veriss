@@ -141,6 +141,33 @@ export function breakOpportunities(text, {wordBreak = 'normal'} = {}) {
   for (let i = 1; i < chars.length; i++) if (breakBefore(chars, classes, i)) out.push(i);
   return out;
 }
+// line-break: strict (CSS Text 3 §5.3) against auto, measured with lang ja and en (e2e/layout-line-break-strict.spec.mjs):
+// every ordered pair of the characters of `lineClass` (all ASCII, kana and fullwidth punctuation, representatives of the
+// Latin-1 letters, ideographs and Hebrew) and of `strictExtras`, rendered at width 0, and random strings of them, break
+// the same under both in Chromium (the browser the line-breaking model follows) and Firefox (whose auto is strict),
+// except next to a small kana or ー (U+30FC), class CJ: Chromium keeps no break before them under strict.
+// WebKit is not claimed: under strict it breaks ASCII with ICU instead of its own pair table (e-mail, 1/2), and wrapping
+// text is Unknown for WebKit anyway (textBrowserMismatch).
+const strictConditional = new Set([...'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶー']);
+const strictExtras = new Set([...'¥©®±×★☆／→※°\u00A0']);
+const hex = c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+/**
+ * Why line-break: strict may break text elsewhere than auto in Chromium or Firefox (a reason), or null when it breaks
+ * it at the same places. segments: the pieces of text a box lays out (its own, its inline elements', generated text,
+ * the text its contract measured). '…' is dynamic text (the adapters' rendering of an expression; a literal one cannot
+ * be told apart): any string of `characters`, or not known without them.
+ */
+export function strictLineBreakIssue(segments, {characters} = {}) {
+  const texts = segments.map(t => String(t).replace(/[\t\n\r\f]/g, ' '));
+  const dynamic = texts.some(t => t.includes('…'));
+  if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (data-text-chars)';
+  const all = [...texts.join(''), ...(dynamic ? characters : '')];
+  const outside = all.find(c => c !== ' ' && c !== '…' && !lineClass(c) && !strictExtras.has(c));
+  if (outside) return `has ${hex(outside)}, outside the characters measured under strict`;
+  const conditional = all.find(c => strictConditional.has(c));
+  if (conditional) return `has ${conditional} (${hex(conditional)}), with no break before it under strict`;
+  return null;
+}
 // word-break: break-all (CSS Text 3 §5.2) adds break opportunities inside words. Chromium's, measured pair by pair
 // (tools/measure-break-all.mjs), do not follow one class rule (+ and \\ differ, as do ! and )), so the measured pairs are
 // used as they are. A character outside the measured set stands for its group's measured one (each group was checked to
