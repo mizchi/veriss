@@ -362,7 +362,7 @@ test('vw / vh caps that never bind on a content-sized flex item', async ({page})
   const n = t => { const [a, b = '1'] = String(t ?? '0').split('/'); return Number(a) / Number(b); };
   for (const [max, k, known] of cases) {
     const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: css(max, k), viewport: {min: 320, max: 1280, height: {min: 480, max: 900}}, accessibility: true});
-    expect(r.status !== 'unknown', `${max} ${k}: ${JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(known);
+    expect(!r.diagnostics.some(d => d.severity === 'unknown'), `${max} ${k}: ${JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(known);
     if (!known) continue;
     // The centred box and its content (laid out from the start edge, then moved by the centring offset).
     for (const [w, h] of [[320, 480], [800, 600], [1280, 900]]) {
@@ -389,7 +389,7 @@ test('a focused position inside a centred content-sized box moves with the box',
   const verdicts = new Set();
   for (const [focus, c] of cases) for (const h of [200, 400]) {
     const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: css(focus, c), viewport: {min: 400, max: 400, height: {min: h, max: h}}, accessibility: true, boxes: {'.s': {minInlineSize: 40, intrinsicBlockSize: 24, maxInlineSize: 40}}});
-    expect(r.status === 'unknown', `${focus} ${c}: ${JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${focus} ${c}: ${JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(false);
     await page.setViewportSize({width: 400, height: h});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css(focus, c)}</style></head><body>${html}</body></html>`);
     await page.focus('.s');

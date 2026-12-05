@@ -16,7 +16,9 @@ const g = 'display:grid;grid-template-columns:minmax(0,1fr);align-content:start'
 const logo = {'/logo.png': {width: 120, height: 30}, '/square.png': {width: 60, height: 60}};
 const run = (css, inner, extra = {}) => analyzeHTML(`<html lang="en"><body><div class="s"><div class="a">${inner}</div><div class="b"></div></div></body></html>`, {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{${g}}.s{display:flex;column-gap:10px}.b{flex:1;height:5px}${css}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, images: logo, ...extra});
 const size = (r, box, vw = 500) => { const s = r.sizes.find(s => s.box === box && s.rect && s.range.min <= vw && vw <= s.range.max); const v = a => Number(String(a.coefficient).split('/').reduce((p, c) => p / c)) * vw + Number(String(a.constant).split('/').reduce((p, c) => p / c)); return s && [v(s.rect.inlineSize), v(s.rect.blockSize)]; };
-const decided = r => assert.notEqual(r.status, 'unknown', JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message)));
+const decided = r => assert.ok(!r.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message)));
+// Whether the layout is Unknown (an img that declares no width is also E_LAYOUT_IMAGE_SIZE_UNDECLARED, a violation).
+const layoutUnknown = r => r.diagnostics.some(d => d.severity === 'unknown');
 const reason = r => r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message).join('\n');
 
 const img = (attrs = '', src = '/logo.png') => `<img src="${src}" alt="Logo"${attrs}>`;
@@ -50,27 +52,27 @@ test('an img whose width follows an unknown ratio stays Unknown', () => {
   // No attributes and no known file: the loaded file decides the width.
   assert.match(reason(run('img{display:block;height:24px}', img('', '/unknown.png'))), /img/);
   // The attributes say 4:1, the file is square: reserved 96px wide, loaded 24px (measured): the width shifts on load.
-  assert.equal(run('img{display:block;width:auto;height:24px}', img(' width="120" height="30"', '/square.png')).status, 'unknown');
+  assert.ok(layoutUnknown(run('img{display:block;width:auto;height:24px}', img(' width="120" height="30"', '/square.png'))));
   // A min- or max-height in play: not modeled.
-  assert.equal(run('img{display:block;height:24px;max-height:12px}', img()).status, 'unknown');
+  assert.ok(layoutUnknown(run('img{display:block;height:24px;max-height:12px}', img())));
   // Stretched in a column flex container or a stretching grid it fills the area (300px, measured), not 96px.
-  assert.equal(run('.a{width:300px;display:flex;flex-direction:column}img{height:24px}', img()).status, 'unknown');
-  assert.equal(run('.a{width:300px;display:grid;justify-items:stretch}img{height:24px}', img()).status, 'unknown');
+  assert.ok(layoutUnknown(run('.a{width:300px;display:flex;flex-direction:column}img{height:24px}', img())));
+  assert.ok(layoutUnknown(run('.a{width:300px;display:grid;justify-items:stretch}img{height:24px}', img())));
   // A percentage height against a parent without a px height.
-  assert.equal(run('img{display:block;height:100%}', img()).status, 'unknown');
+  assert.ok(layoutUnknown(run('img{display:block;height:100%}', img())));
   // A parent whose min- or max-height clamps its px height: the used height differs from the declared one (24px with
   // min-height 48px → the img is 48px tall and 192px wide; max-height 12px → 48px wide; measured in all three).
-  assert.equal(run('.a{height:24px;min-height:48px}img{display:block;height:100%}', img()).status, 'unknown');
-  assert.equal(run('.a{height:24px;max-height:12px}img{display:block;height:100%}', img()).status, 'unknown');
+  assert.ok(layoutUnknown(run('.a{height:24px;min-height:48px}img{display:block;height:100%}', img())));
+  assert.ok(layoutUnknown(run('.a{height:24px;max-height:12px}img{display:block;height:100%}', img())));
 });
 
 // srcset: a density descriptor scales the natural size (a 120×30 file as the single 2x candidate is 60×15 CSS px,
 // measured in all three); several candidates without a device pixel ratio leave the loaded one open. The natural-width
 // fallback is not used with a srcset; the width from a px height and the ratio is (96px at 2x too, measured).
 test('an auto-sized img with a srcset keeps its natural width Unknown; a px height still gives it', () => {
-  assert.equal(run('img{display:block}', '<img srcset="/logo.png 2x" alt="Logo">').status, 'unknown');
-  assert.equal(run('img{display:block}', '<img srcset="/logo.png 1x, /logo.png 2x" alt="Logo">', {images: {...logo}}).status, 'unknown');
-  assert.equal(run('img{display:block}', '<img src="/logo.png" srcset="/logo.png 2x" alt="Logo">').status, 'unknown');
+  assert.ok(layoutUnknown(run('img{display:block}', '<img srcset="/logo.png 2x" alt="Logo">')));
+  assert.ok(layoutUnknown(run('img{display:block}', '<img srcset="/logo.png 1x, /logo.png 2x" alt="Logo">', {images: {...logo}})));
+  assert.ok(layoutUnknown(run('img{display:block}', '<img src="/logo.png" srcset="/logo.png 2x" alt="Logo">')));
   const r = run('img{display:block;height:24px}', '<img srcset="/logo.png 2x" alt="Logo">');
   decided(r);
   assert.deepEqual(size(r, 'img@P/0/0/0/0'), [96, 24]);

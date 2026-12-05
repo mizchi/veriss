@@ -73,8 +73,11 @@ const findingsOf = report => [
 const sources = f => (Array.isArray(f.css) ? f.css : f.css ? [f.css] : []).map(c => c.file);
 const inReset = f => { const files = sources(f); return files.length > 0 && files.every(file => String(file).startsWith('reset:')); };
 const keyOf = f => JSON.stringify([f.code, f.path ?? f.box ?? f.selector ?? '', f.property ?? f.properties ?? '']);
+// A branch whose analysis has an Unknown does not show a finding absent, whatever its status: a violated report (an
+// undeclared image size, E_LAYOUT_IMAGE_SIZE_UNDECLARED) may still have Unknowns. undecided: set by the caller.
+const undecidedBranch = b => b.undecided ?? (b.status === 'unknown' || (b.unknowns?.length ?? 0) > 0);
 /**
- * The findings of analysed branches ({ id, ua, reset, status, findings }) compared: those in every branch, and those in
+ * The findings of analysed branches ({ id, ua, reset, status, findings, unknowns?, undecided? }) compared: those in every branch, and those in
  * some, each with the branches it is in, the decided branches it is absent from, the Unknown branches where its absence is
  * not shown, and the smallest UA × reset product that covers it (describeBranchSet over the axes analysed). keyOf tells
  * one finding across branches; fields picks what an entry keeps of the first one seen. Shared with the component CLI.
@@ -91,7 +94,7 @@ export function compareBranches(branches, { space = { uas, resets: resets.map(x 
   const holdsEverywhere = [], onlyIn = [];
   for (const e of byKey.values()) {
     const others = branches.filter(b => !e.in.includes(b.id));
-    const out = { ...e, absent: others.filter(b => b.status !== 'unknown').map(b => b.id), undecided: others.filter(b => b.status === 'unknown').map(b => b.id), ...describeBranchSet(e.in, analysed) };
+    const out = { ...e, absent: others.filter(b => !undecidedBranch(b)).map(b => b.id), undecided: others.filter(undecidedBranch).map(b => b.id), ...describeBranchSet(e.in, analysed) };
     (e.in.length === branches.length ? holdsEverywhere : onlyIn).push(out);
   }
   return { holdsEverywhere, onlyIn };

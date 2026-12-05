@@ -37,7 +37,7 @@ test('negative and positive px inline margins in block flow: every box is where 
   let compared = 0;
   for (const width of [320, 500]) for (const [css, dir] of placed) {
     const r = analyze(css, width, dir);
-    expect(r.status === 'unknown', `${dir} ${css}: ${unknownReasons(r)}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${dir} ${css}: ${unknownReasons(r)}`).toBe(false);
     const browser = await load(page, css, width, dir);
     for (const box of boxes) {
       const s = r.sizes.find(s => s.box === box)?.rect;
@@ -55,7 +55,7 @@ test('negative inline margins inside a scroll container: the sizes are the brows
   const cases = ['.box{overflow:auto}.a{margin:0 -40px}', '.box{overflow:auto}.a{margin:0 -24px}.b{margin:0 -10px}', '.box{overflow:hidden}.a{margin-right:-60px}', '.box{overflow:auto}.a{width:200px;margin:0 -24px}'];
   for (const width of [320, 500]) for (const css of cases) {
     const r = analyze(css, width);
-    expect(r.status === 'unknown', `${css}: ${unknownReasons(r)}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${css}: ${unknownReasons(r)}`).toBe(false);
     const browser = await load(page, css, width);
     for (const box of ['.a', '.b', '.c']) {
       const s = r.sizes.find(s => s.box === box);
@@ -71,7 +71,7 @@ test('a negative margin past the padding is reported by the integrity rules', as
   const check = (css, width) => analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: base + css, viewport: {min: width, max: width, height: {min: 600, max: 600}}, integrity: {}});
   for (const [css, codes, scrolls] of [['.a{margin:0 -24px}', [], false], ['.a{margin:0 -27px}', ['E_LAYOUT_PROTRUSION'], false], ['.a{margin:0 -40px}', ['E_LAYOUT_PAGE_OVERFLOW', 'E_LAYOUT_PROTRUSION'], true], ['.a{margin-left:-40px}', ['E_LAYOUT_PROTRUSION'], false]]) {
     const r = check(css, 500);
-    expect(r.status === 'unknown', `${css}: ${unknownReasons(r)}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${css}: ${unknownReasons(r)}`).toBe(false);
     expect([...new Set(r.diagnostics.filter(d => d.severity === 'error').map(d => d.code))].sort(), css).toEqual(codes);
     await load(page, css, 500);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), css).toBe(scrolls);
