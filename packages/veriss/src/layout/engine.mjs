@@ -1181,6 +1181,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       && emit && !layoutWarnings.some(w => w.code === 'W_LAYOUT_ROOT_FONT_FIXED' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_ROOT_FONT_FIXED', severity: 'warning', box: box.label, path: box.path, fontSize: style['font-size'],
         message: `${box.label} sets font-size: ${style['font-size']}, an absolute length: it replaces the user's default font size, so text no longer grows with the browser's font size setting. Use a percentage or rem (for example 100%)`, ...ranges(region) });
+    // text-rendering: optimizeLegibility lays text out as auto does, except that WebKit then applies a font's Apple
+    // Advanced Typography tables (morx, kerx, trak), which change widths in every script (measured,
+    // e2e/layout-text-rendering.spec.mjs). Text measured from a font is decided only where the font is known to carry
+    // none; a size the caller declared stands as declared.
+    if ((box.text || box.inline?.length) && style['text-rendering'] === 'optimizelegibility') {
+      const fonts = [box, ...(box.inline ?? [])].map(item => item.contract?.textMetrics?.font).filter(Boolean);
+      if (fonts.some(font => font.aat !== false))
+        throw Object.assign(new Error(`${box.label}: text-rendering: optimizeLegibility with a font that may carry Apple Advanced Typography tables (morx, kerx, trak), which WebKit applies under it and the text metrics do not`), { code: 'U_LAYOUT_CSS' });
+    }
     // hyphens: auto hyphenates by the content language's dictionary (not modeled); with no language (no lang on the
     // element, an ancestor or the html element) browsers do not hyphenate, so it breaks like manual (measured).
     if ((box.text || box.inline?.length) && !box.pseudo && style.hyphens === 'auto') {
