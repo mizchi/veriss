@@ -805,6 +805,11 @@ function expand(property, value) {
   // F106: word-break and line-break are kept so computeStyle can tell an inert one (no wrapping) from one that moves breaks.
   if (property === 'word-break' || property === 'line-break') { const v = value.trim().toLowerCase(), allowed = property === 'word-break' ? ['normal', 'break-all', 'keep-all', 'break-word', 'auto-phrase'] : ['auto', 'loose', 'normal', 'strict', 'anywhere'];
     if (!wide.has(v) && !allowed.includes(v)) throw new Error(`Unsupported ${property}: ${value}`); return [[property, v]]; }
+  // text-autospace (CSS Text 4): kept, inherited, so the layout can check the text it applies to (autospaceIssue,
+  // text.mjs). Any value but no-autospace may insert space in some browser (Chromium reads normal and no-autospace only,
+  // Firefox and WebKit ideograph-alpha and ideograph-numeric too); one no browser reads is not modeled.
+  if (property === 'text-autospace') { const v = value.trim().toLowerCase();
+    if (!wide.has(v) && !v.split(/\s+/).every(t => ['normal', 'no-autospace', 'auto', 'ideograph-alpha', 'ideograph-numeric', 'punctuation', 'insert', 'replace'].includes(t))) throw new Error(`Unsupported text-autospace: ${value}`); return [[property, v]]; }
   // F84: tab-size is kept so computeStyle can tell an inert one (white-space collapses tabs) from one that moves text.
   // -moz-tab-size (sanitize.css): Firefox's alias, dropped by Chromium and WebKit. Kept apart, and Unknown like tab-size.
   if (property === 'tab-size' || property === '-moz-tab-size') { const v = value.trim().toLowerCase(); if (!wide.has(v) && !/^(?:\d+(?:\.\d+)?|\d+(?:\.\d+)?px)$/.test(v)) throw new Error(`Unsupported ${property}: ${value}`); return [[property, v]]; }
@@ -1685,6 +1690,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     'writing-mode': inherited['writing-mode'] ?? 'horizontal-tb', direction: inherited.direction ?? 'ltr',
     ...Object.fromEntries(textProperties.map(key => [key, inherited[key] ?? textInitial[key]])),
   };
+  if (inherited['text-autospace'] !== undefined) values['text-autospace'] = inherited['text-autospace'];
   const defaults={...values};
   // Lists: UA margins and the start padding for markers; li defaults to display: list-item (unsupported).
   // details is a block; summary a list item with an inside disclosure marker (Chromium's UA sheet, measured).
@@ -1789,10 +1795,10 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   if(box.popover==='dynamic') throw Object.assign(new Error('A dynamic popover attribute decides whether it renders'),{code:'U_LAYOUT_ELEMENT'});
   if(box.hiddenAttr==='until-found' || box.hiddenAttr==='dynamic') throw Object.assign(new Error(`hidden=${box.hiddenAttr === 'dynamic' ? '(dynamic)' : 'until-found'} is outside the modeled rendering`),{code:'U_LAYOUT_ELEMENT'});
   const ua = { ...values };
-  const initial = { ...defaults, ...textInitial, 'tab-size': '8', '-moz-tab-size': '8', fill: 'black', stroke: 'none', 'list-style-position': 'outside', 'caret-color': 'auto', hyphens: 'manual', 'text-rendering': 'auto', 'font-kerning': 'auto', 'font-synthesis-weight': 'auto', 'font-synthesis-style': 'auto', 'font-synthesis-small-caps': 'auto', 'object-fit': 'fill', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': 'white-space', 'text-wrap-style': 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'table-layout': 'auto', clear: 'none', 'column-count': 'auto', 'column-width': 'auto', 'column-span': 'none', 'border-collapse': 'separate', 'border-spacing': '0', 'caption-side': 'top', 'empty-cells': 'show', 'vertical-align': 'baseline', 'outline-style': 'none', 'outline-width': 'medium', 'outline-color': 'currentcolor', 'outline-offset': '0', 'box-shadow': 'none', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', 'color-scheme': 'normal', cursor: 'auto', 'list-style-type': 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s', color: 'canvastext', 'text-decoration-line': 'none', visibility: 'visible', 'pointer-events': 'auto', display: 'inline', 'white-space': 'normal', 'overflow-wrap': 'normal', 'writing-mode': 'horizontal-tb', direction: 'ltr', 'margin-left': '0', 'margin-right': '0', 'margin-top': '0', 'margin-bottom': '0',
+  const initial = { ...defaults, ...textInitial, 'text-autospace': 'no-autospace', 'tab-size': '8', '-moz-tab-size': '8', fill: 'black', stroke: 'none', 'list-style-position': 'outside', 'caret-color': 'auto', hyphens: 'manual', 'text-rendering': 'auto', 'font-kerning': 'auto', 'font-synthesis-weight': 'auto', 'font-synthesis-style': 'auto', 'font-synthesis-small-caps': 'auto', 'object-fit': 'fill', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': 'white-space', 'text-wrap-style': 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'table-layout': 'auto', clear: 'none', 'column-count': 'auto', 'column-width': 'auto', 'column-span': 'none', 'border-collapse': 'separate', 'border-spacing': '0', 'caption-side': 'top', 'empty-cells': 'show', 'vertical-align': 'baseline', 'outline-style': 'none', 'outline-width': 'medium', 'outline-color': 'currentcolor', 'outline-offset': '0', 'box-shadow': 'none', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', 'color-scheme': 'normal', cursor: 'auto', 'list-style-type': 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s', color: 'canvastext', 'text-decoration-line': 'none', visibility: 'visible', 'pointer-events': 'auto', display: 'inline', 'white-space': 'normal', 'overflow-wrap': 'normal', 'writing-mode': 'horizontal-tb', direction: 'ltr', 'margin-left': '0', 'margin-right': '0', 'margin-top': '0', 'margin-bottom': '0',
     // A side's border width and style as the border properties keep them ($bw-/$bs-side): medium and none.
     ...Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap(side => [[`$bw-${side}`, '3px'], [`$bs-${side}`, 'none']])) };
-  const inheritedProperties = new Set(['text-rendering', 'font-kerning', 'font-synthesis-weight', 'font-synthesis-style', 'font-synthesis-small-caps', 'tab-size', '-moz-tab-size', 'white-space', 'overflow-wrap', 'word-break', 'line-break', 'writing-mode', 'direction', 'border-collapse', 'border-spacing', 'caption-side', 'empty-cells', ...textProperties, ...inheritedPaint]);
+  const inheritedProperties = new Set(['text-autospace', 'text-rendering', 'font-kerning', 'font-synthesis-weight', 'font-synthesis-style', 'font-synthesis-small-caps', 'tab-size', '-moz-tab-size', 'white-space', 'overflow-wrap', 'word-break', 'line-break', 'writing-mode', 'direction', 'border-collapse', 'border-spacing', 'caption-side', 'empty-cells', ...textProperties, ...inheritedPaint]);
   const priorities = new Map(), sources = {},custom=new Map(),dormant={},overridden={}, candidates = {};
   // The declarations not modeled that apply here (kept apart from values, whose objects are pending substitutions), and
   // whether a rule the analysis cannot read may repaint the box.
@@ -1919,7 +1925,8 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     }
     if (value === 'inherit') {
       if (Object.hasOwn(inherited, property)) value = inherited[property];
-      else if (box.documentRoot) value = initial[property];
+      // text-autospace is kept only where it is not no-autospace: a parent without it has the initial value.
+      else if (box.documentRoot || property === 'text-autospace') value = initial[property];
       else throw new Error(`Cannot resolve inherited ${property}; provide the real ancestor chain`);
     }
     values[property] = value;
@@ -2139,6 +2146,9 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   // line-break: strict and word-break: break-all are kept (inherited by the text inside) for the layout, which lays out
   // text under strict only where it has none of the characters strict breaks differently (strictLineBreakIssue, text.mjs)
   // and text under break-all only where it was measured with it; other line-break values move breaks (not modeled).
+  // text-autospace: no-autospace (the initial value) inserts nothing; another value is kept for the layout, which checks
+  // the text it lays out (it widens one-line text too).
+  if (values['text-autospace'] === undefined || values['text-autospace'] === 'no-autospace') delete values['text-autospace'];
   for (const [key, idle] of [['word-break', 'normal'], ['line-break', 'auto']]) {
     if (values[key] === undefined) continue;
     if ([idle, 'initial', 'unset', 'revert', 'revert-layer'].includes(String(values[key]))) { delete values[key]; continue; }

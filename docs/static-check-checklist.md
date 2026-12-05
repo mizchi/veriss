@@ -871,6 +871,19 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   WebKit の ua では元から Unknown(`textBrowserMismatch`)。`normal`・`loose`・`anywhere` は Unknown のまま。
   単体 `packages/veriss/test/line-break-strict.test.mjs`、e2e `e2e/layout-line-break-strict.spec.mjs`(受けた文字列が Chromium と
   Firefox で strict と auto の同じ位置で切れる。`ショップのカード` は Chromium で違って切れる。WebKit の違いも記録する)。
+- [x] **I32. `text-autospace`**(日本語のサイトの `body { text-autospace: normal }`): どの値でも Unknown にしていた(継承するので、
+  body で止まるとページ全体が決まらない)。初期値は 3 ブラウザーとも `no-autospace`。`normal` は漢字・かなと英字・数字の間に 1/8em
+  (16px で 2px)を足す。Chromium は `normal` と `no-autospace` しか読まず、Firefox と WebKit は `ideograph-alpha`・`ideograph-numeric`
+  も読む。BMP の全文字を `日`・`あ`・`a`・`1` の前後に置いて `normal` と `no-autospace` の幅を比べると、空けるクラスはブラウザーで
+  違う: Chromium はハングル・彝文字・注音字母・`〆`・縦書きの繰り返し記号を漢字の側、Firefox と WebKit は英字の側に置き、Firefox と
+  WebKit は半角カナも英字の側(WebKit は声調記号 `〪`〜`〭` も)。全角英数字(`Ａ`・`０`)と約物(`「`・`。`・`・`)はどこでも空けない。
+  このため Chromium と Firefox/WebKit の 2 つの組で、漢字の側と英字の側を上位集合で持ち(`autospaceBits`、`src/text.mjs`)、
+  どちらかの組で隣り合う組み合わせのあるテキストは Unknown(`autospaceIssue`)。`no-autospace` 以外の値は継承して箱に残し、
+  1 行のテキストも見る(幅が変わる)。箱と中の inline の要素・生成内容の文字は、並び順が分からないので、端や空白の隣の文字どうしが
+  隣り合いうるとみなす(`日本<b>ABC</b>` は Chromium と Firefox で空く。WebKit は要素の境目では空けない)。契約が測った文字列は
+  それだけで、`data-text-chars` は動的な文字として見る。どのブラウザーも読まない値は Unknown。空ける幅は模していない。
+  単体 `packages/veriss/test/text-autospace.test.mjs`、e2e `e2e/layout-text-autospace.spec.mjs`(BMP の全文字と 4 文字の組で
+  空いた組がすべて Unknown、受けたランダムな文字列が全値で `no-autospace` と同じ幅、`normal` の body のページの配置)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

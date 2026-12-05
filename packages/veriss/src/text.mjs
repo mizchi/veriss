@@ -168,6 +168,57 @@ export function strictLineBreakIssue(segments, {characters} = {}) {
   if (conditional) return `has ${conditional} (${hex(conditional)}), with no break before it under strict`;
   return null;
 }
+// text-autospace (CSS Text 4 §6.4): normal inserts 1/8 em between an ideograph and a letter or digit next to it, in
+// Chromium, Firefox and WebKit alike (the initial value is no-autospace in all three); Firefox and WebKit also read
+// ideograph-alpha and ideograph-numeric, which Chromium drops. The insertion is not modeled: text is laid out as under
+// no-autospace only where no ideograph meets a letter or digit in any of the three browsers.
+// Each browser's classes, measured over every BMP code point next to 日, あ, a and 1 with normal against no-autospace
+// (e2e/layout-text-autospace.spec.mjs), are disjoint, but not the same: Chromium spaces Hangul, Yi, Bopomofo letters,
+// 〆 and the vertical kana repeat marks as ideographs where Firefox and WebKit space them as letters, and Firefox and
+// WebKit also space halfwidth katakana as letters. So the bits hold two profiles (each a superset of what its browsers
+// space; a pair is checked if it meets in either):
+//  - ideograph: Han, Hiragana, Katakana, Bopomofo, Hangul and Yi by Script_Extensions, and the kana and CJK stroke
+//    blocks, but no punctuation or space (「 。 ・ are spaced nowhere); for Firefox and WebKit, not the letters above;
+//  - letter or digit: any letter, mark, number or private-use character but a fullwidth form (Ａ ０ are spaced
+//    nowhere) and Han, Hiragana or Katakana; for Chromium not the letters above either, for Firefox and WebKit save them,
+//    halfwidth katakana and the ideographic tone marks (WebKit's marks).
+const autospaceCJK = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Bopo}\p{scx=Hang}\p{scx=Yiii}\u3040-\u30FF\u3190-\u31FF]/u, autospaceNotIdeograph = /[\p{P}\p{Z}]/u;
+const autospaceLetter = /[\p{L}\p{M}\p{N}\p{Co}]/u, autospaceKana = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\uFF01-\uFF5E]/u;
+// Ideographs in Chromium, letters in Firefox and WebKit; and letters in Firefox or WebKit among Han, kana and fullwidth forms.
+const autospaceSwapped = /[\p{scx=Hang}\p{scx=Yiii}\p{sc=Bopo}\u02C7\u02C9-\u02CB\u3006\u3031-\u3035\u303C]/u, autospaceKanaLetter = /[\u02C7\u02C9-\u02CB\u3006\u302A-\u302D\u3031-\u3035\u303C\uFF66-\uFF9F]/u;
+/**
+ * The text-autospace classes a character may have: in Chromium 1 ideograph, 2 letter or digit; in Firefox or WebKit
+ * 4 ideograph, 8 letter or digit.
+ */
+export function autospaceBits(c) {
+  const cjk = autospaceCJK.test(c) && !autospaceNotIdeograph.test(c), letter = autospaceLetter.test(c), kana = autospaceKana.test(c), swapped = autospaceSwapped.test(c);
+  return (cjk ? 1 : 0) | (letter && !kana && !swapped ? 2 : 0) | (cjk && !swapped ? 4 : 0) | (letter && (!kana || autospaceKanaLetter.test(c)) ? 8 : 0);
+}
+const autospaceMeet = (a, b) => ((a & 1) && (b & 2)) || ((a & 2) && (b & 1)) || ((a & 4) && (b & 8)) || ((a & 8) && (b & 4));
+/**
+ * Where text-autospace (any value other than no-autospace) may widen text: a reason, or null when no ideograph meets a
+ * letter or digit in it, so it is spaced nowhere in Chromium, Firefox and WebKit. segments: as for strictLineBreakIssue.
+ * One piece is checked pair by pair; across several pieces (inline elements, generated text, joined text nodes) the
+ * neighbours are not known, so characters at the edge of a piece, or next to a space, may meet any other such one.
+ */
+export function autospaceIssue(segments, {characters} = {}) {
+  const texts = segments.map(t => String(t).replace(/[\t\n\r\f]/g, ' '));
+  const dynamic = texts.some(t => t.includes('…'));
+  if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (data-text-chars)';
+  const several = texts.length > 1 || dynamic, edges = [];
+  for (const text of texts) {
+    const chars = [...text], bits = chars.map(autospaceBits);
+    for (let i = 0; i < chars.length; i++) {
+      if (!bits[i]) continue;
+      if (i + 1 < chars.length && autospaceMeet(bits[i], bits[i + 1])) return `has ${chars[i]}${chars[i + 1]}, an ideograph next to a letter or digit, where text-autospace inserts space`;
+      if (several && (i === 0 || i === chars.length - 1 || ' …'.includes(chars[i - 1]) || ' …'.includes(chars[i + 1]))) edges.push(chars[i]);
+    }
+  }
+  if (dynamic) for (const c of characters) if (autospaceBits(c)) edges.push(c);
+  const bits = [...new Set(edges)].map(c => [c, autospaceBits(c)]);
+  for (const [a, x] of bits) for (const [b, y] of bits) if (autospaceMeet(x, y)) return `has ${a} and ${b} (an ideograph and a letter or digit) in pieces whose order is not known (inline elements, generated or dynamic text), which text-autospace may space apart`;
+  return null;
+}
 // word-break: break-all (CSS Text 3 §5.2) adds break opportunities inside words. Chromium's, measured pair by pair
 // (tools/measure-break-all.mjs), do not follow one class rule (+ and \\ differ, as do ! and )), so the measured pairs are
 // used as they are. A character outside the measured set stands for its group's measured one (each group was checked to

@@ -27,7 +27,7 @@ import {easedFrames} from './animation-extremes.mjs';
 // The rounding a layout may accumulate past the exact model (see obligation): 1/16px, four 1/64px units, about four 1/60px.
 const LAYOUT_ROUNDING = scalar('0.0625');
 import {textFontMismatch, fontFaceMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.mjs';
-import {strictLineBreakIssue} from '../text.mjs';
+import {strictLineBreakIssue, autospaceIssue} from '../text.mjs';
 // The characters of dynamic text bounded by data-text-max-length alone (as the adapters measure it).
 const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
 import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
@@ -1366,6 +1366,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // line-break: strict (kept by css.mjs where the text can wrap, and inherited) breaks as auto does unless the text has
     // a character it breaks differently (strictLineBreakIssue); an inline element under strict is checked in inlineContent.
     if (style['line-break'] === 'strict' && (box.text || (box.inline ?? []).length)) strictTextCheck(box);
+    if (style['text-autospace'] !== undefined && (box.text || (box.inline ?? []).length)) autospaceTextCheck(box);
     if (box.contract?.textMetrics?.wordBreak === 'break-all' && style['word-break'] !== 'break-all') throw Object.assign(new Error(`${box.label}: its text was measured with word-break: break-all, but its CSS word-break is ${style['word-break'] ?? 'normal'}`), { code: 'U_LAYOUT_TEXT_METRICS' });
     if (emit && ((wrap === 'anywhere' && (nowrap || style['overflow-wrap'] !== 'anywhere')) || (wrap === 'normal' && nowrap) || (wrap === 'nowrap' && !nowrap))) issue('E_LAYOUT_WRAP', `Requested ${wrap} wrapping disagrees with CSS`, box, region);
     for (const axis of ['inline', 'block']) {
@@ -2152,14 +2153,30 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // data-text-chars (or printable ASCII with data-text-max-length alone). A one-line contract cannot wrap: not checked.
   function strictTextCheck(box) {
     if (box.contract?.wrap === 'one-line') return;
+    const [segments, hint] = textSegments(box);
+    const issue = strictLineBreakIssue(segments, hint !== undefined ? { characters: String(hint) } : {});
+    if (issue) throw new Error(`Unsupported layout property: line-break (strict changes line breaking, which is not modeled: ${box.label}'s text ${issue})`);
+  }
+  // The text a box lays out under text-autospace other than no-autospace (kept by css.mjs, inherited), checked with
+  // autospaceIssue (text.mjs): the pieces of its DOM and generated text, whose order is not known, together; the whole
+  // text its contract measured on its own; the characters it measured as dynamic text. The space it inserts widens
+  // one-line text too.
+  function autospaceTextCheck(box) {
+    const [segments, hint] = textSegments(box, false), metrics = box.contract?.textMetrics;
+    const issue = autospaceIssue(segments, hint !== undefined ? { characters: String(hint) } : {})
+      ?? (typeof metrics?.text === 'string' ? autospaceIssue([metrics.text], { characters: '' }) : null)
+      ?? (typeof metrics?.characters === 'string' ? autospaceIssue(['…'], { characters: metrics.characters }) : null);
+    if (issue) throw new Error(`Unsupported layout property: text-autospace (the space it inserts between ideographs and letters or digits is not modeled: ${box.label}'s text ${issue})`);
+  }
+  // A box's own and inline elements' text, its generated text and the text (or characters) its contract measured; and
+  // the characters of its dynamic text (data-text-chars, or printable ASCII with data-text-max-length alone).
+  function textSegments(box, measured = true) {
     const segments = [], walk = b => { if (b.text && b.textContent === undefined) segments.push('…'); if (b.textContent !== undefined) segments.push(String(b.textContent)); for (const c of [...(b.inline ?? []), ...(b.children ?? [])]) walk(c); };
     walk(box);
     for (const kind of ['before', 'after']) if (typeof box.generated?.[kind] === 'string') segments.push(box.generated[kind]);
     const metrics = box.contract?.textMetrics;
-    for (const key of ['text', 'characters']) if (typeof metrics?.[key] === 'string') segments.push(metrics[key]);
-    const hint = box.attributes?.['data-text-chars'] ?? (box.attributes?.['data-text-max-length'] !== undefined ? printableASCII : undefined);
-    const issue = strictLineBreakIssue(segments, hint !== undefined ? { characters: String(hint) } : {});
-    if (issue) throw new Error(`Unsupported layout property: line-break (strict changes line breaking, which is not modeled: ${box.label}'s text ${issue})`);
+    if (measured) for (const key of ['text', 'characters']) if (typeof metrics?.[key] === 'string') segments.push(metrics[key]);
+    return [segments, box.attributes?.['data-text-chars'] ?? (box.attributes?.['data-text-max-length'] !== undefined ? printableASCII : undefined)];
   }
   function inlineContent(leaf, leafStyle, region, parents, chain, leafRow) {
     for (const child of leaf.inline) for (const state of styles(child, region, parents.map(p => ({ ...p, names: [] })), parents.at(-1).style, false, false)) {
@@ -2167,6 +2184,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // An inline element under line-break: strict (in Chromium it applies inside the element, whatever the text's
       // value): the whole text is checked.
       if (style['line-break'] === 'strict') strictTextCheck(leaf);
+      if (style['text-autospace'] !== undefined) autospaceTextCheck(leaf);
       if (style.display === 'none') continue;
       const generatedText = generatedElsewhere(child, state.region, parents, style);
       if (generatedText) child.generated = generatedText;

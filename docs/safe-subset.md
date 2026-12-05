@@ -89,6 +89,9 @@ veriss が判定できる形で書くための規約である。エンジンが�
   Firefox で実測。WebKit の折り返しは元から Unknown)。小書きかなと `ー`、測っていない文字(絵文字、`‐` など)、文字の分からない
   動的なテキストは Unknown になる。中の inline の要素と生成内容の文字も見る。
   `line-break` のほかの値(`normal`・`loose`・`anywhere`)は、折り返すテキストでは Unknown になる。
+- `text-autospace` は、漢字・かなと英字・数字が隣り合わないテキストにだけ使える(初期値 `no-autospace` と同じに配置する。
+  `normal` は 3 ブラウザーとも両者の間に 1/8em を足し、その幅は模していない)。`ABC日本`・`2024年` のように隣り合うテキスト、
+  inline の要素・生成内容・動的なテキストの境目で隣り合いうるテキストは、1 行でも Unknown になる。`no-autospace` はいつでも使える。
   - break-all の中でも、`$ % + \\` が漢字・かなの隣にある場合と、`-` の後に Latin-1 の文字が来る場合は Unknown になる(前後の文字で改行が変わる)。
 - `text-box`(`text-box-trim`)は使わない(Unknown)。
 
