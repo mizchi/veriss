@@ -79,6 +79,43 @@ test('what is not modeled stays Unknown', () => {
     ['.a{margin:0 -16px;width:40px}', `<div class="a"></div>`],
     ['.a{margin:0 -16px;max-width:40px}', `<div class="a"></div>`],
     ['.s{direction:rtl}.a{margin:0 -16px}', `<div class="a"></div>`],
-    ['.s .b{margin:0 -16px;width:auto}', button],
   ]) assert.equal(run(css, html).status, 'unknown', `${css} ${html}`);
+});
+
+test('inline-size containment: a contained box contributes its padding and border (and min-width), not its content', () => {
+  // Measured in Chromium, Firefox and WebKit: the column is 0 wide (40px with min-width: 40px), whatever the width.
+  for (const [css, width] of [['.p{width:100%;container-type:inline-size}', 0], ['.p{container-type:inline-size}', 0], ['.p{container-type:size;height:10px}', 0],
+    ['.p{width:100%;container-type:inline-size;min-width:40px}', 40], ['.p{width:100%;container-type:inline-size;padding:0 6px}', 12], ['.s .a{container-type:inline-size}', 0]]) {
+    const r = run(`.s{justify-content:start;width:400px}.p{min-height:3px}${css}`, `<div class="a"><div class="p">${w}</div></div>`);
+    known(r);
+    assert.deepEqual(rects(r, 500, /^\.[ap]$/), [['.a', 0, width], ['.p', 0, width]], css);
+  }
+  // contain: inline-size / size / strict size the box as if it were empty: not modeled.
+  for (const contain of ['inline-size', 'size', 'strict'])
+    assert.equal(run(`.s{justify-content:start;width:400px}.p{contain:${contain}}`, `<div class="a"><div class="p">${w}</div></div>`).status, 'unknown', contain);
+});
+
+test('negative em and rem margins on a grid item resolve as px ones do', () => {
+  for (const margin of ['-1.5em', '-1.5rem', '-15px']) {
+    const r = run(`html{font-size:10px}.s{grid-template-columns:100px 1fr;width:300px;font-size:10px}.s .x{margin:0 ${margin}}`, '<div class="a"></div><div class="a x"></div>');
+    known(r);
+    assert.deepEqual(rects(r, 500, /^\.a/), [['.a', 0, 100], ['.a.x', 85, 230]], margin);
+  }
+});
+
+test('a flex or grid button grid item with negative margins stretches as a block does', () => {
+  for (const css of ['', '.s .x{display:grid}']) {
+    const r = run(`.s{grid-template-columns:100px 1fr;width:400px}.s .x{width:auto;margin:0 -16px}${css}`, `<div class="a"></div><button class="b x">${w}</button>`);
+    known(r);
+    assert.deepEqual(rects(r, 500, /^\.(?:a|b\.x)$/), [['.a', 0, 100], ['.b.x', 84, 332]], css);
+  }
+  // A block (or inline-block, blockified) button centres its content vertically, which is not modeled.
+  for (const css of ['.s .x{display:block}', '.s .x{display:inline-block}'])
+    assert.equal(run(`.s{grid-template-columns:100px 1fr;width:400px}.s .x{width:auto;margin:0 -16px}${css}`, `<div class="a"></div><button class="b x">${w}</button>`).status, 'unknown', css);
+});
+
+test('a nested grid column that is not modeled is named as written', () => {
+  const r = run('.s{justify-content:start}.n{display:grid;grid-template-columns:auto auto;gap:4px}', `<div class="a"><div class="n">${w}${w}</div></div>`);
+  const m = r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message).join('\n');
+  assert.doesNotMatch(m, /-isle-/);
 });

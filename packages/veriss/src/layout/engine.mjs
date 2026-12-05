@@ -38,8 +38,10 @@ import {fact, sizeChain, sizeProperties, trackProperties, contractFact, explanat
 import {phrasingTags} from '../tree.mjs';
 
 const zero = q(0), one = q(1), minusOne = q(-1);
-// Grid items that do not stretch like a block under justify-self: normal (replaced and form elements).
-const negativeMarginReplaced = new Set(['img', 'svg', 'video', 'audio', 'canvas', 'iframe', 'embed', 'object', 'input', 'select', 'textarea', 'button', 'meter', 'progress']);
+// Grid items that do not stretch like a block under justify-self: normal (replaced elements and form fields). A <button>
+// stretches as a block does (measured in Chromium, Firefox and WebKit), but its content is laid out as modeled only as a
+// flex or grid container: a block button centres its content vertically, which the layout does not model.
+const negativeMarginReplaced = new Set(['img', 'svg', 'video', 'audio', 'canvas', 'iframe', 'embed', 'object', 'input', 'select', 'textarea', 'meter', 'progress']);
 // An absolutely positioned box with both insets of an axis auto: it sits at its static position on that axis.
 const staticAxis = style => ['left', 'right'].every(side => [undefined, 'auto'].includes(style[side])) || ['top', 'bottom'].every(side => [undefined, 'auto'].includes(style[side]));
 const total = values => values.reduce(sum, scalar(0));
@@ -3346,6 +3348,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const minContent = (target, st, at, max = false) => {
       if (target.tag === 'img' && st?.$untrustedImageRatio) untrustedImageRatio(target, st, region);
       if (replaced.has(target.tag)) unknown(`has a replaced or form element (${target.label}) without a px width`);
+      // Inline-size containment (container-type: inline-size or size) sizes the box as if it were empty: its content adds
+      // nothing to its min- or max-content width (CSS Containment 2 §3.2; measured in Chromium, Firefox and WebKit,
+      // e2e/layout-grid-cyclic-percentage.spec.mjs). (contain: size / inline-size / strict is Unknown when parsed.)
+      if (st['container-type'] === 'inline-size' || st['container-type'] === 'size') return edges(st);
       if (target.text || target.inline?.length) {
         const key = max ? 'maxInlineSize' : 'minInlineSize';
         // A measured text contract carries its max-content width as textMetrics.width (or, unwrapped, its one width).
@@ -3434,11 +3440,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const gap = ['normal', '0', '0px'].includes(String(own['column-gap'])) ? zero : length(own['column-gap'], 'column-gap');
         const list = expandTracks(String(own['grid-template-columns']));
         let total = mul(gap, q(String(Math.max(0, list.length - 1))));
-        for (const token of list) {
+        // (An Unknown names the column as written, not as rewritten from its items.)
+        const written = i => { try { return expandTracks(String(st['grid-template-columns']))[i] ?? 'auto'; } catch { return String(st['grid-template-columns']); } };
+        for (let i = 0; i < list.length; i++) {
+          const token = list[i];
           if (/^\d+(?:\.\d+)?px$/.test(token)) total = add(total, px(token));
-          else if (!max && (kids.length === 0 || true)) { const m = token.match(/^minmax\(\s*(?:(\d+(?:\.\d+)?)px|0)\s*,\s*\d+(?:\.\d+)?fr\s*\)$/); if (!m) unknown(`has a nested grid column ${token} whose min-content width is not modeled`); if (m[1]) total = add(total, px(`${m[1]}px`)); }
+          else if (!max && (kids.length === 0 || true)) { const m = token.match(/^minmax\(\s*(?:(\d+(?:\.\d+)?)px|0)\s*,\s*\d+(?:\.\d+)?fr\s*\)$/); if (!m) unknown(`has a nested grid column ${written(i)} (${target.label}) whose min-content width is not modeled`); if (m[1]) total = add(total, px(`${m[1]}px`)); }
           else if (max && !kids.length && /^minmax\(\s*0(?:px)?\s*,/.test(token)) continue;
-          else unknown(`has a nested grid column ${token} whose max-content width is not modeled`);
+          else unknown(`has a nested grid column ${written(i)} (${target.label}) whose max-content width is not modeled`);
         }
         return add(total, edges(st));
       }
@@ -4795,7 +4804,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   if (!style.$blockFlow) for (const item of placed) if (cmp(marginOf(item, 'left'), zero) < 0 || cmp(marginOf(item, 'right'), zero) < 0) {
                     const st = item.style, own = String(st['justify-self'] ?? 'auto'), justify = ['auto', 'normal'].includes(own) ? String(style['justify-items'] ?? 'normal') : own;
                     if (String(st['inline-size']) !== 'auto' || !['normal', 'stretch'].includes(justify) || autoMargins(item) || st['max-inline-size'] !== 'none' || !['auto', '0', '0px'].includes(String(st['min-inline-size']))
-                      || (st['aspect-ratio'] ?? 'auto') !== 'auto' || negativeMarginReplaced.has(item.box.tag) || item.box.pseudo || style.direction === 'rtl' || box.tag === 'table')
+                      || (st['aspect-ratio'] ?? 'auto') !== 'auto' || negativeMarginReplaced.has(item.box.tag) || (item.box.tag === 'button' && !['flex', 'grid'].includes(st.display)) || item.box.pseudo || style.direction === 'rtl' || box.tag === 'table')
                       throw Object.assign(new Error(`${item.box.label}: a negative inline margin on a grid item is modeled only with an auto width stretched in its area (justify-self normal or stretch, no min- or max-width; ltr)`), { code: 'U_LAYOUT_CSS', box: item.box });
                   }
                   // In block flow an auto width fills the area, max-inline-size caps it, and the auto margins center it.

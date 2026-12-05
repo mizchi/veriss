@@ -20,6 +20,8 @@ import {customName,variableValue,variableEnvironment,substituteDeclaration} from
 import { compileSelector, matches, greaterRank, scopeProximity, inTreeScope, currentTreeScope, hostSubject } from './selectors.mjs';
 export { matches, simpleSelector } from './selectors.mjs';
 const pointSize = /^(?:\d+(?:\.\d{1,20})?px|0)$/;
+// (A margin may be negative: its rem / em resolves the same way.)
+const remPattern = /^(\d+(?:\.\d{1,20})?)rem$/, signedRemPattern = /^(-?\d+(?:\.\d{1,20})?)rem$/, emPattern = /^(\d+(?:\.\d{1,20})?)em$/, signedEmPattern = /^(-?\d+(?:\.\d{1,20})?)em$/;
 const remLengths = ['top', 'right', 'bottom', 'left'].flatMap(side => [`margin-${side}`, `padding-${side}`, side]).concat(['inline-size', 'block-size', 'min-inline-size', 'max-inline-size', 'min-block-size', 'max-block-size', 'row-gap', 'column-gap', 'flex-basis', 'font-size']);
 // rem resolves against the analysed html root's px font-size once the engine has seen it (setRootFontSize).
 let rootFontSize = null;
@@ -418,8 +420,8 @@ function expand(property, value) {
     if (!parts.length || parts.length > maximum) throw new Error(`${property} requires 1..${maximum} values`);
     // Zero, or auto (only flex items may use it on their main axis; checked by the engine).
     // Zero, auto, or a non-negative px length (grid items take px margins; checked by the engine).
-    // A non-negative rem margin stays rem until computeStyle resolves it against the root font size.
-    const margin = v => { if (v === 'auto') return 'auto'; if (/^\d+(?:\.\d{1,20})?r?em$/.test(v)) return /^0+(?:\.0+)?r?em$/.test(v) ? '0' : v; if (/^-\d+(?:\.\d{1,20})?px$/.test(v)) return v; /* a negative px margin: the engine models it on a flex row's main axis only */ const n = px(v); if (cmp(n, q(0)) === 0) return '0'; if (cmp(n, q(0)) < 0) throw new Error('Negative margins are not modeled'); if (!/^\d+(?:\.\d+)?px$/.test(v)) throw new Error('Only px, zero or auto margins are supported'); return v; };
+    // An rem or em margin (negative too) stays so until computeStyle resolves it against the root's or the element's font size.
+    const margin = v => { if (v === 'auto') return 'auto'; if (/^-?\d+(?:\.\d{1,20})?r?em$/.test(v)) return /^-?0+(?:\.0+)?r?em$/.test(v) ? '0' : v; if (/^-\d+(?:\.\d{1,20})?px$/.test(v)) return v; /* a negative px margin: the engine models it on a flex row's main axis only */ const n = px(v); if (cmp(n, q(0)) === 0) return '0'; if (cmp(n, q(0)) < 0) throw new Error('Negative margins are not modeled'); if (!/^\d+(?:\.\d+)?px$/.test(v)) throw new Error('Only px, zero or auto margins are supported'); return v; };
     const values = property === 'margin' ? [parts[0], parts[1] ?? parts[0], parts[2] ?? parts[0], parts[3] ?? parts[1] ?? parts[0]] : sides.length === 2 ? [parts[0], parts[1] ?? parts[0]] : [parts[0]];
     return sides.map((side, i) => [`margin-${side}`, margin(values[i])]);
   }
@@ -1988,7 +1990,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   // them as px. Only an exact decimal is written (decimal(): never the nearest double of the product); a value that
   // has none stays rem (Unknown where it is used).
   if (rootFontSize) for (const key of remLengths) {
-    const m = /^(\d+(?:\.\d{1,20})?)rem$/.exec(String(values[key] ?? ''));
+    const m = (key.startsWith('margin-') ? signedRemPattern : remPattern).exec(String(values[key] ?? ''));
     if (!m) continue;
     const text = decimal(mul(q(m[1]), rootFontSize));
     if (text !== null) values[key] = text === '0' ? '0' : `${text}px`;
@@ -1998,13 +2000,13 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   // em box lengths (checklist D2) compute to px against the element's own px font-size, as rem does against the root's.
   // (font-size in em is relative to the parent's and is left as it is.)
   if (/^\d+(?:\.\d{1,20})?px$/.test(String(values['font-size']))) for (const key of remLengths.filter(k => k !== 'font-size')) {
-    const m = /^(\d+(?:\.\d{1,20})?)em$/.exec(String(values[key] ?? ''));
+    const m = (key.startsWith('margin-') ? signedEmPattern : emPattern).exec(String(values[key] ?? ''));
     if (!m) continue;
     const text = decimal(mul(q(m[1]), q(values['font-size'].slice(0, -2))));
     if (text !== null) values[key] = text === '0' ? '0' : `${text}px`;
   }
   // An em length left over (the font-size is not px): Unknown, attributed to the declaration that set it.
-  for (const key of remLengths.filter(k => k !== 'font-size')) if (/^\d+(?:\.\d{1,20})?em$/.test(String(values[key] ?? '')))
+  for (const key of remLengths.filter(k => k !== 'font-size')) if ((key.startsWith('margin-') ? signedEmPattern : emPattern).test(String(values[key] ?? '')))
     throw Object.assign(new Error(`${key}: ${values[key]} needs a px font-size to resolve (font-size is ${values['font-size']})`), { code: 'U_LAYOUT_CSS', css: sources[key] ? { file: sources[key].file, line: sources[key].line } : undefined });
   // A list's UA padding-inline-start is 40px (Chromium's UA sheet): on the left in ltr, on the right in rtl.
   if (['ul', 'ol'].includes(box.tag) && values['padding-left'] === 'ua') {

@@ -42,8 +42,26 @@ export const cases = [
   {name: 'a negative margin on a block child inside an implicit column item', css: '.s{width:50px}.n{margin:0 -16px}', html: `<div class="a"><div class="n">${button}</div></div>`},
   {name: 'a negative margin on a block child, a min-content column', css: '.s{grid-template-columns:min-content 1fr}.n{margin:0 -100px}', html: `<div class="a"><div class="n">${button}</div><div style="width:40px;height:2px"></div></div><div class="a"></div>`},
   {name: 'negative margins on an item of a nested grid in a min-content column', css: '.s{grid-template-columns:min-content 1fr}.n{display:grid}.n .a{margin:0 -16px}', html: `<div class="n"><div class="a">${button}</div></div><div class="a"></div>`},
+  // Inline-size containment: the contained box contributes its padding and border (and min-width), not its content.
+  ...[['container-type: inline-size, width: 100%', '.p{width:100%;container-type:inline-size}'], ['container-type: inline-size, auto width', '.p{container-type:inline-size}'],
+    ['container-type: size', '.p{container-type:size;height:10px}'], ['container-type: inline-size with min-width', '.p{width:100%;container-type:inline-size;min-width:40px}'],
+    ['container-type: inline-size with padding', '.p{width:100%;container-type:inline-size;padding:0 6px}'], ['container-type on the grid item', '.s>.a{container-type:inline-size}']]
+    .flatMap(([name, css]) => [
+      {name: `${name}, justify-content: start`, css: `.s{justify-content:start}.p{min-height:3px}${css}`, html: `<div class="a"><div class="p">${w}</div></div>`},
+      {name: `${name}, a min-content column`, css: `.s{grid-template-columns:min-content 1fr}.p{min-height:3px}${css}`, html: `<div class="a"><div class="p">${w}</div></div><div class="a"></div>`},
+      {name: `${name}, a flex item`, css: `.s{display:flex;width:50px}.p{min-height:3px}${css}`, html: `<div class="a"><div class="p">${w}</div></div>`},
+    ]),
+  // Negative em and rem margins resolve as px ones do.
+  {name: 'negative em margins on a grid item', css: '.s{grid-template-columns:100px 1fr;font-size:10px}.x{margin:0 -1.5em}', html: '<div class="a"></div><div class="a x"></div>'},
+  {name: 'negative rem margins on a grid item', css: 'html{font-size:10px}.s{grid-template-columns:100px 1fr}.x{margin:0 -1.5rem}', html: '<div class="a"></div><div class="a x"></div>'},
+  // A <button> grid item stretches as a block does (an inline-block one is blockified).
+  ...[['a button', ''], ['a display: grid button', '.x{display:grid}']]
+    .map(([name, css]) => ({name: `${name} grid item with negative margins`, css: `.s{grid-template-columns:100px 1fr}.x{margin:0 -16px;width:auto}${css}`, html: `<div class="a"></div><button class="b x">${w}</button>`})),
+  {name: 'a button grid item with negative margins and wide content', css: '.s{grid-template-columns:100px 1fr}.x{margin:0 -16px;width:auto}.x i{display:block;width:400px;height:4px}', html: '<div class="a"></div><button class="b x"><i></i></button>'},
 ];
 export const unknowns = [
+  ...['block', 'inline-block'].map(display => ({name: `a display: ${display} button grid item with negative margins`, css: `.s{grid-template-columns:100px 1fr}.x{margin:0 -16px;width:auto;display:${display}}`, html: `<div class="a"></div><button class="b x">${w}</button>`})),
+  ...['inline-size', 'size', 'strict'].map(contain => ({name: `contain: ${contain}`, css: `.s{justify-content:start}.p{contain:${contain}}`, html: `<div class="a"><div class="p">${w}</div></div>`})),
   {name: 'a width: 100% input', css: '.s{width:50px}', html: '<div class="a"><input style="width:100%"></div>'},
   {name: 'a width: 100% textarea', css: '.s{width:50px}', html: '<div class="a"><textarea style="width:100%"></textarea></div>'},
   {name: 'a percentage min-width', css: '.s{width:50px}.b{min-width:10%}', html: `<div class="a">${button}</div>`},
