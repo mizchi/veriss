@@ -879,11 +879,22 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   button は div と同じ(中央に寄せない。grid の align-content は効く)。block flow の中身は、内容箱の高さ(宣言・stretch・min-height)
   と行の高さの差の半分(負なら 0)だけ下げる。文字だけの button は、文字の高さ(intrinsicBlockSize)との差の半分を `contentLead` に
   持ち、inline の箱の矩形・文字の範囲(integrity)・文字の始まりを覆う検査がそこから測る。inline-level の箱を 1 行に並べた中身
-  (I30)は、高さが中身より高くなりうるとき(宣言・aspect-ratio・grid / flex の stretch)Unknown。
+  (I30)は、高さが中身より高くなりうるとき(宣言・0 でない min-height・aspect-ratio・grid / flex の stretch)Unknown。文字の高さの
+  契約がない文字だけの button は、中央寄せの量がわからないので `contentLeadUnknown` を持ち、文字は内容箱のどこかとして扱う
+  (integrity は内容箱、文字の始まりを覆う検査は覆う箱があれば `U_A11Y_TEXT_UNPLACED`)。行に並ぶ inline-block の button は、
+  高さが決まっていれば文字の行を中央に置いた位置が baseline になる(40px と 60px の button を並べると 40px の方が 10px 下がる)。
+  幅: width が auto の button は、block flow では display(block・flow-root・list-item・table・flex・grid)によらず
+  shrink-to-fit で、行の幅に広がらない(3 つのブラウザーで測った。min-width・max-width は効く)。block の button は
+  width: fit-content として解き(中身の幅がわからなければ Unknown)、ほかの display と、left・right の両方を持つ absolute の
+  button は Unknown。grid の項目(justify-self: normal)と flex の縦の項目は div と同じく stretch する。
   あわせて、WebKit(macOS)は作者の background・border(border-radius も)のない、appearance が none でない button を
   ネイティブの見た目で描き、高さ・display・font によらず border box を 15px 以上にする(height: 10px でも 15px)。Chromium・
   Firefox にはない。WebKit の ua(webkit・webkit-macos・webkit-linux)では、高さが 15px を下回りうるところで Unknown にする
-  (Linux の WebKit は測っていないので macOS の下限を仮定する)。作者の border-radius だけでもネイティブでなくなるが、読まないので Unknown のまま。
+  (Linux の WebKit は測っていないので macOS の下限を仮定する)。ネイティブの見た目をやめさせる宣言は、測って確かめた
+  background(none も)・background-color・background-image・border とその辺・色の longhand に限って読む。border-spacing・
+  border-collapse・background-repeat・background-blend-mode・outline・box-shadow は見た目を変えない(測定)。border-radius・
+  border-image・background-position なども見た目をやめさせるが、読まないので Unknown のまま。grid の行などで 15px 以上に
+  stretch される button は下限が効かないので解く。
   単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
   300〜600px の矩形を照合。WebKit のネイティブの高さも)。
 

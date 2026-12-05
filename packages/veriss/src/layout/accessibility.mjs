@@ -1143,7 +1143,18 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // its text starts (ltr, text-align start/left: the first glyph sits at the content box's left edge, in the middle
   // of the first line) hides its first characters, whatever the text's width (a badge or overlay laid on a heading).
   const scrollersOf = target => placed.filter(row => row.scroller && clipsIt(row, target) && row.path !== root?.path && !row.box.documentRoot);
-  for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo && row.content && ['start', 'left'].includes(String(row.textAlign)) && row.direction !== 'rtl' && /^\d+(?:\.\d+)?px$/.test(String(row.lineHeight)))) {
+  // A button's text whose height is not known (no intrinsicBlockSize contract) is centred by an unknown lead: where its
+  // first line sits in the content box is not known, so the checks of its first line below skip it, and a cover over
+  // it is Unknown.
+  for (const target of placed.filter(row => row.contentLeadUnknown && row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo)) {
+    for (const cover of placed) {
+      if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover) || !cover.origin) continue;
+      if (!paintsOverText(cover, target)) continue;
+      const region = overlap(target, cover);
+      if (region) { report(unknowns, 'U_A11Y_TEXT_UNPLACED', 'unknown', `${cover.box.label} paints over ${target.box.label}, a button whose text is centred in it by a lead that is not known (its text height is not: give it an intrinsicBlockSize contract): whether it hides the start of the text is not checked`, target, region, { rule: 'text-start-obscured', cover: cover.path }); break; }
+    }
+  }
+  for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo && row.content && !row.contentLeadUnknown && ['start', 'left'].includes(String(row.textAlign)) && row.direction !== 'rtl' && /^\d+(?:\.\d+)?px$/.test(String(row.lineHeight)))) {
     const own = layer(target), half = Number(String(target.lineHeight).slice(0, -2)) / 2;
     const x = sum(target.origin.inline, scalar(target.content.left)), y = sum(textTop(target), scalar(q(String(half))));
     // Where a cover was already reported: the next covers are looked at only in the rest (another cover may hide the text
@@ -1181,7 +1192,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // over the end of a notice's first line). Only measured text (a font contract), left-aligned ltr, px line-height.
   {
     const onePx = q(1);
-    for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo && row.content && row.box.contract?.textMetrics?.kind && ['start', 'left'].includes(String(row.textAlign)) && row.direction !== 'rtl' && /^\d+(?:\.\d+)?px$/.test(String(row.lineHeight)))) {
+    for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo && row.content && !row.contentLeadUnknown && row.box.contract?.textMetrics?.kind && ['start', 'left'].includes(String(row.textAlign)) && row.direction !== 'rtl' && /^\d+(?:\.\d+)?px$/.test(String(row.lineHeight)))) {
       if (findings.some(f => ['E_A11Y_TEXT_START_OBSCURED', 'E_A11Y_TEXT_OBSCURED'].includes(f.code) && f.path === target.path)) continue;
       const metrics = target.box.contract.textMetrics, lineHeight = q(String(target.lineHeight).slice(0, -2)), fontSize = px(target.paint.fontSize);
       const advance = metrics.kind === 'domain' ? null : metrics.width;
@@ -1314,6 +1325,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
             const half = scalar(div(q(String(target.lineHeight).slice(0, -2)), q(2))), x = sum(target.origin.inline, scalar(target.content.left));
             const coversStart = r0 => atMost(atMost(atMost(r0, cover.origin.inline, x), sum(x, scalar(sliver)), right(cover)), innerEnd, a.end(cover));
             const startAt = top => sum(sum(sum(top, scalar(target.content.top)), target.contentLead ?? scalar(0)), half);
+            // (A button whose text has an unknown centring lead: where its first line starts is not known.)
+            if (target.contentLeadUnknown) { const r = coversStart(base); if (r) report(unknowns, 'U_A11Y_TEXT_UNPLACED', 'unknown', `${cover.box.label} covers the bottom of ${s.box.label}'s scrolling content, where ${target.box.label} is, a button whose text is centred by a lead that is not known (its text height is not: give it an intrinsicBlockSize contract): whether its first words can be read is not checked`, target, r, { rule: 'scroll-end-covered', cover: cover.path }); continue; }
             const stillStart = coversStart(atMost(atMost(base, contentEnd, innerEnd), cover.origin.block, startAt(target.origin.block)));
             const scrolledStart = coversStart(atMost(atMost(base, innerEnd, contentEnd), cover.origin.block, startAt(diff(diff(innerEnd, scalar(a.pad(s))), target.block))));
             for (const r of [stillStart, scrolledStart].filter(Boolean))

@@ -75,7 +75,7 @@ test('a button whose content is a line of inline-blocks: modeled at its content 
   const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
   const label = content => ({text: {font: {family: 'Roboto', size: 14, lineHeight: 20, weight: 400}, content}, wrap: 'one-line'});
   const css = '*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}body{font-family:Roboto;font-weight:400}'
-    + '.p{appearance:none;padding:0;border:0;display:block;font:16px/24px Roboto}.c{display:inline-block;font-size:14px;line-height:20px;padding:6px 12px;border:1px solid #000}';
+    + '.p{appearance:none;padding:0;border:0;display:block;width:200px;font:16px/24px Roboto}.c{display:inline-block;font-size:14px;line-height:20px;padding:6px 12px;border:1px solid #000}';
   const go = (extra, wrap = x => `<div>${x}</div>`) => analyzeHTML(`<html lang="en"><body>${wrap('<button class="p"><span class="c a">Save</span><span class="c b">Cancel</span></button>')}</body></html>`, metrics.resolveOptions({name: 'P', css: css + extra, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, boxes: {'.a': label('Save'), '.b': label('Cancel')}}));
   const auto = go('');
   assert.equal(auto.status, 'verified', JSON.stringify(auto.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message)));
@@ -117,4 +117,83 @@ test('a WebKit button with its native look is Unknown (its native minimum height
   // At least 15px tall: the floor does not bind, and it is modeled.
   for (const ua of ['webkit-macos', 'webkit-linux']) assert.equal(go('.x{height:15px}', ua).status, 'verified', ua);
   assert.equal(go('.x{height:14px}', 'webkit-macos').status, 'unknown');
+});
+
+// Measured text in NotoJP (16px/24px): what the button's line places.
+const noto = async () => {
+  const {fileURLToPath} = await import('node:url');
+  const {loadTextMetrics} = await import('../src/text-node.mjs');
+  return loadTextMetrics({fonts: {NotoJP: {file: fileURLToPath(new URL('../text-metrics/fixtures/japanese-variable.ttf', import.meta.url))}}});
+};
+const notoText = (content, extra = {}) => ({text: {font: {family: 'NotoJP', size: 16, lineHeight: 24, weight: 400}, content, ...extra}, wrap: 'one-line'});
+const notoCss = '*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}body{font:16px/24px NotoJP}.b{appearance:none;border:0;font:inherit;background:#ccc;display:block}';
+const notoRun = (metrics, css, html, boxes, extra = {}) => analyzeHTML(`<html lang="en"><body>${html}</body></html>`, metrics.resolveOptions({name: 'P', css: notoCss + css, accessibility: true, integrity: true, viewport: {min: 300, max: 600, height: {min: 600, max: 900}}, boxes, ...extra}));
+
+test('a text button in block flow raised by its min-height centres its text (an inline element in it moves down)', async () => {
+  const metrics = await noto();
+  // An 80px button with one 24px line: the line is at 28–52px (measured in Chromium, Firefox and WebKit).
+  const r = notoRun(metrics, '.b{min-height:80px;width:200px}', '<form><button class="b">Hi <span class="s">there</span> friend</button></form>', {'.b': notoText('Hi there friend', {inline: {'.s': 'there'}})});
+  const bounds = (r.inlineBounds ?? []).filter(b => b.box === '.s');
+  assert.equal(r.status, 'verified', JSON.stringify(r.diagnostics.map(d => d.message)));
+  assert.ok(bounds.length);
+  const value = text => text.split('/').map(Number).reduce((a, b) => a / b);
+  for (const b of bounds) {
+    const start = value(b.outer.blockStart.constant), end = start + value(b.outer.blockSize.constant);
+    assert.ok(start > 20 && start <= 28 && end >= 52, `${start}..${end}`);
+  }
+});
+
+test('inline-block buttons of different heights on one line: each centres its text, which sets its baseline', async () => {
+  const metrics = await noto();
+  // 40px and 60px buttons, one 20px line each: their baselines (10px and 20px below their tops, plus the line's) are
+  // aligned, so the 40px one sits 10px lower (measured in Chromium, Firefox and WebKit).
+  const r = notoRun(metrics, '.d{font:16px/20px NotoJP}.b{display:inline-block;font:inherit}.x{height:40px}.y{height:60px}', '<div class="d"><button class="b x">Save</button><button class="b y">Cancel</button></div>',
+    {'.x': notoText('Save', {font: {family: 'NotoJP', size: 16, lineHeight: 20, weight: 400}}), '.y': notoText('Cancel', {font: {family: 'NotoJP', size: 16, lineHeight: 20, weight: 400}})});
+  assert.equal(r.status, 'verified', JSON.stringify(r.diagnostics.map(d => d.message)));
+  assert.deepEqual([...new Set(tops(r, '.b.x'))], ['10']);
+  assert.deepEqual([...new Set(tops(r, '.b.y'))], ['0']);
+});
+
+test('a button with an auto width in block flow is shrink-to-fit; stretched as a grid item', async () => {
+  const metrics = await noto();
+  const width = (r, label) => [...new Set(r.sizes.filter(s => s.box === label && s.rect).map(s => `${s.rect.inlineSize.constant}+${s.rect.inlineSize.coefficient}w`))];
+  const flow = notoRun(metrics, '.b{padding:8px 16px}', '<form><button class="b">Send</button></form>', {'.b': notoText('Send')});
+  assert.equal(flow.status, 'verified', JSON.stringify(flow.diagnostics.map(d => d.message)));
+  // Its text's width and its padding, at every viewport width (not the line's width).
+  assert.ok(width(flow, '.b').every(w => w.endsWith('+0w')), JSON.stringify(width(flow, '.b')));
+  // min-width and max-width bound it.
+  const bounded = notoRun(metrics, '.b{padding:8px 16px;min-width:120px}', '<form><button class="b">Send</button></form>', {'.b': notoText('Send')});
+  assert.deepEqual(width(bounded, '.b'), ['120+0w']);
+  // A grid item is stretched (justify-self: normal).
+  const grid = notoRun(metrics, '.b{padding:8px 16px}', '<button class="b">Send</button>', {'.b': notoText('Send')});
+  assert.ok(width(grid, '.b').every(w => w.endsWith('+1w')), JSON.stringify(width(grid, '.b')));
+  // Other displays in block flow, and an absolute button between two insets, stay Unknown.
+  for (const [css, html] of [['.b{display:flow-root}', '<form><button class="b">Send</button></form>'], ['.b{display:flex}', '<form><button class="b">Send</button></form>'],
+    ['form{position:relative;height:40px}.b{position:absolute;top:0;left:0;right:0}', '<form><button class="b">Send</button></form>']]) {
+    const r = notoRun(metrics, css, html, {'.b': notoText('Send')});
+    assert.equal(r.status, 'unknown', css);
+    assert.ok(r.diagnostics.some(d => /shrink-to-fit/.test(d.message)), css + JSON.stringify(r.diagnostics.map(d => d.message)));
+  }
+});
+
+test('a stretched text button without a text height is modeled; a cover over it is Unknown (where its text starts is not known)', () => {
+  const css = '.bar{display:grid;grid-template-columns:200px;grid-template-rows:40px;position:relative}.b{appearance:none;display:block;padding:0;border:0;background:#fff;color:#000;font-size:16px;line-height:20px}';
+  const go = extra => analyzeHTML(`<html lang="en"><body><main class="bar"><button class="b" type="button">Save</button>${extra}</main></body></html>`, {name: 'P', css: `*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}${css}.cv{position:absolute;left:0;top:18px;width:10px;height:4px;background:#000}`, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, integrity: true, boxes: {'.b': {minInlineSize: 0, overflowBlock: 'visible'}}});
+  const plain = go('');
+  assert.equal(plain.status, 'verified', JSON.stringify(plain.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message)));
+  const covered = go('<div class="cv"></div>');
+  assert.ok(covered.diagnostics.some(d => d.code === 'U_A11Y_TEXT_UNPLACED'), JSON.stringify(covered.diagnostics.map(d => d.code)));
+  assert.ok(!covered.diagnostics.some(d => d.code === 'E_A11Y_TEXT_START_OBSCURED'));
+});
+
+test('WebKit: border-spacing, border-collapse and background-repeat keep the native look; a grid row may stretch it past 15px', () => {
+  const wk = '*{padding:0}.s{display:grid;grid-template-columns:100px 1fr}.w{display:block;height:4px}';
+  const go = (css, html = '<div class="s"><div></div><button class="x"><span class="w"></span></button></div>') => run(`${wk}.x{appearance:auto;display:flex}${css}`, html, {ua: 'webkit-macos'});
+  for (const kept of ['.x{border-spacing:2px}', '.x{border-collapse:collapse}', '.x{background-repeat:no-repeat}']) {
+    const r = go(kept);
+    assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_BROWSER' && /native/.test(d.message)), kept);
+  }
+  // A 40px grid row stretches it to 40px: above the floor.
+  const tall = go('', '<div class="s"><div style="height:40px"></div><button class="x"><span class="w"></span></button></div>');
+  assert.equal(tall.status, 'verified', JSON.stringify(tall.diagnostics.map(d => d.message)));
 });

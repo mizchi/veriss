@@ -8,6 +8,9 @@
 import {test, expect} from '@playwright/test';
 import {analyzeHTML} from '../packages/veriss/src/html.mjs';
 import {uaProfiles} from '../packages/veriss/src/layout/ua-profile.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 
 const platform = {darwin: 'macos', linux: 'linux'}[process.platform];
 const uaOf = engine => uaProfiles[`${engine}-${platform}`] ? `${engine}-${platform}` : engine;
@@ -59,10 +62,12 @@ test('a button with its native look: WebKit draws it at least 15px tall (macOS),
   const engine = testInfo.project.name;
   const sheet = '*{margin:0;padding:0;box-sizing:border-box}body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}.s{display:grid;grid-template-columns:100px 1fr;align-items:start}.w{display:block;height:4px}';
   const html = (style, display) => `<div class="s"><div></div><button class="x" style="display:${display};${style}"><span class="w"></span></button></div>`;
-  for (const display of ['block', 'flex', 'grid']) for (const [style, native] of [['', true], ['height:10px', true], ['background:#fff', false], ['border-color:#000', false], ['appearance:none', false]]) {
+  // (border-spacing, border-collapse and background-repeat keep the native look; border-radius drops it, measured.)
+  for (const display of ['block', 'flex', 'grid']) for (const [style, native] of [['', true], ['height:10px', true], ['background:#fff', false], ['border-color:#000', false], ['appearance:none', false],
+    ['height:10px;border-spacing:2px', true], ['height:10px;border-collapse:collapse', true], ['height:10px;background-repeat:no-repeat', true], ['height:10px;border-radius:4px', false]]) {
     await page.setContent(`<!doctype html><html lang="en"><head><style>${sheet}</style></head><body>${html(style, display)}</body></html>`);
     const height = await page.evaluate(() => document.querySelector('.x').getBoundingClientRect().height);
-    const expected = style === 'height:10px' ? 10 : 8;
+    const expected = style.startsWith('height:10px') ? 10 : 8;
     if (engine === 'webkit' && platform === 'macos' && native) expect(height, `${display} ${style}`).toBe(15);
     else if (engine !== 'webkit') expect(height, `${display} ${style}`).toBe(expected);
     else if (!native) expect(height, `${display} ${style}`).toBe(expected);
@@ -72,3 +77,51 @@ test('a button with its native look: WebKit draws it at least 15px tall (macOS),
     }
   }
 });
+
+// Buttons with text, in a font the model measures (NotoJP, embedded): the text's height places the centred line (and an
+// inline element in it, and an inline-block button's baseline); an auto width in block flow is shrink-to-fit.
+const fontFile = fileURLToPath(new URL('../packages/veriss/text-metrics/fixtures/japanese-variable.ttf', import.meta.url));
+const face = `@font-face{font-family:"NotoJP";src:url(data:font/ttf;base64,${readFileSync(fontFile).toString('base64')});font-display:block}`;
+const textReset = '*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}body{font:16px/24px NotoJP}.b{appearance:none;border:0;font:inherit;background:#ccc;display:block}';
+const label = (content, lineHeight = 24, extra = {}) => ({text: {font: {family: 'NotoJP', size: 16, lineHeight, weight: 400}, content, ...extra}, wrap: 'one-line'});
+const textCases = [
+  ['text raised by min-height in block flow, with an inline element', '.b{min-height:80px;width:200px}', '<form><button class="b">Hi <span class="s">there</span> friend</button></form>', {'.b': label('Hi there friend', 24, {inline: {'.s': 'there'}})}],
+  ['inline-block buttons of two heights on a line', '.d{font:16px/20px NotoJP}.b{display:inline-block;font:inherit}.x{height:40px}.y{height:60px}', '<div class="d"><button class="b x">Save</button><button class="b y">Cancel</button></div>', {'.x': label('Save', 20), '.y': label('Cancel', 20)}],
+  ['auto width in block flow', '.b{padding:8px 16px}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
+  ['auto width in block flow, height 40px', '.b{padding:8px 16px;height:40px}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
+  ['auto width in block flow, min-width', '.b{padding:8px 16px;min-width:120px}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
+  ['auto width as a grid item (stretched)', '.b{padding:8px 16px}', '<button class="b">Send</button>', {'.b': label('Send')}],
+];
+let metrics;
+for (const [name, css, html, boxes] of textCases) {
+  test(`button text: ${name}`, async ({page}, testInfo) => {
+    metrics ??= await loadTextMetrics({fonts: {NotoJP: {file: fontFile}}});
+    const ua = uaOf(testInfo.project.name), sheet = textReset + css;
+    const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, metrics.resolveOptions({name: 'P', css: sheet, viewport: {min: widths[0], max: widths.at(-1), height: {min: 600, max: 600}}, ua, boxes}));
+    // (Inline bounds are measured in Chromium: the other profiles leave them Unknown.)
+    if (testInfo.project.name !== 'chromium' && Object.values(boxes).some(b => b.text?.inline)) { expect(report.diagnostics.some(d => /inline bounds are measured in Chromium/.test(d.message))).toBe(true); return; }
+    expect(report.status, `${ua}: ${JSON.stringify(report.diagnostics.filter(d => d.severity !== 'warning').map(d => d.message))}`).not.toBe('unknown');
+    let compared = 0;
+    for (const width of widths) {
+      await page.setViewportSize({width, height: 600});
+      await page.setContent(`<!doctype html><html lang="en"><head><style>${face}${sheet}</style></head><body>${html}</body></html>`);
+      await page.evaluate(() => Promise.all([...document.fonts].map(f => f.load())));
+      for (const row of report.sizes.filter(s => s.rect && holds(s.range, width) && s.path.split('/').slice(2).every(seg => /^\d+$/.test(seg)) && s.path.split('/').length > 2)) {
+        const browser = await page.evaluate(indices => { let node = document.body; for (const i of indices) node = node.children[i]; const r = node.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }, row.path.split('/').slice(2).map(Number));
+        const model = ['inlineStart', 'blockStart', 'inlineSize', 'blockSize'].map(k => num(row.rect[k].constant) + width * num(row.rect[k].coefficient));
+        // (Text widths differ between the engines' shapers by a few hundredths of a pixel.)
+        model.forEach((v, i) => expect(Math.abs(v - browser[i]), `${ua} @${width} ${row.box} [x, y, w, h][${i}]: model ${v}, browser ${browser[i]}`).toBeLessThanOrEqual(0.05));
+        compared++;
+      }
+      // An inline element's bounds hold the browser's box.
+      for (const b of (report.inlineBounds ?? []).filter(b => holds(b.range ?? {min: 0, max: Infinity}, width))) {
+        const r = await page.evaluate(sel => { const x = document.querySelector(sel).getBoundingClientRect(); return [x.top, x.bottom]; }, b.box);
+        const top = num(b.outer.blockStart.constant), bottom = top + num(b.outer.blockSize.constant);
+        expect(top, `${ua} @${width} ${b.box} top`).toBeLessThanOrEqual(r[0] + 1e-6);
+        expect(bottom, `${ua} @${width} ${b.box} bottom`).toBeGreaterThanOrEqual(r[1] - 1e-6);
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThanOrEqual(widths.length);
+  });
+}
