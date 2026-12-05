@@ -2048,6 +2048,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // Inline content of a text leaf: phrasing elements that stay display: inline add no geometry when
   // they have no horizontal padding, border or margin (and keep a font-derived contract's font).
   // Each gets its own computed style and DOM facts as a row without a rectangle.
+  // Replaced elements: atomic inline boxes inside text.
+  const atomicTags = ['img', 'svg', 'video', 'canvas', 'iframe', 'input', 'button', 'select', 'textarea', 'picture', 'object', 'embed'];
   const fontKeys = ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'word-spacing', 'text-transform'];
   // Inherited values that decide how a text run breaks into lines and is shaped (inlineContent: the same inside text).
   const inlineRunKeys = ['white-space', 'text-wrap-mode', 'word-break', 'overflow-wrap', 'hyphens', 'writing-mode', 'font-variant', 'font-stretch', 'font-kerning', 'text-rendering', 'tab-size'];
@@ -2173,13 +2175,55 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const issue = strictLineBreakIssue(segments, hint !== undefined ? { characters: String(hint) } : {});
     if (issue) throw new Error(`Unsupported layout property: line-break (strict changes line breaking, which is not modeled: ${box.label}'s text ${issue})`);
   }
-  function inlineContent(leaf, leafStyle, region, parents, chain, leafRow) {
+  // The text a leaf renders with the inline elements in hidden (display: none) left out, its white space collapsed as
+  // in a line (runs keep one space at their edges); null where it is not known (no DOM order, dynamic text, an atomic
+  // inline that the text holds as an object).
+  function renderedText(box, hidden) {
+    if (!box.runs) return box.inline?.length || box.children?.length ? null : box.textContent ?? null;
+    const elements = box.inline?.length ? box.inline : box.children ?? [];
+    let out = '';
+    for (const run of box.runs) {
+      if (typeof run === 'number') {
+        const child = elements[run];
+        if (!child) return null;
+        if (hidden.has(child)) continue;
+        if (atomicTags.includes(child.tag)) return null;
+        const text = renderedText(child, hidden);
+        if (text === null) return null;
+        out += text;
+      } else if (run.trim() === 'dynamic' || run.includes('\u2026')) return null;
+      else out += run;
+    }
+    return out;
+  }
+  // A text leaf whose inline elements may be display: none: the contract's text must be the text that is rendered.
+  // A text contract measures the text it is given; an element hidden in every state of the region takes its text out
+  // of the line (whitespace around it collapses), and one hidden in some states only leaves two texts for one
+  // contract. Measured: six ideographs with one in a hidden span, 81px wide, are one 24px line in Chromium, Firefox
+  // and WebKit, not the two lines of the six.
+  function hiddenInlineText(leaf, hiddenStates) {
+    const hidden = [...hiddenStates].filter(([, s]) => s.hidden);
+    const measured = leaf.contract?.textMetrics;
+    if (!hidden.length || !measured) return;
+    const partial = hidden.find(([, s]) => s.shown);
+    if (partial) throw Object.assign(new Error(`${partial[0].label} inside ${leaf.label}'s text is display: none in some states and shown in others: one text contract cannot measure both texts`), { code: 'U_LAYOUT_INLINE' });
+    const collapse = text => text.replace(/[\t\n\r ]+/g, ' ').trim();
+    const rendered = renderedText(leaf, new Set(hidden.map(([b]) => b)));
+    if (typeof measured.text !== 'string' || rendered === null || collapse(rendered) !== collapse(measured.text))
+      throw Object.assign(new Error(`${hidden.map(([b]) => b.label).join(', ')} inside ${leaf.label}'s text is display: none, so its text is not rendered; the text contract measured ${typeof measured.text === 'string' ? JSON.stringify(collapse(measured.text)) : 'a set of strings'}${rendered === null ? ', and the rendered text is not known here' : `, not the rendered ${JSON.stringify(collapse(rendered))}`}`), { code: 'U_LAYOUT_INLINE' });
+  }
+  function inlineContent(leaf, leafStyle, region, parents, chain, leafRow, hiddenStates = null) {
+    const top = !hiddenStates;
+    hiddenStates ??= new Map();
     for (const child of leaf.inline) for (const state of styles(child, region, parents.map(p => ({ ...p, names: [] })), parents.at(-1).style, false, false)) {
       const style = state.style;
       // An inline element under line-break: strict (in Chromium it applies inside the element, whatever the text's
       // value): the whole text is checked.
       if (style['line-break'] === 'strict') strictTextCheck(leaf);
-      if (style.display === 'none') continue;
+      const seen = hiddenStates.get(child) ?? { hidden: false, shown: false };
+      hiddenStates.set(child, seen);
+      if (style.display === 'none') { seen.hidden = true; continue; }
+      seen.shown = true;
       // The text is measured as one run under the paragraph's values: an inline element that changes where its lines
       // may break (white-space, text-wrap-mode, word-break, overflow-wrap, hyphens), its writing mode, or how its glyphs
       // are shaped (font-variant, font-stretch, font-kerning, text-rendering, tab-size) changes the lines, which the
@@ -2249,8 +2293,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       geometry.push({ box: child, path: child.path, region: state.region, origin: null, inline: null, block: null, position: 'static', inlineFlow: true,
         borders: { left: zero, right: zero, top: zero, bottom: zero }, overflow: 'visible', overflowValue: 'visible', painted: paints(style), paint: paintFacts(style), chain: own, parentText: leaf.path,
         ...(leafRow ? { bounds: inlineBounds(child, leaf, leafStyle, leafRow, state.region, style) ?? undefined } : {}) });
-      if (child.children?.length) inlineContent({ ...child, inline: child.children, contract: leaf.contract }, style, state.region, [...parents, { box: child, style }], own);
+      if (child.children?.length) inlineContent({ ...child, inline: child.children, contract: leaf.contract }, style, state.region, [...parents, { box: child, style }], own, null, hiddenStates);
     }
+    if (top) hiddenInlineText(leaf, hiddenStates);
   }
   const focusState = new Set(['focus', 'focus-visible', 'focus-within']), hoverState = new Set(['hover']);
   const focusableBox = box => box.focusable === true || box.tabIndex >= 0 || (['button', 'select', 'textarea'].includes(box.tag) && box.focusable !== false) || (box.tag === 'input' && box.focusable !== false && box.inputType !== 'hidden');

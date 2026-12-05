@@ -163,9 +163,11 @@ export function normalizeTree(tree,name) {
     if(box.text && box.children.length && box.children.every(phrasing)) { box.inline=box.children; box.children=[]; }
     // A table cell's text runs between block children are anonymous block boxes in DOM order (CSS 2 §9.2.1.1);
     // selectors never match them and their sizes come from the cell contract's textRuns.
-    if(box.text && box.children.length && ['td','th'].includes(box.tag) && input.runs && !box.children.some(phrasing) && !input.runs.includes('dynamic')) {
+    if(box.text && box.children.length && ['td','th'].includes(box.tag) && input.runs && !box.children.some(phrasing) && !input.runs.some(run=>typeof run==='string' && run.trim()==='dynamic')) {
       let k=0;
-      box.children=input.runs.map(run=>typeof run==='number' ? box.children[run] : {tag:'#anonymous',classes:[],anonymous:true,text:true,textContent:run,children:[],path:`${path}/t${k}`,label:`${box.label}::text(${k++})`,owner:box.owner});
+      // (Runs keep the white space at their edges, and a white-space-only run between elements: the anonymous blocks
+      // hold the text without it.)
+      box.children=input.runs.filter(run=>typeof run==='number' || run.trim()).map(run=>typeof run==='number' ? box.children[run] : {tag:'#anonymous',classes:[],anonymous:true,text:true,textContent:run.trim(),children:[],path:`${path}/t${k}`,label:`${box.label}::text(${k++})`,owner:box.owner});
       box.anonymousRuns=k; box.text=false;
     }
     // A select's options are not laid out as boxes, but its size depends on them: what is not modeled in them is
@@ -184,7 +186,7 @@ export function normalizeTree(tree,name) {
     if(!top && box.dirAttr!==undefined) return null;
     const elements=[...(box.children ?? []),...(box.inline ?? [])];
     // With the DOM order (runs) the first strong character is exact; without it own text and children may not mix.
-    if(box.runs) { for(const run of box.runs) { const found=typeof run==='number' ? first(elements[run],false) : run==='dynamic' ? 'ambiguous' : strong(run); if(found) return found; } return null; }
+    if(box.runs) { for(const run of box.runs) { const found=typeof run==='number' ? first(elements[run],false) : run.trim()==='dynamic' ? 'ambiguous' : strong(run); if(found) return found; } return null; }
     const own=strong(box.textContent), kids=elements.map(child=>first(child,false)).filter(Boolean);
     if(kids.includes('ambiguous') || (own && kids.length)) return 'ambiguous';
     return own ?? kids[0] ?? null;

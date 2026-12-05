@@ -83,3 +83,22 @@ test('inline edges in a style attribute that the text contract measured: verifie
   // Without the edges the paragraph is another height (the contract counted them).
   expect(await load(p, page(text, '日日日<span class="s">本</span>日日日日', ''))).not.toBe(browser);
 });
+
+// A hidden inline child (display: none) takes its text out of the line; visibility: hidden keeps its space.
+test('a hidden inline child: Unknown with its text in the contract, verified at the browser\'s height with the rendered text', async ({page: p}) => {
+  const six = '日日日日日日', five = '日日日日日';
+  for (const [span, css, rendered] of [['<span hidden>日</span>', '', five], ['<span class="h">日</span>', '.h{display:none}', five], ['<span style="display:none">日</span>', '', five], ['<span style="visibility:hidden">日</span>', '', six]]) {
+    const text = {...ja, width: 81, html: () => `日日日${span}日日`};
+    const input = page(text, text.html(), css);
+    const browser = await load(p, input);
+    const r = analyze({...text, content: rendered}, input);
+    expect(r.status, `${span}: ${reasons(r)}`).toBe('verified');
+    const row = r.sizes.find(s => s.box === '.t' && s.rect && holds(s.range, 300));
+    expect(num(row.rect.blockSize.constant), span).toBe(browser);
+    if (rendered === five) {
+      // The text with the hidden character is two lines, not the browser's one: Unknown.
+      expect(browser, span).toBe(24);
+      expect(analyze({...text, content: six}, input).status, span).toBe('unknown');
+    }
+  }
+});

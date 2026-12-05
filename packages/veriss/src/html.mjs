@@ -282,8 +282,9 @@ export function htmlBoxTree(html) {
       text:node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:node.childNodes.filter(n=>n.nodeName==='#text').map(n=>n.value).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true} : {}),
-      // DOM order of text and child elements: text strings and child indices.
-      runs:(()=>{ let i=0; return node.childNodes.flatMap(n=>n.tagName ? [i++] : n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value) ? [n.value.replace(/[\t\n\r ]+/g,' ').trim()] : []); })(),
+      // DOM order of text and child elements: text strings (white space collapsed to one space, kept at their edges,
+      // and a white-space-only text between elements as ' ') and child indices.
+      runs:(()=>{ let i=0; return node.childNodes.flatMap(n=>n.tagName ? [i++] : n.nodeName==='#text' && n.value ? [n.value.replace(/[\t\n\r ]+/g,' ')] : []); })(),
       // Component boundaries an adapter marks (<!--isle-boundary:component Item-->, slot, children, html): content
       // rendered here comes from another component or the caller.
       ...(node.childNodes.some(n=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)) ? {boundaries:node.childNodes.filter(n=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)).map(n=>{ const m=/^isle-boundary:(\w+)(?: ([^\s=]+))?/.exec(n.data), roots=/ root-class=([\w.%-]+)/.exec(n.data)?.[1].split('.').filter(Boolean).map(c=>{ try { return decodeURIComponent(c); } catch { return c; } }); return {kind:m?.[1] ?? 'component',...(m?.[2] ? {name:m[2]} : {}),...(roots?.length ? {rootClasses:roots} : {})}; })} : {}),

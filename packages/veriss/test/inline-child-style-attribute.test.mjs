@@ -88,3 +88,46 @@ test('an inline child that changes how the text breaks or is shaped is Unknown (
   // Set on the paragraph, they reach the span by inheritance: not a change inside the text.
   assert.notEqual(reasons(run('日日日<span>日</span>日日', '.t{word-break:break-all}')).some(m => /inside text sets/.test(m)), true);
 });
+
+// A hidden inline element (display: none: the hidden attribute, a class, a style attribute) takes its text out of the
+// paragraph. A text contract measures the text it is given, so it holds only where that text is what is rendered:
+// with the hidden element's text in it the paragraph was verified at a height the browser does not have (81px wide,
+// six ideographs with one hidden: 48px claimed, 24px in Chromium).
+const wide = (inner, css, content) => analyzeHTML(`<html lang="ja"><body><p class="t">${inner}</p></body></html>`,
+  metrics.resolveOptions({name: 'P', css: reset + '.t{width:81px}' + css, viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, boxes: {'.t': {text: {font, content}, wrap: 'normal'}}}));
+
+test('a hidden inline child is Unknown unless the contract measured the text that is rendered', () => {
+  for (const [inner, css] of [
+    ['日日日<span hidden>日</span>日日', ''],
+    ['日日日<span class="h">日</span>日日', '.h{display:none}'],
+    ['日日日<span style="display:none">日</span>日日', ''],
+  ]) {
+    // The contract holds the hidden text: Unknown.
+    unknown(wide(inner, css, '日日日日日日'), /display: none/);
+    // The contract holds the rendered text: verified, one line (the browser's 24px).
+    const r = wide(inner, css, '日日日日日');
+    assert.equal(r.status, 'verified', `${inner} ${css}: ${JSON.stringify(reasons(r))}`);
+    assert.equal(height(r), 24, inner);
+  }
+  // Nested (the text of a span inside a span, which is Unknown for its structure anyway).
+  assert.equal(wide('日日<span>日<span class="h">日</span></span>日日', '.h{display:none}', '日日日日日日').status, 'unknown');
+  // Whitespace collapses across the hidden element as in the browser.
+  const latin = (inner, content) => analyzeHTML(`<html lang="en"><body><p class="t">${inner}</p></body></html>`,
+    metrics.resolveOptions({name: 'P', css: reset + '.t{width:200px}', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, boxes: {'.t': {text: {font, content}, wrap: 'normal'}}}));
+  assert.equal(latin('日 <span hidden>本</span> 日', '日 日').status, 'verified');
+  unknown(latin('日 <span hidden>本</span> 日', '日日'), /display: none/);
+  unknown(latin('日<span hidden>本</span>日', '日 日'), /display: none/);
+});
+
+test('an inline child hidden at some widths only is Unknown (one contract cannot hold both texts)', () => {
+  const r = analyzeHTML('<html lang="ja"><body><p class="t">日日日<span class="h">日</span>日日</p></body></html>',
+    metrics.resolveOptions({name: 'P', css: reset + '.t{width:81px}@media (min-width:500px){.h{display:none}}', viewport: {min: 300, max: 800, height: {min: 600, max: 600}}, boxes: {'.t': {text: {font, content: '日日日日日'}, wrap: 'normal'}}}));
+  unknown(r, /display: none/);
+});
+
+test('visibility: hidden keeps the text\'s space (verified with the whole text); display: contents stays Unknown', () => {
+  const r = wide('日日日<span style="visibility:hidden">日</span>日日', '', '日日日日日日');
+  assert.equal(r.status, 'verified', JSON.stringify(reasons(r)));
+  assert.equal(height(r), 48);
+  unknown(wide('日日日<span style="display:contents">日</span>日日', '', '日日日日日日'), /U_LAYOUT_INLINE/);
+});

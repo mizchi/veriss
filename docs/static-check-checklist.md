@@ -133,6 +133,12 @@
   **誤りの修正(adapter の測らない文字)**: フォントファイルを渡した adapter は、文字の中に inline の要素がある段落や、幅でフォントが
   変わる文字を測らず(測れない)、1 行と仮定するのに、その数を「仮定した文字」に数えていなかった(仮定を書かずに Verified にした)。
   engine の `reportTextFonts` がそれらを `{varied: true, classes}` として返し、adapter が仮定した文字に数える。
+  **誤りの修正(文字の中の隠れた要素)**: `display: none` の inline の要素(`hidden` 属性、クラス、style 属性)は文字を行から外すのに、
+  text 契約の文字に隠れた文字が入っていても、その文字の高さで Verified にしていた(81px 幅に 6 文字、1 文字が隠れる: 48px と出し、
+  3 つのブラウザーは 1 行の 24px)。隠れた要素があるときは、契約の文字が描かれる文字(DOM の順の文字から隠れた要素を除き、空白を
+  行と同じに詰めたもの)と同じときだけ受け入れ、違えば・分からなければ(動的な文字、置換要素)・幅によって隠れたり出たりすれば
+  U_LAYOUT_INLINE にする(HTML の runs は端の空白と要素の間の空白を保つようにした)。`visibility: hidden` は場所を残すので全体の
+  文字で Verified(ブラウザーと一致)、`display: contents` の span は今までどおり Unknown。
 
 - [x] **D4. px と数だけの `calc()`(#60)**: `calc(8px * -1)` のような、px と数の四則の calc は、margin・padding・gap・border の幅・
   min-width・`left`/`top`・`translate()`・letter-spacing・text-indent・scroll-margin で Unknown だった(px の値しか読まなかった)。
