@@ -144,6 +144,11 @@ export function htmlBoxTree(html) {
     // The viewport meta tag (zoom restrictions: the meta-viewport rule) is kept as a fact of the html root.
     const meta=documentNode.childNodes.find(n=>n.tagName==='head')?.childNodes.find(c=>c.tagName==='meta' && c.attrs.some(a=>a.name==='name' && a.value.trim().toLowerCase()==='viewport'));
     var metaViewport=meta?.attrs.find(a=>a.name==='content')?.value;
+    // The content-language pragma (<meta http-equiv="content-language">, in head or body): the document's language where
+    // <html> has no lang. Measured in Chromium (it puts text-autospace in its Chinese mode): the last one wins; a value
+    // that is not one language tag (a list, spaces) is not modeled, so the language is taken as not known.
+    const pragmas=[]; (function find(n){ if(n.tagName==='meta' && n.attrs.some(a=>a.name==='http-equiv' && a.value.trim().toLowerCase()==='content-language')) { const c=n.attrs.find(a=>a.name==='content'); if(c) pragmas.push(c.value); } for(const c of n.childNodes ?? []) find(c); })(documentNode);
+    var pragmaLang=!pragmas.length ? undefined : pragmas.every(v=>/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(v)) ? pragmas.at(-1) : '<dynamic>';
     documentNode.childNodes=documentNode.childNodes.filter(n=>n.tagName!=='head');
   }
   const fragment=asHtml ? documentNode : asBody ? documentNode.childNodes.find(n=>n.tagName==='body') : parseFragment(html,{sourceCodeLocationInfo:true,onParseError:error=>unknown(`HTML parse recovery: ${error.code}`)},tags);
@@ -318,5 +323,6 @@ export function htmlBoxTree(html) {
   const tree=convert(roots[0]);
   if(shadow.scopes) { tree.treeScopes=shadow.scopes; if(shadow.sheets.length) tree.shadowSheets=shadow.sheets; }
   if(asHtml && metaViewport!==undefined) tree.metaViewport=metaViewport;
+  if(asHtml && pragmaLang!==undefined && tree.lang===undefined) tree.pragmaLang=pragmaLang;
   return {tree,diagnostics};
 }
