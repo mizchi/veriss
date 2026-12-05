@@ -695,9 +695,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       catch(error) {error.box ??= box;throw error;}
       // A declaration the analysis does not model applies to this box: what is laid out from this style is Unknown. The
       // style checks (readingStyles: the style stage's walk) still read the rest.
-      // A rule that only hides the box in a state not laid out (F49) is waived on an absolutely positioned or fixed box:
-      // hiding it moves no other box.
-      if (style.$unmodeled?.length && ['absolute', 'fixed'].includes(style.position)) { style.$unmodeled = style.$unmodeled.filter(u => !u.outOfFlowHide); if (!style.$unmodeled.length) delete style.$unmodeled; }
+      // A rule that only hides the box in a state not laid out (F49) is waived on an absolutely positioned or fixed box
+      // that is rendered in the laid-out state: hiding it moves no other box. A box hidden here and shown in the other
+      // state (a clear button shown once the user types) is never laid out shown: kept Unknown.
+      if (style.$unmodeled?.length && ['absolute', 'fixed'].includes(style.position) && style.display !== 'none') { style.$unmodeled = style.$unmodeled.filter(u => !u.outOfFlowHide); if (!style.$unmodeled.length) delete style.$unmodeled; }
       if (style.$unmodeled?.length && !readingStyles) { const u = style.$unmodeled[0]; throw Object.assign(new Error(u.message), { code: u.code, css: { file: u.file, line: u.line }, box }); }
       // A dynamic value wins here: what is laid out depends on a value nobody declared (an error, not an Unknown: the
       // author is asked to declare its values).

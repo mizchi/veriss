@@ -310,8 +310,8 @@
   (3 つのブラウザーで測った)。属性のない欄では当たらない(浮く label の作り方で placeholder=" " を忘れる)ので報告する。
   入力すると外れるので、配置を変える規則は Unknown。値が分からないとき(動的な value、空白だけの textarea)も Unknown。
   Unknown にするのはその規則が当たりうる box だけで、ページ全体ではない。`display: none` で隠すだけの規則(入力したら消える
-  キーボードのヒント)は、絶対配置・fixed の box では他の box を動かさないので Unknown にしない(初期状態の当たり方は cascade で
-  そのまま読む)。`.field:focus ~ .hint` のように操作の状態(hover・focus・active)が結合子の前にある隠すだけの規則も同じ。
+  キーボードのヒント)は、絶対配置・fixed の box で、初期状態で表示されているものに限り、他の box を動かさないので Unknown に
+  しない(初期状態の当たり方は cascade でそのまま読む)。初期状態で隠れ、入力後に現れる box(クリアボタン)は Unknown。`.field:focus ~ .hint` のように操作の状態(hover・focus・active)が結合子の前にある隠すだけの規則も同じ。
 - [x] **F50. `:required`・`:optional` を読む・フォームの欄でない要素**(`W_CSS_STATE_UNREACHABLE`、以前は Unknown): :required は
   required 属性のある select・textarea・input(required を取る型。readonly・disabled でも)に、:optional はそれ以外の
   input・select・textarea に当たる(3 つのブラウザーで測った)。label や div、required を無視する型(range・color・hidden・
