@@ -38,12 +38,23 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
 - **Lint recommended set (#109, #114).** `W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE` and `W_CSS_STYLE_ATTRIBUTE_DROPPED`
   join the adapter-core recommended rules, so `veriss-svelte` / `veriss-react` / `veriss-linaria` / `veriss-vue` may
   report new warnings on unchanged code.
+- **Images that declare no size are errors.** `E_LAYOUT_IMAGE_SIZE_UNDECLARED` makes a page with such an image
+  `violated` (it used to be `unknown` with `U_LAYOUT_IMAGE` when the file's size was not passed, or `verified` when the
+  image sat alone in a fixed box). Declare the size (`width`/`height` attributes, or a definite width and an
+  `aspect-ratio`). `E_LAYOUT_IMAGE_UNRESERVED` also makes a report `violated` while other parts are Unknown.
 - **Style attributes (#114).** A `style` attribute is parsed as the browser parses it. Braces, nested rules and
   at-rules inside it no longer leak into the cascade, so a page that relied on that (by accident) lays out
   differently.
 
 ### Added
 
+- `E_LAYOUT_IMAGE_SIZE_UNDECLARED` (error): an `img` (one in a `picture` too) or `video` that is rendered and declares
+  neither both a width and a height nor one of them and an `aspect-ratio` (CSS, or the `width`/`height` attributes,
+  which also give `aspect-ratio: auto w / h`). A declaration rule: it holds without the `images` option. An image
+  that `E_LAYOUT_IMAGE_UNRESERVED` reports (known file, its load moves the layout) is not reported twice. It makes the
+  page `violated` even where the layout under the image is Unknown (the `U_LAYOUT_IMAGE` diagnostic stays); read the
+  Unknown diagnostics, not the status, to know whether the geometry was decided. Added to the adapter-core
+  recommended rules.
 - `veriss/diff` and the `veriss diff <comparison.json>` CLI: the width intervals where a CSS change changes the layout
   of selected boxes, with reproducible witness widths and a check of candidate fixes (#98).
 - `veriss/skeleton`, `veriss/skeleton/compact` and `applySkeleton` / `replace` in `veriss/runtime`: a

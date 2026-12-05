@@ -37,7 +37,8 @@ test('unsupported CSS and HTML effects remain Unknown instead of being ignored',
   // An image without explicit CSS sizes has an intrinsic size the model does not compute. (Its width/height
   // attributes are modeled as presentational hints: img width="10" is checked, see the aspect-ratio tests.)
   for(const html of ['<main style="width:1em"></main>','<main hidden="until-found"></main>','<main class="row"><img class="cell" src="x" alt=""></main>']) {
-    assert.equal(analyzeHTML(html,options).status,'unknown',html);
+    // (The img is also E_LAYOUT_IMAGE_SIZE_UNDECLARED, which makes that page violated: its layout stays Unknown.)
+    assert.ok(analyzeHTML(html,options).diagnostics.some(d=>d.severity==='unknown'),html);
   }
 });
 

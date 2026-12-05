@@ -66,6 +66,19 @@
   "css": ".page{display:grid;grid-template-columns:minmax(0,1fr)}.hero{display:block;width:100%;height:auto;background:#ddd}.after{height:40px;background:#eee}"
  },
  {
+  "id": "image-size-undeclared",
+  "title": "An image that declares a width but no height or aspect-ratio",
+  "code": "E_LAYOUT_IMAGE_SIZE_UNDECLARED",
+  "width": 320,
+  "height": 480,
+  "message": ".hero declares a width but no height and no aspect-ratio, so its box is not reserved before its file loads and what follows it moves when it does. Add width and height attributes (the file's size: with a CSS width and height: auto they still give the ratio), or a definite width and an aspect-ratio",
+  "shots": [
+   "image-size-undeclared-violation.png"
+  ],
+  "html": "<main class=\"page\"><img class=\"hero\" src=\"/wide.png\" alt=\"\"><p class=\"after\">The text below the image</p></main>",
+  "css": ".page{display:grid;grid-template-columns:minmax(0,1fr)}.hero{display:block;width:100%;background:#ddd}.after{height:40px;background:#eee}"
+ },
+ {
   "id": "hover-shift",
   "title": "A :hover rule that grows a card and pushes the content below",
   "code": "E_LAYOUT_HOVER_SHIFT",

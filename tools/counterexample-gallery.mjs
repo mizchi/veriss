@@ -50,6 +50,8 @@ const cases = [
   // --- CLS ---
   {id: 'image-ratio', title: 'An image whose reserved ratio differs from its file', code: 'E_LAYOUT_IMAGE_RATIO', state: 'load', options: {images},
     html: '<main class="page"><img class="hero" src="/wide.png" width="400" height="400" alt=""><p class="after">The text below the image</p></main>', css: '.page{display:grid;grid-template-columns:minmax(0,1fr)}.hero{display:block;width:100%;height:auto;background:#ddd}.after{height:40px;background:#eee}'},
+  {id: 'image-size-undeclared', title: 'An image that declares a width but no height or aspect-ratio', code: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED',
+    html: '<main class="page"><img class="hero" src="/wide.png" alt=""><p class="after">The text below the image</p></main>', css: '.page{display:grid;grid-template-columns:minmax(0,1fr)}.hero{display:block;width:100%;background:#ddd}.after{height:40px;background:#eee}'},
   {id: 'hover-shift', title: 'A :hover rule that grows a card and pushes the content below', code: 'E_LAYOUT_HOVER_SHIFT', state: 'hover', hover: '.card',
     html: '<main class="page"><div class="card"></div><div class="below"></div></main>', css: '.page{display:grid;grid-template-columns:minmax(0,1fr);row-gap:8px}.card{height:100px;background:#9cf}.card:hover{height:150px}.below{height:60px;background:#fc9}'},
   {id: 'animation-shift', title: 'A margin animation that moves the page every frame', code: 'E_LAYOUT_ANIMATION_SHIFT', state: 'animation', animated: '.banner',

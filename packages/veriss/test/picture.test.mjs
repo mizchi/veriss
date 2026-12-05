@@ -46,7 +46,9 @@ test('video: width/height attributes and aspect-ratio reserve its box like an im
   // Its natural size, when known (from the file's metadata at build time), is checked like an image's.
   assert.equal(video('width="1600" height="900"', {images: {'/clip.mp4': {width: 640, height: 480}}}).diagnostics[0].code, 'E_LAYOUT_IMAGE_RATIO');
   // No reservation: the natural size arrives with the metadata, so the height is not decided.
-  assert.equal(video('').status, 'unknown');
+  const unreserved = video('');
+  assert.ok(unreserved.diagnostics.some(d => d.severity === 'unknown'));
+  assert.equal(unreserved.status, 'violated'); // E_LAYOUT_IMAGE_SIZE_UNDECLARED
 });
 
 test('a sizes width below the layout width is a W_LAYOUT_SIZES_SMALL warning in those regions', () => {

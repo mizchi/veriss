@@ -102,6 +102,26 @@ html{overflow-y:scroll}body{padding:0}.page{display:grid;grid-template-columns:m
 
 </details>
 
+## An image that declares a width but no height or aspect-ratio
+
+`E_LAYOUT_IMAGE_SIZE_UNDECLARED` — viewport 320 × 480px
+
+> .hero declares a width but no height and no aspect-ratio, so its box is not reserved before its file loads and what follows it moves when it does. Add width and height attributes (the file's size: with a CSS width and height: auto they still give the ratio), or a definite width and an aspect-ratio
+
+![image-size-undeclared](image-size-undeclared-violation.png)
+
+<details><summary>HTML / CSS</summary>
+
+```html
+<main class="page"><img class="hero" src="/wide.png" alt=""><p class="after">The text below the image</p></main>
+```
+
+```css
+.page{display:grid;grid-template-columns:minmax(0,1fr)}.hero{display:block;width:100%;background:#ddd}.after{height:40px;background:#eee}
+```
+
+</details>
+
 ## A :hover rule that grows a card and pushes the content below
 
 `E_LAYOUT_HOVER_SHIFT` — viewport 320 × 480px

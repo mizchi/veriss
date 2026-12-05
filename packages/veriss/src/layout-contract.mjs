@@ -65,7 +65,7 @@ export function createLayoutIR(report,options={}) {
     checks:cases.length ? report.checks : [],errors:cases.length ? report.diagnostics.filter(d=>d.severity==='error' && !d.witness) : [],
     elements:cases.length ? report.elements ?? [] : [],
     bindings:cases.length ? report.layoutBindings ?? [] : [],
-    complete:report.status!=='unknown' && report.structure?.complete!==false && !diagnostics.length,diagnostics,assumptions:report.assumptions});
+    complete:!report.diagnostics.some(d=>d.severity==='unknown') && report.structure?.complete!==false && !diagnostics.length,diagnostics,assumptions:report.assumptions});
 }
 
 function validateContract(contract) {

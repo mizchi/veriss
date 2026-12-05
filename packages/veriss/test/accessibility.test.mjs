@@ -758,8 +758,11 @@ test('frame-title, video-caption and autoplay-audio', () => {
   assert.equal(find(run(video({}, [{tag: 'track', classes: ['k'], trackKind: 'captions'}]), mediaCSS('')), 'E_A11Y_VIDEO_CAPTION').length, 0);
   assert.ok(run(video({autoplay: true}, [{tag: 'track', classes: ['k'], trackKind: 'captions'}]), mediaCSS('')).accessibility.warnings.some(w => w.code === 'W_A11Y_AUTOPLAY_AUDIO'));
   assert.equal(run(video({autoplay: true, muted: true}, [{tag: 'track', classes: ['k'], trackKind: 'captions'}]), mediaCSS('')).accessibility.warnings.filter(w => w.code === 'W_A11Y_AUTOPLAY_AUDIO').length, 0);
-  // Sizes stay explicit: a video without them is Unknown.
-  assert.equal(run(video(), pageCSS('.v { display: block; }')).status, 'unknown');
+  // Sizes stay explicit: a video without them is Unknown, and its missing declaration is a violation.
+  const unsized = run(video(), pageCSS('.v { display: block; }'));
+  assert.ok(unsized.diagnostics.some(d => d.severity === 'unknown'));
+  assert.ok(unsized.diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_SIZE_UNDECLARED'));
+  assert.equal(unsized.status, 'violated');
 });
 
 test('text-spacing: letter 0.12em and word 0.16em spacing widen clipped single-line text', () => {
@@ -1757,8 +1760,11 @@ test('image layout shifts: an unreserved image, and a reserved ratio that differ
   // Reserved with the file's ratio: nothing. A different ratio: its height changes on load.
   assert.deepEqual(codes({width: 1200, height: 600}).filter(c => c.startsWith('E_LAYOUT_IMAGE')), []);
   assert.deepEqual(codes({width: 400, height: 300}).filter(c => c.startsWith('E_LAYOUT_IMAGE')), ['E_LAYOUT_IMAGE_RATIO']);
-  // Without the file's size an unreserved image is Unknown.
-  assert.equal(run(tree({}), css).status, 'unknown');
+  // Without the file's size an unreserved image's layout is Unknown, and its missing declaration a violation.
+  const unknownFile = run(tree({}), css);
+  assert.ok(unknownFile.diagnostics.some(d => d.severity === 'unknown'));
+  assert.deepEqual(unknownFile.diagnostics.filter(d => d.severity === 'error').map(d => d.code), ['E_LAYOUT_IMAGE_SIZE_UNDECLARED']);
+  assert.equal(unknownFile.status, 'violated');
 });
 
 test('image layout shifts: an unreserved image alone in a box of fixed size moves nothing when it loads', async () => {
@@ -1769,7 +1775,7 @@ test('image layout shifts: an unreserved image alone in a box of fixed size move
   const report = (inner, css = '') => analyzeHTML(`<html lang="en"><body><main><div class="v">${inner}</div><div class="t"></div></main></body></html>`,
     {name: 'P', css: `*{margin:0;padding:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.v{overflow:hidden;width:300px;height:170px}.v img{display:block}.t,.in{height:20px}${css}`,
       viewport: {min: 880, max: 880, height: {min: 800, max: 800}}, images: {'/v/poster.png': {width: 640, height: 360}}});
-  const shifts = (inner, css) => { const r = report(inner, css); return r.status === 'unknown' ? 'unknown' : r.diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED'); };
+  const shifts = (inner, css) => { const r = report(inner, css); return r.diagnostics.some(d => d.severity === 'unknown') ? 'unknown' : r.diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED'); };
   const img = '<img src="/v/poster.png" alt="">';
   assert.equal(shifts(img), false);
   assert.equal(shifts(img, '.v{overflow:visible}'), false);

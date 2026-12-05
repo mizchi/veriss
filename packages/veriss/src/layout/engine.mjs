@@ -15,6 +15,7 @@ import { styleDeclarations } from './style-attribute.mjs';
 import { droppedOf, droppedPairs, droppedValue } from './dropped.mjs';
 import { createCssMistakes } from '../rules/css-mistakes.mjs';
 import { createInertDeclarations } from '../rules/inert-declarations.mjs';
+import { undeclaredImageSize } from '../rules/image-size-declared.mjs';
 import { restructuredDetail, structureWarnings } from '../rules/html-structure.mjs';
 // User-action and other dynamic pseudo-classes: removed from a selector to ask whether it could match in some state (F83).
 const dynamicStates = /:(?:hover|focus-visible|focus-within|focus|active|target-within|target|checked|indeterminate|visited|link|any-link|open|closed|popover-open|modal|playing|paused|user-invalid|user-valid|invalid|valid|placeholder-shown|autofill|-webkit-autofill|enabled|disabled|read-only|read-write|required|optional|default|in-range|out-of-range|empty|state\([^)]*\))(?![\w-])/gi;
@@ -231,6 +232,13 @@ function length(value, parent, style) {
   const pieces = lengthPieces(value, parent, null, style);
   return pieces[0].value;
 }
+
+// A report's status: Unknown where anything is Unknown, except that a decided violation of a declaration rule (an
+// image whose size is not declared, which holds whatever the layout around it is) makes it violated with its Unknowns
+// kept. So whether the geometry is complete is read from the Unknown diagnostics (hasUnknown), not from the status.
+const DECLARATION_VIOLATIONS = new Set(['E_LAYOUT_IMAGE_SIZE_UNDECLARED', 'E_LAYOUT_IMAGE_UNRESERVED']);
+export const hasUnknown = diagnostics => diagnostics.some(d => d.severity === 'unknown');
+export const reportStatus = diagnostics => diagnostics.some(d => d.severity === 'error' && DECLARATION_VIOLATIONS.has(d.code)) ? 'violated' : hasUnknown(diagnostics) ? 'unknown' : diagnostics.length ? 'violated' : 'verified';
 
 // `preferences` (internal) names non-default user preferences, e.g. 'prefers-color-scheme:dark'.
 export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSheets=[], inputDiagnostics=[], preferences=[]) {
@@ -595,6 +603,20 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // single1x: the file is the img's src alone (no srcset or picture source). A density descriptor scales the natural
   // size (a 120×30 file as the 2x candidate is 60×15 CSS px, measured), and several candidates leave the loaded one open,
   // so the natural width is used only then; the width from a height and the ratio does not depend on the density.
+  // A percentage height of an in-flow box behaves as auto when its containing block's height depends on its content
+  // (CSS 2 §10.5; measured: an img with height: 100% in an auto-height block is its natural height in Chromium, Firefox
+  // and WebKit): the containing block (the nearest ancestor that is not inline or display: contents, a picture is
+  // skipped) has an auto height, is not a grid container (a grid area is definite) and is not itself stretched as a
+  // grid or flex item, or positioned. Other cases are taken as definite.
+  function percentHeightAuto(style, ancestors) {
+    if (['absolute', 'fixed'].includes(style.position) || style.$fixed) return false;
+    let i = ancestors.length - 1;
+    while (i >= 0 && ['inline', 'contents'].includes(String(ancestors[i].style?.display))) i--;
+    const cb = ancestors[i]?.style, outer = ancestors[i - 1]?.style;
+    if (!cb) return false;
+    return String(cb['block-size']) === 'auto' && !(['grid', 'inline-grid'].includes(cb.display) && !cb.$blockFlow) && !['absolute', 'fixed'].includes(cb.position) && !cb.$fixed
+      && !(['flex', 'inline-flex', 'grid', 'inline-grid'].includes(outer?.display) && !outer?.$blockFlow);
+  }
   function imageWidthFromRatio(style, natural, parentStyle, single1x) {
     // Only in block flow: a stretched flex or grid item (column flex, justify-items: stretch) fills its area instead
     // (measured: 300px in a 300px column flex container in all three).
@@ -919,6 +941,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           if (vb && !['grid', 'inline-grid'].includes(parentDisplay)) throw Object.assign(new Error(`${box.label}: an unsized svg with a viewBox fills its container; outside a grid area that is not modeled`), { code: 'U_LAYOUT_ELEMENT', box });
           style = { ...(vb ? { ...style, 'inline-size': '100%', 'aspect-ratio': ratio } : { ...style, 'inline-size': '300px', 'block-size': '150px', $svgDefaultWidth: true }), $svgUnsized: vb ? 'fills' : 'default' };
         }
+      }
+      // E_LAYOUT_IMAGE_SIZE_UNDECLARED (rules/image-size-declared.mjs): judged on the author's declarations and the
+      // attributes in effect, before the attributes and the file's size are applied below; reported by the style walk.
+      if (['img', 'video'].includes(box.tag) && !box.pseudo) {
+        const missing = undeclaredImageSize(style, imageFacts ?? box.imageSize, String(style['block-size']).includes('%') && percentHeightAuto(style, ancestors));
+        if (missing) style = { ...style, $imageUndeclared: missing };
       }
       if (['img', 'video'].includes(box.tag) && imageFacts && !box.pseudo) {
         const { width: w, height: hgt } = imageFacts;
@@ -5010,6 +5038,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // facts and its ancestors' chain, for the rules that need no geometry (rules/contrast.mjs) where the layout is Unknown.
     const chainOf = (environment, ancestors, next, style) => [...environment.paint, ...ancestors.map((a, i) => captionBackdrop(a, ancestors[i + 1]?.box ?? next, paintFacts(a.style))), paintFacts(style)];
     const keepRow = (box, region, environment, ancestors, style, shown) => { if (shown && options.accessibility && box.popover !== true && !ancestors.some(a => a.style['content-visibility'] === 'hidden')) styleRows.push({ box, path: box.path, region, paint: paintFacts(style), chain: chainOf(environment, ancestors, box, style) }); };
+    // E_LAYOUT_IMAGE_SIZE_UNDECLARED (rules/image-size-declared.mjs), on every rendered state of an img or video. A box
+    // that E_LAYOUT_IMAGE_UNRESERVED already reports (its file is known and its load moves the layout) is not reported
+    // twice: that finding is the same missing declaration, with the file's size to declare.
+    const imageSizeUndeclared = (box, style, region) => {
+      const missing = style.$imageUndeclared;
+      if (!missing || box.pseudo || diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED' && d.path === box.path)) return;
+      const what = missing.length === 2 ? 'no width or height' : `a ${missing[0] === 'width' ? 'height' : 'width'} but no ${missing[0]} and no aspect-ratio`;
+      findings.push({ code: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', severity: 'error', box: box.label, path: box.path, source: box.source, missing,
+        message: `${box.label} declares ${what}, so its box is not reserved before its ${box.tag === 'video' ? 'video' : 'file'} loads and what follows it moves when it does. Add width and height attributes (the file's size: with a CSS width and height: auto they still give the ratio), or a definite width${missing.length === 2 ? ' (or height)' : ''} and an aspect-ratio`,
+        ...ranges(region), signature: JSON.stringify([box.path, 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', missing]) });
+    };
     const styleChecks = (box, region, ancestors, inherited, environment, shown = true) => {
       // An open dialog's style is not computed (the UA places it); its declarations still tell a margin reset (F129).
       let states; try { states = styles(box, region, ancestors, inherited, false); } catch (error) { if (box.tag === 'dialog' && error?.$sources) try { dialogMarginReset(box, { $sources: error.$sources }); } catch { /* best effort */ } return; }
@@ -5020,6 +5059,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           for (const c of styles(pbox, state.region, ancestors, state.style, false, false, new Set([`::${kind}`]))) pseudoWithoutContent(pbox, c.style);
         } catch { /* the rest still runs */ }
         if (state.style.display === 'none') continue;
+        if (shown) imageSizeUndeclared(box, state.style, state.region);
         keepRow(box, state.region, environment, ancestors, state.style, shown);
         // A closed details shows its summary only (open 'dynamic' is not known to show the rest).
         for (const child of box.children ?? []) styleChecks(child, state.region, [...ancestors, { box, style: state.style, names: [] }], state.style, environment, shown && !(box.tag === 'details' && box.detailsOpen !== true && child.tag !== 'summary'));
@@ -5028,6 +5068,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           let inlineStates; try { inlineStates = styles(child, at, chain, parentStyle, false, false); } catch { return; }
           for (const c of inlineStates) {
             if (c.style.display === 'none') continue;
+            if (shown) imageSizeUndeclared(child, c.style, c.region);
             keepRow(child, c.region, environment, chain, c.style, shown);
             try { inlineStateTransforms(child, c.style); } catch { /* the rest still runs */ }
             try { inlineTextAlignment(child, c.style); } catch { /* the rest still runs */ }
@@ -5199,7 +5240,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       for (const entry of all.filter(entry => focusableBox(entry.box) && reached(entry))) {
         const focused = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], [`focus-at:${entry.box.path}`]);
         for (let i = diagnostics.length - 1; i >= 0; i--) if (diagnostics[i].path === entry.box.path && geometricFocus.has(diagnostics[i].code)) diagnostics.splice(i, 1);
-        if (focused.status === 'unknown') { diagnostics.push({ code: 'U_A11Y_FOCUS_LAYOUT', severity: 'unknown', message: `${entry.box.label}: its focused layout is not decided (${focused.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: entry.box.label, path: entry.box.path, rule: 'focus-obscured' }); continue; }
+        if (hasUnknown(focused.diagnostics)) { diagnostics.push({ code: 'U_A11Y_FOCUS_LAYOUT', severity: 'unknown', message: `${entry.box.label}: its focused layout is not decided (${focused.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: entry.box.label, path: entry.box.path, rule: 'focus-obscured' }); continue; }
         for (const d of focused.diagnostics.filter(d => d.path === entry.box.path && geometricFocus.has(d.code))) diagnostics.push({ ...d, message: `${d.message} (in its focused layout)`, focusedLayout: true });
         // Boxes the focused layout moves (a :focus border or padding that changes size): Layout Instability excuses
         // shifts right after a key press, but the content still jumps under the keyboard user. Compared like hover.
@@ -5282,7 +5323,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // Rows correspond by path and condition polygon (its vertices; constraints may repeat redundant bounds).
     const key = row => JSON.stringify([row.path, row.range, row.heightRange, row.region?.vertices]);
     const byKey = new Map();
-    if (plain.status !== 'unknown') for (const row of plain.sizes) byKey.set(key(row), byKey.has(key(row)) ? null : row);
+    if (!hasUnknown(plain.diagnostics)) for (const row of plain.sizes) byKey.set(key(row), byKey.has(key(row)) ? null : row);
     for (const row of sizes) { const match = byKey.get(key(row)); row.layoutRect = match?.rect ?? null; }
   }
   // Layout shifts from :hover rules that change layout: each box such a rule matches is hovered in a re-layout, and
@@ -5301,7 +5342,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // A dynamic value that wins only while hovered: the hovered layout depends on a value nobody declared.
       for (const d of hover.diagnostics.filter(d => d.code === 'E_LAYOUT_DYNAMIC_VALUE'))
         if (!diagnostics.some(x => x.code === d.code && x.path === d.path && (x.message === d.message || x.message === `${d.message} (in its hovered layout)`))) diagnostics.push({ ...d, message: `${d.message} (in its hovered layout)`, hoveredLayout: true });
-      if (hover.status === 'unknown') { diagnostics.push({ code: 'U_LAYOUT_HOVER_SHIFT', severity: 'unknown', message: `${target.label}: its hovered layout is not decided (${hover.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: target.label, path: target.path }); continue; }
+      if (hasUnknown(hover.diagnostics)) { diagnostics.push({ code: 'U_LAYOUT_HOVER_SHIFT', severity: 'unknown', message: `${target.label}: its hovered layout is not decided (${hover.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: target.label, path: target.path }); continue; }
       // Each base row against each hovered row of the same box, on the intersection of their condition regions.
       const undecided = [...sizes, ...hover.sizes].find(row => !rect(row) || !row.$shown?.region);
       if (undecided) { diagnostics.push({ code: 'U_LAYOUT_HOVER_SHIFT', severity: 'unknown', message: `${target.label}: the hovered layout of ${undecided.box} cannot be compared (it has no layout rectangle)`, box: target.label, path: target.path }); continue; }
@@ -5330,7 +5371,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     for (const target of targets.slice(0, 64)) for (const press of [[`hover-at:${target.path}`, `active-at:${target.path}`], [`active-at:${target.path}`]]) {
       const active = analyzeBoxTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], press);
       const how = press.length === 2 ? 'with a pointer' : 'with a key';
-      if (active.status === 'unknown') { diagnostics.push({ code: 'U_LAYOUT_ACTIVE', severity: 'unknown', box: target.label, path: target.path, pressed: target.label, message: `${target.label}: its pressed layout (:active, ${how}) is not decided (${active.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})` }); break; }
+      if (hasUnknown(active.diagnostics)) { diagnostics.push({ code: 'U_LAYOUT_ACTIVE', severity: 'unknown', box: target.label, path: target.path, pressed: target.label, message: `${target.label}: its pressed layout (:active, ${how}) is not decided (${active.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})` }); break; }
       for (const d of active.diagnostics.filter(d => d.severity === 'error')) {
         const id = `${d.code}|${d.path}|${d.message}`;
         if (seen.has(id)) continue;
@@ -5406,7 +5447,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         for (const d of moved.diagnostics.filter(d => d.code === 'E_LAYOUT_DYNAMIC_VALUE'))
           if (!diagnostics.some(x => x.code === d.code && x.path === d.path && (x.message === d.message || x.message === `${d.message} (at keyframe ${label})`))) diagnostics.push({ ...d, message: `${d.message} (at keyframe ${label})`, animationFrame: { animation: entry.name, offset: frame.offset } });
         const blocker = moved.diagnostics.find(blocksGeometry);
-        if (blocker || (moved.status === 'unknown' && !moved.sizes?.length)) {
+        if (blocker || (hasUnknown(moved.diagnostics) && !moved.sizes?.length)) {
           complete = false;
           diagnostics.push({ code: 'U_LAYOUT_ANIMATION_SHIFT', severity: 'unknown', message: `${entry.box.label}: the layout at keyframe ${label} is not decided (${blocker?.message ?? 'no boxes'})`, box: entry.box.label, path: entry.box.path });
           continue;
@@ -5680,7 +5721,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         else list.forEach(slide => { slide.classes = slide.classes.filter(c => c !== marker.name); if (slide.path === target.path) slide.classes.push(marker.name); });
         variants.push({ target, report: analyzeBoxTree(copy, { ...options, $slideVariant: true }, scrollbarProfile, budget, inlineSheets, [], preferences) });
       }
-      const failed = variants.find(v => v.report.status === 'unknown');
+      const failed = variants.find(v => hasUnknown(v.report.diagnostics));
       if (failed) { fail(`its layout with ${failed.target.label} shown is not decided (${failed.report.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`); continue; }
       const first = variants[0];
       for (const variant of variants.slice(1)) {
@@ -5721,7 +5762,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         message: `@container ${condition.params} never matches: ${why}, so its rules never apply${targets.length ? '' : ` (give an ancestor container-type: inline-size${condition.name ? ` and container-name: ${condition.name}` : ''})`}` });
     }
   }
-  const status = diagnostics.some(d => d.severity === 'unknown') ? 'unknown' : diagnostics.length ? 'violated' : 'verified';
+  const status = reportStatus(diagnostics);
   return { version: 1, ok: status === 'verified', status, component,
     scope: { axis: block ? 'both' : 'inline', viewport: { ...projection(initial, 'x'), ...(block ? { height: options.viewport.height ? projection(initial, 'y') : null } : {}) }, hostInset: options.hostInset ?? 0, ...(block ? { hostBlockInset: options.hostBlockInset ?? 0 } : {}), closedCSS: true, browserRounding: false, blockSizing: block },
     assumptions: ['The supplied CSS is the complete author cascade and the selected root has no external query-container ancestors; host provides the declared containing sizes without unmodeled scrollbar gutters.',

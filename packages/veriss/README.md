@@ -81,6 +81,10 @@ An `img`'s `width`/`height` attributes reserve a ratio only until its file loads
 depends on that ratio (`height: auto`, or a width taken from its height) and whose file is not in `images`
 is `unknown` (`U_LAYOUT_IMAGE`). `trustImageAttributes: true` takes the attributes as the file's size
 instead: the layout before the files load is checked, and the report's `assumptions` say so.
+Whatever `images` says, a rendered `img` or `video` that declares neither both a width and a height nor one of them
+and an `aspect-ratio` (CSS, or its `width`/`height` attributes) is the error `E_LAYOUT_IMAGE_SIZE_UNDECLARED`. That
+makes the report `violated` even where the layout below the image stays Unknown: read the `unknown` diagnostics, not
+the status, to know whether the geometry was decided.
 
 ## Supply a box tree from another tool
 
