@@ -37,7 +37,11 @@ test('a percentage max-width, or an automatic minimum that would shrink, stays U
   const known = run('.m{width:100%;max-width:300px}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
   assert.equal(known.status, 'verified', JSON.stringify(unknown(known)));
   assert.deepEqual(widths(known, '.m'), ['0w+300', '1w+-60']);
-  const r = run('.m{width:100%;max-width:300px}.x{width:50%}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
+  // (A percentage-width child counts as auto in its min-content width: an empty one is 0 too.)
+  const cyclic = run('.m{width:100%;max-width:300px}.x{width:50%}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
+  assert.equal(cyclic.status, 'verified', JSON.stringify(unknown(cyclic)));
+  assert.deepEqual(widths(cyclic, '.m'), ['0w+300', '1w+-60']);
+  const r = run('.m{width:100%;max-width:300px}.x{width:50%;min-width:10%}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
   assert.equal(r.status, 'unknown');
   assert.ok(unknown(r).some(m => /automatic minimum depends on its content would shrink/.test(m)), JSON.stringify(unknown(r)));
 });
