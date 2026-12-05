@@ -174,6 +174,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 | コード | 検出すること | 判定 |
 |---|---|---|
 | `E_SVG_BOUNDS` / `U_SVG_BOUNDS` | インラインSVGの塗り・線が指定矩形を越える。省略時は各viewBox | 一部（HTMLの `inlineSVG` オプション。複雑な描画はUnknown） |
+| `E_LAYOUT_IMAGE_SIZE_UNDECLARED` | 大きさを宣言していない画像(`img`、`picture` の `img`、`video`)。幅と高さの両方、またはどちらか一方と `aspect-ratio` を宣言していれば適合。ファイルの大きさによらない宣言のルール | 検査可(`images` は不要) |
 | `E_LAYOUT_IMAGE_UNRESERVED` / `E_LAYOUT_IMAGE_RATIO` | 幅・高さ(か aspect-ratio)のない画像(大きさが中身によらない箱のただ一つの中身は、読み込んでも何も動かないので除く)、ファイルと違う縦横比 | 検査可(ファイルの大きさは `images` で渡す) |
 | `W_LAYOUT_IMAGE_DISTORTED` / `W_LAYOUT_IMAGE_UPSCALED` / `W_LAYOUT_MEDIA_NO_MAX` | 引き伸ばされる画像・canvas(F71)、ファイルより大きく描く画像、`max-width` のない画像 | 検査可 |
 | `W_LAYOUT_SIZES_MISSING` / `W_LAYOUT_SIZES_SMALL` / `W_LAYOUT_SOURCE_SHADOWED` | `sizes` のない srcset、実際の幅より小さい `sizes`、順番で負ける `<source>` | 一部(動的な srcset・media は Unknown) |
@@ -184,6 +185,21 @@ css-lint は `--images <file.json>`)で渡す。`images` にないファイル�
 その比で大きさが決まる img(`height: auto`、高さから決まる幅)は既定で `U_LAYOUT_IMAGE`(#55)。属性をファイルの大きさとみなすときは
 `trustImageAttributes: true`(css-lint は `--trust-image-attributes`)。読み込み前の配置を検査し、仮定として `assumptions` に書く。
 幅記述子のある `srcset` と動的な `src` は読み込むファイルが決まらないので、`trustImageAttributes` だけが効く。
+
+`E_LAYOUT_IMAGE_SIZE_UNDECLARED` の規則(`rules/image-size-declared.mjs`): 描画される `img`(`picture` の中も)と `video` は、
+ファイルを読み込む前に大きさを宣言する。適合するのは (a) 幅と高さの両方を宣言する、(b) 片方の軸を確定した長さで宣言し、比も宣言する、のどちらか。
+
+- 確定した長さ: `auto`、内容で決まるキーワード(`fit-content`・`min-content`・`max-content`・`stretch`)、全称キーワード以外の値。px・%・vw/vh・rem/em・`calc()` など、`var()` は代入した後の値で読む(`!important` と `style` 属性も cascade どおり)。
+- 割合(幅も高さも)は、包含ブロックの大きさが読み込み前に決まると示せるときだけ宣言になる。中身で大きさが決まる包含ブロックに対する割合は循環し、auto と同じになる(3 ブラウザーで計測: `width: 100%; aspect-ratio: 16/9` の img は inline-block・float・auto の grid 列・縮む flex item の中で、読み込み前 0×0、読み込み後 800×450)。決まるとみなすのは、固定の長さ、確定した親に対する割合、位置指定(fixed、両側の inset がある absolute)、伸ばされる grid の item で列・行が固定か確定した grid の fr / % のもの(auto の列はすべての列が auto で `justify-content` が normal / stretch のときだけ)、伸ばされる flex item(行方向の高さ、列方向の幅)、行方向の flex item で確定した `flex-basis` のもの(`flex: 1`、`flex: 0 0 200px`、`flex-basis: 50%`。`flex-grow` によらない。割合の幅の img は min-content に寄与しない)、幅の確定した `table-layout: fixed` の表のセル、確定した幅と `aspect-ratio` で決まる高さ、block flow の幅。`flex: auto` と `flex-basis: content`(基準が中身)、自動配置の表のセル、`button` の中身は宣言にならない(3 ブラウザーで計測)。安定するのに違反とする既知の場合(保守的な判定): 高さの確定した列方向の flex 容器の中で `flex: 1` の item に対する割合の高さ、inline-block の中の幅の確定した `table-layout: fixed` の表。高さが auto の block、auto や中身で決まる grid の行、`height: fit-content`、高さ auto の親に対する `height: 50%` は宣言にならない。
+- 実行時に決まる値(adapter の動的な属性、動的な CSS の値、要素の動的な `style`)でしか大きさを宣言していない画像は、違反とも適合とも決めない: `U_LAYOUT_IMAGE`(`declaration: true`)の Unknown になる。adapter は、実行時に決まる `width` / `height` / `style` を予約属性 `data-veriss-dynamic="width height style"` で示す(`data-veriss-omitted` と同じく veriss 用の印。HTML に手で書けば同じ意味になる。値のない `data-veriss-dynamic` は3つすべて)。HTML に書いた `width="dynamic"` は、ブラウザーと同じく無効な値。
+- HTML の `width` / `height` 属性はその軸の宣言(作者の CSS の幅・高さが上書きする)。値は HTML の寸法値の規則で読む: 先頭の空白の後の数字(`400`、`400px`、`400.5`、`300abc` は 300)、`%` が続けば割合(上の割合の規則に従う)。数字で始まらない値(`auto`、空、`x`)は無効で、宣言にも比にもならない。両方あると `aspect-ratio: auto w/h` にもなる(作者の `aspect-ratio` が、`auto` も含めて上書きする)。だから `<img width="400" height="300">` に `width: 100%; height: auto` は適合、`width` 属性だけ、`style="width:100%"` だけは違反。
+- 比: `auto` 以外の `aspect-ratio`(`16/9`、`auto 4/3`)。`aspect-ratio: auto` だけは比ではない。
+- 選ばれた `picture` の `source` に `width` か `height` があれば、それが `img` の大きさの属性になる(Chromium・Firefox・WebKit で計測。`img` の属性を置き換える)。`source` の `media` で選ばれる `source` が変わるときは、宣言のない区間だけを範囲つきで報告する。
+- 同じ長さの `min-*` と `max-*`(`min-height: 300px; max-height: 300px`)はその軸の宣言(3 ブラウザーで計測)。画像自身の `min-*` / `max-*` が内容のキーワード(`max-content`・`min-content`・`fit-content`)なら、その軸は宣言にならない(読み込み前の自然な大きさ 0 に抑えられる。計測)。`contain: size` と `contain-intrinsic-size` も読み込み前の大きさを決めるが、`contain: size` を扱わないので宣言とみなさない。
+- 宣言にならないもの: 値の違う `min-*` / `max-*`(`max-width: 100%` だけでは違反)、`srcset` / `sizes`、`contain-intrinsic-size`、`object-fit`、`video` の `poster`、位置指定の inset(`top: 0; bottom: 0` の `img` を Chromium は引き伸ばし、Firefox と WebKit は自然な大きさのままにする。計測)。
+- 描画されない画像(`display: none`、`hidden` 属性、閉じた `details` の中、`video` / `audio` / `object` の代替内容)は検査しない。`canvas` の代替内容は Firefox が描くので検査する。すべてのブラウザーが扱う `type`(avif・webp・png・jpeg・gif・svg)以外の `picture` の `source` は、宣言の判定では飛ばす(飛ばすブラウザーでは `img` 自身の宣言が効く。`image/x-bogus` はどのブラウザーも、`image/jxl` は Firefox が飛ばす。計測)。`img` が宣言していなければ違反。その `source` が選ばれうる配置は Unknown のまま。インラインの `svg` はこの規則ではなく `W_LAYOUT_SVG_UNSIZED`。
+- ファイルの大きさが分かり、読み込みで配置が動く画像は `E_LAYOUT_IMAGE_UNRESERVED`(加えるべき `width`/`height` を示す)だけを出し、この規則では重ねて報告しない。大きさが中身によらない箱のただ一つの中身(読み込んでも動かない)でも、宣言がなければこの規則の違反になる。
+- 宣言がないことはレイアウトによらず決まった違反なので、報告の `status` は `violated` になる。その画像の高さが分からず配置が決まらないときは `U_LAYOUT_IMAGE` などの Unknown も残す(配置が決まったかは `status` でなく Unknown の診断で読む)。
 
 ## 8. レイアウトシフトとアニメーション
 

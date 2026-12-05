@@ -34,7 +34,7 @@ test('em lengths and percentage flex widths: every box is where the browser puts
   for (const c of cases) {
     const css = base + c;
     const r = analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css, viewport: {min: W, max: W, height: {min: 300, max: 300}}});
-    expect(r.status === 'unknown', `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
     const model = Object.fromEntries(r.sizes.filter(s => s.rect && /^\.(?:a|b|c)$/.test(s.box)).map(s => [s.box, [frac(s.rect.inlineStart.constant) + frac(s.rect.inlineStart.coefficient) * W, frac(s.rect.inlineSize.constant) + frac(s.rect.inlineSize.coefficient) * W]]));
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${body}</body></html>`);
     const browser = await page.evaluate(() => Object.fromEntries(['.a', '.b', '.c'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [s, [r.left, r.width]]; })));
@@ -68,7 +68,7 @@ test('percentage heights in block flow against a declared height: every box is w
     for (const c of heightCases) {
       const css = base + c;
       const r = analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 300, max: 500}}});
-      expect(r.status === 'unknown', `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
+      expect(r.diagnostics.some(d => d.severity === 'unknown'), `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
       const model = Object.fromEntries(r.sizes.filter(s => s.rect && /^\.(?:a|b|c)$/.test(s.box)).map(s => [s.box, [at(s.rect.blockStart, W, H), at(s.rect.blockSize, W, H)]]));
       await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${body}</body></html>`);
       const browser = await page.evaluate(() => Object.fromEntries(['.a', '.b', '.c'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [s, [r.top, r.height]]; })));
@@ -89,7 +89,7 @@ test('percentage heights inside a definite flex or grid item', async ({page}) =>
     '.p{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:200px}.a{height:50%}', '.p{display:grid;grid-template-columns:minmax(0,1fr) 80px;grid-template-rows:minmax(0,1fr) 40px;height:220px;row-gap:10px}.q{padding-bottom:10px}.a{height:30%}']) {
     const css = nestedBase + c;
     const r = analyzeHTML(`<html lang="en"><body>${nested}</body></html>`, {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}});
-    expect(r.status === 'unknown', `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
     const model = Object.fromEntries(r.sizes.filter(s => s.rect && /^\.(?:a|b|c)$/.test(s.box)).map(s => [s.box, [frac(s.rect.blockStart.constant), frac(s.rect.blockSize.constant)]]));
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${nested}</body></html>`);
     const browser = await page.evaluate(() => Object.fromEntries(['.a', '.b', '.c'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [s, [r.top, r.height]]; })));
@@ -100,7 +100,7 @@ test('percentage heights inside a definite flex or grid item', async ({page}) =>
   for (const c of ['.p{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:200px}.q{align-self:start}.a{height:50%}', '.p{height:200px;display:flex;align-items:center}.q{flex:1 1 0;min-width:0}.a{height:50%}']) {
     const css = nestedBase + c;
     const r = analyzeHTML(`<html lang="en"><body>${nested}</body></html>`, {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}});
-    expect(r.status === 'unknown', `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
     expect((r.layoutWarnings ?? []).some(w => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.box === '.a')).toBe(true);
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${nested}</body></html>`);
     const height = await page.evaluate(() => document.querySelector('.a').getBoundingClientRect().height);

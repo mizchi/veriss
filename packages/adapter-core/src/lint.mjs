@@ -42,6 +42,7 @@ export const recommended = {
   E_A11Y_FOCUS_OFFSCREEN: ['error', 'take the off-screen element out of the focus order while it is hidden (visibility: hidden, display: none or inert), or bring it into view when it is focused'],
   E_LAYOUT_IMAGE_UNRESERVED: ['error', 'add width and height attributes (or aspect-ratio) so the image reserves its box'],
   E_LAYOUT_IMAGE_RATIO: ['error', 'make the reserved ratio match the file'],
+  E_LAYOUT_IMAGE_SIZE_UNDECLARED: ['error', 'declare the image\'s size: width and height attributes (the file\'s size), or a definite width (or height) and an aspect-ratio'],
   W_A11Y_PLACEHOLDER_CLIPPED: ['warning', 'shorten the placeholder (or put the hint in a label) or widen the field'],
   W_A11Y_IMAGE_FALLBACK_CONTRAST: ['warning', 'give the image\'s box a background-color that keeps the text readable without the image'],
   W_A11Y_CONTRAST_UNPLACED: ['warning', 'raise the contrast of the text against its background (judged over its ancestors\' backgrounds: the layout was not analysed)'],

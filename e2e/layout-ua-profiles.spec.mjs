@@ -29,7 +29,7 @@ for (const [name, html, css] of cases) {
     const ua = platformUA(testInfo.project.name);
     const sheet = reset + common + css;
     const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: sheet, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}, ua});
-    expect(report.status === 'unknown', `${ua}: ${JSON.stringify(report.diagnostics.map(d => d.message))}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${ua}: ${JSON.stringify(report.diagnostics.map(d => d.message))}`).toBe(false);
     await page.setViewportSize({width: 400, height: 300});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${sheet}</style></head><body>${html}</body></html>`);
     for (const sel of ['.f', '.after']) {
@@ -49,7 +49,7 @@ for (const [name, html, css] of cases) {
   test(`${name}: the platform-agnostic profile is Unknown where the platforms differ, and agrees with both where it decides`, async ({page}, testInfo) => {
     const engine = testInfo.project.name, sheet = reset + common + css;
     const rects = ua => { const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: sheet, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}, ua});
-      return {status: report.status, boxes: ['.f', '.after'].map(sel => { const row = report.sizes.find(r => r.box.startsWith(sel) && r.rect); return row && [row.rect.inlineStart, row.rect.blockStart, row.rect.inlineSize, row.rect.blockSize].map(value); })}; };
+      return {status: report.diagnostics.some(d => d.severity === 'unknown') ? 'unknown' : report.status, boxes: ['.f', '.after'].map(sel => { const row = report.sizes.find(r => r.box.startsWith(sel) && r.rect); return row && [row.rect.inlineStart, row.rect.blockStart, row.rect.inlineSize, row.rect.blockSize].map(value); })}; };
     const any = rects(engine), platforms = uaPlatforms[engine].map(rects);
     const agree = platforms.every(p => p.status !== 'unknown' && JSON.stringify(p.boxes) === JSON.stringify(platforms[0].boxes));
     if (!agree) expect(any.status, `${engine} ${name}: the platforms differ (${JSON.stringify(platforms.map(p => p.boxes))}), so ${engine} must not decide`).toBe('unknown');
@@ -77,7 +77,7 @@ for (const [name, html, css] of cases) {
   test(`${name}: with the suggested reset, the chromium profile places it in every browser`, async ({page}, testInfo) => {
     const sheet = reset + resetCSS + common + css;
     const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: sheet, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}, ua: 'chromium'});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics.map(d => d.message))).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics.map(d => d.message))).toBe(false);
     await page.setViewportSize({width: 400, height: 300});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${sheet}</style></head><body>${html}</body></html>`);
     for (const sel of ['.f', '.after']) {

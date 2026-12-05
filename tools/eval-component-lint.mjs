@@ -127,6 +127,9 @@ for (const id of cases) {
   const matches = (b, m) => (b.by && b.by.split(' ').filter(Boolean).some(by => sameBox(by, m))) || (b.kind === 'clipped' && m.code === 'E_LAYOUT_ABSOLUTE_CLIPPED' && m.message.includes(`containing block ${b.box},`)) || (b.kind === 'page-overflow' || b.kind === 'offscreen' && /E_LAYOUT_TRACKS|PAGE_OVERFLOW|PAGE_CLIPPED/.test(m.code) ? /PAGE_OVERFLOW|REFLOW|PAGE_CLIPPED|E_LAYOUT_TRACKS/.test(m.code) || (/TEXT_RESIZE/.test(m.code) && /viewport|page/.test(m.message)) : boxOf(m) && (b.box === boxOf(m) || b.box.split('.').filter(Boolean).every(c => boxOf(m).includes(c)) || boxOf(m).split('.').filter(Boolean).every(c => b.box.includes(c))));
   const environment = [...breaks.values()].filter(b => b.kind.startsWith('env-')).map(b => `${b.kind} ${b.box} [${b.at.join(' ')}]`);
   for (const [key, b] of breaks) if (b.kind.startsWith('env-')) breaks.delete(key);
+  // A miss is silent only where the analysis decided everything: a violated result (an undeclared image size) may
+  // still have Unknowns.
+  const undecided = r => r.status === 'unknown' || (r.unknowns?.length ?? 0) > 0 || (r.states ?? []).some(s => (s.report?.diagnostics ?? []).some(d => d.severity === 'unknown'));
   const caught = [], missed = [];
   // Page overflow that a reported content overflow explains (visible text spilling past the viewport) is caught via it.
   for (const b of breaks.values()) {
@@ -141,7 +144,7 @@ for (const id of cases) {
   const notChecked = messages.filter(m => m.severity === 'info' && /not checked/.test(m.message)).map(m => ({code: m.code, reason: m.message.replace(/^not checked: /, '').replace(/\.[\w-]+/g, '.X').replace(/\d+(?:\.\d+)?px/g, 'Npx').slice(0, 160), line: m.line}));
   const expected = meta.expect ?? [];
   const expectedFound = expected.map(code => ({code, found: reported.some(m => m.code === code)}));
-  rows.push({id, file: name, framework: meta.framework, intent: meta.intent, status: result.status, expected: expectedFound, caught: caught.map(b => `${b.kind} ${b.box} [${b.at.join(' ')}]${b.via ? ` via ${b.via}` : ''}`), missed: missed.map(b => `${b.kind} ${b.box} [${b.at.join(' ')}]`), silentMissed: result.status === 'unknown' || messages.some(m => m.code === 'U_LAYOUT_NOT_ANALYZED') ? [] : missed.map(b => `${b.kind} ${b.box}`), crashed: messages.some(m => m.code === 'W_LINT_ANALYSIS_FAILED'), unconfirmed: unconfirmed.map(m => `${m.code} ${m.message.slice(0, 120)}`), environment, notChecked, errors: reported.filter(m => m.severity === 'error').length, warnings: reported.filter(m => m.severity === 'warning').length, assumptions: messages.filter(m => m.code === 'ASSUMPTION').map(m => m.message)});
+  rows.push({id, file: name, framework: meta.framework, intent: meta.intent, status: result.status, expected: expectedFound, caught: caught.map(b => `${b.kind} ${b.box} [${b.at.join(' ')}]${b.via ? ` via ${b.via}` : ''}`), missed: missed.map(b => `${b.kind} ${b.box} [${b.at.join(' ')}]`), silentMissed: undecided(result) || messages.some(m => m.code === 'U_LAYOUT_NOT_ANALYZED') ? [] : missed.map(b => `${b.kind} ${b.box}`), crashed: messages.some(m => m.code === 'W_LINT_ANALYSIS_FAILED'), unconfirmed: unconfirmed.map(m => `${m.code} ${m.message.slice(0, 120)}`), environment, notChecked, errors: reported.filter(m => m.severity === 'error').length, warnings: reported.filter(m => m.severity === 'warning').length, assumptions: messages.filter(m => m.code === 'ASSUMPTION').map(m => m.message)});
 }
 await browser.close();
 const tally = new Map();

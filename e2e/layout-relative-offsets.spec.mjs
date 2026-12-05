@@ -15,7 +15,7 @@ for (const dir of ['ltr', 'rtl']) test(`relative px offsets (${dir}): every box 
     if (dir === 'rtl' && /(?:left|right):(?!0[;}])/.test(c)) continue;
     const css = base + c;
     const r = analyzeHTML(`<html lang="en" dir="${dir}"><body>${body}</body></html>`, {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}, accessibility: true});
-    expect(r.status === 'unknown', `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${c}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
     const model = Object.fromEntries(r.sizes.filter(s => s.rect && /^\.(?:a|b|k|x)$/.test(s.box)).map(s => [s.box, [Number(s.rect.inlineStart.constant), Number(s.rect.blockStart.constant)]]));
     await page.setContent(`<!doctype html><html lang="en" dir="${dir}"><head><style>${css}</style></head><body>${body}</body></html>`);
     const browser = await page.evaluate(() => Object.fromEntries(['.a', '.b', '.k', '.x'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [s, [r.left, r.top]]; })));
@@ -33,7 +33,7 @@ test('absolute boxes with auto inline insets sit at the static position', async 
   for (const width of [320, 400]) for (const [o, c] of ok) {
     const css = `*{box-sizing:border-box;margin:0}html,body,.page,.card{${g}}.card{position:relative;height:200px;${c}}.o{position:absolute;${o}}`;
     const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, viewport: {min: width, max: width, height: {min: 600, max: 600}}});
-    expect(r.status === 'unknown', `${c} / ${o}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${c} / ${o}: ${JSON.stringify(r.diagnostics.map(d => d.message))}`).toBe(false);
     const n = t => { const [a, b = '1'] = String(t ?? '0').split('/'); return Number(a) / Number(b); };
     const s = r.sizes.find(s => s.box === '.o').rect, v = x => n(x.constant) + width * n(x.coefficient) + 600 * n(x.heightCoefficient);
     await page.setViewportSize({width, height: 600});
@@ -61,8 +61,8 @@ test('absolute boxes with an auto height take their content height', async ({pag
   for (const [o, d] of cases) {
     const css = `*{box-sizing:border-box;margin:0}html,body,.page,.card{${g}}.card{position:relative;height:200px}.o{position:absolute;${d};${o}}${kids}`;
     const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 600, max: 600}}});
-    if (!unknownOk(o)) expect(r.status === 'unknown', `${o} / ${d}: ${JSON.stringify(r.diagnostics.filter(x => x.severity === 'unknown').map(x => x.message))}`).toBe(false);
-    if (r.status === 'unknown') continue;
+    if (!unknownOk(o)) expect(r.diagnostics.some(d => d.severity === 'unknown'), `${o} / ${d}: ${JSON.stringify(r.diagnostics.filter(x => x.severity === 'unknown').map(x => x.message))}`).toBe(false);
+    if (r.diagnostics.some(d => d.severity === 'unknown')) continue;
     const n = t => { const [a, b = '1'] = String(t ?? '0').split('/'); return Number(a) / Number(b); };
     const v = x => n(x.constant) + 400 * n(x.coefficient) + 600 * n(x.heightCoefficient);
     await page.setViewportSize({width: 400, height: 600});
@@ -85,7 +85,7 @@ test('a fixed body with auto top sits where the browser puts it', async ({page})
   for (const html of [`html{${g}}`, `html{${g};padding:5px 0 0 7px}`, 'html{display:block}', 'html{display:block;padding:5px 0 0 7px}']) {
     const css = `*{margin:0;box-sizing:border-box}${html}body{position:fixed;left:0;right:0;${g}}.k{height:30px}.m{height:12px}`;
     const r = analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true});
-    expect(r.status === 'unknown', `${html}: ${JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${html}: ${JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(false);
     const s = r.sizes.find(s => s.box.startsWith('body') && s.rect).rect;
     const n = t => { const [a, b = '1'] = String(t ?? '0').split('/'); return Number(a) / Number(b); };
     for (const w of [320, 800]) {
@@ -111,7 +111,7 @@ test('absolute and fixed boxes with an auto width shrink to fit as the browser d
     const body = `<div class="o" style="${box}">${kids}<div class="i"></div></div>`;
     const css = `*{margin:0;box-sizing:border-box}html,body{${g}}body{position:relative;height:300px}.k{height:10px}.i{position:absolute;right:0;top:-24px;width:20px;height:20px}`;
     const r = analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css, viewport: {min: width, max: width, height: {min: 720, max: 720}}, accessibility: true});
-    expect(r.status === 'unknown', `${box}: ${JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${box}: ${JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(false);
     const s = r.sizes.find(s => s.box === '.o').rect, v = x => n(x.constant) + width * n(x.coefficient) + 720 * n(x.heightCoefficient);
     await page.setViewportSize({width, height: 720});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${body}</body></html>`);
@@ -138,7 +138,7 @@ test('px margins offset absolute and fixed boxes from their insets', async ({pag
   for (const width of [320, 400]) for (const [o, c] of cases) {
     const css = `*{box-sizing:border-box;margin:0}html,body,.page,.card{${g}}.card{position:relative;height:200px;${c}}.o{position:absolute;${o}}`;
     const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, viewport: {min: width, max: width, height: {min: 600, max: 600}}, accessibility: true});
-    expect(r.status === 'unknown', `${c} / ${o}: ${JSON.stringify(r.diagnostics.filter(x => x.severity === 'unknown').map(x => x.message))}`).toBe(false);
+    expect(r.diagnostics.some(d => d.severity === 'unknown'), `${c} / ${o}: ${JSON.stringify(r.diagnostics.filter(x => x.severity === 'unknown').map(x => x.message))}`).toBe(false);
     const n = t => { const [a, b = '1'] = String(t ?? '0').split('/'); return Number(a) / Number(b); };
     const s = r.sizes.find(s => s.box === '.o').rect, v = x => n(x.constant) + width * n(x.coefficient) + 600 * n(x.heightCoefficient);
     await page.setViewportSize({width, height: 600});

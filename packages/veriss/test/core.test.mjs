@@ -37,7 +37,8 @@ test('unsupported CSS and HTML effects remain Unknown instead of being ignored',
   // An image without explicit CSS sizes has an intrinsic size the model does not compute. (Its width/height
   // attributes are modeled as presentational hints: img width="10" is checked, see the aspect-ratio tests.)
   for(const html of ['<main style="width:1em"></main>','<main hidden="until-found"></main>','<main class="row"><img class="cell" src="x" alt=""></main>']) {
-    assert.equal(analyzeHTML(html,options).status,'unknown',html);
+    // (The img is also E_LAYOUT_IMAGE_SIZE_UNDECLARED, which makes that page violated: its layout stays Unknown.)
+    assert.ok(analyzeHTML(html,options).diagnostics.some(d=>d.severity==='unknown'),html);
   }
 });
 
@@ -161,7 +162,9 @@ test('shrinking percentage flex bases: shares of one width are modeled; padding 
 test('a negative margin is modeled on a flex row item\'s main axis only; on a grid item it stays Unknown', () => {
   const run = (css, block = true) => analyzeHTML('<div class="p"><div class="a"></div><div class="b"></div></div>', {name: 'P', css: `*{box-sizing:border-box;margin:0}.a,.b{height:10px}${css}`, viewport: {min: 320, max: 800, ...(block ? {height: {min: 600, max: 900}} : {})}}).status;
   assert.equal(run('.p{display:flex}.a{flex:0 0 40px;margin-right:-12px}.b{flex:1 1 0;min-width:0}'), 'verified');
-  assert.equal(run('.p{display:grid;grid-template-columns:40px minmax(0,1fr)}.b{margin-left:-12px}'), 'unknown');
+  // A stretched grid item: its area less the margins (e2e/layout-grid-cyclic-percentage.spec.mjs); aligned, Unknown.
+  assert.equal(run('.p{display:grid;grid-template-columns:40px minmax(0,1fr)}.b{margin-left:-12px}'), 'verified');
+  assert.equal(run('.p{display:grid;grid-template-columns:40px minmax(0,1fr)}.b{margin-left:-12px;justify-self:start}'), 'unknown');
   assert.equal(run('.p{display:flex}.a{flex:0 0 40px;margin-top:-4px}.b{flex:1 1 0;min-width:0}'), 'unknown'); // cross axis, with block checking
 });
 

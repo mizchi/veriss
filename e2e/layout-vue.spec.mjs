@@ -34,6 +34,7 @@ test('Wide.vue: the state the analysis calls violated overflows the page in Chro
     await page.setViewportSize({width: 320, height: 700});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${pageCSS}${css(source)}</style></head><body>${await ssr(source, dataOf(state.choices))}</body></html>`);
     const overflows = await page.evaluate(() => document.querySelector('.bar').getBoundingClientRect().right > document.querySelector('.page').getBoundingClientRect().right + 0.5);
-    expect(overflows, JSON.stringify(state.choices)).toBe(state.report.status === 'violated');
+    // The bar's overflow, not the status (another error, such as an undeclared image size, also makes it violated).
+    expect(overflows, JSON.stringify(state.choices)).toBe(state.report.diagnostics.some(d => d.code === 'E_LAYOUT_ITEM_SIZE' && String(d.box).startsWith('.bar')));
   }
 });

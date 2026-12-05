@@ -90,8 +90,9 @@ src/broken/ProfileCard.svelte:7  error    E_LAYOUT_IMAGE_UNRESERVED  .avatar has
 - `width` だけの img は、ファイルが読み込まれるまで高さが 0 で、読み込むと下を押し下げます。`width="128" height="128"`
   (ファイルの大きさ)を付け、CSS で `height: auto` にします。`height: auto` を忘れると、属性の 128px の高さのまま 64px の幅に
   描かれ、`W_LAYOUT_IMAGE_DISTORTED`(縦に引き伸ばされる)が出ます。
-- `--images` を渡さないと、この img は `U_LAYOUT_IMAGE`(not checked)になり、`E_LAYOUT_IMAGE_UNRESERVED` は出ません。
-  画像の大きさがわからないので、確保すべき高さが決まらないからです。
+- `--images` を渡さないと、この img の配置は `U_LAYOUT_IMAGE`(not checked)になり、`E_LAYOUT_IMAGE_UNRESERVED` は出ません。
+  画像の大きさがわからないので、確保すべき高さが決まらないからです。かわりに、高さも `aspect-ratio` も宣言していないことが
+  `E_LAYOUT_IMAGE_SIZE_UNDECLARED`(error)になります。
 
 ### 1 行のはずのラベル(`PublishButton.svelte`)
 

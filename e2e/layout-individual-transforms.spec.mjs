@@ -63,7 +63,7 @@ test('composed arbitrary rotations: where the browser paints the box over the ne
     const hits = await page.evaluate(() => { const [a, b] = ['.a', '.b'].map(s => document.querySelector(s).getBoundingClientRect()); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; });
     if (!hits) continue;
     overlapping++;
-    const cleared = r.status !== 'unknown' && !r.diagnostics.some(d => /^E_A11Y_(?:OCCLUDED|TARGET_OVERLAP)$/.test(d.code));
+    const cleared = !r.diagnostics.some(d => d.severity === 'unknown') && !r.diagnostics.some(d => /^E_A11Y_(?:OCCLUDED|TARGET_OVERLAP)$/.test(d.code));
     expect(cleared, `${c}: painted over .b in the browser, but the analysis says nothing covers it`).toBe(false);
   }
   expect(overlapping).toBeGreaterThan(3);
