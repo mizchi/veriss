@@ -899,10 +899,13 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     const exactIntrinsic = exactFont && !edges && !rightToLeft.test(collapsed) && !chars.some(c => closingBrackets.has(c)) && languages.every(language => sameInstance(language));
     const shapedUp = text => languages.map(language => roundUp(shapeLine(font, text, language)));
     const intrinsic = {min: [minLeast, minContent], max: [Math.max(minLeast, n ? leastFit(0, n) : 0), Math.max(width, minContent)]};
-    if (exactIntrinsic && n) {
+    // (Letter-spacing off the layout-unit grid is snapped per run, as in the fit rule (exactFit): its widths are not the
+    // shaped width rounded up, so it keeps the range (Ta To at -0.3px: 37.4375px in Chromium, 37.421875px rounded up).)
+    const dyadic = exactFont?.dyadic && Number.isInteger(clean((spacing?.letter ?? 0) * UNIT));
+    if (exactIntrinsic && n && (dyadic || !spacing?.letter)) {
       const whole = shapedUp(trimEnd(0, n));
-      intrinsic.max = exactFont.dyadic ? [Math.min(...whole), Math.max(...whole)] : [Math.min(...whole), chars.includes(' ') ? intrinsic.max[1] : Math.min(intrinsic.max[1], Math.max(...whole) + 1 / UNIT)];
-      if (exactFont.dyadic && overflowWrap === 'normal') {
+      intrinsic.max = dyadic ? [Math.min(...whole), Math.max(...whole)] : [Math.min(...whole), chars.includes(' ') ? intrinsic.max[1] : Math.min(intrinsic.max[1], Math.max(...whole) + 1 / UNIT)];
+      if (dyadic && overflowWrap === 'normal') {
         // (A piece's last glyph keeps its kerning toward the character after it, a hanging space too, in Chromium's
         // min-content with text-align start: AT&T id at 16px, 38.171875px, T kerned -0.3125px toward the space. Toward
         // a hanging space it counts only for some alignments, so the piece lies between the two.)

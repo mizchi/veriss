@@ -353,3 +353,47 @@ test('overflow-wrap anywhere with letter-spacing: a line broken inside a word ma
   const {profile} = metrics.breakLines({font: {...roboto, size: 15, letterSpacing: 1}, text: 'r.AVAVAAVAVo"Yo"TypeTeayThe', lang: 'en', overflowWrap: 'anywhere'});
   assert.notEqual(lineCount(profile, 28.90625), 11);
 });
+
+// Found in a second review of the corners (Chromium, macOS and Linux, --font-render-hinting=none).
+// texts: {selector: [content, size, letterSpacing?]}
+const sized = (css, html, texts, vw = 400, extra = {}) => analyzeHTML('<html lang="en"><body>' + html + '</body></html>', metrics.resolveOptions({
+  name: 'P', viewport: {min: vw, max: vw, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], ...extra,
+  css: '*{margin:0;padding:0;box-sizing:border-box}body{font-family:Roboto;font-weight:400;font-size:16px;line-height:24px}' + css,
+  boxes: Object.fromEntries(Object.entries(texts).map(([k, [v, size = 16, ls]]) => [k, {text: {font: {...roboto, size, ...(ls ? {letterSpacing: ls} : {})}, content: v, lang: 'en'}, wrap: 'normal'}]))}));
+const rectOf = (r, box) => r.sizes.find(s => s.box === box && s.rect)?.rect;
+test('a row whose height differs inside the ranges moves the rows above it under align-content: end', () => {
+  // The row of cd cd (22px) is 48px tall at both corners of AT&T's (22.2px) min-content, 24px in Chromium, which puts
+  // #x and #y at 232px, not 208px.
+  const r = sized('.g{display:grid;grid-template-columns:min-content 1fr;width:106.6875px;height:300px;align-content:end}#x,#y{height:20px;width:10px}#y{justify-self:end}#r,#q{font-size:22px}#a{font-size:22.2px}',
+    '<div class="g"><div id="x"></div><div id="y"></div><div id="r">cd cd</div><div id="q">cd cd</div><div id="a">AT&amp;T</div></div>', {'#a': ['AT&T', 22.2], '#r': ['cd cd', 22], '#q': ['cd cd', 22]});
+  for (const box of ['#x', '#y']) assert.equal(rectOf(r, box), undefined, box);
+});
+test('a wrapping flex container whose items take a ranged size is Unknown', () => {
+  // #f1 is 30.125px wide at both corners, 30px (macOS) or 30.03125px (Linux) in Chromium: where AT&T breaks onto the
+  // next line moves it.
+  const r = sized('.c{display:flex;flex-wrap:wrap;width:103.390625px;height:60px;align-items:flex-start;align-content:flex-start}#f0{flex:0 0 20px;height:10px}#f1{flex:1 0 30px;max-width:30.125px;height:10px}#a{flex:0 0 auto;font-size:22.2px}',
+    '<div class="c"><div id="f0"></div><div id="f1"></div><div id="a">AT&amp;T</div></div>', {'#a': ['AT&T', 22.2]});
+  assert.equal(rectOf(r, '#f1'), undefined);
+  assert.notEqual(r.status, 'verified');
+});
+test('letter-spacing off the layout-unit grid keeps the intrinsic sizes a range', () => {
+  // Ta To at -0.3px: max-content 37.4375px in Chromium, 37.421875px rounded up; PWFyeke-o-e at 13px, 0.3px: min-content
+  // 59.078125px in Chromium. A box 50.421875px wide overflows with Wawwt o at -0.3px in Chromium.
+  const c = (text, size, ls) => metrics.resolveBoxes({'.t': {text: {font: {...roboto, size, letterSpacing: ls}, content: text, lang: 'en'}, wrap: 'normal'}})['.t'];
+  const ta = c('Ta To', 16, -0.3), pw = c('PWFyeke-o-e', 13, 0.3);
+  assert.ok((ta.intrinsicLow?.maxInlineSize ?? ta.maxInlineSize) <= 37.4375 && ta.maxInlineSize >= 37.4375, JSON.stringify([ta.maxInlineSize, ta.intrinsicLow]));
+  assert.ok((pw.intrinsicLow?.minInlineSize ?? pw.minInlineSize) <= 59.078125 && pw.minInlineSize >= 59.078125, JSON.stringify([pw.minInlineSize, pw.intrinsicLow]));
+  assert.notEqual(sized('#a{width:50.421875px;letter-spacing:-0.3px}', '<div id="a">Wawwt o</div>', {'#a': ['Wawwt o', 16, -0.3]}).status, 'verified');
+});
+test('a violation at every corner of the ranges is kept, and an amount that differs between them is given as a range', () => {
+  // A 10px-tall box under AT&T (22.2px) in a min-content column overflows at every corner.
+  const r = sized('.g{display:grid;grid-template-columns:min-content 1fr;width:200px}#a{font-size:22.2px;height:10px}', '<div class="g"><div id="a">AT&amp;T</div><div id="b">x</div></div>', {'#a': ['AT&T', 22.2], '#b': ['x']});
+  assert.ok(r.diagnostics.some(d => d.code === 'E_LAYOUT_CONTENT' && d.box === '#a' && d.axis === 'block'), JSON.stringify(r.diagnostics.map(d => d.code)));
+  // An absolute box past the viewport, unrelated to the ranges, stays an error.
+  const abs = sized('.g{display:grid;grid-template-columns:min-content 1fr;width:200px;position:relative}#a{font-size:22.2px}#z{position:absolute;left:0;top:0;width:500px;height:5px}', '<div class="g"><div id="a">AT&amp;T</div><div id="b">x</div></div><div id="z"></div>', {'#a': ['AT&T', 22.2], '#b': ['x']}, 400, {integrity: {}});
+  assert.ok(abs.diagnostics.some(d => d.code === 'E_LAYOUT_ABSOLUTE_END' && d.box === '#z'), JSON.stringify(abs.diagnostics.map(d => d.code)));
+  // A hover shift by AT&T id's min-content (16px): 38.171875px in Chromium, 38.484375px at the most.
+  const hover = sized('.c{display:grid;grid-template-columns:100%;width:62.109375px}.c:hover{grid-template-columns:min-content 1fr}#t{font-size:22px}', '<div class="c"><div id="a">AT&amp;T id</div><div id="t">cd cd</div></div>', {'#a': ['AT&T id'], '#t': ['cd cd', 22]});
+  const shift = hover.diagnostics.find(d => d.code === 'E_LAYOUT_HOVER_SHIFT');
+  assert.ok(shift.intrinsicRanges.delta[0] <= 38.171875 && shift.intrinsicRanges.delta[1] >= 38.171875 && /from 38\.171875 to 38\.484375/.test(shift.message), shift.message);
+});

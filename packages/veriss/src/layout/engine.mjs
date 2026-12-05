@@ -267,9 +267,13 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // free space, moves one item by another's intrinsic size.)
   let intrinsicDepends = false;
   const intrinsicTaken = new Set();
-  const intrinsicRead = box => { if (box?.contract?.intrinsicLow) { intrinsicDepends = true; if (box.contractSelector) intrinsicTaken.add(box.contractSelector.replace(/ text \d+$/, '')); } };
+  // (A wrapping flex container whose items took one: where an item breaks onto the next line moves the others, in no
+  // one direction, so the caller leaves its layout Unknown.)
+  let intrinsicReads = 0;
+  const intrinsicWrapped = new Set();
+  const intrinsicRead = box => { if (box?.contract?.intrinsicLow) { intrinsicDepends = true; intrinsicReads++; if (box.contractSelector) intrinsicTaken.add(box.contractSelector.replace(/ text \d+$/, '')); } };
   // A re-layout of this tree (a state, a frame, a scroll offset, a slide) that took one makes this layout depend on it too.
-  const relayoutTree = (...args) => { const report = analyzeBoxTree(...args); if (report.$intrinsicDepends) { intrinsicDepends = true; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); } return report; };
+  const relayoutTree = (...args) => { const report = analyzeBoxTree(...args); if (report.$intrinsicDepends) { intrinsicDepends = true; intrinsicReads++; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); for (const p of report.$intrinsicWrapped ?? []) intrinsicWrapped.add(p); } return report; };
   const layoutWarnings = [], generatedTexts = [], textFonts = new Map(), transitionSizes = [], trustedImageAttributes = new Set();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
   const deferredAligns = new Map();
@@ -4575,7 +4579,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                 }
                 return states;
               };
-              if (isFlex) { for (const result of layoutFlex({ box, style, region: geometryRegion, inline, contentInline, knownBlock, blockEdges, available, parents, ancestors, contentOrigin, collect, emit })) results.push(result); continue; }
+              if (isFlex) {
+                const readBefore = intrinsicReads;
+                for (const result of layoutFlex({ box, style, region: geometryRegion, inline, contentInline, knownBlock, blockEdges, available, parents, ancestors, contentOrigin, collect, emit })) results.push(result);
+                if (String(style['flex-wrap']) !== 'nowrap' && intrinsicReads !== readBefore) intrinsicWrapped.add(box.path);
+                continue;
+              }
               // Checklist D2: percentage tracks and gaps of a container whose size on that axis is one constant (a px width,
               // a declared px height): written as px. Columns and column-gap against the content width; rows and row-gap
               // against the content height where the height is declared (otherwise a percentage row is auto: not modeled).
@@ -5886,6 +5895,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     ...(options.integrity ? { integrity: { rules: ['page-overflow-x', 'container-protrusion', 'text-collision', 'target-undersized', 'clipped-content', 'nested-scroll'], targetSize: options.integrity.targetSize ?? 24, protrusion: options.integrity.protrusion ?? 'all', warnings: integrityWarnings, exempted: integrityExempted } } : {}) };
   Object.defineProperty(report, '$intrinsicDepends', { value: intrinsicDepends });
   Object.defineProperty(report, '$intrinsicTaken', { value: [...intrinsicTaken] });
+  Object.defineProperty(report, '$intrinsicWrapped', { value: [...intrinsicWrapped] });
   // Each box's contract selector, for the caller's check of where a text's line count steps between those sizes.
   Object.defineProperty(report, '$contractOf', { value: intrinsicDepends ? Object.fromEntries(boxes.filter(box => box.contractSelector).map(box => [box.path, box.contractSelector])) : {} });
   return report;
