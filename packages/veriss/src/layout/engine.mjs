@@ -38,6 +38,8 @@ import {fact, sizeChain, sizeProperties, trackProperties, contractFact, explanat
 import {phrasingTags} from '../tree.mjs';
 
 const zero = q(0), one = q(1), minusOne = q(-1);
+// Grid items that do not stretch like a block under justify-self: normal (replaced and form elements).
+const negativeMarginReplaced = new Set(['img', 'svg', 'video', 'audio', 'canvas', 'iframe', 'embed', 'object', 'input', 'select', 'textarea', 'button', 'meter', 'progress']);
 // An absolutely positioned box with both insets of an axis auto: it sits at its static position on that axis.
 const staticAxis = style => ['left', 'right'].every(side => [undefined, 'auto'].includes(style[side])) || ['top', 'bottom'].every(side => [undefined, 'auto'].includes(style[side]));
 const total = values => values.reduce(sum, scalar(0));
@@ -1326,7 +1328,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // modeled, nor on an inline-level box alone on its line (I22) or a table, which do not fill the containing block.
     // (A fixed table is laid out as a grid by now: the element is what tells it apart.)
     const negativeInline = key => available.blockFlowChild && !available.flexItem && !style.$inlineLevel && box.tag !== 'table' && ['block', 'grid', 'flex'].includes(style.display) && /^-\d+(?:\.\d+)?px$/.test(String(style[key])) && /^(?:auto|\d+(?:\.\d+)?(?:px|%))$/.test(String(style['inline-size'])) && !['margin-left', 'margin-right'].some(side => style[side] === 'auto');
-    const marginOk = (key, axis) => style.position === 'absolute' || (axis === 'inline' && negativeInline(key)) || (available.flexItem?.main === 'inline' && axis === 'inline' && /^-\d+(?:\.\d+)?px$/.test(String(style[key]))) || style[key] === '0' || (style[key] === 'auto' && available.flexItem?.main === axis) || ((available.gridItem || available.flexItem) && /^\d+(?:\.\d+)?px$/.test(String(style[key]))) || (available.gridItem && axis === 'inline' && style[key] === 'auto' && available.autoMargins);
+    // (A grid item's negative inline margin: the grid layout keeps the cases it does not model Unknown.)
+    const marginOk = (key, axis) => style.position === 'absolute' || (axis === 'inline' && negativeInline(key)) || (axis === 'inline' && available.gridItem && !available.flexItem && !available.blockFlowChild && /^-\d+(?:\.\d+)?px$/.test(String(style[key]))) || (available.flexItem?.main === 'inline' && axis === 'inline' && /^-\d+(?:\.\d+)?px$/.test(String(style[key]))) || style[key] === '0' || (style[key] === 'auto' && available.flexItem?.main === axis) || ((available.gridItem || available.flexItem) && /^\d+(?:\.\d+)?px$/.test(String(style[key]))) || (available.gridItem && axis === 'inline' && style[key] === 'auto' && available.autoMargins);
     // px margins on items of a row flex container are modeled (layoutFlex adds them to the outer sizes); a column's not.
     // px margins on flex items are modeled (layoutFlex adds them to the outer sizes on both axes).
     if (['margin-left', 'margin-right'].some(key => !marginOk(key, 'inline'))) throw new Error(available.flexItem && ['margin-left', 'margin-right'].some(key => style[key] === 'auto') ? 'Cross-axis auto margins of a flex item are outside the subset' : 'Only known zero inline margins are supported');
@@ -3315,7 +3318,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const single = (target, at, inherited, gridItem = true) => { const list = styles(target, region, at, inherited, false, gridItem); const keys = new Set(list.map(x => JSON.stringify(x.style))); if (keys.size !== 1) unknown(`has an item whose styles change across the viewport range (${target.label})`); return list[0].style; };
     const length = (value, what) => { if (value === 'ua') unknown(`has an item with UA ${what}`); if (['0', '0px'].includes(String(value))) return zero; if (!/^\d+(?:\.\d+)?px$/.test(String(value))) unknown(`has an item whose ${what} is ${value}`); return px(value); };
     const edges = st => ['left', 'right'].map(side => add(length(st[`padding-${side}`], 'padding'), length(st[`border-${side}`], 'border'))).reduce(add, zero);
-    const margins = st => ['left', 'right'].map(side => st[`margin-${side}`] === 'auto' ? zero : length(st[`margin-${side}`], 'margin')).reduce(add, zero);
+    // A negative inline margin subtracts from the contribution (measured in Chromium, Firefox and WebKit); where
+    // contributions are compared, the widest one, at least 0, wins.
+    const margin = value => /^-\d+(?:\.\d+)?px$/.test(String(value)) ? sub(zero, px(String(value).slice(1))) : length(value, 'margin');
+    const margins = st => ['left', 'right'].map(side => st[`margin-${side}`] === 'auto' ? zero : margin(st[`margin-${side}`])).reduce(add, zero);
+    const negativeMargin = st => String(st['margin-left']).startsWith('-') || String(st['margin-right']).startsWith('-');
     const borderBox = (st, value) => st['box-sizing'] === 'content-box' ? add(value, edges(st)) : value;
     // A vw max-width caps only where the viewport is narrow enough: no wider content than that fraction of the narrowest
     // viewport is never capped (measured in Chromium, Firefox and WebKit); one that may be stays Unknown.
@@ -3332,6 +3339,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // nothing. (A text leaf's measured contract may hold its generated text; the final layout checks that.)
     const generatesInFlow = (target, st, at) => ['before', 'after'].some(kind => styles({ ...target, path: `${target.path}/${kind === 'before' ? -1 : (target.children ?? []).length}`, label: `${target.label}::${kind}`, children: [], pseudo: kind }, region, at, st, false, false, new Set([`::${kind}`]))
       .some(c => !['none', 'normal', undefined].includes(c.style.content) && c.style.display !== 'none' && !['absolute', 'fixed'].includes(c.style.position)));
+    const cyclicPercentage = st => String(st['inline-size']).includes('%');
     // (A button is not replaced: its content is laid out like a block's.)
     const replaced = new Set(['img', 'svg', 'iframe', 'video', 'audio', 'canvas', 'input', 'select', 'textarea', 'embed', 'object']);
     // The min-content (or max-content) width (border box) of a box, or Unknown.
@@ -3351,7 +3359,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // An aspect-ratio with an auto width: the width comes from the height through the ratio (measured: an empty
       // height:40px; aspect-ratio:2 child makes its content-sized flex item 80px wide in Chromium, Firefox and WebKit),
       // which is not derived here.
-      if ((st['aspect-ratio'] ?? 'auto') !== 'auto' && st['inline-size'] === 'auto') unknown(`has a box with an aspect-ratio (${target.label}) whose width follows its height`);
+      if ((st['aspect-ratio'] ?? 'auto') !== 'auto' && (st['inline-size'] === 'auto' || cyclicPercentage(st))) unknown(`has a box with an aspect-ratio (${target.label}) whose width follows its height`);
       let kids = (target.children ?? []).filter(k => !k.pseudo);
       // A details renders its first summary, and the rest only when open (as the final layout does); without a summary
       // the UA generates one, which is not modeled.
@@ -3390,6 +3398,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const gap = ['normal', '0', '0px'].includes(String(st['column-gap'])) ? zero : length(st['column-gap'], 'column-gap');
         const items = kids.map(kid => [kid, single(kid, inner, st)]).filter(([, ks]) => ks.display !== 'none' && !['absolute', 'fixed'].includes(ks.position));
         if (items.some(([, ks]) => !['auto', 'content'].includes(String(ks['flex-basis'])))) unknown(`has a flex item sized by flex-basis in ${target.label}`);
+        // Negative margins add up in a single line and are clamped differently when wrapping (max-content: 0 in Firefox,
+        // the other items in Chromium and WebKit; measured).
+        const negative = items.find(([, ks]) => negativeMargin(ks)); if (negative) unknown(`has a flex item with a negative margin (${negative[0].label})`);
         const contributions = items.map(([kid, ks]) => intrinsic(kid, ks, inner, max));
         const wraps = st['flex-wrap'] !== 'nowrap';
         const total = contributions.reduce(add, mul(gap, q(String(Math.max(0, contributions.length - 1)))));
@@ -3437,12 +3448,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // 300px in Chromium and WebKit (measured, checklist I20); the max-content one is 300px in all three.
     const defaultSvg = (target, st) => { if (st.$svgDefaultWidth) unknown(`has an svg (${target.label}) at the 300px default width, whose min-content contribution differs between browsers (0 in Firefox); give it a width`); };
     // The min-content contribution of a block-level child: its px width or min-content width, clamped, plus margins.
-    const intrinsic = (target, st, at, max = false) => {
+    // nested: the child's containing block is a box sized from its content here, so a percentage width is cyclic
+    // (false: a grid item of the grid itself, whose percentage resolves against its grid area: not modeled).
+    const intrinsic = (target, st, at, max = false, nested = true) => {
       let size;
       // fit-content contributes its min- and max-content widths, as auto does; min-content and max-content the one size
       // (CSS Sizing 3 §5.2; measured in Chromium, Firefox and WebKit).
       const keyword = String(st['inline-size']);
       if (keyword === 'auto' || keyword === 'fit-content') size = minContent(target, st, at, max);
+      // A cyclic percentage width (100%, 50%, calc(50% + 10px)) of a non-replaced box, a <button> included, is auto for
+      // its min- and max-content contributions (CSS Sizing 3 §5.2.1; measured in Chromium, Firefox and WebKit: a button
+      // is not compressible there). A replaced element or form control contributes zero instead (§5.2.2; select differs
+      // in WebKit): minContent keeps those Unknown.
+      else if (nested && cyclicPercentage(st)) size = minContent(target, st, at, max);
       else if (keyword === 'min-content' || keyword === 'max-content') size = minContent(target, st, at, keyword === 'max-content');
       else { if (!max) defaultSvg(target, st); size = borderBox(st, length(st['inline-size'], 'width')); }
       size = clampMax(st, size);
@@ -3489,8 +3507,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       else { const m = String(st['grid-column']).match(/^(\d+)(?:\s*\/\s*span\s+1)?$/); if (!m || Number(m[1]) < 1 || Number(m[1]) > n || next) unknown(`has an item placed by grid-column: ${st['grid-column']}`); column = Number(m[1]) - 1; }
       if (!bare[column] && !kinds[column]) continue;
       if (bare[column] || ['auto', 'fit'].includes(kinds[column])) { const c = minimum(item, st); if (cmp(c, mins[column]) > 0) mins[column] = c; }
-      if (kinds[column] === 'min') { const c = intrinsic(item, st, ancestors); if (cmp(c, minContents[column]) > 0) minContents[column] = c; }
-      if (['max', 'auto', 'fit'].includes(kinds[column]) && !loneStretch) { const c = intrinsic(item, st, ancestors, true); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }
+      if (kinds[column] === 'min') { const c = intrinsic(item, st, ancestors, false, false); if (cmp(c, minContents[column]) > 0) minContents[column] = c; }
+      if (['max', 'auto', 'fit'].includes(kinds[column]) && !loneStretch) { const c = intrinsic(item, st, ancestors, true, false); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }
     }
     const rewritten = tokens.map((token, i) => {
       if (bare[i]) return cmp(mins[i], zero) > 0 ? `minmax(${lengthText(mins[i])}px, ${bare[i]}fr)` : `minmax(0, ${bare[i]}fr)`;
@@ -4758,7 +4776,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   // its margin box (block size plus margins) sizes auto rows. rtl with unequal inline margins and margins on
                   // subgrid items are not modeled.
                   // (In block flow a negative inline margin is modeled too, checklist I25; solve rejects the cases it is not.)
-                  const marginOf = (item, side) => (style.$blockFlow && ['left', 'right'].includes(side) ? /^-?\d+(?:\.\d+)?px$/ : /^\d+(?:\.\d+)?px$/).test(String(item.style[`margin-${side}`])) ? (String(item.style[`margin-${side}`]).startsWith('-') ? q(String(item.style[`margin-${side}`]).slice(0, -2)) : px(item.style[`margin-${side}`])) : zero;
+                  const marginOf = (item, side) => (side === 'left' || side === 'right' ? /^-?\d+(?:\.\d+)?px$/ : /^\d+(?:\.\d+)?px$/).test(String(item.style[`margin-${side}`])) ? (String(item.style[`margin-${side}`]).startsWith('-') ? q(String(item.style[`margin-${side}`]).slice(0, -2)) : px(item.style[`margin-${side}`])) : zero;
                   const marginInline = item => add(marginOf(item, 'left'), marginOf(item, 'right')), marginBlock = item => add(marginOf(item, 'top'), marginOf(item, 'bottom'));
                   for (const item of placed) if (['left', 'right', 'top', 'bottom'].some(side => cmp(marginOf(item, side), zero) !== 0)) {
                     if (item.style['grid-template-columns'] === 'subgrid' || item.style['grid-template-rows'] === 'subgrid') throw Object.assign(new Error(`${item.box.label}: margins on a subgrid are not modeled`), { code: 'U_LAYOUT_SUBGRID', box: item.box });
@@ -4769,6 +4787,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   // each), and none of it when it is negative (start-aligned; measured). With an auto width the item
                   // would shrink to fit its content: Unknown.
                   const autoMargins = item => ['margin-left', 'margin-right'].some(key => item.style[key] === 'auto');
+                  // A negative px inline margin on a grid item (a panel pulled into the grid's padding): with an auto width
+                  // stretched in its area (justify-self normal or stretch, no min- or max-width) the item is its area less
+                  // both margins, offset by its start margin (measured in Chromium, Firefox and WebKit,
+                  // e2e/layout-grid-cyclic-percentage.spec.mjs). Aligned, sized or replaced items, rtl and a
+                  // table's caption stay Unknown.
+                  if (!style.$blockFlow) for (const item of placed) if (cmp(marginOf(item, 'left'), zero) < 0 || cmp(marginOf(item, 'right'), zero) < 0) {
+                    const st = item.style, own = String(st['justify-self'] ?? 'auto'), justify = ['auto', 'normal'].includes(own) ? String(style['justify-items'] ?? 'normal') : own;
+                    if (String(st['inline-size']) !== 'auto' || !['normal', 'stretch'].includes(justify) || autoMargins(item) || st['max-inline-size'] !== 'none' || !['auto', '0', '0px'].includes(String(st['min-inline-size']))
+                      || (st['aspect-ratio'] ?? 'auto') !== 'auto' || negativeMarginReplaced.has(item.box.tag) || item.box.pseudo || style.direction === 'rtl' || box.tag === 'table')
+                      throw Object.assign(new Error(`${item.box.label}: a negative inline margin on a grid item is modeled only with an auto width stretched in its area (justify-self normal or stretch, no min- or max-width; ltr)`), { code: 'U_LAYOUT_CSS', box: item.box });
+                  }
                   // In block flow an auto width fills the area, max-inline-size caps it, and the auto margins center it.
                   const blockFill = item => style.$blockFlow && !item.style.$inlineLevel && String(item.style['inline-size']) === 'auto' && /^(?:none|\d+(?:\.\d+)?px)$/.test(String(item.style['max-inline-size']));
                   // An intrinsic width keyword on a block in block flow (sized by the box itself, see "An intrinsic width
