@@ -458,11 +458,24 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
         return width > 0 ? (Math.ceil(clean(width * UNIT)) + 2 * parts.length - 1 + parts.reduce((total, part) => total + rtlWords(part), 0)) / UNIT : 0;
       };
       const memo = new Map();
+      // Chromium picks a line's end from the paragraph's shaping, where a glyph's advance carries the kerning toward
+      // the next glyph of its run: a line ending inside a kerning pair has to fit with that kerning. Where it is
+      // negative Chromium reshapes the line and takes its own width (measured), so only positive kerning adds.
+      // (test/text-break-kerning.test.mjs)
+      const kernings = new Map();
+      const kerningAfter = last => {
+        if (last >= n || atomicAt(last - 1) || atomicAt(last) || !sameRun(last - 1, last)) return 0;
+        if (!kernings.has(last)) {
+          const f = fontAt(last - 1), ligatures = !spacing?.letter, x = chars[last - 1], y = chars[last];
+          kernings.set(last, Math.max(0, clean(shape(f, x + y, language, ligatures) - shape(f, x, language, ligatures) - shape(f, y, language, ligatures))));
+        }
+        return kernings.get(last);
+      };
       const bound = (start, end) => {
         const key = start * (n + 1) + end;
         if (!memo.has(key)) {
           let last = end; while (last > start && chars[last - 1] === ' ') last--; // trailing spaces hang
-          memo.set(key, last > start ? partsBound(sliced(start, end, last)) + edgeSum(start, last) : 0);
+          memo.set(key, last > start ? partsBound(sliced(start, end, last), -kerningAfter(last)) + edgeSum(start, last) : 0);
         }
         return memo.get(key);
       };
@@ -474,7 +487,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
         let i = end - 1; while (i > start && chars[i] === ' ') i--;
         if (!closingBrackets.has(chars[i])) return bound(start, end);
         const key = -(start * (n + 1) + end) - 1;
-        if (!memo.has(key)) memo.set(key, partsBound(sliced(start, i + 1), shape(fontAt(i), chars[i], language) / 2) + edgeSum(start, i + 1));
+        if (!memo.has(key)) memo.set(key, partsBound(sliced(start, i + 1), shape(fontAt(i), chars[i], language) / 2 - kerningAfter(i + 1)) + edgeSum(start, i + 1));
         return memo.get(key);
       };
       return chars.some(c => closingBrackets.has(c)) ? [bound, trimmed] : [bound];
