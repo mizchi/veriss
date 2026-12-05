@@ -327,7 +327,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // browser zoom could not be driven here. Gaps of 0.02px or less (Bootstrap's 767.98px) are the common workaround and
   // are not reported. Reported where the two rules set the same property on the same selector.
   {
-    const widthAtoms = rule => rule.contexts.filter(c => c.kind === 'media').flatMap(c => c.groups?.length === 1 ? c.groups[0].filter(a => a.feature === 'width') : []);
+    const widthAtoms = rule => rule.contexts.filter(c => c.kind === 'media').flatMap(c => c.groups?.length === 1 ? c.groups[0].filter(a => a.feature === 'width' && !a.unit) : []);
     const set = rule => new Set(rule.selectors.flatMap(sel => rule.declarations.map(d => `${sel.source}|${d.property}`)));
     const below = rules.flatMap(rule => widthAtoms(rule).filter(a => a.relation === '<=').map(a => ({ rule, value: a.value })));
     const above = rules.flatMap(rule => widthAtoms(rule).filter(a => a.relation === '>=').map(a => ({ rule, value: a.value })));
@@ -347,7 +347,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (c.kind !== 'media' || !c.groups?.length || c.groups.length !== c.listed || seen.has(c.params)) continue;
       const never = group => ['width', 'height'].some(feature => {
         let lo = null, loStrict = false, hi = null, hiStrict = false;
-        for (const a of group.filter(a => a.feature === feature)) {
+        const atoms = group.filter(a => a.feature === feature);
+        // Bounds in different units (px and em) are compared only once resolved: not here.
+        if (new Set(atoms.map(a => a.unit ?? 'px')).size > 1) return false;
+        for (const a of atoms) {
           if (['>=', '>', '='].includes(a.relation) && (lo === null || cmp(a.value, lo) > 0 || (cmp(a.value, lo) === 0 && a.relation === '>'))) { lo = a.value; loStrict = a.relation === '>'; }
           if (['<=', '<', '='].includes(a.relation) && (hi === null || cmp(a.value, hi) < 0 || (cmp(a.value, hi) === 0 && a.relation === '<'))) { hi = a.value; hiStrict = a.relation === '<'; }
         }
@@ -544,7 +547,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       }
       const size = inlineFeature(atom.feature) ? target.inline : target.block;
       if (!size) throw new Error('Height condition needs a known container/viewport block size');
-      return { slack: diff(size, scalar(atom.value)), relation: atom.relation };
+      // em and rem in a media query: the user's default font size (the defaultFontSize assumption); rem in a container
+      // query: the root element's px font size (known once the root is styled).
+      let length = atom.value;
+      if (atom.unit === 'initial') {
+        if (!options.defaultFontSize) throw Object.assign(new Error(`em and rem in a media query are the user's default font size, which needs the defaultFontSize option: ${condition.params}`), { code: 'U_LAYOUT_QUERY' });
+        length = mul(atom.value, q(String(options.defaultFontSize)));
+      } else if (atom.unit === 'rem') {
+        if (!unitContext.rootFontSize) throw Object.assign(new Error(`rem in a container query needs the html root with a px font-size (or the defaultFontSize option): ${condition.params}`), { code: 'U_LAYOUT_QUERY' });
+        length = mul(atom.value, unitContext.rootFontSize);
+      }
+      return { slack: diff(size, scalar(length)), relation: atom.relation };
     }));
     return { groups, target: target.box?.label, path: target.box?.path };
   }
@@ -3973,7 +3986,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           const m = fs.match(/^(\d+(?:\.\d{1,20})?)(%|em|rem)$/);
           const size = ['medium', 'ua-default', 'initial', 'unset', 'revert'].includes(fs) ? base : m ? mul(base, m[2] === '%' ? div(q(m[1]), q('100')) : q(m[1])) : null;
           if (size) { rootFontSize = size; unitContext.rootFontSize = size; setRootFontSize(size); }
+          else { rootFontSize = null; unitContext.rootFontSize = null; setRootFontSize(null); }
         }
+        // A root font size this region does not resolve (vw, larger, calc(), …): rem is unknown here, never the size
+        // another region of the root resolved to.
+        else if (box.tag === 'html' && !parents.length) { rootFontSize = null; unitContext.rootFontSize = null; setRootFontSize(null); }
         // A fixed table is laid out as its equivalent grid (rows and sections as contents, cells as blocks).
         if (box.tag === 'table' && style.display === 'table') style = tableAsGrid(box, style, state.region, parents, emit, available);
         if (!['grid', 'flex'].includes(style.display) && style.display !== 'none') { const generatedText = generatedElsewhere(box, state.region, [...parents, { box, style }], style); if (generatedText) box.generated = generatedText; }
