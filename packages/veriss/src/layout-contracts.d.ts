@@ -69,9 +69,11 @@ export interface LayoutBoxContract {
   /** Provenance of font-derived bounds. A domain bound table indexed by character count. */
   textMetrics?: { kind: 'content'; text: string; width: number; font?: object; allowance?: string }
     | { kind: 'domain'; characters: string; maxLength: number; perCharacter: number; pairAdjustment: number; widest: string; bounds: number[]; font?: object; allowance?: string }
-    | { kind: 'lines'; text: string; width: number; minContent: number; overflowWrap: 'normal' | 'anywhere' | 'break-word'; profile: { atLeastInlineSize: number; lines: number | null }[]; lang?: string; font?: object; allowance?: string };
+    | { kind: 'lines'; text: string; width: number; minContent: number; overflowWrap: 'normal' | 'anywhere' | 'break-word'; profile: { atLeastInlineSize: number; lines: number | null }[]; lang?: string; font?: object; allowance?: string; kerning?: boolean };
   /** A table cell's anonymous text blocks, in DOM order: one contract per text run. */
   textRuns?: readonly Omit<LayoutBoxContract, 'textRuns'>[];
+  /** Wrapping text whose pairs kern (textMetrics.kerning), measured for element edges inside it (inline elements, generated text): used for a box with inline elements. */
+  edgeContract?: Omit<LayoutBoxContract, 'textRuns' | 'edgeContract'>;
 }
 export interface CheckedLayoutBoxContract extends Omit<LayoutBoxContract, 'overflow' | 'overflowBlock'> {
   overflow?: 'fit' | 'clip' | 'scroll';

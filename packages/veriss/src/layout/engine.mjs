@@ -296,11 +296,24 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // Each contract as the ua's engine lays its text out (Firefox: its own text widths).
   const contractEngine = resolveUAProfile(options.ua)?.engine;
   const engineContracts = Object.entries(options.boxes ?? {}).map(([selector, contract]) => [selector, contractForEngine(contract, contractEngine)]);
+  // Wrapping text with inline elements inside it: Chromium may fit its lines without the kerning across an element edge
+  // (breakLines edges), so it takes the contract measured for edges (edgeContract). Text whose pairs do not kern
+  // (kerning: false) breaks the same either way; a contract measured before kerning was (no kerning) is not used.
+  const forElementEdges = (box, contract) => {
+    if (contract?.textMetrics?.kind !== 'lines' || !(box.inline ?? []).length) return contract;
+    if (contract.edgeContract) return contract.edgeContract;
+    if (contract.textMetrics.kerning === false) return contract;
+    unknown('U_LAYOUT_TEXT_METRICS', `${box.label}: its wrapping text has inline elements, whose edges may change where Chromium breaks a line next to kerned characters, and its contract has no measurement for them (resolve it again with this version)`, undefined, box);
+    return undefined;
+  };
   const pseudoContracts = engineContracts.flatMap(([selector, contract]) => { const m = /^(.*)::(before|after)$/.exec(selector); return m ? [{ base: m[1], kind: m[2], selector, contract }] : []; });
   for (const [selector, contract] of engineContracts.filter(([selector]) => !/::(?:before|after)$/.test(selector))) {
     const selected = boxes.filter(box => matches(selector, box));
     if (!selected.length) throw new Error(`Layout contract does not match a box: ${selector}`);
-    for (const box of selected) { if (box.contract) throw new Error(`Ambiguous layout contracts for ${box.label}`); box.contract = contract; box.contractSelector = selector; }
+    for (const box of selected) {
+      if (box.contract) throw new Error(`Ambiguous layout contracts for ${box.label}`);
+      box.contract = forElementEdges(box, contract); box.contractSelector = selector;
+    }
   }
   // A cell's textRuns contracts size its anonymous text blocks, in DOM order.
   for (const box of boxes.filter(box => box.anonymousRuns)) {
@@ -1097,7 +1110,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       });
       for (const state of states) {
         if (!state.value) unknown('U_LAYOUT_INTRINSIC', 'Intrinsic block profile does not cover the available inline size', undefined, box);
-        else if (state.value === 'undetermined') { const r = ranges(state.region).range; unknown('U_LAYOUT_INTRINSIC', `The line count depends on text-spacing-trim (a closing bracket at a line end may be set half-width)${r ? ` for viewport width ${r.minExact}..${r.maxExact}` : ''}`, undefined, box); }
+        else if (state.value === 'undetermined') { const r = ranges(state.region).range; unknown('U_LAYOUT_INTRINSIC', `The line count is not known at this width: it depends on how Chromium sets the line ends (text-spacing-trim may set a closing bracket half-width; kerning across a break or an element edge may or may not count; content languages may disagree)${r ? ` for viewport width ${r.minExact}..${r.maxExact}` : ''}`, undefined, box); }
       }
       return states.filter(state => state.value && state.value !== 'undetermined');
     }

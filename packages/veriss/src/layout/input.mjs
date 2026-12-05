@@ -6,7 +6,7 @@ export const boxTags = new Set('canvas template datalist dialog details summary 
 export const controlTags = new Set(['button', 'input', 'select', 'textarea']), replacedTags = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
 const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners']);
-export const supportedContract = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns']);
+export const supportedContract = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract']);
 function finiteSize(value, name) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
   return q(value);
@@ -88,6 +88,12 @@ export function validateOptions(options) {
   // A contract; textRuns (a table cell's anonymous text blocks, in DOM order) holds one plain contract per text run.
   const validateContract = (contract, nested) => {
     if (!contract || typeof contract !== 'object' || Object.keys(contract).some(key => !supportedContract.has(key) || (nested && key === 'textRuns'))) throw new Error('Invalid box contract');
+    // edgeContract: the same wrapping text measured for element edges inside it (a contract of kind lines whose pairs
+    // kern; the engine takes it for a box with inline elements).
+    if (contract.edgeContract !== undefined) {
+      if (nested === 'edge' || contract.textMetrics?.kind !== 'lines' || contract.textMetrics.kerning !== true || contract.edgeContract?.textMetrics?.kind !== 'lines' || contract.edgeContract.textMetrics.text !== contract.textMetrics.text) throw new Error('Invalid edgeContract: it belongs to a wrapping text contract whose pairs kern, for the same text');
+      validateContract(contract.edgeContract, 'edge');
+    }
     if (contract.textRuns !== undefined) { if (!Array.isArray(contract.textRuns) || !contract.textRuns.length || contract.textRuns.length > 64) throw new Error('Invalid textRuns contract'); contract.textRuns.forEach(run => validateContract(run, true)); }
       if (contract.minInlineSize !== undefined) finiteSize(contract.minInlineSize, 'minInlineSize');
       // maxInlineSize: the trusted max-content width (one unbroken line), for automatic table columns.

@@ -1,49 +1,68 @@
-// Wrapping Japanese text whose lines end inside a kerning pair (Noto Sans JP kerns some kana pairs by up to +0.05em):
-// Chromium picks a line's end from the paragraph's shaping, where the glyph before the break carries the kerning toward
-// the next one, so the line has to fit with that kerning (packages/veriss/test/text-break-kerning.test.mjs). At every
-// width where the modeled line count steps, and just past it, the model gives at least as many lines as Chromium (more
-// only within the rounding allowance), never fewer. Firefox and WebKit are not claimed for wrapping text (their widths
-// differ: textBrowserMismatch); they fit such a line by its own width.
+// Wrapping text whose lines end inside a kerning pair (Noto Sans JP kerns some kana pairs by up to +0.05em) or before
+// a hanging space with kerning (Roboto T␠ −0.02em) (packages/veriss/test/text-break-kerning.test.mjs). Each string is
+// laid out as plain text (its contract's profile) and with element edges inside it (span, link, an empty span, a span
+// around the second character of the pair: the edge profile, breakLines edges, which the engine takes for a box with
+// inline elements). <wbr> inside a text box is Unknown in the engine (and drops the kerning around it: と<wbr>くみ is
+// 48.64px, とくみ 48.17px). Around every width where the modeled line count steps, the model gives Chromium's count
+// wherever it gives one, except within the rounding allowance below a step (a line exactly as wide as the box, the
+// exact-fit rule), where it may give one more, never fewer. Firefox and WebKit are not claimed for wrapping text
+// (textBrowserMismatch).
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {scriptRuns} from '../packages/veriss/src/text.mjs';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
 test.beforeEach(({}, testInfo) => applyBrowserBaseline(testInfo));
 
-const file = new URL('../packages/veriss/text-metrics/fixtures/japanese-variable.ttf', import.meta.url).pathname;
+const fixture = name => new URL(`../packages/veriss/text-metrics/fixtures/${name}`, import.meta.url).pathname;
+const fonts = {NotoJP: {file: fixture('japanese-variable.ttf')}, Roboto: {file: fixture('roboto-variable.ttf')}};
+// pair: the kerned pair inside the text, wrapped in elements for the edge variants.
 const cases = [
-  {size: 16, text: '日日パン日日'},
-  {size: 22, text: 'どカごてちご'},
-  {size: 16, text: '日本のパンとくみの話。ゴスペルとバン。'.replace(/[ペル]/g, 'ス')},
-  {size: 20, text: 'すてきなごてんでぜてっのハトがパトカー'.replace(/カ/g, 'ト')},
-  {size: 13, text: 'ぐみぎくでぐばかぶちダシゴス本日'},
+  {family: 'NotoJP', lang: 'ja', size: 16, text: '日日パン日日', pair: 'パン'},
+  {family: 'NotoJP', lang: 'ja', size: 22, text: 'どカごてちご', pair: 'ごて'},
+  {family: 'NotoJP', lang: 'ja', size: 16, text: '日本のパンとくみの話。ゴススとバン。', pair: 'くみ'},
+  {family: 'NotoJP', lang: 'ja', size: 20, text: 'すてきなごてんでぜてっのハトがパトトー', pair: 'ぜて'},
+  {family: 'NotoJP', lang: 'ja', size: 13, text: 'ぐみぎくでぐばかぶちダシゴス本日', pair: 'ばか'},
+  {family: 'Roboto', lang: 'en', size: 16, text: 'T T T T', pair: 'T T'},
+  {family: 'Roboto', lang: 'en', size: 16, text: 'Y T Y T', pair: 'Y T'},
 ];
+const variants = (text, pair) => {
+  const [a, b] = [[...pair][0], [...pair].slice(1).join('')];
+  return [text, text.replace(pair, `<span>${pair}</span>`), text.replace(pair, `<a href="#">${pair}</a>`), text.replace(pair, `<span></span>${pair}`), text.replace(pair, `${a}<span>${b}</span>`)];
+};
 
-test('lines ending inside a kerning pair: never fewer lines than Chromium sets', async ({page, browserName}) => {
+test('lines ending inside a kerning pair: Chromium\'s line count wherever the model gives one, with or without element edges', async ({page, browserName}) => {
   test.skip(browserName !== 'chromium', 'wrapping text is modeled as Chromium lays it out');
-  const metrics = await loadTextMetrics({fonts: {NotoJP: {file}}});
-  await page.route('**/noto.ttf', r => r.fulfill({body: readFileSync(file), contentType: 'font/ttf'}));
-  let compared = 0, exact = 0;
-  for (const {size, text} of cases) {
-    const font = {family: 'NotoJP', size, lineHeight: 24, weight: 400};
-    const {profile} = metrics.breakLines({font, text, lang: 'ja'});
-    const lines = w => profile.filter(s => s.atLeastInlineSize <= w).at(-1).lines;
-    const widths = profile.slice(1).flatMap(s => [0, 2, 8, 16, 32].map(k => s.atLeastInlineSize + k / 64)).filter(w => w >= 24);
-    const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>@font-face{font-family:NotoJP;src:url(/noto.ttf);font-display:block}
-      body{margin:0}p{margin:0 0 8px;font:400 ${size}px/24px NotoJP}</style></head><body>${widths.map(w => `<p style="width:${w}px">${text}</p>`).join('')}</body></html>`;
+  const metrics = await loadTextMetrics({fonts});
+  for (const [route, family] of [['**/roboto.ttf', 'Roboto'], ['**/noto.ttf', 'NotoJP']]) await page.route(route, r => r.fulfill({body: readFileSync(fonts[family].file), contentType: 'font/ttf'}));
+  let compared = 0, exact = 0, unknown = 0;
+  for (const {family, lang, size, text, pair} of cases) {
+    const font = {family, size, lineHeight: 24, weight: 400};
+    const plain = metrics.breakLines({font, text, lang}).profile, edges = metrics.breakLines({font, text, lang, edges: true}).profile;
+    const lines = (profile, w) => profile.filter(s => s.atLeastInlineSize <= w).at(-1).lines;
+    const widths = [...new Set([...plain, ...edges].slice(1).flatMap(s => [-16, -6, -2, 0, 2, 8, 16, 32].map(k => s.atLeastInlineSize + k / 64)))].filter(w => w >= 8);
+    const htmls = variants(text, pair);
+    const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><style>@font-face{font-family:Roboto;src:url(/roboto.ttf);font-display:block}@font-face{font-family:NotoJP;src:url(/noto.ttf);font-display:block}
+      body{margin:0}p{margin:0 0 8px;font:400 ${size}px/24px ${family}}</style></head><body>${htmls.flatMap(h => widths.map(w => `<p style="width:${w}px">${h}</p>`)).join('')}</body></html>`;
     await page.route('http://kerning.test/', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: html}));
     await page.goto('http://kerning.test/');
     await page.unroute('http://kerning.test/');
     await page.evaluate(() => Promise.all([...document.fonts].map(face => face.load())));
-    const heights = await page.evaluate(() => [...document.querySelectorAll('p')].map(p => p.getBoundingClientRect().height));
-    widths.forEach((w, i) => {
-      const modeled = lines(w);
-      if (modeled === null) return;
-      expect(modeled, `${text} at ${size}px in ${w}px`).toBeGreaterThanOrEqual(heights[i] / 24);
+    const heights = await page.evaluate(() => [...document.querySelectorAll('p')].map(p => p.getBoundingClientRect().height / 24));
+    htmls.forEach((h, j) => widths.forEach((w, i) => {
+      const profile = j ? edges : plain, modeled = lines(profile, w), browser = heights[j * widths.length + i];
+      if (modeled === null) { unknown++; return; }
       compared++;
-      if (modeled === heights[i] / 24) exact++;
-    });
+      const where = `${h} at ${size}px in ${w}px`;
+      expect(modeled, where).toBeGreaterThanOrEqual(browser);
+      // Within the rounding allowance below a step ((2k − 1)/64 for k script runs, after the ceiling) the browser may
+      // already fit the next layout (exact fit).
+      if (lines(profile, w + (2 * scriptRuns(text) + 1) / 64) === modeled) expect(modeled, where).toBe(browser);
+      if (modeled === browser) exact++;
+    }));
   }
-  expect(compared).toBeGreaterThan(50);
-  expect(exact / compared, `${exact} of ${compared} widths exact`).toBeGreaterThan(0.6);
+  // Not vacuous: widths were decided and compared, and the kerned windows are Unknown.
+  expect(compared).toBeGreaterThan(500);
+  expect(unknown).toBeGreaterThan(0);
+  expect(exact / compared, `${exact} of ${compared} widths exact`).toBeGreaterThan(0.8);
 });
