@@ -327,7 +327,10 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     shape(font, c, language) !== shape(font, c) || (i && shape(font, chars[i - 1] + c, language) !== shape(font, chars[i - 1] + c))))];
   const provenance = font => {
     const {entry, info} = lookup(font);
-    return {family: font.family, size: font.size, weight: font.weight ?? 400, unitsPerEm: info.unitsPerEm, ...(entry.data ? {aat: aatLayout(entry.data)} : {}),
+    // wght: a variable font's weight axis (the weights it serves, and what a browser takes for an @font-face with no
+    // font-weight descriptor); a static file has none.
+    const axis = info.axes.find(a => a.tag === 'wght');
+    return {family: font.family, size: font.size, weight: font.weight ?? 400, ...(axis ? {wght: [axis.min, axis.max]} : {}), unitsPerEm: info.unitsPerEm, ...(entry.data ? {aat: aatLayout(entry.data)} : {}),
       ...(entry.file ? {file: entry.file} : {}), ...(entry.sha256 ? {sha256: entry.sha256} : {}), shaper: 'mizchi/font@0.8.0 shape_text (kerning, ligatures)'};
   };
 

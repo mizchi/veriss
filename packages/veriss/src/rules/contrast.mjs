@@ -13,7 +13,23 @@ import { backdrop as backdropOf, contrastRatio, parseColor } from '../color/inde
 const px = value => { const m = /^(\d+(?:\.\d+)?)px$/.exec(String(value)); return m ? Number(m[1]) : undefined; };
 const weight = value => value === 'bold' ? 700 : /^\d+$/.test(String(value)) ? Number(value) : 400;
 // Large text: at least 18pt (24px), or 14pt (56/3 px) bold. An unknown size is not large (the stricter ratio).
-export const large = facts => { const size = px(facts.fontSize); return size !== undefined && (size >= 24 || (size >= 56 / 3 && weight(facts.fontWeight) >= 700)); };
+// Under font-synthesis-weight: none a face with no bold draws a bold weight regular (no synthesized bold), and which
+// faces the used font has is not known here: such text is large only by its size; 'unsure' where its weight alone
+// would make it large.
+export const largeText = facts => {
+  const size = px(facts.fontSize);
+  if (size === undefined) return false;
+  if (size >= 24) return true;
+  return size >= 56 / 3 && weight(facts.fontWeight) >= 700 ? (facts.fontSynthesisWeight === 'none' ? 'unsure' : true) : false;
+};
+export const large = facts => largeText(facts) === true;
+// The ratio a text needs ([normal, big]: the thresholds for normal and large text), against its ratio: {required} where
+// it is known, or {unsure} where the text passes as large and fails as normal text and which it is is not known.
+export const requiredRatio = (facts, ratio, [normal, big]) => {
+  const kind = largeText(facts);
+  if (kind !== 'unsure') return { required: kind ? big : normal };
+  return ratio < big ? { required: big } : ratio > normal ? { required: normal } : { unsure: `its contrast ${ratio.toFixed(2)}:1 meets ${big}:1 for large text but not ${normal}:1: it is large only as bold, and under font-synthesis-weight: none a face with no bold draws it regular` };
+};
 
 export function createContrast({ report: { report, findings, warnings, unknowns }, options: { contrast = 'AA', uaColors = null }, tools: { visible, control, speaks, isAncestor, behind } }) {
   // A filter on the box or an ancestor repaints its colors (brightness, invert, a drop shadow behind the glyphs): not modeled.
@@ -33,15 +49,16 @@ export function createContrast({ report: { report, findings, warnings, unknowns 
         const fallback = backdrop(text.chain.map(layer => layer.backgroundImage === 'none' ? layer : { ...layer, backgroundImage: 'none' }));
         const positioned = !fallback.unknown && text.chain.slice(fallback.opaqueAt + 1).some(layer => layer.position !== 'static');
         if (!fallback.unknown && !positioned) {
-          const ratio = contrastRatio(fallback.fg, fallback.bg), required = large(text.chain.at(-1)) ? big : normal;
-          if (ratio < required && Math.abs(ratio - required) >= 1e-9) report(warnings, 'W_A11Y_IMAGE_FALLBACK_CONTRAST', 'warning', `${text.box.label} is drawn over a background image; while the image is not shown (loading, blocked, failed) it has contrast ${ratio.toFixed(2)}:1 against the background color, below ${required}:1. Give the image's box a background-color that works with the text`, text, text.region, { rule: 'image-fallback-contrast', ratio, required });
+          const ratio = contrastRatio(fallback.fg, fallback.bg), { required = normal, unsure } = requiredRatio(text.chain.at(-1), ratio, [normal, big]);
+          if (!unsure && ratio < required && Math.abs(ratio - required) >= 1e-9) report(warnings, 'W_A11Y_IMAGE_FALLBACK_CONTRAST', 'warning', `${text.box.label} is drawn over a background image; while the image is not shown (loading, blocked, failed) it has contrast ${ratio.toFixed(2)}:1 against the background color, below ${required}:1. Give the image's box a background-color that works with the text`, text, text.region, { rule: 'image-fallback-contrast', ratio, required });
         }
       }
       if (result.unknown) { report(unknowns, 'U_A11Y_CONTRAST', 'unknown', `${text.box.label}: ${result.unknown}`, text, text.region, { rule: 'text-contrast' }); continue; }
       // A positioned box above the opaque backdrop lets other boxes show through behind the text.
       const positionedAbove = text.chain.slice(result.opaqueAt + 1).some(layer => layer.position !== 'static');
       if (positionedAbove && behind(text)) { report(unknowns, 'U_A11Y_CONTRAST', 'unknown', `${text.box.label} is positioned without an opaque background of its own; the boxes behind it are not its ancestors`, text, text.region, { rule: 'text-contrast' }); continue; }
-      const ratio = contrastRatio(result.fg, result.bg), required = large(text.chain.at(-1)) ? big : normal;
+      const ratio = contrastRatio(result.fg, result.bg), { required = normal, unsure } = requiredRatio(text.chain.at(-1), ratio, [normal, big]);
+      if (unsure) { report(unknowns, 'U_A11Y_CONTRAST', 'unknown', `${text.box.label}: ${unsure}`, text, text.region, { rule: 'text-contrast', ratio }); continue; }
       // Floating-point luminance: a ratio within numeric error of the threshold is not decided (ADR-0007).
       if (Math.abs(ratio - required) < 1e-9) { report(unknowns, 'U_A11Y_CONTRAST', 'unknown', `${text.box.label} has contrast ${ratio}:1, at the ${required}:1 threshold within numeric error`, text, text.region, { rule: 'text-contrast', ratio, required }); continue; }
       if (ratio < required) report(findings, 'E_A11Y_CONTRAST', 'error', `${text.box.label} has contrast ${ratio.toFixed(2)}:1, below ${required}:1`, text, text.region,

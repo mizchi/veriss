@@ -707,6 +707,8 @@ test('p-as-heading and orientation lock: CSS that changes what the DOM says', ()
   const pb2 = {'.p': {minInlineSize: 1, intrinsicBlockSize: 20}, '.q': {minInlineSize: 1, intrinsicBlockSize: 20}};
   assert.deepEqual(run(ps, css('.p { font-weight: 700; }'), {boxes: pb2}).accessibility.warnings.filter(w => w.code === 'W_A11Y_P_AS_HEADING').map(w => w.box), ['.p']);
   assert.equal(run(ps, css(''), {boxes: pb2}).accessibility.warnings.filter(w => w.code === 'W_A11Y_P_AS_HEADING').length, 0);
+  // Under font-synthesis-weight: none a face with no bold draws the weight regular: not a known bold look.
+  assert.equal(run(ps, css('.p { font-weight: 700; font-synthesis: none; }'), {boxes: pb2}).accessibility.warnings.filter(w => w.code === 'W_A11Y_P_AS_HEADING').length, 0);
   // Content shown only in portrait (height > width): SC 1.3.4.
   const locked = run({tag: 'div', classes: ['page'], children: [{tag: 'main', classes: ['m']}]}, pageCSS('.m { display: block; }\n@media (orientation: landscape) { .m { display: none; } }\n'), {viewport: {min: 320, max: 1280, height: {min: 400, max: 900}}});
   const [lock] = find(locked, 'E_A11Y_ORIENTATION');
