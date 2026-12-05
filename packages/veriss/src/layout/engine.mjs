@@ -4522,6 +4522,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     // style must be the same across this region.
                     const zeroEdge = (st, side) => cmp(add(px(st[`padding-${side}`] === 'ua' ? '0' : st[`padding-${side}`]), px(st[`border-${side}`] === 'ua' ? '0' : st[`border-${side}`])), zero) === 0;
                     const plainBlock = st => st.display === 'block' && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static' && !/\b(?:layout|paint)\b/.test(String(st.contain ?? 'none'));
+                    // An empty block box (CSS 2.2 §8.3.1): nothing in it, no padding or border, an auto height and no
+                    // minimum; not a replaced element or form control, a pseudo-element or a box on a line box.
+                    const emptyBlock = child => plainBlock(child.style) && !child.style.$lineBox && !child.box.pseudo && !child.box.text && !(child.box.children ?? []).length && !(child.box.inline ?? []).length && child.style['block-size'] === 'auto' && ['auto', '0', '0px', undefined].includes(child.style['min-block-size']) && zeroEdge(child.style, 'top') && zeroEdge(child.style, 'bottom') && !/^(?:img|input|select|textarea|button|iframe|video|audio|canvas|svg|object|embed|picture|progress|meter|hr|br|wbr|fieldset|details|summary|legend|math)$/i.test(String(child.box.tag ?? ''));
                     flow.forEach((child, k) => {
                       if (!plainBlock(child.style) || child.box.text || !(child.box.children ?? []).length) return;
                       const childAncestors = [...ancestors, { box: child.box, style: child.style, inline: null, block: null, type: child.style['container-type'], names: [] }];
@@ -4550,6 +4553,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         if (!kids) return null;
                         if (!kids.length || kids.some(k => k.style.$inlineLevel || /inline|contents|table/.test(String(k.style.display)))) return own;
                         const edge = side === 'top' ? kids[0] : kids.at(-1);
+                        // An empty first (last) child lets its own and its next sibling's margins through as well: not followed.
+                        if (emptyBlock(edge)) return null;
                         const theirs = outward(edge.box, edge.style, inner, side, depth + 1);
                         if (theirs === null) return null;
                         return cmp(theirs, own) > 0 ? theirs : own;
@@ -4590,16 +4595,35 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       const parentStyle = parents.at(-1)?.style;
                       // (The root element always establishes one.)
                       const formattingRoot = (!parents.length && box.documentRoot) || (parentStyle && ['grid', 'flex', 'inline-grid', 'inline-flex'].includes(parentStyle.display) && !parentStyle.$blockFlow) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-x'])) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-y'])) || style.position === 'absolute' || /\b(?:layout|paint)\b/.test(String(style.contain ?? 'none'));
-                      if (flow.length && cmp(mv(flow[0], 'top'), zero) > 0 && !edge('top') && !formattingRoot) unknownCollapse(`the top margin of ${flow[0].box.label} collapses through its container (no padding or border on top)`);
-                      if (flow.length && cmp(mv(flow.at(-1), 'bottom'), zero) > 0 && !edge('bottom') && style['block-size'] === 'auto' && !formattingRoot) unknownCollapse(`the bottom margin of ${flow.at(-1).box.label} collapses through its container (no padding or border below, auto height)`);
-                      for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && child.style['block-size'] === 'auto' && !['top', 'bottom'].some(side => cmp(px(child.style[`padding-${side}`] === 'ua' ? '0' : child.style[`padding-${side}`]), zero) > 0))
+                      // An empty block (CSS 2.2 §8.3.1: no content, no padding or border, auto height, zero min-height) lets its
+                      // top and bottom margins collapse together and with its neighbours': the margins between the last
+                      // box with content before it and the next one after it make one, the largest. The empty box's top
+                      // sits where it would with a bottom border (its top margin collapsed with the ones before it only).
+                      // A run of empty boxes at the container's start (end) with no padding or border there collapses
+                      // through the container too: not modeled.
+                      const leading = flow.findIndex(child => !emptyBlock(child)), trailing = flow.findLastIndex(child => !emptyBlock(child));
+                      const run = (from, to) => flow.slice(from, to).some(child => cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0);
+                      if (flow.length && !edge('top') && !formattingRoot && (run(0, leading < 0 ? flow.length : leading) || (leading >= 0 && cmp(mv(flow[leading], 'top'), zero) > 0))) unknownCollapse(`the top margin of ${flow[Math.max(leading, 0)].box.label} collapses through its container (no padding or border on top)`);
+                      if (flow.length && !edge('bottom') && style['block-size'] === 'auto' && !formattingRoot && (run(trailing + 1, flow.length) || (trailing >= 0 && cmp(mv(flow[trailing], 'bottom'), zero) > 0))) unknownCollapse(`the bottom margin of ${flow[trailing < 0 ? flow.length - 1 : trailing].box.label} collapses through its container (no padding or border below, auto height)`);
+                      // A box with nothing in it that is not an empty block may still be one the analysis cannot tell apart
+                      // (a pseudo-element, a replaced element, a box with a minimum height): Unknown. One with a border or
+                      // padding on either side, or one that establishes a formatting context, never collapses through
+                      // (measured): laid out as any box with content, at its own height.
+                      const keepsApart = child => !zeroEdge(child.style, 'top') || !zeroEdge(child.style, 'bottom') || ['flex', 'grid', 'flow-root'].includes(String(child.style.display)) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-x'])) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-y']));
+                      for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && !emptyBlock(child) && !keepsApart(child) && child.style['block-size'] === 'auto')
                         unknownCollapse(`${child.box.label} may be empty, so its own margins would collapse together`);
-                      for (let i = 1; i < flow.length; i++) {
-                        const previous = mv(flow[i - 1], 'bottom'), top = mv(flow[i], 'top'), adjusted = cmp(top, previous) > 0 ? sub(top, previous) : zero;
-                        const index = children.children.indexOf(flow[i]);
-                        children.children[index] = { ...flow[i], style: { ...flow[i].style, 'margin-top': cmp(adjusted, zero) === 0 ? '0' : `${lengthText(adjusted)}px` } };
-                        flow[i] = children.children[index];
+                      // group: the margins collapsing since the last box with content (its bottom margin included);
+                      // spent: how much of them is already laid out below that box's border edge.
+                      let group = zero, spent = zero;
+                      const at = (child, side, value) => { const index = children.children.indexOf(child); children.children[index] = { ...child, style: { ...child.style, [`margin-${side}`]: cmp(value, zero) === 0 ? '0' : `${lengthText(value)}px` } }; return children.children[index]; };
+                      for (let i = 0; i < flow.length; i++) {
+                        const top = mv(flow[i], 'top'), bottom = mv(flow[i], 'bottom'), need = cmp(top, group) > 0 ? top : group;
+                        flow[i] = at(flow[i], 'top', sub(need, spent));
+                        if (emptyBlock(flow[i])) { flow[i] = at(flow[i], 'bottom', zero); spent = need; group = cmp(bottom, need) > 0 ? bottom : need; }
+                        else { group = bottom; spent = bottom; }
                       }
+                      // Empty boxes at the end: what they still collapse goes below the last of them, inside the container.
+                      if (flow.length && emptyBlock(flow.at(-1)) && cmp(group, spent) > 0) flow[flow.length - 1] = at(flow.at(-1), 'bottom', sub(group, spent));
                     }
                   }
                   if (plan.fitItems !== undefined) {
