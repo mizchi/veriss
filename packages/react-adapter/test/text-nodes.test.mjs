@@ -27,8 +27,23 @@ test('separate text children are separate text nodes in the markup', () => {
 });
 
 test('text split into text nodes is not claimed to wrap where Chromium keeps it on fewer lines', () => {
-  // Chromium at 48.5px: one text node 3 lines (72px); split into 日日|パン|日日, 2 lines (48px).
-  assert.equal(height(`export default function A(){ return <p className="t">日日パン日日</p>; }`, 48.5), 72);
+  // Chromium at 48.5px: one text node 3 lines (72px); split into 日日|パン|日日, 2 lines (48px). The adapter's markup is
+  // not the DOM, so even a single string is not taken as one text node (Unknown), and the split ones are not claimed.
+  assert.equal(height(`export default function A(){ return <p className="t">日日パン日日</p>; }`, 48.5), null);
+  assert.equal(height(`export default function A(){ return <p className="t">日日パン日日</p>; }`, 49), 48);
   assert.notEqual(height(`export default function A(){ return <p className="t">日日{'パン'}日日</p>; }`, 48.5), 72);
   assert.notEqual(height(`const k = 'パン'; export default function A(){ return <p className="t">日日{k}日日</p>; }`, 48.5), 72);
+});
+
+test('text React may render as several text nodes is not claimed at the one-node height', () => {
+  // A .map of strings renders one text node per item; a false `c && <span/>` leaves 日日 and パン日日 apart; an icon
+  // placeholder beside the text is wrapped by the adapter (wrapTextRuns). None is one text node in the DOM.
+  for (const src of [
+    `export default function A({xs}){ return <p className="t">{xs.map(() => 'パン')}</p>; }`,
+    `export default function A({c}){ return <p className="t">日日{c && <span className="x"/>}パン日日</p>; }`,
+    `export default function A(){ return <p className="t">日日<i className="x"></i>パン日日</p>; }`,
+  ]) for (const state of analyzeReact(src, options(48.5)).states) {
+    const row = state.report.sizes.find(s => s.box === '.t' && s.rect);
+    assert.ok(state.report.status !== 'verified' || Number(row?.rect.blockSize.constant) !== 72, src);
+  }
 });

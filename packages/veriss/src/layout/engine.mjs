@@ -296,15 +296,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // Each contract as the ua's engine lays its text out (Firefox: its own text widths).
   const contractEngine = resolveUAProfile(options.ua)?.engine;
   const engineContracts = Object.entries(options.boxes ?? {}).map(([selector, contract]) => [selector, contractForEngine(contract, contractEngine)]);
-  // Wrapping text with inline elements inside it, or of more than one text node (textItems: split by a comment, as React
-  // renders adjacent text children): Chromium may fit its lines without the kerning across an element or item edge
-  // (breakLines edges), so it takes the contract measured for edges (edgeContract). Text whose pairs do not kern
-  // (kerning: false) breaks the same either way; a contract measured before kerning was (no kerning) is not used.
+  // Wrapping text takes the plain contract only where it is known to be one text item in Chromium: a box whose text is
+  // a single text node, its only child, in markup veriss parsed as written (oneTextNode). Anything else (inline
+  // elements, comments, several text nodes, an adapter's expansion, a cell's text runs, a tree given as input) may be
+  // split into items, and Chromium may then fit its lines without the kerning across an item edge (breakLines edges):
+  // it takes the contract measured for edges (edgeContract). Text whose pairs do not kern (kerning: false) breaks the
+  // same either way; a contract measured before kerning was (no kerning) is not used.
   const forElementEdges = (box, contract) => {
-    if (contract?.textMetrics?.kind !== 'lines' || (!(box.inline ?? []).length && !box.textItems)) return contract;
+    if (contract?.textMetrics?.kind !== 'lines' || (box.oneTextNode && !(box.inline ?? []).length)) return contract;
     if (contract.edgeContract) return contract.edgeContract;
     if (contract.textMetrics.kerning === false) return contract;
-    unknown('U_LAYOUT_TEXT_METRICS', `${box.label}: its wrapping text has inline elements, whose edges may change where Chromium breaks a line next to kerned characters, and its contract has no measurement for them (resolve it again with this version)`, undefined, box);
+    unknown('U_LAYOUT_TEXT_METRICS', `${box.label}: its wrapping text is not known to be one text item (inline elements, comments or an expansion may split it), whose edges may change where Chromium breaks a line next to kerned characters, and its contract has no measurement for them (resolve it again with this version)`, undefined, box);
     return undefined;
   };
   const pseudoContracts = engineContracts.flatMap(([selector, contract]) => { const m = /^(.*)::(before|after)$/.exec(selector); return m ? [{ base: m[1], kind: m[2], selector, contract }] : []; });
@@ -320,7 +322,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   for (const box of boxes.filter(box => box.anonymousRuns)) {
     const runs = box.contract?.textRuns ?? [], anonymous = box.children.filter(child => child.anonymous);
     if (runs.length !== anonymous.length) unknown('U_LAYOUT_INTRINSIC', `${box.label} has ${anonymous.length} anonymous text block(s); give its contract one textRuns entry per text run`, undefined, box);
-    anonymous.forEach((child, k) => { if (runs[k]) { child.contract = runs[k]; child.contractSelector = `${box.contractSelector} text ${k}`; } });
+    anonymous.forEach((child, k) => { if (runs[k]) { child.contract = forElementEdges(child, runs[k]); child.contractSelector = `${box.contractSelector} text ${k}`; } });
   }
   // Shadow trees (#48): where the page has any, the document's sheets select in the document's tree scope, and each
   // shadow root's sheet in its own.

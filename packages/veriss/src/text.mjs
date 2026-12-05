@@ -287,15 +287,28 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     if (shaped.runs.some(run => !['ltr', 'rtl'].includes(run.direction))) fail('Only horizontal text is modeled');
     return shaped.bounds;
   };
-  // Advances by (face, coordinates, size, language, ligatures, text): line breaking shapes the same slices for each of
-  // its readings, its edge contract and its languages. Bounded: cleared when full.
-  const advances = new Map();
+  // Advances of short strings by (face, coordinates, size, language, ligatures, text): pairs and single characters,
+  // which line breaking asks for again for each reading, its edge contract and its languages. Longer slices are kept by
+  // breakLines per text (sliceWidths). Bounded: cleared when full.
+  // Longer strings (a slice repeated elsewhere in the text) are kept up to a number of characters in all.
+  const advances = new Map(), longAdvances = new Map(), longLimit = 4_000_000;
+  let longChars = 0;
   const shape = (font, text, language, ligatures) => {
+    if (text.length > 8) {
+      const {handle, axes} = lookup(font), key = `${handle}\u0001${axes.wght ?? ''}\u0001${font.size}\u0001${language ?? ''}\u0001${ligatures === false ? 0 : 1}\u0001${text}`;
+      let width = longAdvances.get(key);
+      if (width === undefined) {
+        width = shapeBounds(font, text, language, ligatures).advance_width;
+        if (longChars + key.length > longLimit) { longAdvances.clear(); longChars = 0; }
+        longAdvances.set(key, width); longChars += key.length;
+      }
+      return width;
+    }
     const {handle, axes} = lookup(font), key = `${handle}\u0001${axes.wght ?? ''}\u0001${font.size}\u0001${language ?? ''}\u0001${ligatures === false ? 0 : 1}\u0001${text}`;
     let width = advances.get(key);
     if (width === undefined) {
       width = shapeBounds(font, text, language, ligatures).advance_width;
-      if (advances.size >= 200_000) advances.clear();
+      if (advances.size >= 100_000) advances.clear();
       advances.set(key, width);
     }
     return width;
@@ -415,6 +428,18 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
    * when the modeled one does).
    */
   /** spacing: extra px per character (letter-spacing) and per space (word-spacing), e.g. WCAG 1.4.12. */
+  // Shaped widths of a text's slices (by language, start and end), for the last texts broken: the plain contract, its
+  // edge contract and its readings shape the same slices. Numbers, not strings (a slice is not kept); bounded per text
+  // and to 3 texts, and dropped after each resolveBoxes.
+  const sliceCaches = new Map();
+  const sliceCacheFor = key => {
+    let cache = sliceCaches.get(key);
+    if (cache) { sliceCaches.delete(key); sliceCaches.set(key, cache); return cache; }
+    cache = new Map(); sliceCaches.set(key, cache);
+    while (sliceCaches.size > 3) sliceCaches.delete(sliceCaches.keys().next().value);
+    return cache;
+  };
+  const sliceLimit = 1_500_000;
   function breakLines({font, text, overflowWrap = 'normal', wordBreak = 'normal', lang, spacing, extra: extraAt, weightAt, edges = false}) {
     spacing ??= font.letterSpacing ? {letter: font.letterSpacing, word: 0} : undefined;
     checkLang(lang);
@@ -454,13 +479,13 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     // A weight run (checklist D3: an inline box in another weight) is a shaping run of its own too.
     const fontAt = i => weightAt?.[i] !== undefined ? {...font, weight: weightAt[i]} : font;
     const sameRun = (i, j) => run[i] === run[j] && (weightAt?.[i] ?? null) === (weightAt?.[j] ?? null);
-    const partFonts = new Map();
     const sliced = (start, end, last = end) => {
       const parts = [], fonts = [];
       for (let i = start; i < last; i++) { if (atomicAt(i)) continue; if (i === start || !sameRun(i, i - 1) || atomicAt(i - 1)) { parts.push(''); fonts.push(fontAt(i)); } parts[parts.length - 1] += chars[i]; }
-      partFonts.set(parts, fonts);
-      return parts;
+      return {parts, fonts};
     };
+    const slices = sliceCacheFor(JSON.stringify([font, lang ?? null, collapsed, weightAt ?? null, spacing ?? null]));
+    const stride = (n + 1) * (n + 1);
     // Kerning (measured in Chromium, test/text-break-kerning.test.mjs). Chromium picks a line's end from the paragraph's
     // shaping, where a glyph's advance carries the kerning toward the next glyph of its run. In plain text a line ending
     // inside a pair with positive kerning has to fit with it, and one ending before a hanging space fits with the
@@ -506,19 +531,32 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
       return reading === 'widest' ? inside(neg) + Math.max(0, k) : -inside(pos) + Math.min(0, k);
     };
     const sizes = (language, reading) => {
-      const partsBound = (parts, adjust = 0) => {
-        const extra = spacing ? parts.reduce((total, part) => total + [...part].length * spacing.letter + (part.match(/ /g) ?? []).length * spacing.word, 0) : 0;
-        // Non-zero letter-spacing disables optional ligatures (CSS Text 3 §8.2), as Chromium does.
-        const fonts = partFonts.get(parts);
-        const width = parts.reduce((total, part, k) => total + shape(fonts?.[k] ?? font, part, language, !spacing?.letter), 0) - adjust + extra;
-        return width > 0 ? (Math.ceil(clean(width * UNIT)) + 2 * parts.length - 1 + parts.reduce((total, part) => total + rtlWords(part), 0)) / UNIT : 0;
+      // The slice start..last: its shaped width with spacing, and its allowance in layout units (2k − 1 for k parts).
+      const li = languages.indexOf(language);
+      const measure = (start, last) => {
+        const key = li * stride + start * (n + 1) + last;
+        let width = slices.get(key), allowance = slices.get(-1 - key);
+        if (width === undefined) {
+          const {parts, fonts} = sliced(start, last);
+          const extra = spacing ? parts.reduce((total, part) => total + [...part].length * spacing.letter + (part.match(/ /g) ?? []).length * spacing.word, 0) : 0;
+          // Non-zero letter-spacing disables optional ligatures (CSS Text 3 §8.2), as Chromium does.
+          width = parts.reduce((total, part, k) => total + shape(fonts[k], part, language, !spacing?.letter), 0) + extra;
+          allowance = 2 * parts.length - 1 + parts.reduce((total, part) => total + rtlWords(part), 0);
+          if (slices.size >= sliceLimit) slices.clear();
+          slices.set(key, width); slices.set(-1 - key, allowance);
+        }
+        return [width, allowance];
+      };
+      const partsBound = (start, last, adjust = 0) => {
+        const [shaped, allowance] = measure(start, last), width = shaped - adjust;
+        return width > 0 ? (Math.ceil(clean(width * UNIT)) + allowance) / UNIT : 0;
       };
       const memo = new Map();
       const bound = (start, end) => {
         const key = start * (n + 1) + end;
         if (!memo.has(key)) {
           let last = end; while (last > start && chars[last - 1] === ' ') last--; // trailing spaces hang
-          memo.set(key, last > start ? partsBound(sliced(start, end, last), -lineKerning(language, reading, start, last)) + edgeSum(start, last) : 0);
+          memo.set(key, last > start ? partsBound(start, last, -lineKerning(language, reading, start, last)) + edgeSum(start, last) : 0);
         }
         return memo.get(key);
       };
@@ -530,7 +568,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
         let i = end - 1; while (i > start && chars[i] === ' ') i--;
         if (!closingBrackets.has(chars[i])) return bound(start, end);
         const key = -(start * (n + 1) + end) - 1;
-        if (!memo.has(key)) memo.set(key, partsBound(sliced(start, i + 1), shape(fontAt(i), chars[i], language) / 2 - lineKerning(language, reading, start, i + 1)) + edgeSum(start, i + 1));
+        if (!memo.has(key)) memo.set(key, partsBound(start, i + 1, shape(fontAt(i), chars[i], language) / 2 - lineKerning(language, reading, start, i + 1)) + edgeSum(start, i + 1));
         return memo.get(key);
       };
       return chars.some(c => closingBrackets.has(c)) ? [bound, trimmed] : [bound];
@@ -778,7 +816,13 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
   }
 
   /** Replace `text` box contracts with the core's derived size contracts. */
+  // The slice widths are kept for one resolve (its plain and edge contracts, spacings and text runs), then dropped.
+  let resolving = 0;
   function resolveBoxes(boxes = {}) {
+    resolving++;
+    try { return resolveBoxesIn(boxes); } finally { if (!--resolving) sliceCaches.clear(); }
+  }
+  function resolveBoxesIn(boxes) {
     const out = {};
     for (const [selector, contract] of Object.entries(boxes)) {
       // textRuns: one text contract per anonymous text block of a table cell.

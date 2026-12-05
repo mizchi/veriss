@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {analyzeHTML} from '../src/html.mjs';
+import {analyzeLayout} from '../src/index.mjs';
 import {loadTextMetrics} from '../src/text-node.mjs';
 
 // Chromium shapes a paragraph's script run as a whole and picks a line's end from those glyph positions. A glyph
@@ -98,12 +99,44 @@ test('the analysis takes the edge measurement for text with inline elements, and
   // Text of several text nodes (split by a comment, as React renders adjacent text children): Chromium 48px.
   assert.equal(height(page('<p class="t">日日<!---->パン日日</p>', 48.5)), null);
   assert.equal(height(page('<p class="t">日日<!---->パン日日</p>', 49)), 48);
-  assert.equal(height(page('<p class="t"><!---->日日パン日日<!----></p>', 48.5)), 72); // one text node: plain
+  // Only one text node with no other child is taken as one item (Chromium gives 72px here, the model none).
+  assert.equal(height(page('<p class="t"><!---->日日パン日日<!----></p>', 48.5)), null);
   // Declared inline pieces too.
   assert.equal(height(page('<p class="t">日日<span class="s">パン</span>日日</p>', 48.5, {'.t': {text: {font: jp, content: '日日パン日日', inline: {'.s': 'パン'}}, wrap: 'normal'}})), null);
   // Generated text (withGeneratedText) is an item of its own.
   const generated = metrics.withGeneratedText(o => analyzeHTML('<html lang="ja"><body><p class="t">日パン日日</p></body></html>', o), {...options(48.5, {'.t': {text: {font: jp, content: '日パン日日'}, wrap: 'normal'}}), css: `${css(48.5)}.t::before{content:"日"}`});
   assert.equal(height(generated), null);
+});
+
+test('the plain measurement is taken only for text known to be one text node; anything else takes the edge one', () => {
+  // Chromium at 48.5px: 日日パン日日 as one text node 72px; split into items (by a comment, a framework's anchors, an
+  // element) 48px. Only markup veriss parsed as written, with the text the element's only child, is known to be one.
+  assert.equal(height(page('<p class="t">日日パン日日</p>', 48.5)), 72);
+  // The same markup as an adapter's expansion (Vue renders a v-if as 日日<!--[-->パン<!--]-->日日, Svelte {#if} with
+  // its anchors, React a .map of strings as separate text nodes): not known.
+  const expanded = analyzeHTML('<html lang="ja"><body><p class="t">日日パン日日</p></body></html>', {...metrics.resolveOptions(options(48.5, {'.t': {text: {font: jp, content: '日日パン日日'}, wrap: 'normal'}})), expandedMarkup: true});
+  assert.equal(height(expanded), null);
+  assert.equal(height(analyzeHTML('<html lang="ja"><body><p class="t">日日パン日日</p></body></html>', {...metrics.resolveOptions(options(49, {'.t': {text: {font: jp, content: '日日パン日日'}, wrap: 'normal'}})), expandedMarkup: true})), 48);
+  // A box tree given as input: not known either.
+  const {'.t': contract} = metrics.resolveBoxes({'.t': {text: {font: jp, content: '日日パン日日'}, wrap: 'normal'}});
+  const tree = {tag: 'main', lang: 'ja', classes: ['row'], children: [{tag: 'p', classes: ['t'], text: true}]};
+  const layout = oneTextNode => analyzeLayout({...tree, children: [{...tree.children[0], ...(oneTextNode ? {oneTextNode} : {})}]}, {name: 'Case', css: 'main{display:grid;grid-template-columns:48.5px}.t{font-family:NotoJP;font-size:16px;line-height:24px;margin:0}',
+    viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], ancestors: [{tag: 'html'}], boxes: {'.t': contract}});
+  assert.equal(layout(false).status, 'unknown');
+  // (Its caller may state that the text is one text node.)
+  assert.equal(layout(true).sizes.find(s => s.box === '.t').blockSize.constant, '72');
+});
+
+test('a table cell\'s text runs take the edge measurement, also when a comment splits a run', () => {
+  // Chromium at 48.5px: the cell's run 日日<!---->パン日日 takes 2 lines (48px), 日日パン日日 3.
+  for (const body of ['日日<!---->パン日日', '日日パン日日']) {
+    const report = analyzeHTML(`<html lang="ja"><body><table><tbody><tr><td class="c">${body}<div class="d"></div></td></tr></tbody></table></body></html>`, metrics.resolveOptions({
+      name: 'Case', css: '*{margin:0;padding:0}body{font-family:NotoJP;font-size:16px;line-height:24px}table{border-collapse:collapse;table-layout:fixed;width:48.5px}td{width:48.5px}.d{height:0}', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+      boxes: {'.c': {textRuns: [{text: {font: jp, content: '日日パン日日'}, wrap: 'normal'}]}},
+    }));
+    const row = report.sizes.find(s => s.box === '.c' && s.rect);
+    assert.ok(report.status !== 'verified' || Number(row.rect.blockSize.constant) !== 72, `${body}: ${JSON.stringify(row?.rect.blockSize)}`);
+  }
 });
 
 test('a comment between text nodes keeps them one text run of a table cell', () => {

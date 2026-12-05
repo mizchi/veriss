@@ -12,8 +12,13 @@ export {analyzeInlineSVG};
 /** A deliberately small static-HTML adapter, with no DOM or browser dependency. */
 // A node's text, one string per group of adjacent text nodes (comments do not separate them; elements do).
 const textGroups=node=>{ const out=[]; let open=false; for(const n of node.childNodes){ if(n.tagName) open=false; else if(n.nodeName==='#text'){ if(open) out[out.length-1]+=n.value; else { out.push(n.value); open=true; } } } return out; };
+// expandedMarkup: the markup is an adapter's expansion of a component (or other markup that is not the page's DOM as
+// written), whose text nodes may be split in the browser where they are not in it: no text is known to be one text node.
 export function analyzeHTML(html,options) {
-  const {tree,diagnostics}=htmlBoxTree(html);
+  if (options && Object.hasOwn(options,'expandedMarkup')) { const {expandedMarkup,...rest}=options; if (typeof expandedMarkup!=='boolean') throw new TypeError('Invalid expandedMarkup option'); return analyzeParsed(htmlBoxTree(html,{expandedMarkup}),html,rest); }
+  return analyzeParsed(htmlBoxTree(html),html,options);
+}
+function analyzeParsed({tree,diagnostics},html,options) {
   if (options && Object.hasOwn(options,'inlineSVG')) {
     const {inlineSVG,...layout}=options;
     if (inlineSVG !== false && inlineSVG !== undefined) {
@@ -109,7 +114,7 @@ function shapeStyle(shape) {
 // reads "dynamic" is not the box tree's marker for a value only known at run time: it is the declaration list
 // "dynamic;" (one that is not a declaration, which the browser drops).
 const staticFacts=(tag,attrs)=>{ const facts=accessibilityFacts(tag,attrs); if(facts.inlineStyle==='dynamic') facts.inlineStyle='dynamic;'; return facts; };
-export function htmlBoxTree(html) {
+export function htmlBoxTree(html,{expandedMarkup=false}={}) {
   if(typeof html!=='string' || html.length>1_000_000) throw new TypeError('Invalid HTML input');
   const diagnostics=[], tags=[];
   const unknown=message=>diagnostics.push({code:'U_LAYOUT_HTML',severity:'unknown',message});
@@ -284,9 +289,11 @@ export function htmlBoxTree(html) {
       text:node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)),
       // Text nodes next to each other (split by a comment, as React renders adjacent text children) are one run of text.
       ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:textGroups(node).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
-      // More than one text node: each is a text item of its own in Chromium, which may then break a line next to kerned
-      // characters elsewhere than in one (the text contract's edgeContract).
-      ...(node.childNodes.filter(n=>n.nodeName==='#text' && n.value).length>1 ? {textItems:true} : {}),
+      // Its text is one text node, the only child, in the page's markup as written (not an adapter's expansion): one text
+      // item in Chromium. Any other text (split by a comment, an element, a framework's anchors, or of unknown origin) may
+      // be several items, where Chromium may break a line next to kerned characters elsewhere than in one item (the
+      // text contract's edgeContract).
+      ...(!expandedMarkup && node.childNodes.length===1 && node.childNodes[0].nodeName==='#text' ? {oneTextNode:true} : {}),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true} : {}),
       // DOM order of text and child elements: text strings and child indices.
       runs:(()=>{ let i=0, text=null; const out=[]; for(const n of node.childNodes){ if(n.tagName){ text=null; out.push(i++); } else if(n.nodeName==='#text'){ if(text===null){ text=out.length; out.push(''); } out[text]+=n.value; } } return out.flatMap(r=>typeof r==='number' ? [r] : /[^\t\n\r ]/.test(r) ? [r.replace(/[\t\n\r ]+/g,' ').trim()] : []); })(),
