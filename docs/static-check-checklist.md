@@ -117,6 +117,28 @@
   前後を改行の機会にし、幅は追加の advance、shaping からは除く)。Chromium・WebKit で行数と矩形が一致。
   意図して Unknown のまま残すもの: 行を高くする画像(行の高さがブラウザーごとに違う)、bidi の混ざった rtl の文字列(並べ替えを
   測らない)、大きさや family の違う inline。
+  **誤りの修正(文字の中の要素の style 属性)**: style 属性を規則にするとき、箱(`boxes`)だけを見ていて、文字の中の inline の
+  要素(段落の中の span、リンク)の属性を読んでいなかった。`<span style="padding-left:2px">` も `font-size:30px` も
+  `font-family` も `display:block` も無かったことになり、同じ宣言をクラスで書けば U_LAYOUT_INLINE になるのに、属性で書くと
+  飾りのない文字の高さで Verified にしていた(NotoJP 16px/24px、33px 幅で 72px と出し、Chromium は 96px)。文字の中の要素も
+  要素として集め、style 属性・動的な属性を試す selector・`:disabled` の動的な状態などの検査に入れる。React の `style={{}}`、
+  Vue・Svelte の静的な `style="…"` もこの経路を通る(`:style` と `style:` は今までどおり adapter の Unknown)。
+  **誤りの修正(改行と shaping を変える inline)**: inline の要素の `white-space`(nowrap・pre・pre-wrap・break-spaces)・
+  `text-wrap-mode`・`word-break`・`overflow-wrap`・`hyphens`・`writing-mode`・`font-variant`・`font-stretch`・`font-kerning`・
+  `text-rendering`・`tab-size` が段落と違うと、行の切れ目が変わる(段落の高さが 48px → 72px など、3 つのブラウザーで測った)のに、
+  段落の値で一続きに測った文字の大きさのまま Verified にしていた(クラスでも属性でも)。段落と違えば U_LAYOUT_INLINE にする
+  (`line-break: strict` は今までどおり文字で判定)。e2e `layout-inline-style-attribute.spec.mjs` で、各宣言がブラウザーで段落の
+  高さを変えること(対照との比較)と、解析が属性でもクラスでも Unknown になること、行に効かない宣言と契約で測った端は Verified で
+  ブラウザーの高さと一致することを確かめる。
+  **誤りの修正(adapter の測らない文字)**: フォントファイルを渡した adapter は、文字の中に inline の要素がある段落や、幅でフォントが
+  変わる文字を測らず(測れない)、1 行と仮定するのに、その数を「仮定した文字」に数えていなかった(仮定を書かずに Verified にした)。
+  engine の `reportTextFonts` がそれらを `{varied: true, classes}` として返し、adapter が仮定した文字に数える。
+  **誤りの修正(文字の中の隠れた要素)**: `display: none` の inline の要素(`hidden` 属性、クラス、style 属性)は文字を行から外すのに、
+  text 契約の文字に隠れた文字が入っていても、その文字の高さで Verified にしていた(81px 幅に 6 文字、1 文字が隠れる: 48px と出し、
+  3 つのブラウザーは 1 行の 24px)。隠れた要素があるときは、契約の文字が描かれる文字(DOM の順の文字から隠れた要素を除き、空白を
+  行と同じに詰めたもの)と同じときだけ受け入れ、違えば・分からなければ(動的な文字、置換要素)・幅によって隠れたり出たりすれば
+  U_LAYOUT_INLINE にする(HTML の runs は端の空白と要素の間の空白を保つようにした)。`visibility: hidden` は場所を残すので全体の
+  文字で Verified(ブラウザーと一致)、`display: contents` の span は今までどおり Unknown。
 
 - [x] **D4. px と数だけの `calc()`(#60)**: `calc(8px * -1)` のような、px と数の四則の calc は、margin・padding・gap・border の幅・
   min-width・`left`/`top`・`translate()`・letter-spacing・text-indent・scroll-margin で Unknown だった(px の値しか読まなかった)。
