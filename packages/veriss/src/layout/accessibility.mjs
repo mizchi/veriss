@@ -115,7 +115,7 @@ import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as d
 import { languageTag } from './text-font.mjs';
 import { matches } from './selectors.mjs';
 import { q, add, mul, cmp, div } from './linear.mjs';
-import { intersect, subtract } from './integrity.mjs';
+import { intersect, subtract, textTop } from './integrity.mjs';
 import { createContrast, unplacedContrast, requiredRatio } from '../rules/contrast.mjs';
 
 export const accessibilityRules = ['accessible-name', 'text-contrast', 'occluded-target', 'target-overlap', 'visual-order', 'hidden-focusable',
@@ -1145,7 +1145,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   const scrollersOf = target => placed.filter(row => row.scroller && clipsIt(row, target) && row.path !== root?.path && !row.box.documentRoot);
   for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo && row.content && ['start', 'left'].includes(String(row.textAlign)) && row.direction !== 'rtl' && /^\d+(?:\.\d+)?px$/.test(String(row.lineHeight)))) {
     const own = layer(target), half = Number(String(target.lineHeight).slice(0, -2)) / 2;
-    const x = sum(target.origin.inline, scalar(target.content.left)), y = sum(sum(target.origin.block, scalar(target.content.top)), scalar(q(String(half))));
+    const x = sum(target.origin.inline, scalar(target.content.left)), y = sum(textTop(target), scalar(q(String(half))));
     // Where a cover was already reported: the next covers are looked at only in the rest (another cover may hide the text
     // start at other widths).
     const done = [];
@@ -1186,7 +1186,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       const metrics = target.box.contract.textMetrics, lineHeight = q(String(target.lineHeight).slice(0, -2)), fontSize = px(target.paint.fontSize);
       const advance = metrics.kind === 'domain' ? null : metrics.width;
       if (advance === undefined || advance === null || fontSize === undefined) continue;
-      const x = sum(target.origin.inline, scalar(target.content.left)), y = sum(target.origin.block, scalar(target.content.top));
+      const x = sum(target.origin.inline, scalar(target.content.left)), y = textTop(target);
       const oneLine = target.box.contract.maxInlineSize !== undefined ? q(String(target.box.contract.maxInlineSize)) : null;
       const word = metrics.minContent !== undefined ? q(String(Math.ceil(metrics.minContent * 1e6) / 1e6)) : null;
       for (const cover of placed) {
@@ -1313,7 +1313,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
           if (!still && !scrolled && axisName === 'block' && target.box.text && target.content && /^\d+(?:\.\d+)?px$/.test(String(target.lineHeight)) && ['start', 'left'].includes(String(target.textAlign)) && target.direction !== 'rtl') {
             const half = scalar(div(q(String(target.lineHeight).slice(0, -2)), q(2))), x = sum(target.origin.inline, scalar(target.content.left));
             const coversStart = r0 => atMost(atMost(atMost(r0, cover.origin.inline, x), sum(x, scalar(sliver)), right(cover)), innerEnd, a.end(cover));
-            const startAt = top => sum(sum(top, scalar(target.content.top)), half);
+            const startAt = top => sum(sum(sum(top, scalar(target.content.top)), target.contentLead ?? scalar(0)), half);
             const stillStart = coversStart(atMost(atMost(base, contentEnd, innerEnd), cover.origin.block, startAt(target.origin.block)));
             const scrolledStart = coversStart(atMost(atMost(base, innerEnd, contentEnd), cover.origin.block, startAt(diff(diff(innerEnd, scalar(a.pad(s))), target.block))));
             for (const r of [stillStart, scrolledStart].filter(Boolean))

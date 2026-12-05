@@ -43,6 +43,11 @@ const bottom = row => sum(row.origin.block, row.block);
 const atMost = (region, value, limit) => region && clip(region, diff(limit, value)); // value <= limit
 const box = row => ({ inline: [[row.origin.inline, right(row)]], block: [[row.origin.block, bottom(row)]], basis: 'border-box' });
 const pxValue = value => /^\d+(?:\.\d+)?px$/.test(String(value)) ? q(String(value).slice(0, -2)) : null;
+/** Where a text leaf's first line starts: its content box's top, lowered by a button's centring lead (contentLead). */
+export function textTop(row) {
+  const top = sum(row.origin.block, scalar(row.content.top));
+  return row.contentLead ? sum(top, row.contentLead) : top;
+}
 /**
  * Where the glyphs of a text leaf without a font-derived line lie: its content box (text is laid out there, not in the
  * padding or the border). One line (white-space: nowrap, no inline children) at the content box's top that is not
@@ -50,7 +55,8 @@ const pxValue = value => /^\d+(?:\.\d+)?px$/.test(String(value)) ? q(String(valu
  * The inline end is the content box's: the extent of the text inside it is not known.
  */
 function contentExtent(row) {
-  const left = sum(row.origin.inline, scalar(row.content.left)), top = sum(row.origin.block, scalar(row.content.top));
+  // (A button's text starts below the content box's top by its centring lead: textTop.)
+  const left = sum(row.origin.inline, scalar(row.content.left)), top = textTop(row);
   const end = row.paddingInlineEnd !== undefined ? diff(diff(right(row), scalar(row.borders.right)), scalar(row.paddingInlineEnd)) : right(row);
   const lineHeight = pxValue(row.lineHeight);
   const oneLine = row.whiteSpace === 'nowrap' && !row.box.inline?.length && !row.alignsContent && !['td', 'th'].includes(row.box.tag) && lineHeight;
@@ -71,7 +77,7 @@ function textExtents(row) {
   const contract = row.box.contract, factor = alignments[row.textAlign];
   // Wrapped lines (kind 'lines') are bounded by the content box.
   if (!contract?.textMetrics || contract.textMetrics.kind === 'lines' || !contract.font || factor === undefined) return [{ region: row.region, extent: row.content ? contentExtent(row) : box(row) }];
-  const start = sum(row.origin.inline, scalar(row.content.left)), top = sum(row.origin.block, scalar(row.content.top));
+  const start = sum(row.origin.inline, scalar(row.content.left)), top = textTop(row);
   const width = scalar(contract.minInlineSize), block = [[top, sum(top, scalar(contract.font.lineHeight))]];
   const place = left => {
     const extent = { inline: [[left, sum(left, width)]], block: [...block], basis: 'text' };

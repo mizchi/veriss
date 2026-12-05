@@ -86,7 +86,8 @@ test('text-align places the line, and an overflowing line is start-aligned', () 
 test('target-undersized requires 24px buttons in both axes', () => {
   const tree = size => ({tag: 'main', classes: ['bar'], children: [{tag: 'button', classes: ['b'], text: true}]});
   const css = size => `.bar { display: grid; grid-template-columns: ${size}px; grid-template-rows: ${size}px; }\n.b { appearance: none; display: block; padding: 0; border: 0; min-width: 0; min-height: 0; }\n`;
-  const boxes = {'.b': {minInlineSize: 1, overflow: 'clip', overflowBlock: 'clip'}};
+  // (The button centres its text in its height: the text's height places it.)
+  const boxes = {'.b': {minInlineSize: 1, intrinsicBlockSize: 16, overflow: 'clip', overflowBlock: 'clip'}};
   const small = run(tree(), css(20), {boxes});
   assert.equal(find(small, 'E_LAYOUT_TARGET_SIZE').axis, 'inline');
   assert.ok(!codes(run(tree(), css(24), {boxes})).includes('E_LAYOUT_TARGET_SIZE'));
@@ -127,7 +128,7 @@ test('Z3 confirms integrity findings', async () => {
   const {verifyLayoutReport} = await import('../src/layout-z3-node.mjs');
   const tree = {tag: 'main', classes: ['bar'], children: [{tag: 'button', classes: ['b'], text: true}]};
   const css = '.bar { display: grid; grid-template-columns: 20px; grid-template-rows: 20px; }\n.b { appearance: none; display: block; padding: 0; border: 0; min-width: 0; min-height: 0; }\n';
-  const report = run(tree, css, {boxes: {'.b': {minInlineSize: 1, minBlockSize: 1}}});
+  const report = run(tree, css, {boxes: {'.b': {minInlineSize: 1, minBlockSize: 1, intrinsicBlockSize: 16}}});
   assert.deepEqual(report.diagnostics.map(d => d.code), ['E_LAYOUT_TARGET_SIZE']);
   const proof = await verifyLayoutReport(report);
   assert.equal(proof.status, 'violated');
