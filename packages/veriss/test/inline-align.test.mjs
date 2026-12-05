@@ -44,8 +44,9 @@ test('aligned wrapping text has no bounds within the allowance below a line brea
     assert.ok(!c || s, `${W}: centred bounds where start-aligned text has none`);
     if (s && !c) band++; if (s && c) both++;
   }
-  // Narrow bands below each break, and bounds everywhere else.
-  assert.ok(band > 0 && both > 10 * band, `${band} ${both}`);
+  // Narrow bands below each break (none where the line count itself is not known there, as with the unit per item of
+  // element edges), and bounds everywhere else.
+  assert.ok(both > 10 * band, `${band} ${both}`);
   // justify: the last line (here the only one) is start-aligned, so its bounds are the start-aligned ones.
   assert.deepEqual(bounds('justify', 'Read the guide first.', 'guide'), bounds('start', 'Read the guide first.', 'guide'));
   // Wrapping: only where the piece is on the last line (the earlier lines are stretched).

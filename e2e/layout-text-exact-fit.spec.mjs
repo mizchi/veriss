@@ -22,6 +22,12 @@ const cases = [
   {family: 'NotoJP', lang: 'ja', text: 'へっーハトアーてらネ々パト京ばダシコパト前ぐみ', window: 0},
   {family: 'Roboto', lang: 'en', text: 'Static checks find layout breaks before the page ships'},
   {family: 'Roboto', lang: 'en', text: 'Hello world, office AV To WMW'},
+  // Lines starting off the layout-unit grid (found in review: Type wo at 16px, layout Ta AV at 15px, WAVE … at 17px), and
+  // ligatures and punctuation (window 0: only the counts are compared).
+  {family: 'Roboto', lang: 'en', text: 'wo Vo Type wo', window: 0},
+  {family: 'Roboto', lang: 'en', text: 'layout Ta AV', window: 0},
+  {family: 'Roboto', lang: 'en', text: 'WAVE T ry Y. lazy Vo We', window: 0},
+  {family: 'Roboto', lang: 'en', text: 'office red id fly ffi Tea "Yo" AT&T (Tw) 10% well-known', window: 0},
 ];
 
 test('the line count is Chromium\'s wherever the profile states one, near every step', async ({page, browserName}) => {
@@ -30,9 +36,9 @@ test('the line count is Chromium\'s wherever the profile states one, near every 
   for (const [route, family] of [['**/roboto.ttf', 'Roboto'], ['**/noto.ttf', 'NotoJP']]) await page.route(route, r => r.fulfill({body: readFileSync(fonts[family].file), contentType: 'font/ttf'}));
   let compared = 0, belowBound = 0;
   // 16.3px: a fractional size, where Chromium sets glyphs up to 0.15% narrower than the shaping (text.mjs lowerBound).
-  for (const size of [16, 16.3]) for (const ls of [0, 1.6]) for (const {family, lang, text, window = 1} of cases) {
+  for (const size of [13, 15, 16, 16.3, 17, 22]) for (const ls of [0, 1.6]) for (const {family, lang, text, window = 1} of cases) {
     const font = {family, size, lineHeight: 24, weight: 400, ...(ls ? {letterSpacing: ls} : {})};
-    const {profile} = metrics.breakLines({font, text, lang});
+    const {profile, minContent} = metrics.breakLines({font, text, lang});
     const bound = metrics.measureText({font, text, lang}).bound;
     const at = w => profile.filter(e => e.atLeastInlineSize <= w).at(-1);
     const widths = [...new Set(profile.slice(1).flatMap(e => Array.from({length: 33}, (_, d) => Math.round(e.atLeastInlineSize * 64) + d - 24)))].filter(u => u > 0).sort((a, b) => a - b).map(u => u / 64);
@@ -47,21 +53,25 @@ test('the line count is Chromium\'s wherever the profile states one, near every 
     widths.forEach((w, i) => {
       const entry = at(w);
       if (entry.lines === null) { unknown.push(w); return; }
-      expect(counts[i], `${size}px ls ${ls} ${text} at ${w}px`).toBe(entry.lines);
+      // (Window 0, kerning: Chromium may fit a line ending inside a kerned pair a unit under the rule, never more than
+      // the model's count; Linux: 日く before み at 15px fits 30.578125px in this text, from 30.59375px alone.)
+      if (!window && at(w + 1 / 64).lines !== entry.lines) expect(counts[i], `${size}px ls ${ls} ${text} at ${w}px`).toBeLessThanOrEqual(entry.lines);
+      else expect(counts[i], `${size}px ls ${ls} ${text} at ${w}px`).toBe(entry.lines);
       compared++;
       if (entry.lines === 1 && w < bound) belowBound++;
     });
     const label = `${size}px ls ${ls} ${family} ${text}: Unknown at ${unknown.join(', ')}`;
-    // Roboto (2048 units per em) at a whole size, letter-spacing a multiple of 1/64px: no Unknown width.
-    if (size === 16 && family === 'Roboto' && ls === 0) expect(unknown, label).toEqual([]);
-    // Elsewhere at a whole size: at most the one unit under each step (a line exactly on the grid), three units where
-    // kerning moves a line's start off the grid. (Lines starting inside a kerning pair, or at ー, may drop their end
+    // At a whole size: at most the one unit under each step (a line exactly on the grid), three units where kerning
+    // or a glyph's advance moves a line's start off the grid (a unit either side, in any font; Roboto's advances are
+    // multiples of 1/128px at 16px, so a line may start half a unit off). (Lines starting inside a kerning pair, or at ー, may drop their end
     // kerning: their windows reach the kerning's width, window 0.)
     // (Letter-spacing off the grid in a font of 1000 units per em moves line starts off it too, and the runs snap on
     // their own; a line surely fits only from the sum of its glyphs each rounded up, which grows with the line: up to
     // twelve units here.)
-    const units = window && ls && family === 'NotoJP' ? Math.max(window, 12) : window;
-    if (size === 16 && units) for (const w of unknown) expect(at(w + units / 64).lines, label).not.toBeNull();
+    // (Up to the min-content width the count is Unknown wherever it changes there: a box sized to min-content is up to
+    // the rounding allowance narrower in Chromium.)
+    const units = !window ? 0 : ls && family === 'NotoJP' ? Math.max(window, 12) : family === 'Roboto' ? Math.max(window, 3) : window;
+    if (Number.isInteger(size) && units) for (const w of unknown) if (w > minContent) expect(at(w + units / 64).lines, label).not.toBeNull();
   }
   // Not vacuous: widths with a count were compared, and one line was decided below the whole text's bound, where the
   // bound alone gave two or more.

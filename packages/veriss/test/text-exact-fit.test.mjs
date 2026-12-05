@@ -166,3 +166,56 @@ test('a line\'s width range reaches as narrow as Chromium draws it at fractional
   const plain = metrics.measureText({font: roboto, text, lang: 'en'});
   assert.equal(plain.range[0], plain.width - 2 / 64);
 });
+
+// Found in review: a line starting off the layout-unit grid in a font of 2^n units per em. Roboto 16px: Type wo starts
+// at 47.7265625px (half a unit off) and is 59.140625px wide, on the grid; Chromium (Linux and macOS) fits it from
+// 59.140625px, not the unit below. Roboto 15px layout Ta AV: 3 lines at 38.6875px.
+test('a line starting off the layout-unit grid keeps the unit either side of its width Unknown, in any font', () => {
+  const at = (size, text, w) => lineCount(metrics.breakLines({font: {...roboto, size}, text, lang: 'en'}).profile, w);
+  assert.notEqual(at(16, 'wo Vo Type wo', 59.125), 2);
+  assert.notEqual(at(15, 'layout Ta AV', 38.6875), 2);
+});
+
+// Found in review: a min-content box is as wide as the bound of its widest word (39.65625px for office in Roboto 16px),
+// Chromium's one unit narrower (39.640625px), and red id fits the model's box by the rule but not Chromium's: 2 lines
+// verified, Chromium 3. Where the count changes between the least min-content width a browser may take and the bound, the
+// count at the min-content width is Unknown.
+const latin = (css, text) => analyzeHTML('<html lang="en"><body><p class="t">' + text + '</p></body></html>', metrics.resolveOptions({
+  name: 'P', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+  css: '*{margin:0;padding:0;box-sizing:border-box}body{font-family:Roboto;font-weight:400;font-size:16px;line-height:24px}' + css,
+  boxes: {'.t': {text: {font: roboto, content: text, lang: 'en'}, wrap: 'normal'}}}));
+test('a min-content box whose lines change within the rounding of its width is Unknown, never fewer lines', () => {
+  for (const css of ['.t{width:min-content}', 'body{display:flex;width:0}.t{flex:0 1 auto;min-width:min-content}', 'body{width:0}.t{display:inline-block}']) {
+    const r = latin(css, 'office red id');
+    const h = height(r);
+    assert.ok(h === undefined || r.status === 'unknown' || h === '72', `${css}: ${r.status} ${h}`);
+  }
+  const {profile, minContent} = metrics.breakLines({font: roboto, text: 'office red id', lang: 'en'});
+  assert.equal(lineCount(profile, minContent), null);
+});
+
+// Found in review: element edges (spans, React's text children) split the text into items that each round on their own,
+// a unit per character in the worst case measured (Linux: あい|うえ|おか|きく|けこ at 16px, 160px, fits from 160.140625px;
+// Roboto 16px n<span>n</span>n… 110px from 110.0625px). With edges a line fits only from its bound plus a unit per
+// character after its first.
+test('with element edges a line fits only from its bound plus a unit per character after the first', () => {
+  const text = 'あいうえおかきくけこ';
+  assert.equal(lineCount(metrics.breakLines({font, text, lang: 'ja'}).profile, 160), 1);
+  const edges = metrics.breakLines({font, text, lang: 'ja', edges: true}).profile;
+  for (const w of [160, 160.015625, 160.125]) assert.notEqual(lineCount(edges, w), 1, String(w));
+  assert.equal(lineCount(edges, 160.15625), 1);
+  const {'.t': box} = metrics.resolveBoxes({'.t': {text: {font, content: text}, wrap: 'normal'}});
+  assert.ok(box.edgeContract);
+  // Text the exact rule does not decide and whose pairs do not kern carries it too (each item rounds on its own).
+  const {'.t': other} = metrics.resolveBoxes({'.t': {text: {font: {...font, weight: 700}, content: 'ab日本語'}, wrap: 'normal'}});
+  assert.ok(other.edgeContract);
+});
+
+// Found by fuzzing on Linux: in Noto Sans JP (1000 units per em) Linux sets each word and space of a line on its own,
+// each rounded up: ド パン ハト 。 。 at 20px is 159.48px shaped, 159.53125px set, and fits from 159.515625px. A line
+// with spaces gets two units of allowance per space and fits surely only from its bound.
+test('in a font of 1000 units per em a line with spaces fits surely only from its bound, a unit per word wider', () => {
+  const {profile} = metrics.breakLines({font: {...font, size: 20}, text: 'カード ショップ ごて パン 、 カード パン ハト 。 。', lang: 'ja'});
+  for (const w of [159.46875, 159.5]) assert.notEqual(lineCount(profile, w), 3, String(w));
+  assert.equal(lineCount(profile, 159.625), 3);
+});

@@ -677,6 +677,10 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     };
     // Whether the exact rule let some line fit below its bound (then element edges may change the lines: edgeContract).
     let fitted = false;
+    // Element edges split a line into items, each rounded on its own: up to a unit per character after the first
+    // (measured, Linux: あい|うえ|おか|きく|けこ at 16px, 160px, fits from 160.140625px; ン<span>ち</span>ン from 48.03125px).
+    const itemUnits = (start, last) => edges ? Math.max(0, last - start - 1) / UNIT : 0;
+    const wordsSnap = (() => { const upem = lookup(font).info.unitsPerEm; return (upem & (upem - 1)) !== 0; })();
     const sizes = (language, reading) => {
       // The slice start..last: its shaped width with spacing, and its allowance in layout units (2k − 1 for k parts).
       const li = languages.indexOf(language);
@@ -688,7 +692,9 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
           const extra = spacing ? parts.reduce((total, part) => total + [...part].length * spacing.letter + (part.match(/ /g) ?? []).length * spacing.word, 0) : 0;
           // Non-zero letter-spacing disables optional ligatures (CSS Text 3 §8.2), as Chromium does.
           width = parts.reduce((total, part, k) => total + shape(fonts[k], part, language, !spacing?.letter), 0) + extra;
-          allowance = 2 * parts.length - 1 + parts.reduce((total, part) => total + rtlWords(part), 0);
+          // (In a font whose units per em are not a power of two, Linux sets each word and space of a line on its own,
+          // each rounded up: ド パン ハト 。 。 at 20px, 159.48px shaped, 159.53125px set.)
+          allowance = 2 * parts.length - 1 + parts.reduce((total, part) => total + rtlWords(part), 0) + (wordsSnap ? 2 * chars.slice(start, last).filter(c => c === ' ').length : 0);
           if (slices.size >= sliceLimit) slices.clear();
           slices.set(key, width); slices.set(-1 - key, allowance);
         }
@@ -727,13 +733,17 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
           let last = end; while (last > start && chars[last - 1] === ' ') last--; // trailing spaces hang
           if (last > start) {
             const kern = lineKerning(language, reading, start, last) + bridges(language, start, last);
-            const upper = partsBound(start, last, -kern, true) + edgeSum(start, last);
+            const upper = partsBound(start, last, -kern, true) + edgeSum(start, last) + itemUnits(start, last);
             const low = lower + edgeLow(start, last);
             // (A space before the line is a safe break: Roboto kerns ␠|T, and Chromium fits To WMW after it by the rule.)
             const before = chars[start - 1] === ' ' ? null : pairShape(language, start), after = pairShape(language, last), endKern = Math.max(0, pairKerning(language, last));
             if (fitFrom !== undefined && (before && !before.plain || after && !after.plain)) { fitFrom = undefined; fitBelow = undefined; }
-            if (fitBelow !== undefined && (before?.first || !exactFont.dyadic && offGrid(language, start))) { fitBelow -= 1 / UNIT; if (!exactFont.dyadic) fitFrom += 1 / UNIT; }
+            // A line starting off the grid (in any font, after a space too: Roboto 16px Type wo from 47.7265625px, 59.140625px
+            // wide, fits from 59.140625px, not the unit below) may fit one unit either side of the rule.
+            if (fitBelow !== undefined && (before?.first || offGrid(language, start))) { fitBelow -= 1 / UNIT; fitFrom += 1 / UNIT; }
             if (fitBelow !== undefined && endKern > 0 && start > 0 && (before?.first || chars[start] === 'ー' || chars[start - 1] === 'ー')) fitBelow = Math.min(fitBelow, (Math.floor(clean((fitBelow - endKern) * UNIT)) - 1) / UNIT);
+            // (Its words each rounded up on Linux: such a line surely fits only from its bound.)
+            if (fitFrom !== undefined && !exactFont.dyadic && chars.slice(start, last).includes(' ')) fitFrom = Math.max(fitFrom, upper - edgeSum(start, last) - itemUnits(start, last));
             // A line ending before a negative kerning is reshaped from the last safe break: its width is the snapped
             // position there plus the snapped reshaped end, up to a unit over the rule (すてきなごてんでぜて before っ at
             // 20px: 199.4px, fits from 199.40625px on macOS).
@@ -760,7 +770,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
         let i = end - 1; while (i > start && chars[i] === ' ') i--;
         if (!closingBrackets.has(chars[i])) return bound(start, end);
         const key = -(start * (n + 1) + end) - 1;
-        if (!memo.has(key)) { const upper = partsBound(start, i + 1, shape(fontAt(i), chars[i], language) / 2 - lineKerning(language, reading, start, i + 1) - bridges(language, start, i + 1)) + edgeSum(start, i + 1); put(key, upper, lower + edgeLow(start, i + 1)); }
+        if (!memo.has(key)) { const upper = partsBound(start, i + 1, shape(fontAt(i), chars[i], language) / 2 - lineKerning(language, reading, start, i + 1) - bridges(language, start, i + 1)) + edgeSum(start, i + 1) + itemUnits(start, i + 1); put(key, upper, lower + edgeLow(start, i + 1)); }
         return get(key, 0);
       };
       // (A trimmed bracket's half width is not the browser's exactly: its fit keeps the bounds.)
@@ -847,6 +857,17 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     if (profile.length > 256) fail('The line profile has more than 256 steps; shorten the text');
     const pieces = ends.map((e, k) => [k ? ends[k - 1] : 0, e]);
     const minContent = overflowWrap === 'anywhere' ? widestCharacter : Math.max(0, ...pieces.map(([a, b]) => bound(a, b)));
+    // A box sized to the min-content width is the bound's wide here (minContent), a browser's as little as the width below
+    // which its widest piece surely does not fit: lines that fit only within that window give the model's box another
+    // count than the browser's (Roboto 16px office red id at min-content: 39.65625px here, 39.640625px in Chromium, where
+    // red id no longer fits). Where the count changes in the window, the count there is not known.
+    const leastFit = (a, b) => Math.min(...variants.map(size => size.fit.lower(a, b)));
+    const minLeast = Math.max(floor, overflowWrap === 'anywhere' ? Math.max(0, ...chars.map((c, i) => leastFit(i, i + 1))) : Math.max(0, ...pieces.map(([a, b]) => leastFit(a, b))));
+    if (minLeast < minContent && profile.some(entry => entry.atLeastInlineSize > minLeast && entry.atLeastInlineSize <= minContent)) {
+      const past = minContent + 1 / UNIT, after = at(profile, past);
+      const kept = [...profile.filter(entry => entry.atLeastInlineSize < minLeast), {atLeastInlineSize: minLeast, lines: null}, {atLeastInlineSize: past, lines: after}, ...profile.filter(entry => entry.atLeastInlineSize > past)];
+      profile.splice(0, profile.length, ...kept.filter((entry, i) => !i || entry.lines !== kept[i - 1].lines));
+    }
     // Line layouts (break positions) per width interval: greedy breaks stay the same on [widest, w].
     // Only one variant (no language or bracket-trim ambiguity) without emergency breaks has a fixed layout.
     // One list per variant (language × bracket trim); with emergency breaks the layouts start at the widest character.
@@ -1096,9 +1117,9 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
         // word-break: break-all (the measured Chromium pairs, breakOpportunities) moves the breaks inside words.
         const wordBreak = text.wordBreak ?? 'normal';
         if (!['normal', 'break-all'].includes(wordBreak)) fail(`${selector}: wordBreak must be normal or break-all`);
-        // The contract for the text alone, and where its pairs kern or the exact rule fits a line below its bound,
-        // edgeContract: the same text with element edges inside it (inline elements, generated content), whose lines may
-        // be fitted without the kerning across an edge, and fit only from their bounds (breakLines edges). The engine
+        // The contract for the text alone, and where it gives other counts, edgeContract: the same text with element
+        // edges inside it (inline elements, generated content), whose lines may be fitted without the kerning across an
+        // edge, and fit only from their bounds plus a unit per character after the first (breakLines edges). The engine
         // takes edgeContract for a box with inline elements.
         const contractFor = edges => {
           const lines = breakLines({font, text: wrapContent, overflowWrap, wordBreak, lang: text.lang, extra: extraAt, weightAt, edges});
@@ -1113,7 +1134,10 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
               kerning: lines.kerning, font: provenance(font), allowance: layoutAllowance.rule}}};
         };
         const plain = contractFor(false);
-        out[selector] = plain.lines.kerning || plain.lines.fitted ? {...plain.contract, edgeContract: contractFor(true).contract} : plain.contract;
+        // (Every text with more than one character may be set otherwise in items: the edge measurement is kept wherever its
+        // profile differs.)
+        const edged = [...wrapContent].length > 1 ? contractFor(true) : null;
+        out[selector] = edged && JSON.stringify(edged.contract.intrinsicBlockSize) !== JSON.stringify(plain.contract.intrinsicBlockSize) ? {...plain.contract, edgeContract: edged.contract} : plain.contract;
         continue;
       }
       let metrics, width;

@@ -71,13 +71,14 @@ test('with element edges: no line count where Chromium may or may not count a ke
   assert.equal(lineCount(metrics.breakLines({font, text, lang: 'ja'}).profile, 60.265625), 7);
   assert.equal(lineCount(metrics.breakLines({font, text, lang: 'ja', edges: true}).profile, 60.265625), null);
   // Text whose pairs do not kern breaks the same either way where both give a count; with edges a line fits only from
-  // its bound, as each item snaps on its own (Linux: ン<span>ち</span>ン at 16px fits from 48.03125px).
+  // its bound and a unit per character after the first, as each item snaps on its own (Linux: ン<span>ち</span>ン at
+  // 16px fits from 48.03125px).
   const plain = metrics.breakLines({font: jp, text: 'ンちン', lang: 'ja'}), split = metrics.breakLines({font: jp, text: 'ンちン', lang: 'ja', edges: true});
   assert.equal(plain.kerning, false);
   assert.equal(plain.fitted, true);
   assert.equal(lineCount(plain.profile, 48), 1);
   assert.equal(lineCount(split.profile, 48), null);
-  assert.equal(lineCount(split.profile, 48.078125), 1);
+  assert.equal(lineCount(split.profile, 48.109375), 1);
   for (let w = 8; w < 52; w += 1 / 64) if (lineCount(split.profile, w) !== null) assert.equal(lineCount(split.profile, w), lineCount(plain.profile, w), String(w));
 });
 
@@ -166,13 +167,4 @@ test('a contract measured before kerning was recorded is not used for text with 
   const report = analyzeHTML('<html lang="ja"><body><p class="t">日日<span>パン</span>日日</p></body></html>', options(49, {'.t': {...old, textMetrics: oldMetrics}}));
   assert.ok(report.diagnostics.some(d => d.severity === 'unknown' && /resolve it again/.test(d.message)));
   assert.throws(() => analyzeHTML('<html lang="ja"><body><p class="t">日本</p></body></html>', options(49, {'.t': {...resolved, edgeContract: {...edgeContract, textMetrics: {...edgeContract.textMetrics, text: 'x'}}}})), /Invalid edgeContract/);
-});
-
-// The reviewer's string: Chromium, Firefox and WebKit set it in 5 lines at 80px (every line but the last exactly
-// 80px wide). The model's bound adds the rounding allowance to each line, so no 5-character line fits 80px and it
-// claims 6 lines. That is the exact-fit rule (a line whose shaped width lies within the allowance of the box), fixed on
-// its own branch (feat/exact-fit-width); this records the case.
-test('a line exactly as wide as the box is not claimed to wrap (exact fit)', {todo: 'exact fit: feat/exact-fit-width'}, () => {
-  const {profile} = metrics.breakLines({font: jp, text: '日本語のテキスト幅検査。折り返しを確認します。', lang: 'ja'});
-  for (const w of [64, 80, 96]) assert.ok([null, {64: 6, 80: 5, 96: 4}[w]].includes(lineCount(profile, w)), `${w}: ${lineCount(profile, w)}`);
 });
