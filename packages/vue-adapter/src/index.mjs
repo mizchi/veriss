@@ -146,6 +146,9 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     if (node.tagType === SLOT) { unknown('U_VUE_SLOT', '<slot> content comes from the parent'); return [{ html: boundary('slot'), choices: {} }]; }
     if (node.tag === 'component') { unknown('U_VUE_DYNAMIC_COMPONENT', '<component :is> has a dynamic tag'); return empty; }
     const statics = [], classes = [];
+    // The sizing attributes of an img, video, source or iframe bound at run time, named in veriss's reserved
+    // data-veriss-dynamic attribute: their size may be declared there, so an undeclared size is Unknown, not an error.
+    const bound = [], bind = name => { if (['img', 'video', 'source', 'iframe'].includes(node.tag) && ['width', 'height', 'style'].includes(name) && !bound.includes(name)) bound.push(name); };
     let classLists = [{ classes: [], choices: {} }], show = null;
     const attrLists = []; let rawHTML = false;
     for (const p of node.props) {
@@ -158,16 +161,16 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
       const attr = p.arg.content, expr = p.exp?.content ?? attr;
       if (attr === 'key') continue;
       if (attr === 'class') { const variants = classVariants(expr); if (variants) classLists = classLists.flatMap(l => variants.map(v => { const choices = merge(l.choices, v.choices); return choices && { classes: [...l.classes, ...v.classes], choices }; })).filter(Boolean); continue; }
-      // (An img or video with a bound style is marked: its size may be declared there, so an undeclared size is Unknown.)
-      if (attr === 'style') { unknown('U_VUE_DYNAMIC_STYLE', `<${node.tag}> has a dynamic :style`); if (['img', 'video'].includes(node.tag)) statics.push(' data-veriss-dynamic-style'); continue; }
+      if (attr === 'style') { unknown('U_VUE_DYNAMIC_STYLE', `<${node.tag}> has a dynamic :style`); bind('style'); continue; }
       let lit;
       try { lit = parseExpression(expr); } catch { lit = null; }
       if (lit?.type === 'ConditionalExpression' && [lit.consequent, lit.alternate].every(e => e.type === 'StringLiteral' || e.type === 'NumericLiteral')) {
         const cond = expr.slice(lit.test.start, lit.test.end);
         attrLists.push([true, false].map(v => ({ html: ` ${attr}="${escapeAttr(String((v ? lit.consequent : lit.alternate).value))}"`, choices: exprChoice(cond, v) })));
       } else if (lit?.type === 'StringLiteral' || lit?.type === 'NumericLiteral') statics.push(` ${attr}="${escapeAttr(String(lit.value))}"`);
-      else { assumptions.add(`dynamic attribute ${attr} on <${node.tag}> is rendered with a non-empty placeholder value`); statics.push(` ${attr}="dynamic"`); }
+      else { assumptions.add(`dynamic attribute ${attr} on <${node.tag}> is rendered with a non-empty placeholder value`); statics.push(` ${attr}="dynamic"`); bind(attr); }
     }
+    if (bound.length) statics.push(` data-veriss-dynamic="${bound.join(' ')}"`);
     const own = [];
     for (const c of classLists) for (const a of product(attrLists)) {
       const choices = merge(c.choices, a.choices); if (!choices) continue;

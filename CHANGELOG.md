@@ -45,9 +45,12 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
   A percentage width or height counts as declared only against a containing block whose size does not follow its
   content: `width: 100%; aspect-ratio: 16/9` inside an inline-block, a float, an auto grid column or a
   shrink-to-fit flex item is cyclic (0×0 before the file loads in Chromium, Firefox and WebKit) and is reported.
+  It resolves in a flex item with a definite `flex-basis` (any `flex-grow`), a cell of a `table-layout: fixed`
+  table of definite width, and a box whose height follows a definite width and an `aspect-ratio`.
 - **Dimension attributes are read by HTML's rules.** `width`/`height` attributes are parsed as dimension values:
   `400px`, `400.5` and `40%` are valid (a percentage one is laid out as a CSS percentage); `auto`, `""` or `x` are
-  invalid and give no size hint and no ratio. They used to count as declared, and a percentage one as a number.
+  invalid and give no size hint and no ratio (`"dynamic"` too). They used to count as declared, and a percentage one
+  as a number. Adapters name the attributes they bind at run time in the reserved `data-veriss-dynamic` attribute.
 - **Reset matrix and css-lint `--resets`.** A branch whose analysis has an Unknown diagnostic is undecided (never a
   branch where a finding is absent, and listed among the branches not decided) even when its status is `violated`.
 - **Style attributes (#114).** A `style` attribute is parsed as the browser parses it. Braces, nested rules and
@@ -65,7 +68,8 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
   recommended rules. An image whose size is declared only by a value bound at run time (a dynamic attribute or
   style in the React, Vue and Svelte adapters) is Unknown (`U_LAYOUT_IMAGE` with `declaration: true`), neither a
   pass nor an error. Fallback content of `video`, `audio` and `object` is not checked; a `picture` source of a type
-  not every browser decodes (`image/jxl`, an unknown type) does not give the `img` its size. Equal `min-`/`max-`
+  not every browser decodes (`image/jxl`, an unknown type) is skipped for the declaration, so the `img` must declare
+  its own size. Equal `min-`/`max-`
   sizes count as a declaration.
 - `veriss/diff` and the `veriss diff <comparison.json>` CLI: the width intervals where a CSS change changes the layout
   of selected boxes, with reproducible witness widths and a check of candidate fixes (#98).

@@ -695,14 +695,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       return (picture.children ?? []).slice(0, picture.children.indexOf(box)).filter(child => child.tag === 'source' && child.imageSize?.srcset !== undefined).map(source => {
         const facts = source.imageSize;
         if ([facts.srcset, facts.media, facts.type].includes('dynamic')) throw Object.assign(new Error(`${box.label}: a picture source with a dynamic srcset, media or type is not modeled`), { code: 'U_LAYOUT_IMAGE' });
-        if (facts.type !== undefined && !/^image\/(?:avif|webp|png|jpeg|gif|svg\+xml)$/i.test(facts.type.trim())) throw Object.assign(new Error(`${box.label}: a picture source of type ${facts.type} may not be decoded`), { code: 'U_LAYOUT_IMAGE' });
+        // A type not every browser decodes (image/jxl, an unknown one): a browser that does not skips the source. Kept for
+        // the layout (Unknown where it is selected) and skipped for the size declaration (where it is skipped, the img's
+        // own declaration is what holds: measured, an image/x-bogus source's width/height never apply).
+        const undecodable = facts.type !== undefined && !/^image\/(?:avif|webp|png|jpeg|gif|svg\+xml)$/i.test(facts.type.trim());
         let condition = null;
         if (facts.media !== undefined && facts.media.trim() && facts.media.trim().toLowerCase() !== 'all') {
           try { condition = parseCondition(facts.media, 'media'); } catch (error) { throw Object.assign(new Error(`${box.label}: source media ${facts.media}: ${error.message}`), { code: 'U_LAYOUT_IMAGE' }); }
           if (condition.groups.flat().some(atom => atom.preference)) throw Object.assign(new Error(`${box.label}: a preference media query on a picture source is not modeled`), { code: 'U_LAYOUT_IMAGE' });
           contexts.set(condition, context(condition, ancestors));
         }
-        return { condition, facts, src: loadedSource(facts.srcset) };
+        return { condition, facts, src: loadedSource(facts.srcset), undecodable };
       });
     })();
     let regions = [region];
@@ -877,6 +880,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // An img's width/height attributes are presentational hints (below every author rule) for its width and height,
       // and set its aspect-ratio to auto w / h (HTML rendering §15.4.3; measured).
       const chosen = pictureSources.find(source => !source.condition || activeContext(contexts.get(source.condition)));
+      if (chosen?.undecodable && !readingStyles) throw Object.assign(new Error(`${box.label}: a picture source of type ${chosen.facts.type} may not be decoded`), { code: 'U_LAYOUT_IMAGE' });
+      const declaring = chosen?.undecodable ? pictureSources.find(source => !source.undecodable && (!source.condition || activeContext(contexts.get(source.condition)))) : chosen;
       if (emit && pictureSources.length) {
         const use = sourceUse.get(box.path) ?? { box, sources: pictureSources, chosen: new Set(), active: new Set() };
         sourceUse.set(box.path, use);
@@ -933,7 +938,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // E_LAYOUT_IMAGE_SIZE_UNDECLARED (rules/image-size-declared.mjs): judged on the author's declarations and the
       // attributes in effect, before the attributes and the file's size are applied below; reported by the style walk.
       if (['img', 'video'].includes(box.tag) && !box.pseudo) {
-        const undeclared = undeclaredImageSize(style, imageFacts ?? box.imageSize, { ancestors, dynamicStyle: box.imageSize?.dynamicStyle === true });
+        const dimensionsOf = source => source && (source.facts.width !== undefined || source.facts.height !== undefined) ? { width: source.facts.width, height: source.facts.height } : box.imageSize;
+        const undeclared = undeclaredImageSize(style, declaring === chosen ? imageFacts ?? box.imageSize : dimensionsOf(declaring), { ancestors, dynamicStyle: box.imageSize?.dynamicStyle === true });
         if (undeclared) style = { ...style, $imageUndeclared: undeclared };
       }
       if (['img', 'video'].includes(box.tag) && imageFacts && !box.pseudo) {

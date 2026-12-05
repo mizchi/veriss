@@ -65,6 +65,9 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
   function attributes(node) {
     // Static attributes, class: directives (a choice each) and literal-conditional class={a ? 'x' : 'y'}.
     const statics = [], classVariants = [[{ html: '', choices: {} }]], attrVariants = [];
+    // The sizing attributes of an img, video, source or iframe bound at run time, named in veriss's reserved
+    // data-veriss-dynamic attribute: their size may be declared there, so an undeclared size is Unknown, not an error.
+    const bound = [], bind = name => { if (['img', 'video', 'source', 'iframe'].includes(node.name) && ['width', 'height', 'style'].includes(name) && !bound.includes(name)) bound.push(name); };
     let classes = [];
     for (const attr of node.attributes) {
       if (attr.type === 'Attribute') {
@@ -85,8 +88,7 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
           unknown('U_SVELTE_DYNAMIC_CLASS', `<${node.name}> has a dynamic class={…}: its classes are not known`);
           continue;
         }
-        // (An img or video with a bound style is marked: its size may be declared there, so an undeclared size is Unknown.)
-        if (attr.name === 'style') { unknown('U_SVELTE_DYNAMIC_STYLE', `<${node.name}> has a dynamic style attribute`); if (['img', 'video'].includes(node.name)) statics.push(' data-veriss-dynamic-style'); continue; }
+        if (attr.name === 'style') { unknown('U_SVELTE_DYNAMIC_STYLE', `<${node.name}> has a dynamic style attribute`); bind('style'); continue; }
         // A literal conditional (dir={rtl ? 'rtl' : 'ltr'}) is a choice between its two values.
         const literal = parts.length === 1 && parts[0].type === 'ExpressionTag' ? parts[0].expression : null;
         if (literal?.type === 'ConditionalExpression' && [literal.consequent, literal.alternate].every(e => e.type === 'Literal' && ['string', 'number'].includes(typeof e.value))) {
@@ -97,13 +99,15 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
         // Another attribute with an expression: rendered with a placeholder value (recorded as an assumption).
         assumptions.add(`dynamic attribute ${attr.name} on <${node.name}> is rendered with a non-empty placeholder value`);
         statics.push(` ${attr.name}="dynamic"`);
+        bind(attr.name);
       } else if (attr.type === 'ClassDirective') {
         const { key, negate } = attr.expression ? condition(source, attr.expression) : { key: attr.name, negate: false };
         classVariants.push([true, false].map(v => ({ html: v !== negate ? attr.name : '', choices: choose(key, v) })));
-      } else if (attr.type === 'StyleDirective') { unknown('U_SVELTE_DYNAMIC_STYLE', `<${node.name}> has a style:${attr.name} directive`); if (['img', 'video'].includes(node.name) && !statics.includes(' data-veriss-dynamic-style')) statics.push(' data-veriss-dynamic-style'); }
+      } else if (attr.type === 'StyleDirective') { unknown('U_SVELTE_DYNAMIC_STYLE', `<${node.name}> has a style:${attr.name} directive`); bind('style'); }
       else if (attr.type === 'SpreadAttribute') unknown('U_SVELTE_SPREAD', `<${node.name}> spreads attributes; its classes and attributes are not known`);
       // on:/onclick= handlers, bind:, use:, transition: do not change the static tree.
     }
+    if (bound.length) statics.push(` data-veriss-dynamic="${bound.join(' ')}"`);
     // Class choices and attribute choices combine; an attribute variant's text joins the static attributes.
     const tagged = [...classVariants.slice(1).map(list => list.map(v => ({ ...v, kind: 'class' }))), ...attrVariants.map(list => list.map(v => ({ ...v, kind: 'attr' })))];
     const combos = [{ classes: [], attrs: '', choices: {} }];

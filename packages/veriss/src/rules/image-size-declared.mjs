@@ -35,6 +35,8 @@ const isFixed = s => s.position === 'fixed' || Boolean(s.$fixed);
 const set = v => v !== undefined && v !== null && String(v) !== 'auto';
 // The nearest ancestor that can be a containing block (an inline box or display: contents is skipped: a picture).
 const containerOf = (chain, k) => { let i = k - 1; while (i >= 0 && ['inline', 'contents'].includes(String(chain[i].$inlineDisplay ?? chain[i].display))) i--; return i; };
+// The table of a cell: past its row and row group (a table laid out as a grid has its cells as its items).
+const tableOf = (chain, j) => { let i = j - 1; while (i >= 0 && /^table-(?:row|row-group|header-group|footer-group)$/.test(String(chain[i].display))) i--; return i >= 0 && /^(?:inline-)?table$/.test(String(chain[i].display)) ? i : -1; };
 const stretched = (own, parentDefault) => { const self = String(own ?? 'auto'); return self === 'auto' ? ['normal', 'stretch', 'legacy'].includes(String(parentDefault ?? 'normal')) : ['normal', 'stretch'].includes(self); };
 
 function percentBasis(chain, k, axis) {
@@ -51,8 +53,14 @@ function definite(chain, j, axis) {
   if (value !== 'auto') return definiteSize(value) && (!value.includes('%') || percentBasis(chain, j, axis));
   const [start, end] = axis === 'inline' ? ['left', 'right'] : ['top', 'bottom'];
   if (isFixed(s) || s.position === 'absolute') return set(s[start]) && set(s[end]);
+  // An auto height with an aspect-ratio follows a definite width (measured stable: a 200px-wide box with
+  // aspect-ratio: 1, a grid cell in 1fr columns).
+  if (axis === 'block' && String(s['aspect-ratio'] ?? 'auto') !== 'auto' && definite(chain, j, 'inline')) return true;
   const p = containerOf(chain, j);
   if (axis === 'inline') {
+    // A cell of a fixed-layout table: its width comes from the table's and the first row's, not its content (measured).
+    const cell = String(s.display) === 'table-cell' ? tableOf(chain, j) : p >= 0 && String(chain[p]['table-layout']) === 'fixed' ? p : -1;
+    if (cell >= 0) return String(chain[cell]['table-layout']) === 'fixed' && definite(chain, cell, 'inline');
     // (An inline-level box laid out in block flow carries its own display as $inlineDisplay: shrink-to-fit.)
     if (s.$inlineLevel || ['inline-block', 'inline-flex', 'inline-grid', 'inline-table', 'table', 'table-cell', 'inline'].includes(String(s.$inlineDisplay ?? s.display))) return false;
     if (![undefined, 'none'].includes(s.float)) return false;
@@ -61,8 +69,11 @@ function definite(chain, j, axis) {
     if (isGrid(ps)) return stretched(s['justify-self'], ps['justify-items']) && tracksDefinite(chain, p, 'inline');
     if (isFlex(ps)) {
       if (String(ps['flex-direction'] ?? 'row').startsWith('column')) return stretched(s['align-self'], ps['align-items']) && definite(chain, p, 'inline');
+      // A definite flex-basis (flex: 1, flex: 0 0 200px, flex-basis: 50%): the item's width does not follow its content
+      // whatever its flex-grow (a percentage-wide img adds nothing to its min-content width). An auto basis
+      // (flex: auto beside text) does: measured shifting.
       const basis = String(s['flex-basis'] ?? 'auto');
-      return basis !== 'auto' && definiteSize(basis) && Number(s['flex-grow'] ?? 0) > 0 && definite(chain, p, 'inline');
+      return basis !== 'auto' && definiteSize(basis) && definite(chain, p, 'inline');
     }
     return definite(chain, p, 'inline'); // a block-level box in block flow fills its containing block
   }

@@ -88,6 +88,8 @@ test('a box between the Chromium bound and the Firefox width overflows exactly w
   await page.setContent(`<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${face}${css}</style></head><body><main class="box"><span class="t">${name}</span></main></body></html>`);
   await page.evaluate(() => document.fonts.ready);
   const overflows = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.t')); return r.getBoundingClientRect().width > document.querySelector('.box').getBoundingClientRect().width; });
-  expect(report.status === 'violated', `${browserName}: analysis ${report.status}, browser ${overflows ? 'overflows' : 'fits'}`).toBe(overflows);
+  // The text's overflow, not the status (another error would also make it violated).
+  const overflowReported = report.diagnostics.some(d => d.severity === 'error' && ['E_LAYOUT_CONTENT', 'E_LAYOUT_ITEM_SIZE'].includes(d.code));
+  expect(overflowReported, `${browserName}: analysis ${report.status} ${JSON.stringify(report.diagnostics.map(d => d.code))}, browser ${overflows ? 'overflows' : 'fits'}`).toBe(overflows);
   expect(overflows).toBe(browserName === 'firefox');
 });

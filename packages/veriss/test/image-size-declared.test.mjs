@@ -195,6 +195,16 @@ test('a percentage width counts only where its containing block\'s width does no
     ['<div class="f"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.f{display:flex;flex-direction:column;align-items:flex-start}'],
     ['<div class="r"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.r{position:relative;width:500px;height:300px}.c{position:absolute;left:0}'],
   ]) assert.equal(flagged(inner, css + pct), true, css);
+  // Measured stable: a flex item with a definite flex-basis (whatever its flex-grow: a percentage-wide img adds nothing
+  // to its min-content width), and a cell of a fixed-layout table of definite width.
+  const text = '<div class="t">Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua</div>';
+  for (const css of ['.c{flex:0 0 200px}', '.c{flex-basis:200px}', '.c{flex:0 1 30%}', '.c{flex-basis:50%}', '.c{flex:0 0 40%}'])
+    assert.equal(flagged(`<div class="f"><div class="c"><img src="/a.jpg" alt=""></div>${text}</div>`, '.m{display:block}.f{display:flex}' + css + pct), false, css);
+  assert.equal(flagged(`<table class="tb"><tr><td><img src="/a.jpg" alt=""></td><td>long text cell content here</td></tr></table>`, '.m{display:block}.tb{width:100%;table-layout:fixed}' + pct), false, 'table-layout: fixed');
+  // Measured shifting: flex: auto beside text (its basis is its content), an auto-layout table, a button.
+  assert.equal(flagged(`<div class="f"><div class="c"><img src="/a.jpg" alt=""></div>${text.replace('class="t"', 'class="c"')}</div>`, '.m{display:block}.f{display:flex}.c{flex:auto}' + pct), true, 'flex: auto');
+  assert.equal(flagged(`<table class="tb"><tr><td><img src="/a.jpg" alt=""></td><td>text</td></tr></table>`, '.m{display:block}.tb{width:100%}' + pct), true, 'table-layout: auto');
+  assert.equal(flagged('<button type="button"><img src="/a.jpg" alt=""></button>', '.m{display:block}' + pct), true, 'button');
   // The attributes' pair with width: 100%; height: auto inside an inline-block: the width is cyclic too.
   assert.equal(flagged('<div class="c"><img src="/a.jpg" alt="" width="400" height="300"></div>', '.m{display:block}.c{display:inline-block}img{width:100%;height:auto}'), true);
 });
@@ -225,10 +235,35 @@ test('fallback content of a video, audio or object is not rendered; a canvas fal
 });
 
 test('a picture source of a type the browsers do not all decode does not give the img its size', () => {
+  // Measured: every browser skips an image/x-bogus source, Firefox an image/jxl one; the img's own declaration holds.
   for (const type of ['image/x-bogus', 'image/jxl']) {
     const r = run(`<picture><source srcset="/a.jxl" type="${type}" width="800" height="600"><img src="/a.jpg" alt=""></picture>`, 'img{width:100%;height:auto}');
-    assert.notEqual(r.status, 'verified', type);
+    assert.equal(r.status, 'violated', type);
+    assert.equal(undeclared(r).length, 1, type);
+    // The img declaring its own size is not undeclared (the layout where the source is selected stays Unknown).
+    assert.equal(flagged(`<picture><source srcset="/a.jxl" type="${type}" width="800" height="600"><img src="/a.jpg" alt="" width="800" height="600"></picture>`, 'img{width:100%;height:auto}'), false, type);
   }
+});
+
+test('a percentage height in a box sized by its aspect-ratio and a definite width resolves (measured stable)', () => {
+  const cover = 'img{width:100%;height:100%;object-fit:cover}';
+  assert.equal(flagged('<div class="th"><img src="/a.jpg" alt=""></div>', '.m{display:block}.th{width:200px;aspect-ratio:1}' + cover), false);
+  assert.equal(flagged('<div class="th"><img src="/a.jpg" alt=""></div>', '.m{display:block}.th{width:200px;aspect-ratio:1;overflow:hidden}' + cover), false);
+  assert.equal(flagged('<div class="g"><a class="c" href="#"><img src="/a.jpg" alt=""></a><a class="c" href="#"><img src="/b.jpg" alt=""></a></div>', '.m{display:block}.g{display:grid;grid-template-columns:repeat(2,1fr)}.c{display:block;aspect-ratio:1}' + cover), false);
+  // Measured shifting: a min-height is not a height; a box with a ratio but a content-sized width.
+  assert.equal(flagged('<div class="h"><img src="/a.jpg" alt=""></div>', '.m{display:block}.h{min-height:60vh}' + cover), true);
+  assert.equal(flagged('<div class="th"><img src="/a.jpg" alt=""></div>', '.m{display:block}.th{display:inline-block;aspect-ratio:1}' + cover), true);
+});
+
+test('a binding is marked by the adapters with data-veriss-dynamic; the literal value "dynamic" is an invalid attribute', () => {
+  // Measured: width="dynamic" is no size hint in any browser.
+  assert.equal(flagged('<img src="/a.jpg" alt="" width="dynamic" height="dynamic">'), true);
+  const r = run('<img src="/a.jpg" alt="" width="dynamic" height="dynamic" data-veriss-dynamic="width height">');
+  assert.equal(undeclared(r).length, 0);
+  assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_IMAGE' && d.declaration), JSON.stringify(r.diagnostics.map(d => d.code)));
+  const s = run('<img src="/a.jpg" alt="" data-veriss-dynamic="style">');
+  assert.equal(undeclared(s).length, 0);
+  assert.ok(s.diagnostics.some(d => d.declaration));
 });
 
 test('also declared: equal min- and max-heights', () => {
