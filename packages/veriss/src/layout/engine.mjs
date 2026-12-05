@@ -4,7 +4,7 @@ import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.mjs
 const lengthText = v => { const text = decimal(v); if (text === null) throw Object.assign(new Error(`A computed length of ${exact(v)}px has no finite decimal form; laying it out exactly is not modeled`), { code: 'U_LAYOUT_GEOMETRY' }); return text; };
 import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.mjs';
 import { validateOptions } from './input.mjs';
-import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, setSafeArea, containsFixed, fixedContainer, setUAProfile, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
+import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
 import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
@@ -3991,6 +3991,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // A root font size this region does not resolve (vw, larger, calc(), …): rem is unknown here, never the size
         // another region of the root resolved to.
         else if (box.tag === 'html' && !parents.length) { rootFontSize = null; unitContext.rootFontSize = null; setRootFontSize(null); }
+        // The root's own scroll-padding / scroll-margin in rem: WebKit resolves them against the initial font size, the
+        // others against the root's (measured, e2e/layout-scroll-lengths.spec.mjs: 3.75rem on a 10px root is 60px in
+        // WebKit, 37.5px in Chromium and Firefox). Folded only where the two agree: a root at the default font size.
+        if (box.tag === 'html' && !parents.length) style = foldScrollLengths({ ...style }, rootFontSize && options.defaultFontSize && cmp(rootFontSize, q(String(options.defaultFontSize))) === 0 ? rootFontSize : null);
         // A fixed table is laid out as its equivalent grid (rows and sections as contents, cells as blocks).
         if (box.tag === 'table' && style.display === 'table') style = tableAsGrid(box, style, state.region, parents, emit, available);
         if (!['grid', 'flex'].includes(style.display) && style.display !== 'none') { const generatedText = generatedElsewhere(box, state.region, [...parents, { box, style }], style); if (generatedText) box.generated = generatedText; }
