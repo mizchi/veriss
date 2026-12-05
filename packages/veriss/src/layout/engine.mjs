@@ -4543,17 +4543,24 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       }
                       return out;
                     };
+                    // A block size that is more than zero wherever it applies. A percentage of an auto height is auto, and
+                    // anything computed (calc, min, max) or written otherwise may be zero.
+                    const positive = v => /^(?:\d+(?:\.\d+)?|\.\d+)(?:px|r?em|[sld]?v[hw]|vmin|vmax)$/i.test(String(v)) && parseFloat(String(v)) > 0;
+                    const mayBeZero = st => !positive(st['block-size']) && !positive(st['min-block-size']);
                     // A box whose only in-flow content is empty boxes (or nothing: every child display: none, or out of
                     // flow) is empty too: its margins collapse with its children's and through it (CSS 2.2 §8.3.1). Not
-                    // modeled: true where that may be so.
+                    // modeled: true where that may be so, in any of its children's styles here. Relative and sticky boxes
+                    // collapse like static ones; a display: contents child is looked through.
                     const hollow = (child, at, depth = 0) => {
-                      if (depth > 16 || replacedTag(child) || !plainBlock(child.style) || !collapsesThrough(child.style) || child.style.$lineBox || child.box.pseudo || child.box.text || (child.box.inline ?? []).length || !zeroHeight(child.style) || !zeroEdge(child.style, 'top') || !zeroEdge(child.style, 'bottom')) return false;
-                      const inner = [...at, { box: child.box, style: child.style, inline: null, block: null, type: child.style['container-type'], names: [] }];
-                      const kids = flowOf(child.box, child.style, inner);
-                      // Where a child's style varies here, by the markup alone: no text, inline content, pseudo-element or
-                      // replaced element anywhere below.
-                      const bare = (b, d = 0) => d < 32 && !b.text && !(b.inline ?? []).length && !b.pseudo && !replacedTag({ box: b }) && (b.children ?? []).every(c => bare(c, d + 1));
-                      return kids ? kids.every(k => emptyBlock(k) || hollow(k, inner, depth + 1)) : bare(child.box);
+                      const st = child.style;
+                      if (depth > 16 || replacedTag(child) || child.box.pseudo || child.box.text || (child.box.inline ?? []).length || st.$lineBox) return false;
+                      if (st.display !== 'contents' && (!(st.display === 'block' || (st.display === 'list-item' && st['list-style-type'] === 'none')) || [st['overflow-x'], st['overflow-y']].some(o => ['hidden', 'auto', 'scroll', 'clip'].includes(String(o))) || !['static', 'relative', 'sticky'].includes(String(st.position)) || !collapsesThrough(st) || !mayBeZero(st) || !zeroEdge(st, 'top') || !zeroEdge(st, 'bottom'))) return false;
+                      const inner = [...at, { box: child.box, style: st, inline: null, block: null, type: st['container-type'], names: [] }];
+                      return (child.box.children ?? []).every(g => {
+                        let pieces;
+                        try { pieces = styles(g, children.region, inner, st, false); } catch { return true; }
+                        return pieces.some(piece => piece.style.display === 'none' || ['absolute', 'fixed'].includes(String(piece.style.position)) || hollow({ box: g, style: piece.style }, inner, depth + 1));
+                      });
                     };
                     flow.forEach((child, k) => {
                       if (!plainBlock(child.style) || child.box.text || !(child.box.children ?? []).length) return;
@@ -4627,7 +4634,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       // padding on either side, or one that establishes a formatting context, never collapses through
                       // (measured): laid out as any box with content, at its own height.
                       const keepsApart = child => !zeroEdge(child.style, 'top') || !zeroEdge(child.style, 'bottom') || ['flex', 'grid', 'flow-root'].includes(String(child.style.display)) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-x'])) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-y']));
-                      for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && !emptyBlock(child) && !keepsApart(child) && child.style['block-size'] === 'auto' || ((child.box.children ?? []).length && hollow(child, ancestors)))
+                      for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && !emptyBlock(child) && !keepsApart(child) && mayBeZero(child.style) || ((child.box.children ?? []).length && hollow(child, ancestors)))
                         unknownCollapse(`${child.box.label} may be empty, so its own margins would collapse together`);
                       // group: the margins collapsing since the last box with content (its bottom margin included);
                       // spent: how much of them is already laid out below that box's border edge.

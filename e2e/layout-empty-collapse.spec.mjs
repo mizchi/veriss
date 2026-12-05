@@ -24,6 +24,8 @@ export const cases = [
   {name: 'an empty list item with no marker', css: '.a{margin-bottom:5px}.e{display:list-item;list-style-type:none;margin:20px 0 13px}.b{margin-top:5px}', html: '<div class="a"></div><div class="e"></div><div class="b"></div>'},
   {name: 'an empty box of height 0', css: '.a{margin-bottom:5px}.e{display:block;height:0;margin:20px 0 13px}.b{margin-top:5px}', html: '<div class="a"></div><div class="e"></div><div class="b"></div>'},
   {name: 'two empty boxes of height 0 and auto', css: '.a{margin-bottom:4px}.e{display:block;height:0;margin:12px 0 3px}.f{display:block;margin:7px 0 18px}.b{margin-top:6px}', html: '<div class="a"></div><div class="e"></div><div class="f"></div><div class="b"></div>'},
+  {name: 'an empty box with a min-height keeps its margins apart', css: '.a{margin-bottom:10px}.e{display:block;min-height:10px;margin:30px 0 15px}.b{margin-top:5px}', html: '<div class="a"></div><div class="e"></div><div class="b"></div>'},
+  {name: 'a box whose child has a height in every variant', css: '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.f{display:block;height:10px}@media (min-width:500px){.f{height:12px}}.b{margin-top:5px}', html: '<div class="a"></div><div class="e"><div class="f"></div></div><div class="b"></div>'},
   {name: 'only empty children', css: '.e{display:block;margin:9px 0 3px}.f{display:block;margin:2px 0 12px}', html: '<div class="e"></div><div class="f"></div>'},
 ];
 

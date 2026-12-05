@@ -38,10 +38,13 @@ test('a plain block whose first child is empty does not let margins out through 
 });
 
 test('what is not an empty block stays Unknown where its margins would matter', () => {
-  // A box with a min-height is not empty (its margins do not collapse together); its height is 10px.
+  // A box with a min-height is not empty (its margins do not collapse together): laid out at 10px, its margins apart
+  // (e2e). One with a min-height that may be zero is Unknown.
   const min = run('.e{display:block;min-height:10px;margin:30px 0 15px}', three);
-  assert.equal(min.status, 'unknown');
-  assert.ok(unknowns(min).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(min)));
+  assert.equal(min.status, 'verified', JSON.stringify(unknowns(min)));
+  const maybe = run('.e{display:block;min-height:0%;height:0%;margin:30px 0 15px}', three);
+  assert.equal(maybe.status, 'unknown');
+  assert.ok(unknowns(maybe).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(maybe)));
 });
 
 // Found in review (#151): boxes with nothing in them whose margins do not collapse together in the browsers. A list
@@ -100,4 +103,33 @@ test('a box whose child\'s style changes across the range is not taken for empty
   const r = run('.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}.f{display:block;padding-top:4px}@media (min-width:500px){.f{padding-top:6px}}img{display:block;width:10px;height:10px}',
     '<div class="a"></div><div class="e"><div class="f"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div></div><div class="b"></div>');
   assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(r)));
+});
+
+// Found in review (#152).
+test('a zero height however written, and a hollow box positioned or wrapping display: contents, stay Unknown', () => {
+  const base = '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}';
+  for (const h of ['0%', '0vh', '0.0px', 'max(0px,0px)', '-0px']) {
+    const r = run(`${base}.e{height:${h}}`, three);
+    assert.ok(r.status === 'unknown' || top(r, '.b') === 51, `${h}: ${r.status} ${top(r, '.b')}`);
+  }
+  for (const [extra, inner] of [
+    ['.e{position:relative}', '<div style="display:block"></div>'],
+    ['.f{display:block;position:relative;margin:30px 0 2px}', '<div class="f"></div>'],
+    ['.f{display:block;position:sticky;margin:30px 0 2px}', '<div class="f"></div>'],
+    ['.f{display:contents}', '<div class="f"></div>'],
+    ['.f{display:contents}.g{display:block}', '<div class="f"><div class="g"></div></div>'],
+    ['.f{display:block;height:0%;margin:30px 0 2px}', '<div class="f"></div>'],
+    ['.e{height:0%}.f{display:block}', '<div class="f"></div>'],
+  ]) {
+    const r = run(base + extra, `<div class="a"></div><div class="e">${inner}</div><div class="b"></div>`);
+    assert.equal(r.status, 'unknown', `${extra} ${inner}: ${top(r, '.b')}`);
+  }
+});
+
+test('a child whose style varies but has a height in every variant is content', () => {
+  const base = '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}';
+  for (const extra of ['.f{display:block;height:10px}@media (min-width:500px){.f{height:12px}}', '.f{display:block;padding:1px}@media (min-width:500px){.f{padding:2px}}']) {
+    const r = run(base + extra, '<div class="a"></div><div class="e"><div class="f"></div></div><div class="b"></div>');
+    assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), `${extra}: ${JSON.stringify(unknowns(r))}`);
+  }
 });
