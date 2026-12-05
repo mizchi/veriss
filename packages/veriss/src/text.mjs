@@ -287,7 +287,19 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     if (shaped.runs.some(run => !['ltr', 'rtl'].includes(run.direction))) fail('Only horizontal text is modeled');
     return shaped.bounds;
   };
-  const shape = (font, text, language, ligatures) => shapeBounds(font, text, language, ligatures).advance_width;
+  // Advances by (face, coordinates, size, language, ligatures, text): line breaking shapes the same slices for each of
+  // its readings, its edge contract and its languages. Bounded: cleared when full.
+  const advances = new Map();
+  const shape = (font, text, language, ligatures) => {
+    const {handle, axes} = lookup(font), key = `${handle}\u0001${axes.wght ?? ''}\u0001${font.size}\u0001${language ?? ''}\u0001${ligatures === false ? 0 : 1}\u0001${text}`;
+    let width = advances.get(key);
+    if (width === undefined) {
+      width = shapeBounds(font, text, language, ligatures).advance_width;
+      if (advances.size >= 200_000) advances.clear();
+      advances.set(key, width);
+    }
+    return width;
+  };
   // Firefox (Gecko) takes a glyph's own advance in whole font units (the variation deltas of an interpolated weight
   // rounded), adds the kerning (GPOS) unrounded, and keeps the result in app units (1/60 CSS px); the line is the sum
   // (measured: Firefox 157 on Linux and macOS, Roboto at 11-28px and wght 300-700, every string exact). Returns the
@@ -479,13 +491,17 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
       return prefixes.get(language);
     };
     // The kerning a line [start, last) (hanging spaces after last) adds to its own shaped width under a reading.
-    // A line that starts inside a kerned pair (the character or hanging space before it kerns toward its first one)
-    // is reshaped by Chromium, which may then fit it without the kerning at its end (measured: T T T T AT … in Roboto at
-    // 22.2px sets T␠T on the first line and T alone on the second): reading 'reshaped' takes it so.
+    // Plain text, two readings ('low', 'high') where a line's end kerning is not one value (measured):
+    // - toward a hanging space the kerning counts only for text-align start or left (Roboto T T T T in 22.2px: T␠T fits
+    //   on a line kerned −0.02em with start, not with right, center, end or justify); the contract does not know the
+    //   alignment, so it lies between min(0, k) and max(0, k);
+    // - a line that starts inside a kerned pair (the character or hanging space before it kerns toward its first one)
+    //   is reshaped, and may lose its end kerning (T T T T AT … at 22.2px sets T␠T on the first line, T alone on the
+    //   second).
     const lineKerning = (language, reading, start, last) => {
       const k = pairKerning(language, last), space = chars[last] === ' ';
-      if (reading === 'reshaped' && pairKerning(language, start) !== 0) return 0;
-      if (reading === 'plain' || reading === 'reshaped') return space ? k : Math.max(0, k);
+      if (reading === 'high') return Math.max(0, k);
+      if (reading === 'low') return space ? Math.min(0, k) : pairKerning(language, start) !== 0 ? 0 : Math.max(0, k);
       const {pos, neg} = prefixOf(language), inside = from => last - 1 > start ? from[last - 1] - from[start] : 0; // pairs start+1..last-1
       return reading === 'widest' ? inside(neg) + Math.max(0, k) : -inside(pos) + Math.min(0, k);
     };
@@ -523,9 +539,10 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     const languages = languagesFor(font, chars.filter(c => c !== placeholder), lang);
     // Whether any pair of the text kerns (then element edges may change its lines).
     const kerning = languages.some(language => chars.some((c, i) => pairKerning(language, i) !== 0));
-    const breakAt = [...new Set([...ends, ...chars.flatMap((c, i) => c === ' ' && i + 1 < n ? [i + 1] : [])])];
-    const unsafeStart = languages.some(language => (emergency ? chars.map((c, i) => i) : breakAt).some(i => i > 0 && pairKerning(language, i) !== 0));
-    const readings = edges && kerning ? ['widest', 'narrowest'] : unsafeStart ? ['plain', 'reshaped'] : ['plain'];
+    // Plain text has one reading unless some line can end before a kerned space or start inside a kerned pair.
+    const breakAt = emergency ? chars.map((c, i) => i) : [...new Set([...ends, ...chars.flatMap((c, i) => c === ' ' && i + 1 < n ? [i + 1] : [])])];
+    const varies = languages.some(language => chars.some((c, i) => c === ' ' && i > 0 && chars[i - 1] !== ' ' && pairKerning(language, i) !== 0) || breakAt.some(i => i > 0 && pairKerning(language, i) !== 0));
+    const readings = edges && kerning ? ['widest', 'narrowest'] : varies ? ['low', 'high'] : ['high'];
     const variantLanguages = [], variants = languages.flatMap(language => readings.flatMap(reading => {
       const own = sizes(language, reading);
       variantLanguages.push(...own.map(() => language));

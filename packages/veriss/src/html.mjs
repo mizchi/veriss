@@ -10,6 +10,8 @@ import {flattenShadowRoots} from './shadow-tree.mjs';
 export {analyzeInlineSVG};
 
 /** A deliberately small static-HTML adapter, with no DOM or browser dependency. */
+// A node's text, one string per group of adjacent text nodes (comments do not separate them; elements do).
+const textGroups=node=>{ const out=[]; let open=false; for(const n of node.childNodes){ if(n.tagName) open=false; else if(n.nodeName==='#text'){ if(open) out[out.length-1]+=n.value; else { out.push(n.value); open=true; } } } return out; };
 export function analyzeHTML(html,options) {
   const {tree,diagnostics}=htmlBoxTree(html);
   if (options && Object.hasOwn(options,'inlineSVG')) {
@@ -280,10 +282,14 @@ export function htmlBoxTree(html) {
     const restructured=node.fostered ? 'fostered' : node.nestedForm ? 'nested-form' : node.writtenIn ? 'auto-closed' : node.droppedTags ? 'dropped' : !html5 || !node.sourceCodeLocation && ['tbody','tr','colgroup','html','head','body'].includes(node.tagName) ? undefined : !node.sourceCodeLocation ? 'implied' : node.sourceCodeLocation.startTag && !node.sourceCodeLocation.endTag && !optionalEnd.has(node.tagName) && !voidTags.has(node.tagName) ? 'unclosed' : undefined;
     return {...(node.$scope ? {treeScope:node.$scope} : {}),...(node.$shadowScope ? {shadowScope:node.$shadowScope,lightElements:node.$lightElements} : {}),...(node.$slotIndex!==undefined ? {slotIndex:node.$slotIndex} : {}),...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map(u=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:unmodeledName ? 'veriss-unmodeled-element' : node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...staticFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
       text:node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)),
-      ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:node.childNodes.filter(n=>n.nodeName==='#text').map(n=>n.value).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
+      // Text nodes next to each other (split by a comment, as React renders adjacent text children) are one run of text.
+      ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:textGroups(node).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
+      // More than one text node: each is a text item of its own in Chromium, which may then break a line next to kerned
+      // characters elsewhere than in one (the text contract's edgeContract).
+      ...(node.childNodes.filter(n=>n.nodeName==='#text' && n.value).length>1 ? {textItems:true} : {}),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true} : {}),
       // DOM order of text and child elements: text strings and child indices.
-      runs:(()=>{ let i=0; return node.childNodes.flatMap(n=>n.tagName ? [i++] : n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value) ? [n.value.replace(/[\t\n\r ]+/g,' ').trim()] : []); })(),
+      runs:(()=>{ let i=0, text=null; const out=[]; for(const n of node.childNodes){ if(n.tagName){ text=null; out.push(i++); } else if(n.nodeName==='#text'){ if(text===null){ text=out.length; out.push(''); } out[text]+=n.value; } } return out.flatMap(r=>typeof r==='number' ? [r] : /[^\t\n\r ]/.test(r) ? [r.replace(/[\t\n\r ]+/g,' ').trim()] : []); })(),
       // Component boundaries an adapter marks (<!--isle-boundary:component Item-->, slot, children, html): content
       // rendered here comes from another component or the caller.
       ...(node.childNodes.some(n=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)) ? {boundaries:node.childNodes.filter(n=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)).map(n=>{ const m=/^isle-boundary:(\w+)(?: ([^\s=]+))?/.exec(n.data), roots=/ root-class=([\w.%-]+)/.exec(n.data)?.[1].split('.').filter(Boolean).map(c=>{ try { return decodeURIComponent(c); } catch { return c; } }); return {kind:m?.[1] ?? 'component',...(m?.[2] ? {name:m[2]} : {}),...(roots?.length ? {rootClasses:roots} : {})}; })} : {}),

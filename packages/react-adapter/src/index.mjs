@@ -487,8 +487,13 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
 
   // JSX text follows React's whitespace rules: lines are trimmed and blank lines dropped.
   const jsxText = raw => { if (!/\n/.test(raw)) return raw; const lines = raw.split(/\r?\n/).map((l, i, all) => i === 0 ? l.trimEnd() : i === all.length - 1 ? l.trimStart() : l.trim()).filter(Boolean); return lines.join(' '); };
+  // Each child is a node of its own in React's DOM: two text children next to each other are two text nodes, which
+  // react-dom/server separates with <!-- --> (as here). Text of several text nodes breaks lines as several text items
+  // (kerning at a break, the text contract's edgeContract).
+  const childSeparator = '\u0000';
+  const separate = html => html.replace(/\u0000+/g, (run, at) => { const before = html[at - 1], after = html[at + run.length]; return before && after && !'>\u0000'.includes(before) && after !== '<' ? '<!-- -->' : ''; });
   function children(nodes) {
-    return product((nodes ?? []).map(n => n.type === 'JSXText' ? [{ html: escapeText(jsxText(n.value)), choices: {} }] : n.type === 'JSXExpressionContainer' ? expression(n.expression) : n.type === 'JSXElement' ? element(n) : n.type === 'JSXFragment' ? children(n.children) : empty), limit);
+    return product((nodes ?? []).map((n, k) => { const list = n.type === 'JSXText' ? [{ html: escapeText(jsxText(n.value)), choices: {} }] : n.type === 'JSXExpressionContainer' ? expression(n.expression) : n.type === 'JSXElement' ? element(n) : n.type === 'JSXFragment' ? children(n.children) : empty; return k ? list.map(v => ({ ...v, html: childSeparator + v.html })) : list; }), limit).map(v => ({ ...v, html: separate(v.html) }));
   }
 
   // The component: the named one, else the default export; its returned JSX.

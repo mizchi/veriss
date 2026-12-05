@@ -37,10 +37,29 @@ test('plain text: a line ending inside a positive kerning pair needs room for th
   assert.equal(lineCount(metrics.breakLines({font: {...jp, size: 22}, text: 'どカごてちご', lang: 'ja'}).profile, 66.15), 3);
 });
 
-test('plain text: negative kerning toward a hanging trailing space lets a line fit, as in Chromium', () => {
-  // Chromium: T T / T / T in 22.2px (the first line 22.125px with T␠ kerned −0.02em), Y T / Y / T in 22.55px.
-  assert.equal(lineCount(metrics.breakLines({font: ro, text: 'T T T T', lang: 'en'}).profile, 22.2), 3);
-  assert.equal(lineCount(metrics.breakLines({font: ro, text: 'Y T Y T', lang: 'en'}).profile, 22.55), 3);
+test('plain text: kerning toward a hanging trailing space counts only for text-align start, so the count is not known', () => {
+  // Chromium: T T / T / T in 22.2px with text-align start or left (the first line 22.125px with T␠ kerned −0.02em); one
+  // line more with right, center, end or justify. The contract does not know the alignment.
+  assert.equal(lineCount(metrics.breakLines({font: ro, text: 'T T T T', lang: 'en'}).profile, 22.2), null);
+  assert.equal(lineCount(metrics.breakLines({font: ro, text: 'TT AT We TT We', lang: 'en'}).profile, 41.78125), null);
+  // Away from that window every alignment agrees.
+  assert.equal(lineCount(metrics.breakLines({font: ro, text: 'T T T T', lang: 'en'}).profile, 30), 2);
+});
+
+const roPage = (align, text, w) => analyzeHTML(`<html lang="en"><body><p class="t">${text}</p></body></html>`, metrics.resolveOptions({
+  name: 'Case', css: `*{margin:0;padding:0;box-sizing:border-box}body{font-family:Roboto;font-size:16px;line-height:24px}.t{width:${w}px;text-align:${align}}`,
+  viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+  boxes: {'.t': {text: {font: ro, content: text}, wrap: 'normal'}},
+}));
+test('a box claims Chromium\'s height or none whatever its text-align, where kerning toward a hanging space decides', () => {
+  // Chromium: [start, others] heights.
+  for (const [text, w, start, others] of [['T T T T', 22.2, 72, 96], ['TT AT We TT We', 41.78125, 96, 120]]) {
+    for (const align of ['start', 'left', 'right', 'center', 'end', 'justify']) {
+      const report = roPage(align, text, w), row = report.sizes.find(s => s.box === '.t' && s.rect);
+      const h = report.status === 'verified' ? Number(row.rect.blockSize.constant) : null;
+      assert.ok(h === null || h === (['start', 'left'].includes(align) ? start : others), `${text} ${align}: ${h}`);
+    }
+  }
 });
 
 test('with element edges: no line count where Chromium may or may not count a kerning across an edge', () => {
@@ -76,11 +95,31 @@ test('the analysis takes the edge measurement for text with inline elements, and
   // Chromium: 48px with the pair in a span or a link; the model may not claim 72px.
   for (const body of ['<p class="t">日日<span>パン</span>日日</p>', '<p class="t">日日<a href="#">パン</a>日日</p>', '<p class="t">日日<span></span>パン日日</p>']) assert.equal(height(page(body, 48.5)), null, body);
   assert.equal(height(page('<p class="t">日日<span>パン</span>日日</p>', 49)), 48); // both readings fit: decided
+  // Text of several text nodes (split by a comment, as React renders adjacent text children): Chromium 48px.
+  assert.equal(height(page('<p class="t">日日<!---->パン日日</p>', 48.5)), null);
+  assert.equal(height(page('<p class="t">日日<!---->パン日日</p>', 49)), 48);
+  assert.equal(height(page('<p class="t"><!---->日日パン日日<!----></p>', 48.5)), 72); // one text node: plain
   // Declared inline pieces too.
   assert.equal(height(page('<p class="t">日日<span class="s">パン</span>日日</p>', 48.5, {'.t': {text: {font: jp, content: '日日パン日日', inline: {'.s': 'パン'}}, wrap: 'normal'}})), null);
   // Generated text (withGeneratedText) is an item of its own.
   const generated = metrics.withGeneratedText(o => analyzeHTML('<html lang="ja"><body><p class="t">日パン日日</p></body></html>', o), {...options(48.5, {'.t': {text: {font: jp, content: '日パン日日'}, wrap: 'normal'}}), css: `${css(48.5)}.t::before{content:"日"}`});
   assert.equal(height(generated), null);
+});
+
+test('a comment between text nodes keeps them one text run of a table cell', () => {
+  const report = analyzeHTML('<html lang="ja"><body><table><tr><td class="c">日日<!---->パン<div class="d"></div></td></tr></table></body></html>', metrics.resolveOptions({
+    name: 'Case', css: '*{margin:0;padding:0}body{font-family:NotoJP;font-size:16px;line-height:24px}.d{height:10px}', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+    boxes: {'.c': {textRuns: [{text: {font: jp, content: '日日パン'}, wrap: 'nowrap'}]}},
+  }));
+  assert.ok(!report.diagnostics.some(d => /anonymous text block/.test(d.message)), JSON.stringify(report.diagnostics.map(d => d.message)));
+});
+
+test('resolving a kerned wrapping text reuses its shaping across readings (time budget)', () => {
+  const text = '日本のパンとくみの話。ゴスススとバンのパンくみ。パンパン日日。すてきなごてんでぜてっのハトがパトトー'.repeat(2);
+  const start = performance.now();
+  const {'.t': resolved} = metrics.resolveBoxes({'.t': {text: {font: {...jp, size: 17}, content: text}, wrap: 'normal'}});
+  assert.ok(resolved.edgeContract);
+  assert.ok(performance.now() - start < 3000, `${performance.now() - start}ms`); // 08f74919: ~12s; main (no edge contract): ~3s
 });
 
 test('a contract measured before kerning was recorded is not used for text with inline elements', () => {
