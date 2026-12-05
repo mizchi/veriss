@@ -412,7 +412,7 @@ Chromium の照合は 2 つある。`e2e/layout-flex.spec.mjs` は、本数が�
 
 ## Media と反例
 
-screen 用の width / height 条件、min/max、比較演算、and、comma による選言、入れ子の media を扱う。orientation と、利用者の設定(`prefers-reduced-motion`・`prefers-color-scheme`・`prefers-contrast`・`forced-colors`。paint と animation だけを変える状態として扱う)に対応する。入力の機器(`hover`・`any-hover`・`pointer`・`any-pointer`、#60)も同じ状態として扱う: レイアウトはマウス(`hover: hover`・`pointer: fine`)で証明し、中の規則は描画だけを変えられる(レイアウトを変える規則は `U_LAYOUT_QUERY`)。CSS にタッチ向け(マウス以外の値)の規則があれば、コントラストの規則をタッチの画面(`hover: none`・`pointer: coarse`)でも走らせ、そこだけの違反は `(hover: none, pointer: coarse)` を付けて報告する(dark と同じく、両方で出るものは `alsoUnder`)。値のない形(`(hover)`)、未対応の条件と相対単位は unknown。
+screen 用の width / height 条件、min/max、比較演算、and、comma による選言、入れ子の media を扱う。orientation と、利用者の設定(`prefers-reduced-motion`・`prefers-color-scheme`・`prefers-contrast`・`forced-colors`。paint と animation、`scroll-behavior` だけを変える状態として扱う)に対応する。入力の機器(`hover`・`any-hover`・`pointer`・`any-pointer`、#60)も同じ状態として扱う: レイアウトはマウス(`hover: hover`・`pointer: fine`)で証明し、中の規則は描画だけを変えられる(レイアウトを変える規則は `U_LAYOUT_QUERY`)。CSS にタッチ向け(マウス以外の値)の規則があれば、コントラストの規則をタッチの画面(`hover: none`・`pointer: coarse`)でも走らせ、そこだけの違反は `(hover: none, pointer: coarse)` を付けて報告する(dark と同じく、両方で出るものは `alsoUnder`)。値のない形(`(hover)`)、未対応の条件と相対単位は unknown。
 
 container query は width / height / inline-size / block-size の px 条件と and、名前付き・無名・入れ子を扱う。名前は大文字・小文字を区別する。`container-type: inline-size` は inline 条件に、`size` は両軸に適格で、`container` shorthand も扱う。条件に使う全 feature を照会でき、名前も合う最も近い祖先を選ぶ。対象自身は選ばず、適格な祖先がなければ条件は不成立とする。
 
