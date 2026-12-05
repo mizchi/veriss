@@ -29,7 +29,16 @@ export function parseCondition(params, kind) {
     for (const term of part.split(/\s+and\s+/i)) {
       if (!/^\([^()]+\)$/.test(term.trim())) throw new Error(`Unsupported ${kind} condition: ${params}`);
       const value = term.trim().slice(1, -1).trim();
-      const push = (feature, relation, size) => atoms.push({ feature: feature.toLowerCase(), relation, value: q(size) });
+      // A length: px, or a count of a font size the engine resolves (unit): rem and em in a media query are the initial
+      // font size, the user's default (F125: measured, whatever the root's; unit 'initial'); rem in a container query is
+      // the root element's font size (unit 'rem'); em there (the container's own font size) is not modeled.
+      const push = (feature, relation, size, unit = 'px') => {
+        const u = unit.toLowerCase();
+        if (u === 'px') atoms.push({ feature: feature.toLowerCase(), relation, value: q(size) });
+        else if (kind === 'media') atoms.push({ feature: feature.toLowerCase(), relation, value: q(size), unit: 'initial' });
+        else if (u === 'rem') atoms.push({ feature: feature.toLowerCase(), relation, value: q(size), unit: 'rem' });
+        else throw new Error(`Unsupported ${kind} condition: ${params} (em in a container query is the container's font size, not modeled)`);
+      };
       let m;
       // orientation: portrait is height >= width, landscape is width > height (Media Queries 4).
       // User preferences: not geometry. They become paint-only states (see parseLayoutCSS).
@@ -45,10 +54,10 @@ export function parseCondition(params, kind) {
       }
       else if (kind === 'media' && (m = value.match(/^-webkit-(min-|max-)?device-pixel-ratio\s*:\s*(\d+(?:\.\d{1,20})?)$/i))) atoms.push({ feature: 'resolution', relation: !m[1] ? '=' : m[1].toLowerCase() === 'min-' ? '>=' : '<=', value: q(m[2]) });
       else if (kind === 'media' && (m = value.match(/^orientation\s*:\s*(portrait|landscape)$/i))) atoms.push({ feature: 'orientation', relation: m[1].toLowerCase() === 'portrait' ? '>=' : '>', value: q(0), orientation: m[1].toLowerCase() });
-      else if ((m = value.match(/^(min|max)-(width|height|inline-size|block-size)\s*:\s*(\d+(?:\.\d{1,20})?)px$/i))) push(m[2], m[1].toLowerCase() === 'min' ? '>=' : '<=', m[3]);
-      else if ((m = value.match(/^(width|height|inline-size|block-size)\s*(<=|>=|<|>|=)\s*(\d+(?:\.\d{1,20})?)px$/i))) push(m[1], m[2], m[3]);
-      else if ((m = value.match(/^(\d+(?:\.\d{1,20})?)px\s*(<=|<)\s*(width|height|inline-size|block-size)(?:\s*(<=|<)\s*(\d+(?:\.\d{1,20})?)px)?$/i))) {
-        push(m[3], m[2] === '<' ? '>' : '>=', m[1]); if (m[4]) push(m[3], m[4], m[5]);
+      else if ((m = value.match(/^(min|max)-(width|height|inline-size|block-size)\s*:\s*(\d+(?:\.\d{1,20})?)(px|r?em)$/i))) push(m[2], m[1].toLowerCase() === 'min' ? '>=' : '<=', m[3], m[4]);
+      else if ((m = value.match(/^(width|height|inline-size|block-size)\s*(<=|>=|<|>|=)\s*(\d+(?:\.\d{1,20})?)(px|r?em)$/i))) push(m[1], m[2], m[3], m[4]);
+      else if ((m = value.match(/^(\d+(?:\.\d{1,20})?)(px|r?em)\s*(<=|<)\s*(width|height|inline-size|block-size)(?:\s*(<=|<)\s*(\d+(?:\.\d{1,20})?)(px|r?em))?$/i))) {
+        push(m[4], m[3] === '<' ? '>' : '>=', m[1], m[2]); if (m[5]) push(m[4], m[5], m[6], m[7]);
       } else throw new Error(`Unsupported ${kind} condition: ${params}`);
       if (kind === 'media' && atoms.some(atom => atom.feature.includes('-size'))) throw new Error('Media queries use width/height, not logical size features');
     }
