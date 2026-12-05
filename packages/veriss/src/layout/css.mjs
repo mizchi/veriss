@@ -1931,8 +1931,9 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     }
     values[property] = value;
   }
-  // Content language from the lang attribute (HTML: inherited; empty means unknown). Not settable by CSS.
-  values.$lang = box.lang !== undefined ? box.lang : inherited.$lang ?? '';
+  // Content language from the lang attribute (HTML: inherited; empty means unknown), or on a root without one the
+  // content-language pragma (html.mjs; an HTTP Content-Language header is not seen). Not settable by CSS.
+  values.$lang = box.lang !== undefined ? box.lang : inherited.$lang ?? (box.documentRoot && box.pragmaLang !== undefined ? box.pragmaLang : '');
   // color-scheme: author-declared Canvas/CanvasText resolve in the element's used scheme
   // (Chromium: light #fff/#000, dark #121212/#fff). The UA defaults stay keywords (ADR-0007).
   const schemes = String(values['color-scheme']).split(/\s+/).filter(t => ['light', 'dark'].includes(t));

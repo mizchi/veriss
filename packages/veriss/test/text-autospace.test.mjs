@@ -153,3 +153,26 @@ test('text-autospace: a ::before / ::after with its own text-autospace is checke
   const kana = await measuredRun('.t::after{content:"の";text-autospace:normal}', '<p class="t">日本</p>', '日本の');
   assert.equal(kana.status, 'verified', reasons(kana).join('\n'));
 });
+
+test('autospace: Firefox removes a collapsible segment break between wide characters, which then meet', () => {
+  // CSS Text §4.1.3 (measured in Firefox under white-space: normal; Chromium and WebKit keep the space).
+  for (const text of ['ｱ\n日', '日\n〆', '〆\n日', 'あ\nｶ', '日\n𛀁', '日\nㄅ', '日 \n 〆', '日\r\n〆', '日\n\n〆'])
+    assert.match(autospaceIssue([text]) ?? '', /inserts|autospace/, JSON.stringify(text));
+  // A narrow side keeps the space (日\na is spaced nowhere); so does Hangul; a space alone parts them.
+  for (const text of ['日\na', 'a\n日', '1\nあ', '日\n가', '日 〆', '日\nＡ', '日\n。']) assert.equal(autospaceIssue([text]), null, JSON.stringify(text));
+});
+
+test('text-autospace: the content-language pragma sets the document language where <html> has no lang', async () => {
+  const run = async (htmlAttr, head) => {
+    const metrics = await loadTextMetrics({fonts: {NotoJP: {file: fixture}}});
+    return analyzeHTML(`<!doctype html><html ${htmlAttr}><head>${head}</head><body><p class="t">日本!</p></body></html>`, metrics.resolveOptions({name: 'P', css: `*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}body{font-family:NotoJP;font-weight:400;font-size:16px;line-height:24px;text-autospace:normal}.t{white-space:nowrap;justify-self:start}`, viewport: {min: 56, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], boxes: {'.t': {text: {font, content: '日本!'}, wrap: 'one-line'}}}));
+  };
+  const meta = c => `<meta http-equiv="content-language" content="${c}">`;
+  // Measured in Chromium: the last pragma wins; a lang attribute on <html> (even empty) overrides it.
+  for (const head of [meta('zh'), meta('zh-CN'), '<meta http-equiv="Content-Language" content="ZH">', meta('ja') + meta('zh'), meta('yue')])
+    assert.equal((await run('', head)).status, 'unknown', head);
+  // One not a single language tag (a list, spaces) is not modeled: as though it may be Chinese.
+  for (const head of [meta('zh,ja'), meta(' zh'), meta('zh') + meta('ja zh')]) assert.equal((await run('', head)).status, 'unknown', head);
+  for (const [attr, head] of [['', ''], ['', meta('ja')], ['', meta('zh') + meta('ja')], ['lang="ja"', meta('zh')], ['lang=""', meta('zh')]])
+    assert.equal((await run(attr, head)).status, 'verified', `${attr} ${head}`);
+});

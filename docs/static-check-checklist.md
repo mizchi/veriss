@@ -889,7 +889,11 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   (Firefox と WebKit、ほかの lang の Chromium は空けない。inline の要素の lang は効かないが、見るのはブロックの lang)。動的な
   lang は中国語とみなす。Firefox は隣の文字を探すとき見えない文字(ZWJ・ZWNJ・双方向制御文字・ソフトハイフン・肌色の修飾子・タグ
   文字)を飛ばし(`年⁨123⁩月` も空く)、WebKit は保たれたタブを飛ばすので、それらの先の文字とも組にする。`::before`・`::after`
-  自身の `text-autospace` も見る(Firefox は段落が `no-autospace` でも生成内容の側の値で空ける)。
+  自身の `text-autospace` も見る(Firefox は段落が `no-autospace` でも生成内容の側の値で空ける)。`<html>` に `lang` がないとき、
+  Chromium は `<meta http-equiv="content-language">` の言語(最後のもの)でも中国語のモードになる: その pragma を文書の言語とし
+  (`html.mjs` の `pragmaLang`。リストや空白を含む値は `<dynamic>`)、`<html lang>` があれば(空でも)無視する。HTTP ヘッダーは
+  見えないので、言語のない文書は中国語でないと仮定する(`docs/safe-subset.md`)。Firefox は `white-space` が改行を畳むとき、
+  全角・半角の文字(ハングルを除く)の間の改行を消すので(CSS Text 3 §4.1.3)、その 2 文字も Firefox の組で隣り合うとみなす。
   単体 `packages/veriss/test/text-autospace.test.mjs`、e2e `e2e/layout-text-autospace.spec.mjs`(BMP と面 1 の全文字と 4 文字の
   組で空いた組がすべて Unknown(BMP は lang `zh` でも)、中国語の lang、見えない文字、受けたランダムな文字列が全値で
   `no-autospace` と同じ幅、`normal` の body のページの配置)。

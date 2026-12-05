@@ -65,6 +65,34 @@ test('Chromium spaces Po punctuation from an ideograph under the Chinese languag
   for (const l of langs) expect(autospaceIssue(['日本!'], {lang: l ?? ''}) !== null, String(l)).toBe(['zh', 'zh-Hant', 'yue', 'cmn', 'nan'].includes(l));
 });
 
+test('the content-language pragma sets the language Chromium spaces punctuation under, where <html> has no lang', async ({browser, browserName}) => {
+  // A fresh context per page: a pragma seen once stays with a Document that setContent reuses.
+  const meta = c => `<meta http-equiv="content-language" content="${c}">`;
+  const cases = [['', meta('zh')], ['', meta('zh-CN')], ['', meta('ja') + meta('zh')], ['', meta('zh') + meta('ja')], ['lang="ja"', meta('zh')], ['lang=""', meta('zh')], ['', ''], ['', meta('ja')]];
+  const spaced = [];
+  for (const [attr, head] of cases) {
+    const w = {};
+    for (const v of ['no-autospace', 'normal']) {
+      const context = await browser.newContext(), page = await context.newPage();
+      await page.setContent(`<!doctype html><html ${attr}><head><meta charset="utf-8">${head}<style>body{margin:0;font:16px sans-serif}p{display:inline-block;white-space:pre;text-autospace:${v}}</style></head><body><p>日本!</p></body></html>`);
+      w[v] = await page.evaluate(() => document.querySelector('p').getBoundingClientRect().width);
+      await context.close();
+    }
+    if (w.normal - w['no-autospace'] > 0.5) spaced.push(`${attr}${head}`);
+  }
+  expect(spaced).toEqual(browserName === 'chromium' ? [meta('zh'), meta('zh-CN'), meta('ja') + meta('zh')] : []);
+});
+
+test('a collapsible segment break between wide characters: each pair spaced is rejected', async ({page}) => {
+  // Firefox removes it (CSS Text 3 §4.1.3), so the two meet; Chromium and WebKit keep a space.
+  const texts = ['日本\nｱｲｳ', 'ｱ\n日', '日\n〆', '〆\n日', '日\nㄅ', '日\n가', '日\nꀀ', '日\n𛀁', 'あ\nｶ', '日\na', 'a\n日', '日 \n 〆', '1\nあ'];
+  for (const lang of ['ja', 'zh']) {
+    await page.setContent(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><style>div{font:16px sans-serif;white-space:nowrap}span{display:inline-block}</style><body>${texts.map(t => ['no-autospace', 'normal'].map(v => `<div><span style="text-autospace:${v}">${esc(t)}</span></div>`).join('')).join('')}</body></html>`);
+    const w = await page.evaluate(() => [...document.querySelectorAll('span')].map(s => s.getBoundingClientRect().width));
+    expect(texts.filter((t, i) => w[2 * i + 1] - w[2 * i] > 0.5 && autospaceIssue([t], {lang}) === null), lang).toEqual([]);
+  }
+});
+
 test('invisible characters between an ideograph and a letter or digit: each one spaced is rejected', async ({page}) => {
   // Firefox looks past joiners, bidi controls, emoji modifiers and tags (WebKit past a preserved tab).
   const texts = ['年\u2068123\u2069月', '日\u200Da', '日\u200Ca', 'a\u200D日', '1\u2066日', '日\u00ADa', '日\u200Ea', '日\u202Aa\u202C', '日\u2060a', '日\uFEFFa', '日\u{1F3FB}a', '日\u{E0041}a', '日\u{E0001}a', '日\tA', 'あ\u200D1'];

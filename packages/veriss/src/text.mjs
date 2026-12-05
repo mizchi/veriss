@@ -201,6 +201,11 @@ const autospaceChineseLang = lang => lang === '<dynamic>' || (typeof lang === 's
 // Characters Firefox looks past for the neighbours of a character (joiners, bidi controls, the soft hyphen, emoji
 // modifiers, tags and other invisible ones; WebKit past a preserved tab): they part no pair.
 const autospaceInvisible = /[\p{DI}\p{Cf}\u{1F3FB}-\u{1F3FF}\t]/u;
+// Firefox removes a collapsible segment break (with the white space around it) between two East Asian wide, fullwidth
+// or halfwidth characters but Hangul (CSS Text 3 §4.1.3), which then meet; Chromium and WebKit keep a space. A superset
+// of those among the characters with a class (Bopomofo, Yi, the plane 1 ideographs and kana); Hangul is left out (measured).
+const autospaceWide = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Bopo}\p{scx=Yiii}\u2E80-\u303F\u3040-\u31FF\uA000-\uA4CF\uF900-\uFAFF\uFE10-\uFE6F\uFF00-\uFFEF\u{16FE0}-\u{18DFF}\u{1AFF0}-\u{1B2FF}\u{1F200}-\u{1F2FF}\u{20000}-\u{3FFFD}]/u, autospaceHangul = /\p{scx=Hang}/u;
+const autospaceWideNotHangul = c => autospaceWide.test(c) && !autospaceHangul.test(c);
 /**
  * The text-autospace classes a character may have: in Chromium 1 ideograph, 2 letter or digit; in Firefox or WebKit
  * 4 ideograph, 8 letter or digit. chinese: the text is in a Chinese language (Chromium spaces punctuation, see above).
@@ -223,7 +228,12 @@ const autospaceMeet = (a, b) => ((a & 1) && (b & 2)) || ((a & 2) && (b & 1)) || 
  */
 export function autospaceIssue(segments, {characters, lang} = {}) {
   const chinese = (Array.isArray(lang) ? lang : [lang]).some(autospaceChineseLang);
-  const texts = segments.map(t => String(t).replace(/[\n\r\f]/g, ' '));
+  const raw = segments.map(String), texts = raw.map(t => t.replace(/[\n\r\f]/g, ' '));
+  // Firefox: wide characters across a segment break (above).
+  for (const text of raw) for (const m of text.matchAll(/(\P{White_Space})[ \t\f]*[\n\r][ \t\n\r\f]*(?=(\P{White_Space}))/gu)) {
+    const [a, b] = [m[1], m[2]], x = autospaceBits(a, false), y = autospaceBits(b, false);
+    if (autospaceWideNotHangul(a) && autospaceWideNotHangul(b) && (((x & 4) && (y & 8)) || ((x & 8) && (y & 4)))) return `has ${a} and ${b} across a line break in the source, which Firefox removes between wide characters (they meet: an ideograph next to a letter), where text-autospace inserts space`;
+  }
   const dynamic = texts.some(t => t.includes('…'));
   if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (data-text-chars)';
   const several = texts.length > 1 || dynamic, edges = [];
