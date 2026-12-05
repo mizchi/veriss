@@ -36,7 +36,12 @@ test('inline content and margins collapsing through the container or an empty ch
   // (.box is a grid item here, a formatting context root: its child's margin stays inside — modeled. Collapsing
   // through a plain block child is the Unknown case, tested below.)
   assert.equal(run('<div class="a"></div>', '.box{padding:0}.a{height:10px;margin-top:8px}').status, 'verified');
-  assert.equal(run('<div class="a"></div><div class="b"></div>', '.a{margin:4px 0}.b{height:10px}').status, 'unknown');
+  // An empty first child in a padded container: its margins collapse together and with .b's (now modeled; .b starts
+  // max(4, 4) below the padding). With no padding on the container they collapse through it: Unknown.
+  const empty = run('<div class="a"></div><div class="b"></div>', '.a{margin:4px 0}.b{height:10px}');
+  assert.equal(empty.status, 'verified', JSON.stringify(empty.diagnostics.map(d => d.message)));
+  assert.deepEqual(rects(empty, 500).map(r => r[2]), [11, 11]);
+  assert.equal(run('<div class="a"></div><div class="b"></div>', '.box{padding:0}.p{display:block}.a{margin:4px 0}.b{height:10px}').status, 'unknown');
 });
 
 test('a fixed-height block container keeps its scroll-container children at their size (no grid row shrink)', () => {
