@@ -898,6 +898,37 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   単体 `packages/veriss/test/text-autospace.test.mjs`、e2e `e2e/layout-text-autospace.spec.mjs`(BMP と面 1 の全文字と 4 文字の
   組で空いた組がすべて Unknown(BMP は lang `zh` でも)、中国語の lang、見えない文字、受けたランダムな文字列が全値で
   `no-autospace` と同じ幅、`normal` の body のページの配置)。
+- [x] **I33. ボタンの中身の縦の中央寄せ**(偽の Verified): flex・grid でない button(と input type=button・submit・reset)は、
+  中身を匿名の箱に入れて内容箱の縦の中央に置き、中身があふれるときは上端に置く(HTML rendering の button layout)。解析は中身を
+  上端に置いて Verified にしていた(grid の項目の button の子が 6〜8px ずれる)。3 つのブラウザーで、display が block・inline-block・
+  flow-root・table・list-item、高さが height・min-height・grid の area・flex の行の stretch・flex-grow、padding・border の偏り、
+  子 2 つ、あふれ(上端)、button の align-content(start・end・unsafe center とも効かない)を測り、すべて一致した。flex・grid の
+  button は div と同じ(中央に寄せない。grid の align-content は効く)。block flow の中身は、内容箱の高さ(宣言・stretch・min-height)
+  と行の高さの差の半分(負なら 0)だけ下げる。文字だけの button は、文字の高さ(intrinsicBlockSize)との差の半分を `contentLead` に
+  持ち、inline の箱の矩形・文字の範囲(integrity)・文字の始まりを覆う検査がそこから測る。inline-level の箱を 1 行に並べた中身
+  (I30)は、高さが中身より高くなりうるとき(宣言・0 でない min-height・aspect-ratio・grid / flex の stretch)Unknown。文字の高さの
+  契約がない文字だけの button は、中央寄せの量がわからないので `contentLeadUnknown` を持ち、文字は内容箱のどこかとして扱う
+  (integrity は内容箱、文字の始まりを覆う検査は覆う箱があれば `U_A11Y_TEXT_UNPLACED`)。行に並ぶ inline-block の button は、
+  高さが決まっていれば文字の行を中央に置いた位置が baseline になる(40px と 60px の button を並べると 40px の方が 10px 下がる)。
+  button は中身を独立した整形文脈に置くので(flow-root と同じ)、子の margin は button を突き抜けて相殺しない(子の
+  margin-top: 10px は button の中に残り、その高さごと中央に寄る)。button と input の button は UA の text-align: center を
+  持ち、中身が継承する(inline-block の行は中央に並び、文字の始まりを覆う検査は start でないので見ない)。
+  幅: width が auto の button は、block flow では display(block・flow-root・list-item・table・flex・grid)によらず
+  shrink-to-fit で、行の幅に広がらない(3 つのブラウザーで測った。min-width・max-width は効く)。block の button は
+  width: fit-content として解き(中身の幅がわからなければ Unknown。auto の margin はその幅の残りを取る: margin: 0 auto で中央、
+  margin-left: auto で右端。min-width・max-width・rtl との組み合わせは Unknown)、ほかの display と、left・right の両方を持つ absolute の
+  button は Unknown。grid の項目(justify-self: normal)と flex の縦の項目は div と同じく stretch する。
+  あわせて、WebKit(macOS)は作者の background・border(border-radius も)のない、appearance が none でない button を
+  ネイティブの見た目で描き、高さ・display・font によらず border box を 15px 以上にする(height: 10px でも 15px)。Chromium・
+  Firefox にはない。WebKit の ua(webkit・webkit-macos・webkit-linux)では、高さが 15px を下回りうるところで Unknown にする
+  (Linux の WebKit は測っていないので macOS の下限を仮定する)。ネイティブの見た目をやめさせる宣言は、測って確かめた
+  background(none も)・background-color・background-image・border とその辺・色の longhand に限って読む。border-spacing・
+  border-collapse・background-repeat・background-blend-mode・outline・box-shadow は見た目を変えない(測定)。border-radius・
+  border-image・background-position なども見た目をやめさせるが、読まないので Unknown のまま。grid の行などで 15px 以上に
+  stretch される button は下限が効かないので解く。Unknown にした button について、その前に記録した中身の矩形と、その button
+  とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
+  単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
+  300〜600px の矩形を照合。WebKit のネイティブの高さも)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
