@@ -52,3 +52,22 @@ test('the root\'s own rem off the default font size stays Unknown (WebKit takes 
   assert.equal(scrollUnknown(run('html{font-size:10px}.b{scroll-margin-top:6rem}')), false);
   assert.equal(under(run('html{font-size:10px}.b{scroll-margin-top:6rem}')), 0);
 });
+
+// Found in review (#149).
+test('a bottom side that does not fold leaves the scroll check Unknown too (it used to throw)', () => {
+  for (const css of ['.b{scroll-margin-bottom:1em}', 'html{scroll-padding-bottom:10vh}', '.b{scroll-margin:1rem 0 1em}', 'html{scroll-padding:0 0 calc(1rem + 1vh)}']) {
+    const r = run(css);
+    assert.equal(layoutUnknown(r), false, css);
+    assert.equal(scrollUnknown(r), true, `${css} ${JSON.stringify(codes(r))}`);
+  }
+});
+
+test('a negative scroll-padding, which the browsers drop, is not read as a length', () => {
+  for (const css of ['html{scroll-padding-top:-1rem}', 'html{scroll-padding-top:-16px}']) {
+    const r = run(css);
+    assert.equal(r.status, 'unknown', css);
+    assert.equal(under(r), 0, css);
+  }
+  // Inside calc() a negative result is clamped to 0 (not dropped): read as 0.
+  assert.equal(under(run('html{scroll-padding-top:calc(-1rem)}')), 1);
+});

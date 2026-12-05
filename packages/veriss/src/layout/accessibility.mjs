@@ -1431,7 +1431,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     const rootRow = geometry.find(row => row.path === root.path && row.origin && row.block);
     const viewportPadding = ['html'].includes(root.tag) ? rootRow?.paint.scrollPadding : scrollPaddingDeclared ? null : { top: 'auto', bottom: 'auto' };
     if (!viewportPadding || !rootRow) report(unknowns, 'U_A11Y_SCROLL_PADDING', 'unknown', 'the viewport\'s scroll-padding is set outside the analyzed root, so where a focused element scrolls behind a fixed bar is unknown', whole(root), domain, { rule: 'focus-scrolled-under' });
-    else if (!scrollLength(viewportPadding.top)) report(unknowns, 'U_A11Y_SCROLL_PADDING', 'unknown', `the viewport's scroll-padding-top (${viewportPadding.top}) is not a px length the analysis reads, so where a focused element scrolls behind a fixed bar is unknown`, whole(root), domain, { rule: 'focus-scrolled-under' });
+    else if (!scrollLength(viewportPadding.top) || !scrollLength(viewportPadding.bottom)) report(unknowns, 'U_A11Y_SCROLL_PADDING', 'unknown', `the viewport's scroll-padding (${viewportPadding.top} ${viewportPadding.bottom ?? ''}) is not a px length the analysis reads, so where a focused element scrolls behind a fixed bar is unknown`, whole(root), domain, { rule: 'focus-scrolled-under' });
     else {
       const obscured = new Set(findings.filter(d => d.code === 'E_A11Y_FOCUS_OBSCURED').map(d => d.path));
       const maxScroll = diff(bottom(rootRow), viewportBlock);
@@ -1439,7 +1439,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       const stuck = stickyBars.flatMap(bar => placed.filter(p => p.path === bar.sticky.parent).map(parent => ({ ...bar, region: intersect(bar.region, parent.region), origin: { inline: bar.origin.inline, block: scalar(0) }, stickyFrom: bar.origin.block, stickyUntil: diff(bottom(parent), bar.block) })).filter(bar => bar.region));
       for (const target of focusedRows(placed.filter(row => focusable(row) && !hiddenFrom(row.path) && !row.box.pseudo && !insideFixed(row.path) && !obscured.has(row.path)))) {
         const margin = target.paint.scrollMargin ?? {}, own = layer(target);
-        if (!scrollLength(margin.top)) { report(unknowns, 'U_A11Y_SCROLL_PADDING', 'unknown', `${target.box.label}: its scroll-margin-top (${margin.top}) is not a px length the analysis reads, so where focusing it scrolls it is unknown`, target, target.region, { rule: 'focus-scrolled-under' }); continue; }
+        if (!scrollLength(margin.top) || !scrollLength(margin.bottom)) { report(unknowns, 'U_A11Y_SCROLL_PADDING', 'unknown', `${target.box.label}: its scroll-margin (${margin.top} ${margin.bottom ?? ''}) is not a px length the analysis reads, so where focusing it scrolls it is unknown`, target, target.region, { rule: 'focus-scrolled-under' }); continue; }
         for (const bar of [...fixedBars, ...stuck]) {
           if (related(bar.path, target.path) || !paintsAbove(bar, layer(bar), target, own)) continue;
           let region = intersect(target.region, bar.region);

@@ -324,6 +324,9 @@ function expand(property, value) {
     const [, kind, side] = scrollFamily, parts = postcss.list.space(value);
     const length = part => wide.has(part) || /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|r?em|%|vh|vw|vmin|vmax|svh|lvh|dvh|svw|lvw|dvw)$/i.test(part) || part === '0' || (kind === 'padding' && part === 'auto') || /^calc\(.*\)$/i.test(part);
     if (!parts.length || !parts.every(length) || (wide.has(value) && parts.length !== 1)) throw new Error(`Unsupported ${property}: ${value}`);
+    // A negative scroll-padding is invalid: the browsers drop the declaration (measured in Chromium, Firefox and WebKit:
+    // the earlier value or auto applies). Not modeled as a drop here: Unknown where it wins.
+    if (kind === 'padding' && parts.some(part => /^-/.test(part))) throw new Error(`Unsupported ${property}: ${value} (a negative scroll-padding is invalid, and the browsers drop it)`);
     const name = s => `scroll-${kind}-${s}`;
     if (!side) { if (parts.length > 4) throw new Error(`Unsupported ${property}: ${value}`); return [[name('top'), parts[0]], [name('right'), parts[1] ?? parts[0]], [name('bottom'), parts[2] ?? parts[0]], [name('left'), parts[3] ?? parts[1] ?? parts[0]]]; }
     if (side === 'block' || side === 'inline') { if (parts.length > 2) throw new Error(`Unsupported ${property}: ${value}`); const [a, b] = side === 'block' ? ['top', 'bottom'] : ['left', 'right']; return [[name(a), parts[0]], [name(b), parts[1] ?? parts[0]]]; }
