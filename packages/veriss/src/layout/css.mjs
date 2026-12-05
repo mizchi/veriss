@@ -28,6 +28,24 @@ let rootFontSize = null;
 const logicalFlip = (property, name) => /-inline(?:-start|-end)?$/.test(property) && /(?:^|-)(?:left|right)$/.test(name) ? name.replace(/(left|right)$/, side => side === 'left' ? 'right' : 'left') : undefined;
 
 export function setRootFontSize(size) { rootFontSize = size; }
+// scroll-margin / scroll-padding sides in rem, or a calc() of rem and px: px against the root font size where that folds
+// to an exact px length; anything else stays as written (the scroll rules are Unknown on it).
+export function foldScrollLengths(values, root) {
+  for (const key of ['scroll-padding-top', 'scroll-padding-bottom', 'scroll-margin-top', 'scroll-margin-bottom']) {
+    const v = values[key];
+    if (typeof v !== 'string' || v === 'auto' || v === '0' || /^-?\d+(?:\.\d{1,20})?px$/.test(v)) continue;
+    let text = v;
+    if (/\drem\b/i.test(text)) {
+      if (!root) continue;
+      let exact = true;
+      text = text.replace(/(-?(?:\d+(?:\.\d+)?|\.\d+))rem\b/gi, (_, n) => { const d = decimal(mul(q(n.replace(/^(-?)\./, '$10.')), root)); if (d === null) exact = false; return `${d}px`; });
+      if (!exact) continue;
+    }
+    const folded = foldPxCalc(key, text);
+    if (folded === '0' || /^-?\d+(?:\.\d{1,20})?px$/.test(folded)) values[key] = folded;
+  }
+  return values;
+}
 // The form-control UA profile of the analysis (layout option ua), or null for the historical Chromium defaults.
 let uaProfile = null;
 export function setUAProfile(profile) { uaProfile = profile; }
@@ -297,13 +315,18 @@ function expand(property, value) {
     return property === 'inset-inline' ? [['left',p[0]],['right',p[1] ?? p[0]]] : [['top',p[0]],['bottom',p[1] ?? p[0]]];
   }
   // scroll-margin / scroll-padding: they move where the page scrolls a focused or targeted element, never the layout.
-  // Only px lengths (and auto for scroll-padding) are modeled; the vertical sides feed the accessibility scroll rules.
+  // The vertical sides feed the accessibility scroll rules, which read px lengths (and auto for scroll-padding); any
+  // other length (rem, a calc() of them, %, vh) is kept as written: computeStyle folds what it can to px, and the scroll
+  // rules are Unknown on the rest. The layout never reads them.
   property = property.replace(/^(scroll-(?:margin|padding))-block-(start|end)$/, (_, family, edge) => `${family}-${edge === 'start' ? 'top' : 'bottom'}`);
   const scrollFamily = /^scroll-(margin|padding)(?:-(top|right|bottom|left|block|inline))?$/.exec(property);
   if (scrollFamily) {
     const [, kind, side] = scrollFamily, parts = postcss.list.space(value);
-    const length = part => wide.has(part) || /^-?(?:\d+(?:\.\d+)?|\.\d+)px$/.test(part) || part === '0' || (kind === 'padding' && part === 'auto');
+    const length = part => wide.has(part) || /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|r?em|%|vh|vw|vmin|vmax|svh|lvh|dvh|svw|lvw|dvw)$/i.test(part) || part === '0' || (kind === 'padding' && part === 'auto') || /^calc\(.*\)$/i.test(part);
     if (!parts.length || !parts.every(length) || (wide.has(value) && parts.length !== 1)) throw new Error(`Unsupported ${property}: ${value}`);
+    // A negative scroll-padding is invalid: the browsers drop the declaration (measured in Chromium, Firefox and WebKit:
+    // the earlier value or auto applies). Not modeled as a drop here: Unknown where it wins.
+    if (kind === 'padding' && parts.some(part => /^-/.test(part))) throw new Error(`Unsupported ${property}: ${value} (a negative scroll-padding is invalid, and the browsers drop it)`);
     const name = s => `scroll-${kind}-${s}`;
     if (!side) { if (parts.length > 4) throw new Error(`Unsupported ${property}: ${value}`); return [[name('top'), parts[0]], [name('right'), parts[1] ?? parts[0]], [name('bottom'), parts[2] ?? parts[0]], [name('left'), parts[3] ?? parts[1] ?? parts[0]]]; }
     if (side === 'block' || side === 'inline') { if (parts.length > 2) throw new Error(`Unsupported ${property}: ${value}`); const [a, b] = side === 'block' ? ['top', 'bottom'] : ['left', 'right']; return [[name(a), parts[0]], [name(b), parts[1] ?? parts[0]]]; }
@@ -1925,6 +1948,8 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     const text = decimal(mul(q(m[1]), rootFontSize));
     if (text !== null) values[key] = text === '0' ? '0' : `${text}px`;
   }
+  // scroll-margin / scroll-padding sides in rem: against the root font size (the root's own once the engine has it).
+  if (box?.tag !== 'html') foldScrollLengths(values, rootFontSize);
   // em box lengths (checklist D2) compute to px against the element's own px font-size, as rem does against the root's.
   // (font-size in em is relative to the parent's and is left as it is.)
   if (/^\d+(?:\.\d{1,20})?px$/.test(String(values['font-size']))) for (const key of remLengths.filter(k => k !== 'font-size')) {
