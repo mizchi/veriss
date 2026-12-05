@@ -27,6 +27,9 @@ import {easedFrames} from './animation-extremes.mjs';
 // The rounding a layout may accumulate past the exact model (see obligation): 1/16px, four 1/64px units, about four 1/60px.
 const LAYOUT_ROUNDING = scalar('0.0625');
 import {textFontMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.mjs';
+import {strictLineBreakIssue} from '../text.mjs';
+// The characters of dynamic text bounded by data-text-max-length alone (as the adapters measure it).
+const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
 import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
 import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
 import { judgeOverhangs } from './overhang.mjs';
@@ -1353,6 +1356,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const metrics = box.contract?.textMetrics;
       if (metrics?.kind !== 'lines' || metrics.wordBreak !== 'break-all') throw Object.assign(new Error(`${box.label}: word-break: break-all moves its line breaks inside words; its text is known only measured with it (font files, measured with word-break: break-all)`), { code: 'U_LAYOUT_TEXT_METRICS' });
     }
+    // line-break: strict (kept by css.mjs where the text can wrap, and inherited) breaks as auto does unless the text has
+    // a character it breaks differently (strictLineBreakIssue); an inline element under strict is checked in inlineContent.
+    if (style['line-break'] === 'strict' && (box.text || (box.inline ?? []).length)) strictTextCheck(box);
     if (box.contract?.textMetrics?.wordBreak === 'break-all' && style['word-break'] !== 'break-all') throw Object.assign(new Error(`${box.label}: its text was measured with word-break: break-all, but its CSS word-break is ${style['word-break'] ?? 'normal'}`), { code: 'U_LAYOUT_TEXT_METRICS' });
     if (emit && ((wrap === 'anywhere' && (nowrap || style['overflow-wrap'] !== 'anywhere')) || (wrap === 'normal' && nowrap) || (wrap === 'nowrap' && !nowrap))) issue('E_LAYOUT_WRAP', `Requested ${wrap} wrapping disagrees with CSS`, box, region);
     for (const axis of ['inline', 'block']) {
@@ -2134,9 +2140,26 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     }
     return out;
   }
+  // The text a box lays out under line-break: strict, checked with strictLineBreakIssue (text.mjs): its own and its
+  // inline elements' text, its generated text, and the text (or characters) its contract measured; dynamic text by its
+  // data-text-chars (or printable ASCII with data-text-max-length alone). A one-line contract cannot wrap: not checked.
+  function strictTextCheck(box) {
+    if (box.contract?.wrap === 'one-line') return;
+    const segments = [], walk = b => { if (b.text && b.textContent === undefined) segments.push('…'); if (b.textContent !== undefined) segments.push(String(b.textContent)); for (const c of [...(b.inline ?? []), ...(b.children ?? [])]) walk(c); };
+    walk(box);
+    for (const kind of ['before', 'after']) if (typeof box.generated?.[kind] === 'string') segments.push(box.generated[kind]);
+    const metrics = box.contract?.textMetrics;
+    for (const key of ['text', 'characters']) if (typeof metrics?.[key] === 'string') segments.push(metrics[key]);
+    const hint = box.attributes?.['data-text-chars'] ?? (box.attributes?.['data-text-max-length'] !== undefined ? printableASCII : undefined);
+    const issue = strictLineBreakIssue(segments, hint !== undefined ? { characters: String(hint) } : {});
+    if (issue) throw new Error(`Unsupported layout property: line-break (strict changes line breaking, which is not modeled: ${box.label}'s text ${issue})`);
+  }
   function inlineContent(leaf, leafStyle, region, parents, chain, leafRow) {
     for (const child of leaf.inline) for (const state of styles(child, region, parents.map(p => ({ ...p, names: [] })), parents.at(-1).style, false, false)) {
       const style = state.style;
+      // An inline element under line-break: strict (in Chromium it applies inside the element, whatever the text's
+      // value): the whole text is checked.
+      if (style['line-break'] === 'strict') strictTextCheck(leaf);
       if (style.display === 'none') continue;
       const generatedText = generatedElsewhere(child, state.region, parents, style);
       if (generatedText) child.generated = generatedText;
