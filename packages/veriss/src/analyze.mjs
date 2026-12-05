@@ -1,5 +1,5 @@
 import {normalizeTree} from './tree.mjs';
-import {analyzeBoxTree} from './layout/engine.mjs';
+import {analyzeBoxTree,reportStatus} from './layout/engine.mjs';
 import {validateOptions} from './layout/input.mjs';
 
 // A text contract's intrinsic sizes (minInlineSize, maxInlineSize) are the most a browser may take; where it may take
@@ -29,7 +29,7 @@ function intrinsicChecked(root,options,profile,budget,inputDiagnostics) {
     delete row.rect;
     report.diagnostics.push({code:'U_LAYOUT_INTRINSIC',severity:'unknown',box:row.box,path:row.path,message:`${row.box} is laid out at a width taken from a text's intrinsic size that a browser may take less of (intrinsicLow), and its block position or size differs at the least (a line count steps inside that range)`,range:row.range,...(row.heightRange ? {heightRange:row.heightRange,region:row.region} : {})});
   }
-  report.status='unknown'; report.ok=false;
+  report.status=reportStatus(report.diagnostics); report.ok=report.status==='verified';
   return report;
 }
 
@@ -67,13 +67,13 @@ export function analyzeInput(tree,options,adapterDiagnostics=[]) {
   if(reports.some(r=>r.pageScroll)) report.pageScroll={fits:reports.some(r=>r.pageScroll?.fits),overflows:reports.some(r=>r.pageScroll?.overflows),stable:reports.every(r=>r.pageScroll?.stable ?? true)};
   if(configuration.devicePixelRatios) report.scope={...report.scope,devicePixelRatios:ratios};
   if(!configuration.scrollbars) {
-    report.status=reports.some(r=>r.status==='unknown') ? 'unknown' : reports.some(r=>r.status==='violated') ? 'violated' : 'verified';
+    report.status=reportStatus(reports.flatMap(r=>r.diagnostics));
     report.ok=report.status==='verified';
     return report;
   }
   report.scope={...report.scope,scrollbarProfiles:configuration.scrollbars};
   report.assumptions=[...report.assumptions,'Native scrollbar geometry must match one of the declared exact platform profiles; auto visibility states are conservatively combined.'];
-  report.status=reports.some(r=>r.status==='unknown') ? 'unknown' : reports.some(r=>r.status==='violated') ? 'violated' : 'verified';
+  report.status=reportStatus(reports.flatMap(r=>r.diagnostics));
   report.ok=report.status==='verified';
   return report;
 }

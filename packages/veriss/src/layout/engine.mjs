@@ -15,6 +15,7 @@ import { styleDeclarations } from './style-attribute.mjs';
 import { droppedOf, droppedPairs, droppedValue } from './dropped.mjs';
 import { createCssMistakes } from '../rules/css-mistakes.mjs';
 import { createInertDeclarations } from '../rules/inert-declarations.mjs';
+import { undeclaredImageSize } from '../rules/image-size-declared.mjs';
 import { restructuredDetail, structureWarnings } from '../rules/html-structure.mjs';
 // User-action and other dynamic pseudo-classes: removed from a selector to ask whether it could match in some state (F83).
 const dynamicStates = /:(?:hover|focus-visible|focus-within|focus|active|target-within|target|checked|indeterminate|visited|link|any-link|open|closed|popover-open|modal|playing|paused|user-invalid|user-valid|invalid|valid|placeholder-shown|autofill|-webkit-autofill|enabled|disabled|read-only|read-write|required|optional|default|in-range|out-of-range|empty|state\([^)]*\))(?![\w-])/gi;
@@ -38,6 +39,10 @@ import {fact, sizeChain, sizeProperties, trackProperties, contractFact, explanat
 import {phrasingTags} from '../tree.mjs';
 
 const zero = q(0), one = q(1), minusOne = q(-1);
+// Grid items that do not stretch like a block under justify-self: normal (replaced elements and form fields). A <button>
+// stretches as a block does (measured in Chromium, Firefox and WebKit), but its content is laid out as modeled only as a
+// flex or grid container: a block button centres its content vertically, which the layout does not model.
+const negativeMarginReplaced = new Set(['img', 'svg', 'video', 'audio', 'canvas', 'iframe', 'embed', 'object', 'input', 'select', 'textarea', 'meter', 'progress']);
 // An absolutely positioned box with both insets of an axis auto: it sits at its static position on that axis.
 const staticAxis = style => ['left', 'right'].every(side => [undefined, 'auto'].includes(style[side])) || ['top', 'bottom'].every(side => [undefined, 'auto'].includes(style[side]));
 const total = values => values.reduce(sum, scalar(0));
@@ -231,6 +236,13 @@ function length(value, parent, style) {
   const pieces = lengthPieces(value, parent, null, style);
   return pieces[0].value;
 }
+
+// A report's status: Unknown where anything is Unknown, except that a decided violation of a declaration rule (an
+// image whose size is not declared, which holds whatever the layout around it is) makes it violated with its Unknowns
+// kept. So whether the geometry is complete is read from the Unknown diagnostics (hasUnknown), not from the status.
+const DECLARATION_VIOLATIONS = new Set(['E_LAYOUT_IMAGE_SIZE_UNDECLARED', 'E_LAYOUT_IMAGE_UNRESERVED']);
+export const hasUnknown = diagnostics => diagnostics.some(d => d.severity === 'unknown');
+export const reportStatus = diagnostics => diagnostics.some(d => d.severity === 'error' && DECLARATION_VIOLATIONS.has(d.code)) ? 'violated' : hasUnknown(diagnostics) ? 'unknown' : diagnostics.length ? 'violated' : 'verified';
 
 // `preferences` (internal) names non-default user preferences, e.g. 'prefers-color-scheme:dark'.
 export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSheets=[], inputDiagnostics=[], preferences=[]) {
@@ -708,14 +720,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       return (picture.children ?? []).slice(0, picture.children.indexOf(box)).filter(child => child.tag === 'source' && child.imageSize?.srcset !== undefined).map(source => {
         const facts = source.imageSize;
         if ([facts.srcset, facts.media, facts.type].includes('dynamic')) throw Object.assign(new Error(`${box.label}: a picture source with a dynamic srcset, media or type is not modeled`), { code: 'U_LAYOUT_IMAGE' });
-        if (facts.type !== undefined && !/^image\/(?:avif|webp|png|jpeg|gif|svg\+xml)$/i.test(facts.type.trim())) throw Object.assign(new Error(`${box.label}: a picture source of type ${facts.type} may not be decoded`), { code: 'U_LAYOUT_IMAGE' });
+        // A type not every browser decodes (image/jxl, an unknown one): a browser that does not skips the source. Kept for
+        // the layout (Unknown where it is selected) and skipped for the size declaration (where it is skipped, the img's
+        // own declaration is what holds: measured, an image/x-bogus source's width/height never apply).
+        const undecodable = facts.type !== undefined && !/^image\/(?:avif|webp|png|jpeg|gif|svg\+xml)$/i.test(facts.type.trim());
         let condition = null;
         if (facts.media !== undefined && facts.media.trim() && facts.media.trim().toLowerCase() !== 'all') {
           try { condition = parseCondition(facts.media, 'media'); } catch (error) { throw Object.assign(new Error(`${box.label}: source media ${facts.media}: ${error.message}`), { code: 'U_LAYOUT_IMAGE' }); }
           if (condition.groups.flat().some(atom => atom.preference)) throw Object.assign(new Error(`${box.label}: a preference media query on a picture source is not modeled`), { code: 'U_LAYOUT_IMAGE' });
           contexts.set(condition, context(condition, ancestors));
         }
-        return { condition, facts, src: loadedSource(facts.srcset) };
+        return { condition, facts, src: loadedSource(facts.srcset), undecodable };
       });
     })();
     let regions = [region];
@@ -874,7 +889,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         }
         // An auto width left after the insets shrinks to fit its content; under inline-size containment
         // (container-type: inline-size / size) the content counts for nothing, so it is its padding and border.
-        if (style['inline-size'] === 'auto' && ['inline-size', 'size'].includes(style['container-type'])) {
+        if (style['inline-size'] === 'auto' && ['inline-size', 'size'].includes(style['container-type']) && String(style['contain-intrinsic-inline-size'] ?? 'none') === 'none') {
           const sides = ['left', 'right'].flatMap(side => [style[`padding-${side}`], style[`border-${side}`]]).map(v => v === 'ua' || v === undefined ? '0' : String(v));
           if (sides.every(v => /^(?:0|\d+(?:\.\d+)?px)$/.test(v))) {
             const edges = sides.reduce((total, v) => total + (v === '0' ? 0 : Number(v.slice(0, -2))), 0);
@@ -890,6 +905,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // An img's width/height attributes are presentational hints (below every author rule) for its width and height,
       // and set its aspect-ratio to auto w / h (HTML rendering §15.4.3; measured).
       const chosen = pictureSources.find(source => !source.condition || activeContext(contexts.get(source.condition)));
+      if (chosen?.undecodable && !readingStyles) throw Object.assign(new Error(`${box.label}: a picture source of type ${chosen.facts.type} may not be decoded`), { code: 'U_LAYOUT_IMAGE' });
+      const declaring = chosen?.undecodable ? pictureSources.find(source => !source.undecodable && (!source.condition || activeContext(contexts.get(source.condition)))) : chosen;
       if (emit && pictureSources.length) {
         const use = sourceUse.get(box.path) ?? { box, sources: pictureSources, chosen: new Set(), active: new Set() };
         sourceUse.set(box.path, use);
@@ -902,10 +919,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // An iframe is a replaced box of 300×150 by default (its width/height attributes are presentational hints) with
       // no natural aspect ratio: an auto height stays 150px whatever its width, unless aspect-ratio sizes it.
       if (box.tag === 'iframe' && !box.pseudo && style.display === 'block') {
-        const { width: w, height: hgt } = box.imageSize ?? {};
-        if (style['inline-size'] === 'auto' && !style.$sources['inline-size'] && (w === undefined || Number.isFinite(w))) style = { ...style, 'inline-size': `${w ?? 300}px` };
-        if (style['block-size'] === 'auto' && !style.$sources['block-size'] && (hgt === undefined || Number.isFinite(hgt)) && (style['aspect-ratio'] === 'auto' || !style.$sources['aspect-ratio']))
-          style = { ...style, 'block-size': `${hgt ?? 150}px`, ...(hgt === undefined && style.$sources['inline-size'] ? { $embedDefaultHeight: true } : {}) };
+        // (An invalid attribute is no hint: the default size; a percentage one is a CSS percentage.)
+        const hint = v => v === 'invalid' ? undefined : v, percent = v => typeof v === 'string' && v.endsWith('%');
+        const w = hint(box.imageSize?.width), hgt = hint(box.imageSize?.height);
+        if (style['inline-size'] === 'auto' && !style.$sources['inline-size'] && (w === undefined || Number.isFinite(w) || percent(w))) style = { ...style, 'inline-size': percent(w) ? w : `${w ?? 300}px` };
+        if (style['block-size'] === 'auto' && !style.$sources['block-size'] && (hgt === undefined || Number.isFinite(hgt) || percent(hgt)) && (style['aspect-ratio'] === 'auto' || !style.$sources['aspect-ratio']))
+          style = { ...style, 'block-size': percent(hgt) ? hgt : `${hgt ?? 150}px`, ...(hgt === undefined && style.$sources['inline-size'] ? { $embedDefaultHeight: true } : {}) };
       }
       // An inline svg (a replaced box, measured in Chromium): width/height attributes are presentational hints; with a
       // width its height is the height attribute, else width × the viewBox ratio, else 150px; with only a height its
@@ -941,10 +960,20 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           style = { ...(vb ? { ...style, 'inline-size': '100%', 'aspect-ratio': ratio } : { ...style, 'inline-size': '300px', 'block-size': '150px', $svgDefaultWidth: true }), $svgUnsized: vb ? 'fills' : 'default' };
         }
       }
+      // E_LAYOUT_IMAGE_SIZE_UNDECLARED (rules/image-size-declared.mjs): judged on the author's declarations and the
+      // attributes in effect, before the attributes and the file's size are applied below; reported by the style walk.
+      if (['img', 'video'].includes(box.tag) && !box.pseudo) {
+        const dimensionsOf = source => source && (source.facts.width !== undefined || source.facts.height !== undefined) ? { width: source.facts.width, height: source.facts.height } : box.imageSize;
+        const undeclared = undeclaredImageSize(style, declaring === chosen ? imageFacts ?? box.imageSize : dimensionsOf(declaring), { ancestors, dynamicStyle: box.imageSize?.dynamicStyle === true });
+        if (undeclared) style = { ...style, $imageUndeclared: undeclared };
+      }
       if (['img', 'video'].includes(box.tag) && imageFacts && !box.pseudo) {
         const { width: w, height: hgt } = imageFacts;
         if (Number.isFinite(w) && style['inline-size'] === 'auto' && !style.$sources['inline-size']) style = { ...style, 'inline-size': `${w}px`, ...(!style.$sources['max-inline-size'] ? { $widthFromAttribute: w } : {}) };
         if (Number.isFinite(hgt) && style['block-size'] === 'auto' && !style.$sources['block-size']) style = { ...style, 'block-size': `${hgt}px` };
+        // A percentage attribute (width="40%") is a percentage hint (HTML's rules for dimension values; measured).
+        if (typeof w === 'string' && w.endsWith('%') && style['inline-size'] === 'auto' && !style.$sources['inline-size']) style = { ...style, 'inline-size': w };
+        if (typeof hgt === 'string' && hgt.endsWith('%') && style['block-size'] === 'auto' && !style.$sources['block-size']) style = { ...style, 'block-size': hgt };
         const fromAttributes = Number.isFinite(w) && Number.isFinite(hgt) && w > 0 && hgt > 0 && style['aspect-ratio'] === 'auto' && !style.$sources['aspect-ratio'];
         if (fromAttributes) style = { ...style, 'aspect-ratio': `auto ${w}/${hgt}` };
         // The loaded image's natural size (a static file read at build time) against what was reserved before it loads.
@@ -1347,7 +1376,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // modeled, nor on an inline-level box alone on its line (I22) or a table, which do not fill the containing block.
     // (A fixed table is laid out as a grid by now: the element is what tells it apart.)
     const negativeInline = key => available.blockFlowChild && !available.flexItem && !style.$inlineLevel && box.tag !== 'table' && ['block', 'grid', 'flex'].includes(style.display) && /^-\d+(?:\.\d+)?px$/.test(String(style[key])) && /^(?:auto|\d+(?:\.\d+)?(?:px|%))$/.test(String(style['inline-size'])) && !['margin-left', 'margin-right'].some(side => style[side] === 'auto');
-    const marginOk = (key, axis) => style.position === 'absolute' || (axis === 'inline' && negativeInline(key)) || (available.flexItem?.main === 'inline' && axis === 'inline' && /^-\d+(?:\.\d+)?px$/.test(String(style[key]))) || style[key] === '0' || (style[key] === 'auto' && available.flexItem?.main === axis) || ((available.gridItem || available.flexItem) && /^\d+(?:\.\d+)?px$/.test(String(style[key]))) || (available.gridItem && axis === 'inline' && style[key] === 'auto' && available.autoMargins);
+    // (A grid item's negative inline margin: the grid layout keeps the cases it does not model Unknown.)
+    const marginOk = (key, axis) => style.position === 'absolute' || (axis === 'inline' && negativeInline(key)) || (axis === 'inline' && available.gridItem && !available.flexItem && !available.blockFlowChild && /^-\d+(?:\.\d+)?px$/.test(String(style[key]))) || (available.flexItem?.main === 'inline' && axis === 'inline' && /^-\d+(?:\.\d+)?px$/.test(String(style[key]))) || style[key] === '0' || (style[key] === 'auto' && available.flexItem?.main === axis) || ((available.gridItem || available.flexItem) && /^\d+(?:\.\d+)?px$/.test(String(style[key]))) || (available.gridItem && axis === 'inline' && style[key] === 'auto' && available.autoMargins);
     // px margins on items of a row flex container are modeled (layoutFlex adds them to the outer sizes); a column's not.
     // px margins on flex items are modeled (layoutFlex adds them to the outer sizes on both axes).
     if (['margin-left', 'margin-right'].some(key => !marginOk(key, 'inline'))) throw new Error(available.flexItem && ['margin-left', 'margin-right'].some(key => style[key] === 'auto') ? 'Cross-axis auto margins of a flex item are outside the subset' : 'Only known zero inline margins are supported');
@@ -3337,7 +3367,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const single = (target, at, inherited, gridItem = true) => { const list = styles(target, region, at, inherited, false, gridItem); const keys = new Set(list.map(x => JSON.stringify(x.style))); if (keys.size !== 1) unknown(`has an item whose styles change across the viewport range (${target.label})`); return list[0].style; };
     const length = (value, what) => { if (value === 'ua') unknown(`has an item with UA ${what}`); if (['0', '0px'].includes(String(value))) return zero; if (!/^\d+(?:\.\d+)?px$/.test(String(value))) unknown(`has an item whose ${what} is ${value}`); return px(value); };
     const edges = st => ['left', 'right'].map(side => add(length(st[`padding-${side}`], 'padding'), length(st[`border-${side}`], 'border'))).reduce(add, zero);
-    const margins = st => ['left', 'right'].map(side => st[`margin-${side}`] === 'auto' ? zero : length(st[`margin-${side}`], 'margin')).reduce(add, zero);
+    // A negative inline margin subtracts from the contribution (measured in Chromium, Firefox and WebKit); where
+    // contributions are compared, the widest one, at least 0, wins.
+    const margin = value => /^-\d+(?:\.\d+)?px$/.test(String(value)) ? sub(zero, px(String(value).slice(1))) : length(value, 'margin');
+    const margins = st => ['left', 'right'].map(side => st[`margin-${side}`] === 'auto' ? zero : margin(st[`margin-${side}`])).reduce(add, zero);
+    const negativeMargin = st => String(st['margin-left']).startsWith('-') || String(st['margin-right']).startsWith('-');
     const borderBox = (st, value) => st['box-sizing'] === 'content-box' ? add(value, edges(st)) : value;
     // A vw max-width caps only where the viewport is narrow enough: no wider content than that fraction of the narrowest
     // viewport is never capped (measured in Chromium, Firefox and WebKit); one that may be stays Unknown.
@@ -3354,12 +3388,31 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // nothing. (A text leaf's measured contract may hold its generated text; the final layout checks that.)
     const generatesInFlow = (target, st, at) => ['before', 'after'].some(kind => styles({ ...target, path: `${target.path}/${kind === 'before' ? -1 : (target.children ?? []).length}`, label: `${target.label}::${kind}`, children: [], pseudo: kind }, region, at, st, false, false, new Set([`::${kind}`]))
       .some(c => !['none', 'normal', undefined].includes(c.style.content) && c.style.display !== 'none' && !['absolute', 'fixed'].includes(c.style.position)));
+    const cyclicPercentage = st => String(st['inline-size']).includes('%');
     // (A button is not replaced: its content is laid out like a block's.)
     const replaced = new Set(['img', 'svg', 'iframe', 'video', 'audio', 'canvas', 'input', 'select', 'textarea', 'embed', 'object']);
     // The min-content (or max-content) width (border box) of a box, or Unknown.
     const minContent = (target, st, at, max = false) => {
       if (target.tag === 'img' && st?.$untrustedImageRatio) untrustedImageRatio(target, st, region);
       if (replaced.has(target.tag)) unknown(`has a replaced or form element (${target.label}) without a px width`);
+      // Inline-size containment (container-type: inline-size or size) sizes the box as if it were empty: its content adds
+      // nothing to its min- or max-content width, or contain-intrinsic-width when it is a length (CSS Containment 2 §3.2,
+      // CSS Sizing 4 §6; measured in Chromium, Firefox and WebKit, e2e/layout-grid-cyclic-percentage.spec.mjs). Only a
+      // block, flow-root, flex or grid box without explicit columns is modeled: containment does not apply to
+      // display: contents, a table or an inline box; a contained grid's explicit tracks count in Chromium and WebKit
+      // but not in Firefox; a list item's marker and a button's content are laid out differently. auto <length> (a
+      // remembered size) is not modeled. (contain: size / inline-size / strict is Unknown when parsed.)
+      if (st['container-type'] === 'inline-size' || st['container-type'] === 'size') {
+        const ok = (st.display === 'block' || st.display === 'flow-root' || st.display === 'flex' || (st.display === 'grid' && String(st['grid-template-columns']) === 'none'))
+          && !st.$listItem && target.tag !== 'button' && !target.pseudo && !target.text && !target.inline?.length;
+        if (ok) {
+          const intrinsicWidth = String(st['contain-intrinsic-inline-size'] ?? 'none');
+          if (intrinsicWidth === 'none') return edges(st);
+          if (intrinsicWidth === '0' || /^\d+(?:\.\d+)?px$/.test(intrinsicWidth)) return add(intrinsicWidth === '0' ? zero : px(intrinsicWidth), edges(st));
+          unknown(`has a contained box (${target.label}) with contain-intrinsic-width: ${intrinsicWidth}, whose width is not modeled`);
+        }
+        if (st.display !== 'contents') unknown(`has a box with container-type: ${st['container-type']} (${target.label}, display: ${st.display}) whose contained width is not modeled`);
+      }
       if (target.text || target.inline?.length) {
         const key = max ? 'maxInlineSize' : 'minInlineSize';
         // A measured text contract carries its max-content width as textMetrics.width (or, unwrapped, its one width).
@@ -3374,7 +3427,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // An aspect-ratio with an auto width: the width comes from the height through the ratio (measured: an empty
       // height:40px; aspect-ratio:2 child makes its content-sized flex item 80px wide in Chromium, Firefox and WebKit),
       // which is not derived here.
-      if ((st['aspect-ratio'] ?? 'auto') !== 'auto' && st['inline-size'] === 'auto') unknown(`has a box with an aspect-ratio (${target.label}) whose width follows its height`);
+      if ((st['aspect-ratio'] ?? 'auto') !== 'auto' && (st['inline-size'] === 'auto' || cyclicPercentage(st))) unknown(`has a box with an aspect-ratio (${target.label}) whose width follows its height`);
       let kids = (target.children ?? []).filter(k => !k.pseudo);
       // A details renders its first summary, and the rest only when open (as the final layout does); without a summary
       // the UA generates one, which is not modeled.
@@ -3413,6 +3466,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const gap = ['normal', '0', '0px'].includes(String(st['column-gap'])) ? zero : length(st['column-gap'], 'column-gap');
         const items = kids.map(kid => [kid, single(kid, inner, st)]).filter(([, ks]) => ks.display !== 'none' && !['absolute', 'fixed'].includes(ks.position));
         if (items.some(([, ks]) => !['auto', 'content'].includes(String(ks['flex-basis'])))) unknown(`has a flex item sized by flex-basis in ${target.label}`);
+        // Negative margins add up in a single line and are clamped differently when wrapping (max-content: 0 in Firefox,
+        // the other items in Chromium and WebKit; measured).
+        const negative = items.find(([, ks]) => negativeMargin(ks)); if (negative) unknown(`has a flex item with a negative margin (${negative[0].label})`);
         const contributions = items.map(([kid, ks]) => intrinsic(kid, ks, inner, max));
         const wraps = st['flex-wrap'] !== 'nowrap';
         const total = contributions.reduce(add, mul(gap, q(String(Math.max(0, contributions.length - 1)))));
@@ -3446,11 +3502,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const gap = ['normal', '0', '0px'].includes(String(own['column-gap'])) ? zero : length(own['column-gap'], 'column-gap');
         const list = expandTracks(String(own['grid-template-columns']));
         let total = mul(gap, q(String(Math.max(0, list.length - 1))));
-        for (const token of list) {
+        // (An Unknown names the column as written, not as rewritten from its items.)
+        const written = i => { try { return expandTracks(String(st['grid-template-columns']))[i] ?? 'auto'; } catch { return String(st['grid-template-columns']); } };
+        for (let i = 0; i < list.length; i++) {
+          const token = list[i];
           if (/^\d+(?:\.\d+)?px$/.test(token)) total = add(total, px(token));
-          else if (!max && (kids.length === 0 || true)) { const m = token.match(/^minmax\(\s*(?:(\d+(?:\.\d+)?)px|0)\s*,\s*\d+(?:\.\d+)?fr\s*\)$/); if (!m) unknown(`has a nested grid column ${token} whose min-content width is not modeled`); if (m[1]) total = add(total, px(`${m[1]}px`)); }
+          else if (!max && (kids.length === 0 || true)) { const m = token.match(/^minmax\(\s*(?:(\d+(?:\.\d+)?)px|0)\s*,\s*\d+(?:\.\d+)?fr\s*\)$/); if (!m) unknown(`has a nested grid column ${written(i)} (${target.label}) whose min-content width is not modeled`); if (m[1]) total = add(total, px(`${m[1]}px`)); }
           else if (max && !kids.length && /^minmax\(\s*0(?:px)?\s*,/.test(token)) continue;
-          else unknown(`has a nested grid column ${token} whose max-content width is not modeled`);
+          else unknown(`has a nested grid column ${written(i)} (${target.label}) whose max-content width is not modeled`);
         }
         return add(total, edges(st));
       }
@@ -3460,12 +3519,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // 300px in Chromium and WebKit (measured, checklist I20); the max-content one is 300px in all three.
     const defaultSvg = (target, st) => { if (st.$svgDefaultWidth) unknown(`has an svg (${target.label}) at the 300px default width, whose min-content contribution differs between browsers (0 in Firefox); give it a width`); };
     // The min-content contribution of a block-level child: its px width or min-content width, clamped, plus margins.
-    const intrinsic = (target, st, at, max = false) => {
+    // nested: the child's containing block is a box sized from its content here, so a percentage width is cyclic
+    // (false: a grid item of the grid itself, whose percentage resolves against its grid area: not modeled).
+    const intrinsic = (target, st, at, max = false, nested = true) => {
       let size;
       // fit-content contributes its min- and max-content widths, as auto does; min-content and max-content the one size
       // (CSS Sizing 3 §5.2; measured in Chromium, Firefox and WebKit).
       const keyword = String(st['inline-size']);
       if (keyword === 'auto' || keyword === 'fit-content') size = minContent(target, st, at, max);
+      // A cyclic percentage width (100%, 50%, calc(50% + 10px)) of a non-replaced box, a <button> included, is auto for
+      // its min- and max-content contributions (CSS Sizing 3 §5.2.1; measured in Chromium, Firefox and WebKit: a button
+      // is not compressible there). A replaced element or form control contributes zero instead (§5.2.2; select differs
+      // in WebKit): minContent keeps those Unknown.
+      else if (nested && cyclicPercentage(st)) size = minContent(target, st, at, max);
       else if (keyword === 'min-content' || keyword === 'max-content') size = minContent(target, st, at, keyword === 'max-content');
       else { if (!max) defaultSvg(target, st); size = borderBox(st, length(st['inline-size'], 'width')); }
       size = clampMax(st, size);
@@ -3512,8 +3578,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       else { const m = String(st['grid-column']).match(/^(\d+)(?:\s*\/\s*span\s+1)?$/); if (!m || Number(m[1]) < 1 || Number(m[1]) > n || next) unknown(`has an item placed by grid-column: ${st['grid-column']}`); column = Number(m[1]) - 1; }
       if (!bare[column] && !kinds[column]) continue;
       if (bare[column] || ['auto', 'fit'].includes(kinds[column])) { const c = minimum(item, st); if (cmp(c, mins[column]) > 0) mins[column] = c; }
-      if (kinds[column] === 'min') { const c = intrinsic(item, st, ancestors); if (cmp(c, minContents[column]) > 0) minContents[column] = c; }
-      if (['max', 'auto', 'fit'].includes(kinds[column]) && !loneStretch) { const c = intrinsic(item, st, ancestors, true); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }
+      if (kinds[column] === 'min') { const c = intrinsic(item, st, ancestors, false, false); if (cmp(c, minContents[column]) > 0) minContents[column] = c; }
+      if (['max', 'auto', 'fit'].includes(kinds[column]) && !loneStretch) { const c = intrinsic(item, st, ancestors, true, false); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }
     }
     const rewritten = tokens.map((token, i) => {
       if (bare[i]) return cmp(mins[i], zero) > 0 ? `minmax(${lengthText(mins[i])}px, ${bare[i]}fr)` : `minmax(0, ${bare[i]}fr)`;
@@ -4312,7 +4378,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
             // A container raised to its min-height keeps that height also when it is aligned (not stretched) in its area
             // (measured: align-self: center on a 38px flex container with min-height: 50px is 50px tall).
             else if (available.$minRaised && (available.$raisedBlock || available.block)) fixedBlock = available.$raisedBlock ?? available.block;
-            else if (style['container-type'] === 'size') fixedBlock = blockEdges;
+            // Size containment: the content height is contain-intrinsic-height when that is a length (measured in Chromium,
+            // Firefox and WebKit, e2e/layout-grid-cyclic-percentage.spec.mjs), else none; auto <length> is not modeled.
+            else if (style['container-type'] === 'size') {
+              const intrinsicHeight = String(style['contain-intrinsic-block-size'] ?? 'none');
+              if (intrinsicHeight === 'none' || intrinsicHeight === '0') fixedBlock = blockEdges;
+              else if (/^\d+(?:\.\d+)?px$/.test(intrinsicHeight)) fixedBlock = sum(blockEdges, scalar(px(intrinsicHeight)));
+              else throw Object.assign(new Error(`${box.label}: container-type: size with contain-intrinsic-height: ${intrinsicHeight} is not modeled`), { code: 'U_LAYOUT_CSS', box });
+            }
             if (style['block-size'] !== 'auto' && style['box-sizing'] === 'content-box') fixedBlock = sum(fixedBlock, cssBlockEdges);
           }
           const maxBlock = block && /^\d+(?:\.\d+)?px$/.test(style['max-block-size']) ? sum(scalar(px(style['max-block-size'])), style['box-sizing'] === 'content-box' ? cssBlockEdges : scalar(0)) : null;
@@ -4781,7 +4854,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   // its margin box (block size plus margins) sizes auto rows. rtl with unequal inline margins and margins on
                   // subgrid items are not modeled.
                   // (In block flow a negative inline margin is modeled too, checklist I25; solve rejects the cases it is not.)
-                  const marginOf = (item, side) => (style.$blockFlow && ['left', 'right'].includes(side) ? /^-?\d+(?:\.\d+)?px$/ : /^\d+(?:\.\d+)?px$/).test(String(item.style[`margin-${side}`])) ? (String(item.style[`margin-${side}`]).startsWith('-') ? q(String(item.style[`margin-${side}`]).slice(0, -2)) : px(item.style[`margin-${side}`])) : zero;
+                  const marginOf = (item, side) => (side === 'left' || side === 'right' ? /^-?\d+(?:\.\d+)?px$/ : /^\d+(?:\.\d+)?px$/).test(String(item.style[`margin-${side}`])) ? (String(item.style[`margin-${side}`]).startsWith('-') ? q(String(item.style[`margin-${side}`]).slice(0, -2)) : px(item.style[`margin-${side}`])) : zero;
                   const marginInline = item => add(marginOf(item, 'left'), marginOf(item, 'right')), marginBlock = item => add(marginOf(item, 'top'), marginOf(item, 'bottom'));
                   for (const item of placed) if (['left', 'right', 'top', 'bottom'].some(side => cmp(marginOf(item, side), zero) !== 0)) {
                     if (item.style['grid-template-columns'] === 'subgrid' || item.style['grid-template-rows'] === 'subgrid') throw Object.assign(new Error(`${item.box.label}: margins on a subgrid are not modeled`), { code: 'U_LAYOUT_SUBGRID', box: item.box });
@@ -4792,6 +4865,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   // each), and none of it when it is negative (start-aligned; measured). With an auto width the item
                   // would shrink to fit its content: Unknown.
                   const autoMargins = item => ['margin-left', 'margin-right'].some(key => item.style[key] === 'auto');
+                  // A negative px inline margin on a grid item (a panel pulled into the grid's padding): with an auto width
+                  // stretched in its area (justify-self normal or stretch, no min- or max-width) the item is its area less
+                  // both margins, offset by its start margin (measured in Chromium, Firefox and WebKit,
+                  // e2e/layout-grid-cyclic-percentage.spec.mjs). Aligned, sized or replaced items, rtl and a
+                  // table's caption stay Unknown.
+                  if (!style.$blockFlow) for (const item of placed) if (cmp(marginOf(item, 'left'), zero) < 0 || cmp(marginOf(item, 'right'), zero) < 0) {
+                    const st = item.style, own = String(st['justify-self'] ?? 'auto'), justify = ['auto', 'normal'].includes(own) ? String(style['justify-items'] ?? 'normal') : own;
+                    if (String(st['inline-size']) !== 'auto' || !['normal', 'stretch'].includes(justify) || autoMargins(item) || st['max-inline-size'] !== 'none' || !['auto', '0', '0px'].includes(String(st['min-inline-size']))
+                      || (st['aspect-ratio'] ?? 'auto') !== 'auto' || negativeMarginReplaced.has(item.box.tag) || (item.box.tag === 'button' && !['flex', 'grid'].includes(st.display)) || item.box.pseudo || style.direction === 'rtl' || box.tag === 'table')
+                      throw Object.assign(new Error(`${item.box.label}: a negative inline margin on a grid item is modeled only with an auto width stretched in its area (justify-self normal or stretch, no min- or max-width; ltr)`), { code: 'U_LAYOUT_CSS', box: item.box });
+                  }
                   // In block flow an auto width fills the area, max-inline-size caps it, and the auto margins center it.
                   const blockFill = item => style.$blockFlow && !item.style.$inlineLevel && String(item.style['inline-size']) === 'auto' && /^(?:none|\d+(?:\.\d+)?px)$/.test(String(item.style['max-inline-size']));
                   // An intrinsic width keyword on a block in block flow (sized by the box itself, see "An intrinsic width
@@ -5034,6 +5118,26 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // facts and its ancestors' chain, for the rules that need no geometry (rules/contrast.mjs) where the layout is Unknown.
     const chainOf = (environment, ancestors, next, style) => [...environment.paint, ...ancestors.map((a, i) => captionBackdrop(a, ancestors[i + 1]?.box ?? next, paintFacts(a.style))), paintFacts(style)];
     const keepRow = (box, region, environment, ancestors, style, shown) => { if (shown && options.accessibility && box.popover !== true && !ancestors.some(a => a.style['content-visibility'] === 'hidden')) styleRows.push({ box, path: box.path, region, paint: paintFacts(style), chain: chainOf(environment, ancestors, box, style) }); };
+    // E_LAYOUT_IMAGE_SIZE_UNDECLARED (rules/image-size-declared.mjs), on every rendered state of an img or video. A box
+    // that E_LAYOUT_IMAGE_UNRESERVED already reports (its file is known and its load moves the layout) is not reported
+    // twice: that finding is the same missing declaration, with the file's size to declare.
+    // Fallback content of a video, audio or object is not rendered (measured: no box in Chromium, Firefox and WebKit;
+    // an object's shows only when its resource fails, which is not known here). A canvas's is checked: Firefox draws it.
+    // A declaration that depends on a value bound at run time is Unknown (U_LAYOUT_IMAGE), not an error or a pass.
+    const imageSizeUndeclared = (box, style, region, ancestors) => {
+      const undeclared = style.$imageUndeclared;
+      if (!undeclared || box.pseudo || ancestors.some(a => ['video', 'audio', 'object'].includes(a.box?.tag)) || diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED' && d.path === box.path)) return;
+      if (undeclared.dynamic) {
+        if (!diagnostics.some(d => d.code === 'U_LAYOUT_IMAGE' && d.path === box.path && d.declaration)) diagnostics.push({ code: 'U_LAYOUT_IMAGE', severity: 'unknown', box: box.label, path: box.path, source: box.source, declaration: true,
+          message: `${box.label}: whether its size is declared depends on a value bound at run time (a dynamic width or height attribute, style or CSS value): without it the image declares ${undeclared.missing.length === 2 ? 'no width or height' : `no ${undeclared.missing[0]} and no aspect-ratio`}. Declare a static width and height (or a width and an aspect-ratio)`, ...ranges(region) });
+        return;
+      }
+      const missing = undeclared.missing;
+      const what = missing.length === 2 ? 'no width or height' : `a ${missing[0] === 'width' ? 'height' : 'width'} but no ${missing[0]} and no aspect-ratio`;
+      findings.push({ code: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', severity: 'error', box: box.label, path: box.path, source: box.source, missing,
+        message: `${box.label} declares ${what}, so its box is not reserved before its ${box.tag === 'video' ? 'video' : 'file'} loads and what follows it moves when it does. Add width and height attributes (the file's size: with a CSS width and height: auto they still give the ratio), or a definite width${missing.length === 2 ? ' (or height)' : ''} and an aspect-ratio`,
+        ...ranges(region), signature: JSON.stringify([box.path, 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', missing]) });
+    };
     const styleChecks = (box, region, ancestors, inherited, environment, shown = true) => {
       // An open dialog's style is not computed (the UA places it); its declarations still tell a margin reset (F129).
       let states; try { states = styles(box, region, ancestors, inherited, false); } catch (error) { if (box.tag === 'dialog' && error?.$sources) try { dialogMarginReset(box, { $sources: error.$sources }); } catch { /* best effort */ } return; }
@@ -5044,6 +5148,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           for (const c of styles(pbox, state.region, ancestors, state.style, false, false, new Set([`::${kind}`]))) pseudoWithoutContent(pbox, c.style);
         } catch { /* the rest still runs */ }
         if (state.style.display === 'none') continue;
+        if (shown) imageSizeUndeclared(box, state.style, state.region, ancestors);
         keepRow(box, state.region, environment, ancestors, state.style, shown);
         // A closed details shows its summary only (open 'dynamic' is not known to show the rest).
         for (const child of box.children ?? []) styleChecks(child, state.region, [...ancestors, { box, style: state.style, names: [] }], state.style, environment, shown && !(box.tag === 'details' && box.detailsOpen !== true && child.tag !== 'summary'));
@@ -5052,6 +5157,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           let inlineStates; try { inlineStates = styles(child, at, chain, parentStyle, false, false); } catch { return; }
           for (const c of inlineStates) {
             if (c.style.display === 'none') continue;
+            if (shown) imageSizeUndeclared(child, c.style, c.region, chain);
             keepRow(child, c.region, environment, chain, c.style, shown);
             try { inlineStateTransforms(child, c.style); } catch { /* the rest still runs */ }
             try { inlineTextAlignment(child, c.style); } catch { /* the rest still runs */ }
@@ -5223,7 +5329,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       for (const entry of all.filter(entry => focusableBox(entry.box) && reached(entry))) {
         const focused = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], [`focus-at:${entry.box.path}`]);
         for (let i = diagnostics.length - 1; i >= 0; i--) if (diagnostics[i].path === entry.box.path && geometricFocus.has(diagnostics[i].code)) diagnostics.splice(i, 1);
-        if (focused.status === 'unknown') { diagnostics.push({ code: 'U_A11Y_FOCUS_LAYOUT', severity: 'unknown', message: `${entry.box.label}: its focused layout is not decided (${focused.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: entry.box.label, path: entry.box.path, rule: 'focus-obscured' }); continue; }
+        if (hasUnknown(focused.diagnostics)) { diagnostics.push({ code: 'U_A11Y_FOCUS_LAYOUT', severity: 'unknown', message: `${entry.box.label}: its focused layout is not decided (${focused.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: entry.box.label, path: entry.box.path, rule: 'focus-obscured' }); continue; }
         for (const d of focused.diagnostics.filter(d => d.path === entry.box.path && geometricFocus.has(d.code))) diagnostics.push({ ...d, message: `${d.message} (in its focused layout)`, focusedLayout: true });
         // Boxes the focused layout moves (a :focus border or padding that changes size): Layout Instability excuses
         // shifts right after a key press, but the content still jumps under the keyboard user. Compared like hover.
@@ -5306,7 +5412,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // Rows correspond by path and condition polygon (its vertices; constraints may repeat redundant bounds).
     const key = row => JSON.stringify([row.path, row.range, row.heightRange, row.region?.vertices]);
     const byKey = new Map();
-    if (plain.status !== 'unknown') for (const row of plain.sizes) byKey.set(key(row), byKey.has(key(row)) ? null : row);
+    if (!hasUnknown(plain.diagnostics)) for (const row of plain.sizes) byKey.set(key(row), byKey.has(key(row)) ? null : row);
     for (const row of sizes) { const match = byKey.get(key(row)); row.layoutRect = match?.rect ?? null; }
   }
   // Layout shifts from :hover rules that change layout: each box such a rule matches is hovered in a re-layout, and
@@ -5325,7 +5431,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // A dynamic value that wins only while hovered: the hovered layout depends on a value nobody declared.
       for (const d of hover.diagnostics.filter(d => d.code === 'E_LAYOUT_DYNAMIC_VALUE'))
         if (!diagnostics.some(x => x.code === d.code && x.path === d.path && (x.message === d.message || x.message === `${d.message} (in its hovered layout)`))) diagnostics.push({ ...d, message: `${d.message} (in its hovered layout)`, hoveredLayout: true });
-      if (hover.status === 'unknown') { diagnostics.push({ code: 'U_LAYOUT_HOVER_SHIFT', severity: 'unknown', message: `${target.label}: its hovered layout is not decided (${hover.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: target.label, path: target.path }); continue; }
+      if (hasUnknown(hover.diagnostics)) { diagnostics.push({ code: 'U_LAYOUT_HOVER_SHIFT', severity: 'unknown', message: `${target.label}: its hovered layout is not decided (${hover.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: target.label, path: target.path }); continue; }
       // Each base row against each hovered row of the same box, on the intersection of their condition regions.
       const undecided = [...sizes, ...hover.sizes].find(row => !rect(row) || !row.$shown?.region);
       if (undecided) { diagnostics.push({ code: 'U_LAYOUT_HOVER_SHIFT', severity: 'unknown', message: `${target.label}: the hovered layout of ${undecided.box} cannot be compared (it has no layout rectangle)`, box: target.label, path: target.path }); continue; }
@@ -5354,7 +5460,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     for (const target of targets.slice(0, 64)) for (const press of [[`hover-at:${target.path}`, `active-at:${target.path}`], [`active-at:${target.path}`]]) {
       const active = analyzeBoxTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], press);
       const how = press.length === 2 ? 'with a pointer' : 'with a key';
-      if (active.status === 'unknown') { diagnostics.push({ code: 'U_LAYOUT_ACTIVE', severity: 'unknown', box: target.label, path: target.path, pressed: target.label, message: `${target.label}: its pressed layout (:active, ${how}) is not decided (${active.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})` }); break; }
+      if (hasUnknown(active.diagnostics)) { diagnostics.push({ code: 'U_LAYOUT_ACTIVE', severity: 'unknown', box: target.label, path: target.path, pressed: target.label, message: `${target.label}: its pressed layout (:active, ${how}) is not decided (${active.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})` }); break; }
       for (const d of active.diagnostics.filter(d => d.severity === 'error')) {
         const id = `${d.code}|${d.path}|${d.message}`;
         if (seen.has(id)) continue;
@@ -5430,7 +5536,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         for (const d of moved.diagnostics.filter(d => d.code === 'E_LAYOUT_DYNAMIC_VALUE'))
           if (!diagnostics.some(x => x.code === d.code && x.path === d.path && (x.message === d.message || x.message === `${d.message} (at keyframe ${label})`))) diagnostics.push({ ...d, message: `${d.message} (at keyframe ${label})`, animationFrame: { animation: entry.name, offset: frame.offset } });
         const blocker = moved.diagnostics.find(blocksGeometry);
-        if (blocker || (moved.status === 'unknown' && !moved.sizes?.length)) {
+        if (blocker || (hasUnknown(moved.diagnostics) && !moved.sizes?.length)) {
           complete = false;
           diagnostics.push({ code: 'U_LAYOUT_ANIMATION_SHIFT', severity: 'unknown', message: `${entry.box.label}: the layout at keyframe ${label} is not decided (${blocker?.message ?? 'no boxes'})`, box: entry.box.label, path: entry.box.path });
           continue;
@@ -5704,7 +5810,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         else list.forEach(slide => { slide.classes = slide.classes.filter(c => c !== marker.name); if (slide.path === target.path) slide.classes.push(marker.name); });
         variants.push({ target, report: analyzeBoxTree(copy, { ...options, $slideVariant: true }, scrollbarProfile, budget, inlineSheets, [], preferences) });
       }
-      const failed = variants.find(v => v.report.status === 'unknown');
+      const failed = variants.find(v => hasUnknown(v.report.diagnostics));
       if (failed) { fail(`its layout with ${failed.target.label} shown is not decided (${failed.report.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`); continue; }
       const first = variants[0];
       for (const variant of variants.slice(1)) {
@@ -5745,7 +5851,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         message: `@container ${condition.params} never matches: ${why}, so its rules never apply${targets.length ? '' : ` (give an ancestor container-type: inline-size${condition.name ? ` and container-name: ${condition.name}` : ''})`}` });
     }
   }
-  const status = diagnostics.some(d => d.severity === 'unknown') ? 'unknown' : diagnostics.length ? 'violated' : 'verified';
+  const status = reportStatus(diagnostics);
   const report = { version: 1, ok: status === 'verified', status, component,
     scope: { axis: block ? 'both' : 'inline', viewport: { ...projection(initial, 'x'), ...(block ? { height: options.viewport.height ? projection(initial, 'y') : null } : {}) }, hostInset: options.hostInset ?? 0, ...(block ? { hostBlockInset: options.hostBlockInset ?? 0 } : {}), closedCSS: true, browserRounding: false, blockSizing: block },
     assumptions: ['The supplied CSS is the complete author cascade and the selected root has no external query-container ancestors; host provides the declared containing sizes without unmodeled scrollbar gutters.',

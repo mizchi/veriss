@@ -53,7 +53,7 @@ export function noShift(results, { wrap, name, viewport }) {
       if (on.length && !differsOnlyIn(A.choices, B.choices, on)) continue;
       const rows = s => (s.report.sizes ?? []).filter(r => r.path === s.marks.get(key).path && r.rect);
       const ra = rows(A), rb = rows(B);
-      if (!ra.length || !rb.length || !covers(ra, viewport) || !covers(rb, viewport) || A.report.status === 'unknown' || B.report.status === 'unknown') { unknown ??= { A, B }; continue; }
+      if (!ra.length || !rb.length || !covers(ra, viewport) || !covers(rb, viewport) || [A, B].some(s => s.report.status === 'unknown' || (s.report.diagnostics ?? []).some(d => d.severity === 'unknown'))) { unknown ??= { A, B }; continue; }
       for (const x of ra) for (const y of rb) {
         if (broken || !overlap(x.range, y.range) || !overlap(x.heightRange, y.heightRange)) continue;
         const moved = Object.keys(sides).find(k => !same(x.rect[k], y.rect[k]));

@@ -144,16 +144,20 @@ async function lintMatrix({files, adapters, options, opt, matrix}) {
       const sheet = m.resetById(reset);
       let result;
       try { result = analyze(source, {...options, ua, reset: sheet.css ? [{css: sheet.css, file: `reset:${reset}`}] : [], ...(opt.css ? {css: readFileSync(opt.css, 'utf8')} : {})}); }
-      catch (error) { return {id, ua, reset, status: 'unknown', reason: `the checker failed on this branch: ${error?.message ?? error}`, messages: []}; }
+      catch (error) { return {id, ua, reset, status: 'unknown', undecided: true, reason: `the checker failed on this branch: ${error?.message ?? error}`, messages: []}; }
       const messages = lint(withoutReset(result), {file, source, profile: opt.profile});
-      return {id, ua, reset, status: result.status, ...(result.status === 'unknown' ? {reason: result.unknowns?.[0]?.message ?? messages.find(x => x.severity === 'info' && x.code.startsWith('U_'))?.message ?? 'not decided'} : {}), messages};
+      // Undecided when the analysis has an Unknown, whatever its status: a violated result (an undeclared image size)
+      // may still have Unknowns, and a finding is not shown absent there.
+      const stateUnknown = (result.states ?? []).flatMap(s => s.report?.diagnostics ?? []).find(d => d.severity === 'unknown');
+      const undecided = result.status === 'unknown' || (result.unknowns?.length ?? 0) > 0 || Boolean(stateUnknown);
+      return {id, ua, reset, status: result.status, undecided, ...(undecided ? {reason: result.unknowns?.[0]?.message ?? stateUnknown?.message ?? messages.find(x => x.severity === 'info' && x.code.startsWith('U_'))?.message ?? 'not decided'} : {}), messages};
     });
     if (opt.format !== 'json') console.error(`${file}: ${branches.length} branches in ${((Date.now() - started) / 1000).toFixed(1)}s`);
     // Errors and warnings are compared; what is not checked or assumed (info) stays with its branch.
     const compared = branches.map(b => ({...b, findings: b.messages.filter(x => x.severity !== 'info')}));
     const {holdsEverywhere, onlyIn} = m.compareBranches(compared, {space, keyOf: messageKey, fields: ({states, ...x}) => ({...x, ...(states ? {states} : {})})});
     out.push({file, space: {...space, total: matrix.total, analyzed: chosen.length, ...(matrix.sampled ? {sampled: matrix.sampled} : {})}, holdsEverywhere, onlyIn,
-      unknownBranches: branches.filter(b => b.status === 'unknown').map(b => ({id: b.id, reason: b.reason})), branches});
+      unknownBranches: branches.filter(b => b.undecided).map(b => ({id: b.id, reason: b.reason})), branches});
   }
   const errors = out.reduce((n, f) => n + (f.branches ?? []).filter(b => b.messages.some(x => x.severity === 'error')).length, 0);
   if (opt.format === 'json') console.log(JSON.stringify({files: out}, null, 2));

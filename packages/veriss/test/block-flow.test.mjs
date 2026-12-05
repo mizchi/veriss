@@ -239,8 +239,8 @@ test('a button whose only child is an absolutely positioned badge is a container
 });
 
 test('fit-content in block flow: an Unknown content width is worded for block flow, not flex', () => {
-  const r = analyzeHTML('<html lang="en"><body><main class="p"><div class="fit"><div class="a"></div></div></main></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{${g}}.p{display:block}.fit{width:fit-content}.a{margin-left:-8px;width:40px;height:10px}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}});
-  const d = r.diagnostics.find(d => d.severity === 'unknown' && /margin is -8px/.test(d.message));
+  const r = analyzeHTML('<html lang="en"><body><main class="p"><div class="fit"><div class="a"></div></div></main></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{${g}}.p{display:block}.fit{width:fit-content}.a{min-width:10%;width:40px;height:10px}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}});
+  const d = r.diagnostics.find(d => d.severity === 'unknown' && /min-width is 10%/.test(d.message));
   assert.ok(d, JSON.stringify(r.diagnostics.map(d => [d.code, d.message])));
   assert.equal(d.code, 'U_LAYOUT_GEOMETRY');
   assert.doesNotMatch(d.message, /flex/);

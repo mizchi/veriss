@@ -22,7 +22,7 @@ test('safe-area-target matches where the control sits against Chromium\'s safe-a
   ];
   for (const [vp, insets, x] of cases) {
     const report = analyzeHTML(`<html lang="en"><head>${cover}</head><body>${body}</body></html>`, {name: 'P', css: css(x), viewport: {min: vp.width, max: vp.width, height: {min: vp.height, max: vp.height}}, accessibility: true, safeArea: insets, boxes: {'.t': {minInlineSize: 1, intrinsicBlockSize: 20}}});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))).toBe(false);
     const statics = [...new Set(report.accessibility.warnings.filter(d => d.code === 'W_A11Y_SAFE_AREA_TARGET').map(d => d.side))].sort();
     await page.setViewportSize(vp);
     await client.send('Emulation.setSafeAreaInsetsOverride', {insets});
@@ -56,7 +56,7 @@ test('target-offscreen matches where each browser puts a fixed control', async (
   for (const x of cases) for (const h of [600, 852]) {
     const extra = x === 'top:-40px;left:8px' ? '.x:focus{top:8px}' : '';
     const report = analyzeHTML(`<html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${body}</body></html>`, {name: 'P', css: css(x) + extra, viewport: {min: 393, max: 393, height: {min: h, max: h}}, accessibility: true, boxes: {'.t': {minInlineSize: 1, intrinsicBlockSize: 20}}});
-    expect(report.status === 'unknown', `${x}: ${JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${x}: ${JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message))}`).toBe(false);
     await page.setViewportSize({width: 393, height: h});
     await page.setContent(`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css(x)}${extra}</style></head><body>${body}</body></html>`);
     const browser = await page.evaluate(() => { const r = document.querySelector('.x').getBoundingClientRect(), W = innerWidth, H = innerHeight; if (r.right <= 0 || r.left >= W || r.bottom <= 0 || r.top >= H) return 'outside'; return r.top < 0 || r.left < 0 || r.right > W || r.bottom > H ? 'partly' : 'inside'; });

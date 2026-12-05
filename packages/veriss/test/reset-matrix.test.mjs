@@ -67,6 +67,12 @@ test('an Unknown branch is never counted as one where a finding is absent', () =
   assert.deepEqual(f.in, ['chromium:destyle']);
   assert.deepEqual(f.absent, []);
   assert.deepEqual(f.undecided, ['chromium:none']);
+  // A branch that is violated (an undeclared image size) and has Unknowns is still undecided for its other findings.
+  const withImage = analyzeResetMatrix({html: html.replace('</main>', '<div class="v"><img src="/a.png" alt=""></div></main>'), css: 'body{margin:0}.c{width:100px}.h{height:20px}.w{width:80px;height:10px}.c{padding-left:40px}img{display:block}.v{width:10px;height:10px;overflow:hidden}'}, {viewport, uas: ['chromium'], resets: ['none', 'destyle'], images: {'/a.png': {width: 4, height: 2}}});
+  assert.equal(withImage.branches.find(b => b.id === 'chromium:none').status, 'violated');
+  const [g] = [...withImage.holdsEverywhere, ...withImage.onlyIn].filter(x => x.code === 'E_LAYOUT_ITEM_SIZE');
+  assert.deepEqual(g.absent, []);
+  assert.deepEqual(g.undecided, ['chromium:none']);
 });
 
 test('branches with identical results are collapsed, and said to be', () => {

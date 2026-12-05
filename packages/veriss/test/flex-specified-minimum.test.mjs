@@ -51,9 +51,12 @@ test('min-width: 0 (or a scroll container) lets it shrink below its content', ()
   }
 });
 
-// (A percentage-width child: its min-content contribution is not modeled.)
+// (A percentage-width child counts as auto in the min-content width (CSS Sizing 3 §5.2.1; measured, also inside a
+// px-width item); one with a percentage min-width is not modeled.)
 test('content whose min-content width is not known keeps the row Unknown', () => {
-  const r = run('.row{display:flex;height:20px}.a{width:200px;height:20px}.k{width:50%;height:10px}.b{flex:none;width:200px;height:20px}', '<div class="row"><div class="a"><div class="k"></div></div><div class="b"></div></div>');
+  const cyclic = run('.row{display:flex;height:20px}.a{width:200px;height:20px}.k{width:50%;height:10px}.b{flex:none;width:200px;height:20px}', '<div class="row"><div class="a"><div class="k"></div></div><div class="b"></div></div>');
+  assert.notEqual(cyclic.status, 'unknown', JSON.stringify(unknowns(cyclic)));
+  const r = run('.row{display:flex;height:20px}.a{width:200px;height:20px}.k{width:50%;min-width:10%;height:10px}.b{flex:none;width:200px;height:20px}', '<div class="row"><div class="a"><div class="k"></div></div><div class="b"></div></div>');
   assert.equal(r.status, 'unknown');
   assert.ok(unknowns(r).some(m => /U_LAYOUT_FLEX/.test(m)), JSON.stringify(unknowns(r)));
 });

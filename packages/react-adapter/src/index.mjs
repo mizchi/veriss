@@ -382,6 +382,9 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-noshift') ? 'data-noshift' : undefined), choices: {} }]; }
     let classLists = [{ classes: [], choices: {} }], refLists = null;
     const statics = [], attrLists = [];
+    // The sizing attributes of an img, video, source or iframe bound at run time, named in veriss's reserved
+    // data-veriss-dynamic attribute: their size may be declared there, so an undeclared size is Unknown, not an error.
+    const bound = [], bind = (t, name) => { if (['img', 'video', 'source', 'iframe'].includes(t) && ['width', 'height', 'style'].includes(name) && !bound.includes(name)) bound.push(name); };
     for (const a of node.openingElement.attributes) {
       if (a.type === 'JSXSpreadAttribute') {
         if (a.argument.type === 'CallExpression' && text(a.argument.callee) === 'stylex.props') {
@@ -413,7 +416,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       if (key === 'style') {
         const obj = literal(value);
         if (obj && typeof obj === 'object') statics.push(` style="${escapeAttr(Object.entries(obj).filter(([, v]) => v !== null).map(([p, v]) => `${kebab(p)}: ${cssValue(p, v)}`).join('; '))}"`);
-        else unknown('U_REACT_DYNAMIC_STYLE', `<${tag}> has a dynamic style={${text(value)}}`);
+        else { unknown('U_REACT_DYNAMIC_STYLE', `<${tag}> has a dynamic style={${text(value)}}`); bind(tag, 'style'); }
         continue;
       }
       // size, span, cols, rows: React writes them only for a number of at least 1 ('medium', '8px', 0 are dropped); a
@@ -442,7 +445,9 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       }
       assumptions.add(`dynamic attribute ${key} on <${tag}> is rendered with a non-empty placeholder value`);
       statics.push(` ${attrName(key)}="dynamic"`);
+      bind(tag, attrName(key));
     }
+    if (bound.length) statics.push(` data-veriss-dynamic="${bound.join(' ')}"`);
     const own = [];
     for (const c of classLists) for (const r of refLists ?? [null]) for (const at of product(attrLists)) for (const s of scLists ?? [null]) {
       let choices = merge(c.choices, at.choices); if (r) choices = choices && merge(choices, r.choices); if (s) choices = choices && merge(choices, s.choices); if (!choices) continue;
