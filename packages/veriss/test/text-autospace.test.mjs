@@ -94,3 +94,62 @@ test('text-autospace: generated text and the text a contract measured are checke
   const ok = await measuredRun('body{text-autospace:normal}', '<p class="t">ちちちちち</p>', 'ちちちちち');
   assert.equal(ok.status, 'verified', reasons(ok).join('\n'));
 });
+
+test('autospace: under a Chinese lang, Chromium spaces ideographs from other punctuation (! , . @ § …)', () => {
+  // Measured in Chromium over every BMP code point next to 日 under lang zh (and every primary language subtag): the
+  // Chinese languages make Po punctuation but " ' * / · † ‡ … and the fullwidth, halfwidth and CJK forms a letter.
+  // Firefox and WebKit do not; nor does Chromium under ja, ko, en or no lang. A dynamic lang may be Chinese.
+  for (const lang of ['zh', 'zh-Hans', 'zh-Hant', 'ZH-TW', 'yue', 'cmn', 'nan', 'hak', 'lzh', '<dynamic>', ['ja', 'zh']])
+    for (const text of ['日本!', '!日', '東京,大阪.', 'あ@', '日§', '日¿'])
+      assert.match(autospaceIssue([text], {lang}) ?? '', /inserts|autospace/, `${lang} ${text}`);
+  for (const lang of ['zh', 'yue'])
+    for (const text of ['日本。', '日本、', '日·', '日本！', '日*', '日/', '日"', "日'", '日†', 'a!b', '日 !'])
+      assert.equal(autospaceIssue([text], {lang}), null, `${lang} ${text}`);
+  for (const lang of [undefined, '', 'ja', 'ko', 'en', 'zh_CN', 'chi', 'zho', 'en-Hans', ['ja', 'ko']])
+    assert.equal(autospaceIssue(['日本!'], {lang}), null, String(lang));
+  // Across pieces as well.
+  assert.match(autospaceIssue(['日本', '!'], {lang: 'zh'}) ?? '', /inserts|autospace/);
+});
+
+test('autospace: Tangut, Khitan and Nushu are ideographs in Chromium', () => {
+  for (const text of ['𛅰𛅱1', 'a𛅰', '𗀀1', '1𘬀', '𘴀a', '𖿠a', '𖿡1', '𘬿1', '𘶀a', '𛋻1'])
+    assert.match(autospaceIssue([text]) ?? '', /inserts|autospace/, text);
+  for (const text of ['𛅰𛅱𛅲', '𛅰 1', '𗀀𗀁']) assert.equal(autospaceIssue([text]), null, text);
+});
+
+test('autospace: Firefox and WebKit space the supplementary kana as letters, and U+16FE2 as an ideograph', () => {
+  for (const text of ['日𛀁', '𛀁日', 'あ𛀂', '𚿰日', '𛄲日', '𛅐あ', '𛅤日', '\u{16FE2}a', '1\u{16FE2}'])
+    assert.match(autospaceIssue([text]) ?? '', /inserts|autospace/, text);
+});
+
+test('autospace: invisible characters (joiners, bidi controls, soft hyphen, emoji modifiers, tags, tabs) do not part neighbours', () => {
+  // Firefox looks past them (WebKit past a preserved tab): 年⁨123⁩月 is spaced on both sides of the digits.
+  for (const text of ['年⁨123⁩月', '日‍a', 'a‌日', '日­a', '日‎a', '日‪a‬', '1⁦日', '日\u{1F3FB}a', '日\u{E0041}a', '日‍‍a', '日\tA'])
+    assert.match(autospaceIssue([text]) ?? '', /inserts|autospace/, JSON.stringify(text));
+  // At the edge of a piece behind an invisible one.
+  assert.match(autospaceIssue(['日‍', 'a']) ?? '', /inserts|autospace/);
+  assert.match(autospaceIssue(['日', '⁦a']) ?? '', /inserts|autospace/);
+  for (const text of ['日‍本', 'a‍b', '日 ‍a', '日‍ a']) assert.equal(autospaceIssue([text]), null, JSON.stringify(text));
+});
+
+test('text-autospace: lang zh on the root or the element makes punctuation next to an ideograph Unknown', async () => {
+  const zh = async (htmlAttr, html, content) => {
+    const metrics = await loadTextMetrics({fonts: {NotoJP: {file: fixture}}});
+    return analyzeHTML(`<html ${htmlAttr}><body>${html}</body></html>`, metrics.resolveOptions({name: 'P', css: `*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}body{font-family:NotoJP;font-weight:400;font-size:16px;line-height:24px;text-autospace:normal}.t{white-space:nowrap;justify-self:start}`, viewport: {min: 56, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], boxes: {'.t': {text: {font, content}, wrap: 'one-line'}}}));
+  };
+  const root = await zh('lang="zh"', '<p class="t">日本!</p>', '日本!');
+  assert.equal(root.status, 'unknown');
+  assert.ok(reasons(root).some(m => /text-autospace/.test(m)), reasons(root).join('\n'));
+  assert.equal((await zh('lang="ja"', '<p class="t" lang="zh-Hant">日本!</p>', '日本!')).status, 'unknown');
+  assert.equal((await zh('lang="ja"', '<p class="t">日本!</p>', '日本!')).status, 'verified');
+  assert.equal((await zh('lang="zh"', '<p class="t">日本。</p>', '日本。')).status, 'verified');
+});
+
+test('text-autospace: a ::before / ::after with its own text-autospace is checked with the text', async () => {
+  // Firefox spaces 日本 from the ::after's 1 under the pseudo-element's own normal, with no-autospace on the paragraph.
+  const own = await measuredRun('.t::after{content:"1";text-autospace:normal}', '<p class="t">日本</p>', '日本1');
+  assert.equal(own.status, 'unknown');
+  assert.ok(reasons(own).some(m => /text-autospace/.test(m)), reasons(own).join('\n'));
+  const kana = await measuredRun('.t::after{content:"の";text-autospace:normal}', '<p class="t">日本</p>', '日本の');
+  assert.equal(kana.status, 'verified', reasons(kana).join('\n'));
+});

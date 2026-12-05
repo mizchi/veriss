@@ -882,8 +882,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   1 行のテキストも見る(幅が変わる)。箱と中の inline の要素・生成内容の文字は、並び順が分からないので、端や空白の隣の文字どうしが
   隣り合いうるとみなす(`日本<b>ABC</b>` は Chromium と Firefox で空く。WebKit は要素の境目では空けない)。契約が測った文字列は
   それだけで、`data-text-chars` は動的な文字として見る。どのブラウザーも読まない値は Unknown。空ける幅は模していない。
-  単体 `packages/veriss/test/text-autospace.test.mjs`、e2e `e2e/layout-text-autospace.spec.mjs`(BMP の全文字と 4 文字の組で
-  空いた組がすべて Unknown、受けたランダムな文字列が全値で `no-autospace` と同じ幅、`normal` の body のページの配置)。
+  面 1 では、Chromium は西夏文字・契丹小字・女書(U+16FE0–16FE1、U+17000–18DFF、U+1B170–1B2FF)を漢字の側に置き(Firefox と
+  WebKit は英字の側)、Firefox と WebKit は面 1 のかな(U+1AFF0–1B16F)を英字の側、U+16FE2 を漢字の側に置く。ブロックの lang が
+  中国語(主言語サブタグ `zh`・`yue`・`cmn`・`nan` など。2 文字と 3 文字のサブタグを総当たりで測った 20 個)のとき、Chromium は
+  Po の約物(`! , . : ; ? @ § ¶ ¡ ¿` など。`" ' * / · † ‡ …` と全角・半角・CJK の約物は除く)を英字の側に置き、`日本!` も空ける
+  (Firefox と WebKit、ほかの lang の Chromium は空けない。inline の要素の lang は効かないが、見るのはブロックの lang)。動的な
+  lang は中国語とみなす。Firefox は隣の文字を探すとき見えない文字(ZWJ・ZWNJ・双方向制御文字・ソフトハイフン・肌色の修飾子・タグ
+  文字)を飛ばし(`年⁨123⁩月` も空く)、WebKit は保たれたタブを飛ばすので、それらの先の文字とも組にする。`::before`・`::after`
+  自身の `text-autospace` も見る(Firefox は段落が `no-autospace` でも生成内容の側の値で空ける)。
+  単体 `packages/veriss/test/text-autospace.test.mjs`、e2e `e2e/layout-text-autospace.spec.mjs`(BMP と面 1 の全文字と 4 文字の
+  組で空いた組がすべて Unknown(BMP は lang `zh` でも)、中国語の lang、見えない文字、受けたランダムな文字列が全値で
+  `no-autospace` と同じ幅、`normal` の body のページの配置)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

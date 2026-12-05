@@ -1366,7 +1366,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // line-break: strict (kept by css.mjs where the text can wrap, and inherited) breaks as auto does unless the text has
     // a character it breaks differently (strictLineBreakIssue); an inline element under strict is checked in inlineContent.
     if (style['line-break'] === 'strict' && (box.text || (box.inline ?? []).length)) strictTextCheck(box);
-    if (style['text-autospace'] !== undefined && (box.text || (box.inline ?? []).length)) autospaceTextCheck(box);
+    if (style['text-autospace'] !== undefined && (box.text || (box.inline ?? []).length)) autospaceTextCheck(box, style.$lang);
     if (box.contract?.textMetrics?.wordBreak === 'break-all' && style['word-break'] !== 'break-all') throw Object.assign(new Error(`${box.label}: its text was measured with word-break: break-all, but its CSS word-break is ${style['word-break'] ?? 'normal'}`), { code: 'U_LAYOUT_TEXT_METRICS' });
     if (emit && ((wrap === 'anywhere' && (nowrap || style['overflow-wrap'] !== 'anywhere')) || (wrap === 'normal' && nowrap) || (wrap === 'nowrap' && !nowrap))) issue('E_LAYOUT_WRAP', `Requested ${wrap} wrapping disagrees with CSS`, box, region);
     for (const axis of ['inline', 'block']) {
@@ -2045,6 +2045,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // Generated text is allowed where it cannot change the geometry: in a leaf with px width and height, or in a
   // text leaf whose measured content already holds it (at its start for ::before, its end for ::after), set in the
   // leaf's font. It is recorded as the box's generated text (accessible names include it).
+  // Generated text (from generatedElsewhere) whose ::before or ::after has its own text-autospace.
+  const ownAutospace = new WeakSet();
   function generatedElsewhere(box, region, parents, inheritedStyle) {
     if (box.pseudo) return null;
     const generated = {};
@@ -2067,6 +2069,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (text !== null && !generatedTexts.some(g => g.path === box.path && g.kind === kind && g.text === text)) generatedTexts.push({ path: box.path, box: box.label, ...(box.contractSelector ? { selector: box.contractSelector } : {}), kind, text });
         if (text === null || !(fixed || inMeasure)) { deferred ??=  Object.assign(new Error(`${pbox.label} generates ${text === null ? 'a box' : 'text'} that may change the layout (only text in a px-sized leaf, or included in the leaf's measured text, is modeled)`), { code: 'U_LAYOUT_PSEUDO' }); continue; }
         generated[kind] = text;
+        // Its own text-autospace (Firefox spaces the generated text by it, whatever the text's): checked by the caller
+        // with the text it joins.
+        if (c.style['text-autospace'] !== undefined) ownAutospace.add(generated);
       }
     }
     if (deferred) throw deferred;
@@ -2161,19 +2166,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // autospaceIssue (text.mjs): the pieces of its DOM and generated text, whose order is not known, together; the whole
   // text its contract measured on its own; the characters it measured as dynamic text. The space it inserts widens
   // one-line text too.
-  function autospaceTextCheck(box) {
+  // lang: the block's lang (Chromium spaces punctuation under a Chinese one).
+  function autospaceTextCheck(box, lang) {
     const [segments, hint] = textSegments(box, false), metrics = box.contract?.textMetrics;
-    const issue = autospaceIssue(segments, hint !== undefined ? { characters: String(hint) } : {})
-      ?? (typeof metrics?.text === 'string' ? autospaceIssue([metrics.text], { characters: '' }) : null)
-      ?? (typeof metrics?.characters === 'string' ? autospaceIssue(['…'], { characters: metrics.characters }) : null);
+    const issue = autospaceIssue(segments, { ...(hint !== undefined ? { characters: String(hint) } : {}), lang })
+      ?? (typeof metrics?.text === 'string' ? autospaceIssue([metrics.text], { characters: '', lang }) : null)
+      ?? (typeof metrics?.characters === 'string' ? autospaceIssue(['…'], { characters: metrics.characters, lang }) : null);
     if (issue) throw new Error(`Unsupported layout property: text-autospace (the space it inserts between ideographs and letters or digits is not modeled: ${box.label}'s text ${issue})`);
   }
   // A box's own and inline elements' text, its generated text and the text (or characters) its contract measured; and
   // the characters of its dynamic text (data-text-chars, or printable ASCII with data-text-max-length alone).
   function textSegments(box, measured = true) {
-    const segments = [], walk = b => { if (b.text && b.textContent === undefined) segments.push('…'); if (b.textContent !== undefined) segments.push(String(b.textContent)); for (const c of [...(b.inline ?? []), ...(b.children ?? [])]) walk(c); };
+    const segments = [], walk = b => { if (b.text && b.textContent === undefined) segments.push('…'); if (b.textContent !== undefined) segments.push(String(b.textContent)); for (const kind of ['before', 'after']) if (typeof b.generated?.[kind] === 'string') segments.push(b.generated[kind]); for (const c of [...(b.inline ?? []), ...(b.children ?? [])]) walk(c); };
     walk(box);
-    for (const kind of ['before', 'after']) if (typeof box.generated?.[kind] === 'string') segments.push(box.generated[kind]);
     const metrics = box.contract?.textMetrics;
     if (measured) for (const key of ['text', 'characters']) if (typeof metrics?.[key] === 'string') segments.push(metrics[key]);
     return [segments, box.attributes?.['data-text-chars'] ?? (box.attributes?.['data-text-max-length'] !== undefined ? printableASCII : undefined)];
@@ -2184,10 +2189,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // An inline element under line-break: strict (in Chromium it applies inside the element, whatever the text's
       // value): the whole text is checked.
       if (style['line-break'] === 'strict') strictTextCheck(leaf);
-      if (style['text-autospace'] !== undefined) autospaceTextCheck(leaf);
+      if (style['text-autospace'] !== undefined) autospaceTextCheck(leaf, leafStyle.$lang);
       if (style.display === 'none') continue;
       const generatedText = generatedElsewhere(child, state.region, parents, style);
       if (generatedText) child.generated = generatedText;
+      if (generatedText && ownAutospace.has(generatedText)) autospaceTextCheck(leaf, leafStyle.$lang);
       if (style.display !== 'inline' || style.position !== 'static' || style.float !== 'none') throw Object.assign(new Error(`${child.label} inside text must stay display: inline and static to keep the text's measured size`), { code: 'U_LAYOUT_INLINE' });
       // A replaced element (an image, an icon, a control) inside text is an atomic inline box: it widens the line by its
       // own width and, taller than the text's ascent, makes the line taller (checklist D3) — neither of which the text's
@@ -4093,7 +4099,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (box.tag === 'html' && !parents.length) style = foldScrollLengths({ ...style }, rootFontSize && options.defaultFontSize && cmp(rootFontSize, q(String(options.defaultFontSize))) === 0 ? rootFontSize : null);
         // A fixed table is laid out as its equivalent grid (rows and sections as contents, cells as blocks).
         if (box.tag === 'table' && style.display === 'table') style = tableAsGrid(box, style, state.region, parents, emit, available);
-        if (!['grid', 'flex'].includes(style.display) && style.display !== 'none') { const generatedText = generatedElsewhere(box, state.region, [...parents, { box, style }], style); if (generatedText) box.generated = generatedText; }
+        if (!['grid', 'flex'].includes(style.display) && style.display !== 'none') { const generatedText = generatedElsewhere(box, state.region, [...parents, { box, style }], style); if (generatedText) box.generated = generatedText; if (generatedText && ownAutospace.has(generatedText)) autospaceTextCheck(box, style.$lang); }
         // A cell's width seeds its column (the cell fills the column); its height stretches to the row.
         style = tablePlacement(box, style);
         // A grid with no explicit columns (none, and no grid-template-areas) flowing by rows: its items share one

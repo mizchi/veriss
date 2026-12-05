@@ -1,8 +1,9 @@
 // text-autospace against the browsers. The initial value is no-autospace in Chromium, Firefox and WebKit; normal inserts
 // 1/8 em between an ideograph and a letter or digit (Firefox and WebKit also read ideograph-alpha and ideograph-numeric,
 // which Chromium drops). The insertion is not modeled: autospaceIssue (packages/veriss/src/text.mjs) accepts text only
-// where it changes nothing. Measured here: every BMP code point next to 日, あ, a and 1 (each pair the browser spaces is
-// one autospaceIssue rejects), random strings it accepts (as wide under every value as under no-autospace, also split
+// where it changes nothing. Measured here: every BMP and plane-1 code point next to 日, あ, a and 1, under ja and (BMP)
+// zh (each pair the browser spaces is one autospaceIssue rejects), the Chinese languages, invisible characters between
+// an ideograph and a letter, random strings it accepts (as wide under every value as under no-autospace, also split
 // by inline elements), and the layout of a page with text-autospace: normal on body (laid out where its text is
 // accepted, as wide as in the browser; Unknown where the text is spaced).
 import {test, expect} from '@playwright/test';
@@ -25,27 +26,51 @@ test('the initial value is no-autospace and normal spaces an ideograph from a le
   expect(autospaceIssue(['日本', 'ABC'])).not.toBeNull();
 });
 
-test('every pair of a BMP code point and 日, あ, a or 1 that normal spaces is rejected by autospaceIssue', async ({page}) => {
-  test.setTimeout(600_000);
-  await page.setContent('<!doctype html><html lang="ja"><meta charset="utf-8"><style>div{font:16px sans-serif;white-space:pre}span{display:inline-block}.n{text-autospace:normal}</style><body><div id="a"></div><div id="b" class="n"></div></body>');
-  const partners = ['日', 'あ', 'a', '1'];
-  let spaced = 0;
-  const missed = [];
-  for (let start = 0x20; start < 0x10000; start += 2048) {
-    const cps = [];
-    for (let c = start; c < Math.min(start + 2048, 0x10000); c++) if ((c < 0xD800 || c > 0xDFFF) && c !== 0x0A && c !== 0x0D) cps.push(c);
-    const pairs = cps.flatMap(c => partners.flatMap(q => [q + String.fromCodePoint(c), String.fromCodePoint(c) + q]));
-    const wider = await page.evaluate(pairs => {
-      const make = host => { host.textContent = ''; const f = document.createDocumentFragment(); const spans = pairs.map(t => { const s = document.createElement('span'); s.textContent = t; f.append(s); return s; }); host.append(f); return spans; };
-      const a = make(document.getElementById('a')), b = make(document.getElementById('b'));
-      // (Spaced: 1/8 em, 2px here; a span later in the line may differ by a LayoutUnit, 1/64 px, from where it sits.)
-      return pairs.map((_, i) => b[i].getBoundingClientRect().width - a[i].getBoundingClientRect().width > 0.5);
-    }, pairs);
-    pairs.forEach((pair, i) => { if (!wider[i]) return; spaced++; if (autospaceIssue([pair]) === null) missed.push(pair); });
-  }
-  // Not vacuous: tens of thousands of characters are spaced (ideographs, kana, letters of every script).
-  expect(spaced).toBeGreaterThan(150_000);
-  expect(missed).toEqual([]);
+// Each pair of a code point and 日, あ, a or 1 that normal spaces is one autospaceIssue rejects: the BMP under ja, plane 1
+// under ja (Tangut, Khitan and Nushu are ideographs in Chromium; the kana of plane 1 letters in Firefox and WebKit), and
+// the BMP under zh (where Chromium spaces Po punctuation from ideographs).
+for (const [from, to, lang, least] of [[0x20, 0x10000, 'ja', 150_000], [0x10000, 0x20000, 'ja', 20_000], [0x20, 0x10000, 'zh', 150_000]]) {
+  test(`every pair of a code point in U+${from.toString(16).toUpperCase()}–U+${(to - 1).toString(16).toUpperCase()} and 日, あ, a or 1 that normal spaces under lang ${lang} is rejected by autospaceIssue`, async ({page}) => {
+    test.setTimeout(900_000);
+    await page.setContent(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><style>div{font:16px sans-serif;white-space:pre}span{display:inline-block}.n{text-autospace:normal}</style><body><div id="a"></div><div id="b" class="n"></div></body>`);
+    const partners = ['日', 'あ', 'a', '1'];
+    let spaced = 0;
+    const missed = [];
+    for (let start = from; start < to; start += 2048) {
+      const cps = [];
+      for (let c = start; c < Math.min(start + 2048, to); c++) if ((c < 0xD800 || c > 0xDFFF) && c !== 0x0A && c !== 0x0D && !/\p{Cn}/u.test(String.fromCodePoint(c))) cps.push(c);
+      const pairs = cps.flatMap(c => partners.flatMap(q => [q + String.fromCodePoint(c), String.fromCodePoint(c) + q]));
+      const wider = await page.evaluate(pairs => {
+        const make = host => { host.textContent = ''; const f = document.createDocumentFragment(); const spans = pairs.map(t => { const s = document.createElement('span'); s.textContent = t; f.append(s); return s; }); host.append(f); return spans; };
+        const a = make(document.getElementById('a')), b = make(document.getElementById('b'));
+        // (Spaced: 1/8 em, 2px here; a span later in the line may differ by a LayoutUnit, 1/64 px, from where it sits.)
+        return pairs.map((_, i) => b[i].getBoundingClientRect().width - a[i].getBoundingClientRect().width > 0.5);
+      }, pairs);
+      pairs.forEach((pair, i) => { if (!wider[i]) return; spaced++; if (autospaceIssue([pair], {lang}) === null) missed.push(pair); });
+    }
+    // Not vacuous: thousands of characters are spaced (ideographs, kana, letters of every script).
+    expect(spaced).toBeGreaterThan(least);
+    expect(missed).toEqual([]);
+  });
+}
+
+test('Chromium spaces Po punctuation from an ideograph under the Chinese languages of the block only', async ({page, browserName}) => {
+  const langs = ['zh', 'zh-Hant', 'yue', 'cmn', 'nan', 'ja', 'ko', 'en', 'zh_CN', 'chi', null];
+  await page.setContent(`<!doctype html><meta charset="utf-8"><style>div{font:16px sans-serif;white-space:pre}span{display:inline-block}</style><body>${langs.map(l => ['no-autospace', 'normal'].map(v => `<div${l ? ` lang="${l}"` : ''}><span style="text-autospace:${v}">日本!</span></div>`).join('')).join('')}${['no-autospace', 'normal'].map(v => `<div><span style="text-autospace:${v}"><b lang="zh" style="font-weight:normal">日本!</b></span></div>`).join('')}</body>`);
+  const w = await page.evaluate(() => [...document.querySelectorAll('span')].map(s => s.getBoundingClientRect().width));
+  const spaced = langs.filter((l, i) => w[2 * i + 1] - w[2 * i] > 0.5);
+  expect(spaced).toEqual(browserName === 'chromium' ? ['zh', 'zh-Hant', 'yue', 'cmn', 'nan'] : []);
+  // An inline element's own lang does not count (the block's does: an inline-block's own); autospaceIssue checks the block's.
+  expect(w.at(-1) - w.at(-2)).toBeCloseTo(0, 1);
+  for (const l of langs) expect(autospaceIssue(['日本!'], {lang: l ?? ''}) !== null, String(l)).toBe(['zh', 'zh-Hant', 'yue', 'cmn', 'nan'].includes(l));
+});
+
+test('invisible characters between an ideograph and a letter or digit: each one spaced is rejected', async ({page}) => {
+  // Firefox looks past joiners, bidi controls, emoji modifiers and tags (WebKit past a preserved tab).
+  const texts = ['年\u2068123\u2069月', '日\u200Da', '日\u200Ca', 'a\u200D日', '1\u2066日', '日\u00ADa', '日\u200Ea', '日\u202Aa\u202C', '日\u2060a', '日\uFEFFa', '日\u{1F3FB}a', '日\u{E0041}a', '日\u{E0001}a', '日\tA', 'あ\u200D1'];
+  await page.setContent(`<!doctype html><html lang="ja"><meta charset="utf-8"><style>div{font:16px sans-serif;white-space:pre}span{display:inline-block}</style><body>${texts.map(t => ['no-autospace', 'normal'].map(v => `<div><span style="text-autospace:${v}">${esc(t)}</span></div>`).join('')).join('')}</body></html>`);
+  const w = await page.evaluate(() => [...document.querySelectorAll('span')].map(s => s.getBoundingClientRect().width));
+  expect(texts.filter((t, i) => w[2 * i + 1] - w[2 * i] > 0.5 && autospaceIssue([t]) === null)).toEqual([]);
 });
 
 // mulberry32

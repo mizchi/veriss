@@ -186,36 +186,63 @@ const autospaceCJK = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Bopo}\p{scx=Han
 const autospaceLetter = /[\p{L}\p{M}\p{N}\p{Co}]/u, autospaceKana = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\uFF01-\uFF5E]/u;
 // Ideographs in Chromium, letters in Firefox and WebKit; and letters in Firefox or WebKit among Han, kana and fullwidth forms.
 const autospaceSwapped = /[\p{scx=Hang}\p{scx=Yiii}\p{sc=Bopo}\u02C7\u02C9-\u02CB\u3006\u3031-\u3035\u303C]/u, autospaceKanaLetter = /[\u02C7\u02C9-\u02CB\u3006\u302A-\u302D\u3031-\u3035\u303C\uFF66-\uFF9F]/u;
+// Measured over plane 1 next to 日, a and 1: Chromium spaces Tangut, Khitan and Nushu as ideographs (Firefox and WebKit
+// space them nowhere, as letters); Firefox and WebKit space the kana of plane 1 (kana supplement and extensions, small
+// kana) as letters next to kana and Han, and U+16FE2 (old Chinese hook mark) as an ideograph.
+const autospaceChromiumIdeograph = /[\u{16FE0}\u{16FE1}\u{17000}-\u{18AFF}\u{18B00}-\u{18CFF}\u{18D00}-\u{18DFF}\u{1B170}-\u{1B2FF}]/u;
+const autospaceSupplementKana = /[\u{1AFF0}-\u{1B16F}]/u, autospaceHookMark = /\u{16FE2}/u;
+// Under a Chinese language on the block (the primary subtag, measured in Chromium over every two- and three-letter one),
+// Chromium spaces Po punctuation from ideographs as a letter, but for these (measured over the BMP; Po elsewhere is
+// taken to be spaced). Firefox and WebKit do not; nor does Chromium under another language or none.
+const autospaceChinese = new Set(['zh', 'cdo', 'cjy', 'cmn', 'cnp', 'cpx', 'csp', 'czh', 'czo', 'gan', 'hak', 'hnm', 'hsn', 'luh', 'lzh', 'mnp', 'nan', 'sjc', 'wuu', 'yue']);
+const autospaceChinesePunctuation = /\p{Po}/u, autospaceUnspacedPunctuation = /["'*/\u00B7\u2020\u2021\u2026\u3001-\u3003\u303D\u30FB\uFE10-\uFE19\uFE30-\uFE6B\uFF01-\uFF65]/u;
+// A dynamic lang may be Chinese.
+const autospaceChineseLang = lang => lang === '<dynamic>' || (typeof lang === 'string' && autospaceChinese.has(lang.trim().toLowerCase().split('-')[0]));
+// Characters Firefox looks past for the neighbours of a character (joiners, bidi controls, the soft hyphen, emoji
+// modifiers, tags and other invisible ones; WebKit past a preserved tab): they part no pair.
+const autospaceInvisible = /[\p{DI}\p{Cf}\u{1F3FB}-\u{1F3FF}\t]/u;
 /**
  * The text-autospace classes a character may have: in Chromium 1 ideograph, 2 letter or digit; in Firefox or WebKit
- * 4 ideograph, 8 letter or digit.
+ * 4 ideograph, 8 letter or digit. chinese: the text is in a Chinese language (Chromium spaces punctuation, see above).
  */
-export function autospaceBits(c) {
+export function autospaceBits(c, chinese = false) {
   const cjk = autospaceCJK.test(c) && !autospaceNotIdeograph.test(c), letter = autospaceLetter.test(c), kana = autospaceKana.test(c), swapped = autospaceSwapped.test(c);
-  return (cjk ? 1 : 0) | (letter && !kana && !swapped ? 2 : 0) | (cjk && !swapped ? 4 : 0) | (letter && (!kana || autospaceKanaLetter.test(c)) ? 8 : 0);
+  const chromiumIdeograph = autospaceChromiumIdeograph.test(c), supplementKana = autospaceSupplementKana.test(c);
+  const chinesePunctuation = chinese && autospaceChinesePunctuation.test(c) && !autospaceUnspacedPunctuation.test(c);
+  return (cjk || chromiumIdeograph ? 1 : 0) | ((letter && !kana && !swapped && !chromiumIdeograph) || chinesePunctuation ? 2 : 0)
+    | ((cjk && !swapped) || autospaceHookMark.test(c) ? 4 : 0) | (letter && (!kana || autospaceKanaLetter.test(c) || supplementKana) ? 8 : 0);
 }
 const autospaceMeet = (a, b) => ((a & 1) && (b & 2)) || ((a & 2) && (b & 1)) || ((a & 4) && (b & 8)) || ((a & 8) && (b & 4));
 /**
  * Where text-autospace (any value other than no-autospace) may widen text: a reason, or null when no ideograph meets a
  * letter or digit in it, so it is spaced nowhere in Chromium, Firefox and WebKit. segments: as for strictLineBreakIssue.
- * One piece is checked pair by pair; across several pieces (inline elements, generated text, joined text nodes) the
- * neighbours are not known, so characters at the edge of a piece, or next to a space, may meet any other such one.
+ * One piece is checked pair by pair (a character meets the next one, and the one after invisible characters); across
+ * several pieces (inline elements, generated text, joined text nodes) the neighbours are not known, so characters at the
+ * edge of a piece, or next to a space, may meet any other such one. lang: the language (or languages) of the block, its
+ * lang attribute as css.mjs keeps it ('' none, '<dynamic>').
  */
-export function autospaceIssue(segments, {characters} = {}) {
-  const texts = segments.map(t => String(t).replace(/[\t\n\r\f]/g, ' '));
+export function autospaceIssue(segments, {characters, lang} = {}) {
+  const chinese = (Array.isArray(lang) ? lang : [lang]).some(autospaceChineseLang);
+  const texts = segments.map(t => String(t).replace(/[\n\r\f]/g, ' '));
   const dynamic = texts.some(t => t.includes('…'));
   if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (data-text-chars)';
   const several = texts.length > 1 || dynamic, edges = [];
+  const bitsOf = c => autospaceBits(c, chinese);
   for (const text of texts) {
-    const chars = [...text], bits = chars.map(autospaceBits);
+    const chars = [...text], bits = chars.map(bitsOf), invisible = chars.map(c => autospaceInvisible.test(c));
+    // Whether the side of i is the edge of the piece or a space, looking past invisible characters.
+    const open = (i, step) => { for (let j = i + step; ; j += step) { if (j < 0 || j >= chars.length || ' …'.includes(chars[j])) return true; if (!invisible[j]) return false; } };
     for (let i = 0; i < chars.length; i++) {
       if (!bits[i]) continue;
-      if (i + 1 < chars.length && autospaceMeet(bits[i], bits[i + 1])) return `has ${chars[i]}${chars[i + 1]}, an ideograph next to a letter or digit, where text-autospace inserts space`;
-      if (several && (i === 0 || i === chars.length - 1 || ' …'.includes(chars[i - 1]) || ' …'.includes(chars[i + 1]))) edges.push(chars[i]);
+      for (let j = i + 1; j < chars.length; j++) {
+        if (autospaceMeet(bits[i], bits[j])) return `has ${chars.slice(i, j + 1).join('')}, an ideograph next to a letter or digit${j > i + 1 ? ' (past invisible characters)' : ''}, where text-autospace inserts space`;
+        if (!invisible[j]) break;
+      }
+      if (several && (open(i, -1) || open(i, 1))) edges.push(chars[i]);
     }
   }
-  if (dynamic) for (const c of characters) if (autospaceBits(c)) edges.push(c);
-  const bits = [...new Set(edges)].map(c => [c, autospaceBits(c)]);
+  if (dynamic) for (const c of characters) if (bitsOf(c)) edges.push(c);
+  const bits = [...new Set(edges)].map(c => [c, bitsOf(c)]);
   for (const [a, x] of bits) for (const [b, y] of bits) if (autospaceMeet(x, y)) return `has ${a} and ${b} (an ideograph and a letter or digit) in pieces whose order is not known (inline elements, generated or dynamic text), which text-autospace may space apart`;
   return null;
 }
