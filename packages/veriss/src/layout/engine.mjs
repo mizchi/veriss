@@ -2168,6 +2168,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // one-line text too.
   // lang: the block's lang (Chromium spaces punctuation under a Chinese one).
   function autospaceTextCheck(box, lang) {
+    // In a fragment with no lang, the document's language is not known: it may be Chinese.
+    if (!lang && root.tag !== 'html') lang = '<dynamic>';
     const [segments, hint] = textSegments(box, false), metrics = box.contract?.textMetrics;
     const issue = autospaceIssue(segments, { ...(hint !== undefined ? { characters: String(hint) } : {}), lang })
       ?? (typeof metrics?.text === 'string' ? autospaceIssue([metrics.text], { characters: '', lang }) : null)

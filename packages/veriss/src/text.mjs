@@ -230,7 +230,8 @@ export function autospaceIssue(segments, {characters, lang} = {}) {
   const chinese = (Array.isArray(lang) ? lang : [lang]).some(autospaceChineseLang);
   const raw = segments.map(String), texts = raw.map(t => t.replace(/[\n\r\f]/g, ' '));
   // Firefox: wide characters across a segment break (above).
-  for (const text of raw) for (const m of text.matchAll(/(\P{White_Space})[ \t\f]*[\n\r][ \t\n\r\f]*(?=(\P{White_Space}))/gu)) {
+  // (Looking past invisible characters, as for neighbours.)
+  for (const text of raw.map(t => [...t].filter(c => c === '\t' || !autospaceInvisible.test(c)).join(''))) for (const m of text.matchAll(/(\P{White_Space})[ \t\f]*[\n\r][ \t\n\r\f]*(?=(\P{White_Space}))/gu)) {
     const [a, b] = [m[1], m[2]], x = autospaceBits(a, false), y = autospaceBits(b, false);
     if (autospaceWideNotHangul(a) && autospaceWideNotHangul(b) && (((x & 4) && (y & 8)) || ((x & 8) && (y & 4)))) return `has ${a} and ${b} across a line break in the source, which Firefox removes between wide characters (they meet: an ideograph next to a letter), where text-autospace inserts space`;
   }

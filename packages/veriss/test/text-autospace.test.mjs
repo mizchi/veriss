@@ -176,3 +176,22 @@ test('text-autospace: the content-language pragma sets the document language whe
   for (const [attr, head] of [['', ''], ['', meta('ja')], ['', meta('zh') + meta('ja')], ['lang="ja"', meta('zh')], ['lang=""', meta('zh')]])
     assert.equal((await run(attr, head)).status, 'verified', `${attr} ${head}`);
 });
+
+test('text-autospace: in a fragment the document language is not known (it may be Chinese)', async () => {
+  const run = async (html, content) => {
+    const metrics = await loadTextMetrics({fonts: {NotoJP: {file: fixture}}});
+    return analyzeHTML(html, metrics.resolveOptions({name: 'F', css: `.w{display:grid;grid-template-columns:minmax(0,1fr)}*{margin:0;padding:0}.t{text-autospace:normal;white-space:nowrap;justify-self:start;font:16px/24px NotoJP}`, viewport: {min: 56, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], boxes: {'.t': {text: {font, content}, wrap: 'one-line'}}}));
+  };
+  const frag = await run('<div class="w"><p class="t">日本!</p></div>', '日本!');
+  assert.equal(frag.status, 'unknown');
+  assert.ok(reasons(frag).some(m => /text-autospace/.test(m)), reasons(frag).join('\n'));
+  // A lang inside the fragment decides it; text with no punctuation next to an ideograph is unaffected.
+  assert.equal((await run('<div class="w" lang="ja"><p class="t">日本!</p></div>', '日本!')).status, 'verified');
+  assert.equal((await run('<div class="w"><p class="t">日本。</p></div>', '日本。')).status, 'verified');
+});
+
+test('autospace: invisible characters next to a removed segment break are looked past', () => {
+  for (const text of ['日\n\u200Dｱ', '日\u200D\nｱ', '日\u2066\n\u2069ｱ', '日\u200D\n\u200Dｶﾞ'])
+    assert.match(autospaceIssue([text]) ?? '', /inserts|autospace/, JSON.stringify(text));
+  assert.equal(autospaceIssue(['日\n\u200Da']), null);
+});

@@ -892,7 +892,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   自身の `text-autospace` も見る(Firefox は段落が `no-autospace` でも生成内容の側の値で空ける)。`<html>` に `lang` がないとき、
   Chromium は `<meta http-equiv="content-language">` の言語(最後のもの)でも中国語のモードになる: その pragma を文書の言語とし
   (`html.mjs` の `pragmaLang`。リストや空白を含む値は `<dynamic>`)、`<html lang>` があれば(空でも)無視する。HTTP ヘッダーは
-  見えないので、言語のない文書は中国語でないと仮定する(`docs/safe-subset.md`)。Firefox は `white-space` が改行を畳むとき、
+  見えないので、言語のない文書は中国語でないと仮定する(`docs/safe-subset.md`)。`<html>` のない断片は、中に `lang` がなければ
+  言語が分からない(中国語でありうる)とみなす。Firefox は `white-space` が改行を畳むとき、
   全角・半角の文字(ハングルを除く)の間の改行を消すので(CSS Text 3 §4.1.3)、その 2 文字も Firefox の組で隣り合うとみなす。
   単体 `packages/veriss/test/text-autospace.test.mjs`、e2e `e2e/layout-text-autospace.spec.mjs`(BMP と面 1 の全文字と 4 文字の
   組で空いた組がすべて Unknown(BMP は lang `zh` でも)、中国語の lang、見えない文字、受けたランダムな文字列が全値で
