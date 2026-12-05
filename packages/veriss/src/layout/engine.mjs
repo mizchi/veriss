@@ -263,8 +263,13 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   let sawTransform = false;
   // Whether a layout took a text's intrinsic size that a browser may take less of (intrinsicLow): the caller then lays the
   // page out again at the least sizes (analyzeInput).
+  // (Whose contracts it took, by selector, so that the caller can also lower each one alone: a size shared out between items, a grid's
+  // free space, moves one item by another's intrinsic size.)
   let intrinsicDepends = false;
-  const intrinsicRead = contract => { if (contract?.intrinsicLow) intrinsicDepends = true; };
+  const intrinsicTaken = new Set();
+  const intrinsicRead = box => { if (box?.contract?.intrinsicLow) { intrinsicDepends = true; if (box.contractSelector) intrinsicTaken.add(box.contractSelector.replace(/ text \d+$/, '')); } };
+  // A re-layout of this tree (a state, a frame, a scroll offset, a slide) that took one makes this layout depend on it too.
+  const relayoutTree = (...args) => { const report = analyzeBoxTree(...args); if (report.$intrinsicDepends) { intrinsicDepends = true; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); } return report; };
   const layoutWarnings = [], generatedTexts = [], textFonts = new Map(), transitionSizes = [], trustedImageAttributes = new Set();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
   const deferredAligns = new Map();
@@ -2339,7 +2344,18 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (cut && !layoutWarnings.some(w => w.code === 'W_LAYOUT_TRUNCATED' && w.path === box.path)) { const p = sample(cut); layoutWarnings.push({ code: 'W_LAYOUT_TRUNCATED', severity: 'warning', box: box.label, path: box.path,
           message: `${box.label} is cut with an ellipsis: its text needs ${number(q(String(contract.minInlineSize)))}px but the box offers ${number(evaluate(contentInline, p))}px at viewport ${number(p.x)}px (keep the full text available, e.g. in its accessible name or the page it links to)`, ...ranges(cut) }); }
       }
-      if (contract.minInlineSize !== undefined && !visuallyHiddenStyle(style)) obligation(contentInline, scalar(contract.minInlineSize), box, region, 'E_LAYOUT_CONTENT', 'inline', (contract.overflow ?? 'fit') === 'fit' && !ellipsis, content('inline', 'minInlineSize'), domain);
+      // Where a browser's min-content may be less than minInlineSize (intrinsicLow), the text surely overflows only a box
+      // narrower than the least; between the two it is Unknown.
+      const leastInline = contract.intrinsicLow?.minInlineSize;
+      if (contract.minInlineSize !== undefined && !visuallyHiddenStyle(style)) {
+        const enforced = (contract.overflow ?? 'fit') === 'fit' && !ellipsis;
+        if (leastInline !== undefined && leastInline < contract.minInlineSize && enforced) {
+          const unsure = clip(region, diff(scalar(contract.minInlineSize), contentInline), true);
+          if (unsure && !clip(unsure, diff(scalar(leastInline), contentInline), true)) diagnostics.push({ code: 'U_LAYOUT_INTRINSIC', severity: 'unknown', box: box.label, path: box.path, source: box.source, axis: 'inline',
+            message: `${box.label} is narrower than its text's min-content width as the model bounds it (${number(q(String(contract.minInlineSize)))}px) but not narrower than the least a browser may take (${number(q(String(leastInline)))}px): whether the text overflows is not known`, ...ranges(unsure) });
+        }
+        obligation(contentInline, scalar(leastInline !== undefined && enforced ? leastInline : contract.minInlineSize), box, region, 'E_LAYOUT_CONTENT', 'inline', enforced, content('inline', 'minInlineSize'), domain);
+      }
       if (block) {
         // The document root may be taller than the viewport when the viewport scrolls (html overflow-y not hidden/clip):
         // that is an ordinary long page. With overflow-y visible and a classic scrollbar profile the scrollbar would
@@ -3257,7 +3273,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           }
           if (widths[c]) ranges[c].fixed = widths[c];
           const sized = sizedChild(cell);
-          if (sized === null) intrinsicRead(cell.contract);
+          if (sized === null) intrinsicRead(cell);
           const lo = add(sized ?? q(String(cell.contract?.minInlineSize ?? 0)), cellEdges), hi = add(sized ?? q(String(cell.contract?.maxInlineSize ?? 0)), cellEdges);
           if (cmp(lo, ranges[c].min) > 0) ranges[c].min = lo;
           if (cmp(hi, ranges[c].max) > 0) ranges[c].max = hi;
@@ -3418,7 +3434,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // A measured text contract carries its max-content width as textMetrics.width (or, unwrapped, its one width).
         // (The measured width is rounded up to six decimals, the precision of layout numbers.)
         const up = v => v === undefined ? undefined : Math.ceil(Number(v) * 1e6 - 1e-9) / 1e6;
-        intrinsicRead(target.contract);
+        intrinsicRead(target);
         const value = up(!max ? target.contract?.minInlineSize : target.contract?.maxInlineSize ?? target.contract?.textMetrics?.width ?? (['nowrap', 'one-line'].includes(target.contract?.wrap) && target.contract?.font ? target.contract.minInlineSize : undefined));
         if (value === undefined) unknown(`has text without a ${max ? 'max' : 'min'}-content width (${target.label}; give it a ${key} contract)`);
         return add(q(String(value)), edges(st));
@@ -4933,7 +4949,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     if (String(st['inline-size']) !== 'auto' || !item.box.text || (item.box.children ?? []).length || c?.minInlineSize === undefined || c?.maxInlineSize === undefined) return null;
                     const maxW = String(st['max-inline-size']) === 'none' ? null : pxOf(st['max-inline-size']);
                     if (maxW === null && String(st['max-inline-size']) !== 'none') return null;
-                    intrinsicRead(c);
+                    intrinsicRead(item.box);
                     let lo = add(q(String(c.minInlineSize)), edgesInline);
                     let hi = add(q(String(c.maxInlineSize)), edgesInline);
                     // max-width caps the fit-content width, its min-content end too (measured: a 260px max-width bubble
@@ -5203,7 +5219,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   if (overhang.deferred.length) {
     const paths = new Set(overhang.deferred.map(entry => entry.path)), codes = new Set(['E_LAYOUT_ABSOLUTE_START', 'E_LAYOUT_ABSOLUTE_END', 'E_LAYOUT_ABSOLUTE_CLIPPED']);
     let zero = null;
-    if (pristine && !preferences.includes('scroll-zero')) try { zero = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined, accessibility: undefined }, scrollbarProfile, budget, inlineSheets, [], [...preferences, 'scroll-zero']); } catch { zero = null; }
+    if (pristine && !preferences.includes('scroll-zero')) try { zero = relayoutTree(structuredClone(pristine), { ...options, integrity: undefined, accessibility: undefined }, scrollbarProfile, budget, inlineSheets, [], [...preferences, 'scroll-zero']); } catch { zero = null; }
     const undecided = !zero || zero.diagnostics.some(d => d.code === 'U_LAYOUT_ABSOLUTE_OVERHANG' || (d.severity === 'unknown' && paths.has(d.path)));
     if (undecided) for (const path of paths) {
       const entry = overhang.deferred.find(e => e.path === path);
@@ -5259,7 +5275,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // A finding that holds in the default and a variant is reported once, with `alsoUnder`.
     const same = (a, b) => a.code === b.code && a.path === b.path && a.message === b.message && JSON.stringify([a.range, a.heightRange, a.regionConstraints, a.state]) === JSON.stringify([b.range, b.heightRange, b.regionConstraints, b.state]);
     if (pristine) for (const variant of variants.filter(v => v.when)) {
-      const painted = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], variant.preferences);
+      const painted = relayoutTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], variant.preferences);
       for (const d of painted.diagnostics.filter(d => contrastCodes.has(d.code))) {
         const base = diagnostics.find(l => !l.preference && same(l, d));
         if (base) base.alsoUnder = [...(base.alsoUnder ?? []), variant.label];
@@ -5272,7 +5288,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const scrolledCovers = diagnostics.filter(d => d.code === 'U_A11Y_SCROLLED_COVER');
     const alignedScroller = geometry.some(row => row.overflow === 'scroll' && row.alignsContent && !row.box.documentRoot);
     if (pristine && (scrolledCovers.length || alignedScroller)) {
-      const zero = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], ['scroll-zero']);
+      const zero = relayoutTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], ['scroll-zero']);
       // Content before a scroll container's start edge (any scroll offset: it never scrolls there).
       for (const d of zero.diagnostics.filter(d => d.code === 'E_A11Y_SCROLL_START_UNREACHABLE'))
         if (!diagnostics.some(x => x.code === d.code && x.path === d.path && x.edge === d.edge && JSON.stringify([x.range, x.heightRange]) === JSON.stringify([d.range, d.heightRange]))) diagnostics.push(d);
@@ -5308,7 +5324,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const unplacedFrame = geometry.some(row => !row.origin && row.box.tag === 'iframe' && !row.box.pseudo && row.paint?.pointerEvents !== 'none' && hiddenRows.some(h => row.path.startsWith(`${h.path}/`)));
     if (pristine && hiddenRows.length && (unplacedLayer || unplacedFrame ||diagnostics.some(d => ['E_A11Y_INVISIBLE_BLOCKER', 'E_A11Y_CLICK_TRAP', 'U_A11Y_CLICK_TRAP'].includes(d.code)))) {
       let zero = null;
-      try { zero = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], ['scroll-zero']); } catch { zero = null; }
+      try { zero = relayoutTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], ['scroll-zero']); } catch { zero = null; }
       // (Unknown accessibility findings there are fine; a layout that is not decided at offset 0 is not used.)
       if (zero && !zero.diagnostics.some(d => d.severity === 'unknown' && !d.rule)) {
         // Every hit-testing finding comes from offset 0: of the controls the first pass judged (replaced), and of those it
@@ -5327,7 +5343,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const all = []; (function walk(box, chain) { all.push({ box, chain }); for (const child of box.children ?? []) walk(child, [...chain, box]); })(root, []);
       const reached = ({ box, chain }) => layoutRules.some(rule => rule.selectors.some(selector => (selector.state !== 'focus-within' && matches(selector, box, new Set(['focus', 'focus-visible', 'focus-within']))) || (selector.state === 'focus-within' && [...chain, box].some(a => matches(selector, a, new Set(['focus-within']))))));
       for (const entry of all.filter(entry => focusableBox(entry.box) && reached(entry))) {
-        const focused = analyzeBoxTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], [`focus-at:${entry.box.path}`]);
+        const focused = relayoutTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], [`focus-at:${entry.box.path}`]);
         for (let i = diagnostics.length - 1; i >= 0; i--) if (diagnostics[i].path === entry.box.path && geometricFocus.has(diagnostics[i].code)) diagnostics.splice(i, 1);
         if (hasUnknown(focused.diagnostics)) { diagnostics.push({ code: 'U_A11Y_FOCUS_LAYOUT', severity: 'unknown', message: `${entry.box.label}: its focused layout is not decided (${focused.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`, box: entry.box.label, path: entry.box.path, rule: 'focus-obscured' }); continue; }
         for (const d of focused.diagnostics.filter(d => d.path === entry.box.path && geometricFocus.has(d.code))) diagnostics.push({ ...d, message: `${d.message} (in its focused layout)`, focusedLayout: true });
@@ -5408,7 +5424,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // for the base layout and the keyframe layout in that case too.
   const blocksGeometry = d => d.severity === 'unknown' && d.code !== 'U_A11Y_FLASH';
   if (laidOut && pristine && sawTransform && !diagnostics.some(blocksGeometry)) {
-    const plain = analyzeBoxTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], [...preferences, 'untransformed']);
+    const plain = relayoutTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], [...preferences, 'untransformed']);
     // Rows correspond by path and condition polygon (its vertices; constraints may repeat redundant bounds).
     const key = row => JSON.stringify([row.path, row.range, row.heightRange, row.region?.vertices]);
     const byKey = new Map();
@@ -5427,7 +5443,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const r = v => { const [n, d = '1'] = String(v ?? '0').split('/'); return div(q(n), q(d)); };
     const at = (a, w, h) => add(add(r(a.constant), mul(r(a.coefficient), w)), mul(r(a.heightCoefficient), h));
     for (const target of targets.slice(0, 64)) {
-      const hover = analyzeBoxTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], [`hover-at:${target.path}`]);
+      const hover = relayoutTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], [`hover-at:${target.path}`]);
       // A dynamic value that wins only while hovered: the hovered layout depends on a value nobody declared.
       for (const d of hover.diagnostics.filter(d => d.code === 'E_LAYOUT_DYNAMIC_VALUE'))
         if (!diagnostics.some(x => x.code === d.code && x.path === d.path && (x.message === d.message || x.message === `${d.message} (in its hovered layout)`))) diagnostics.push({ ...d, message: `${d.message} (in its hovered layout)`, hoveredLayout: true });
@@ -5458,7 +5474,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const targets = []; (function walk(box) { if (activeRules.some(rule => rule.selectors.some(selector => matches(selector, box, new Set(['active', 'hover'])) || matches(selector, box, new Set(['active']))))) targets.push(box); for (const child of box.children ?? []) walk(child); })(root);
     const seen = new Set(diagnostics.map(d => `${d.code}|${d.path}|${d.message}`));
     for (const target of targets.slice(0, 64)) for (const press of [[`hover-at:${target.path}`, `active-at:${target.path}`], [`active-at:${target.path}`]]) {
-      const active = analyzeBoxTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], press);
+      const active = relayoutTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], press);
       const how = press.length === 2 ? 'with a pointer' : 'with a key';
       if (hasUnknown(active.diagnostics)) { diagnostics.push({ code: 'U_LAYOUT_ACTIVE', severity: 'unknown', box: target.label, path: target.path, pressed: target.label, message: `${target.label}: its pressed layout (:active, ${how}) is not decided (${active.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})` }); break; }
       for (const d of active.diagnostics.filter(d => d.severity === 'error')) {
@@ -5531,7 +5547,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         }
         // Offsets that move nothing (bottom under a set top, an unchanged value): the layout is the box's own.
         if (offsetsOnly) { states.push({ offset: frame.offset, sizes }); continue; }
-        const moved = analyzeBoxTree(structuredClone(pristine), { ...options, $animationFrame: { path: entry.box.path, css: frame.layout } }, scrollbarProfile, budget, inlineSheets, [], preferences);
+        const moved = relayoutTree(structuredClone(pristine), { ...options, $animationFrame: { path: entry.box.path, css: frame.layout } }, scrollbarProfile, budget, inlineSheets, [], preferences);
         // A dynamic value in a keyframe that wins there: the frame's layout depends on a value nobody declared.
         for (const d of moved.diagnostics.filter(d => d.code === 'E_LAYOUT_DYNAMIC_VALUE'))
           if (!diagnostics.some(x => x.code === d.code && x.path === d.path && (x.message === d.message || x.message === `${d.message} (at keyframe ${label})`))) diagnostics.push({ ...d, message: `${d.message} (at keyframe ${label})`, animationFrame: { animation: entry.name, offset: frame.offset } });
@@ -5808,7 +5824,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const list = slides.map(slide => find(copy, slide.path));
         if (marker.kind === 'hidden') list.forEach(slide => { if (slide.path === target.path) delete slide.hiddenAttr; else slide.hiddenAttr = true; });
         else list.forEach(slide => { slide.classes = slide.classes.filter(c => c !== marker.name); if (slide.path === target.path) slide.classes.push(marker.name); });
-        variants.push({ target, report: analyzeBoxTree(copy, { ...options, $slideVariant: true }, scrollbarProfile, budget, inlineSheets, [], preferences) });
+        variants.push({ target, report: relayoutTree(copy, { ...options, $slideVariant: true }, scrollbarProfile, budget, inlineSheets, [], preferences) });
       }
       const failed = variants.find(v => hasUnknown(v.report.diagnostics));
       if (failed) { fail(`its layout with ${failed.target.label} shown is not decided (${failed.report.diagnostics.find(d => d.severity === 'unknown')?.message ?? 'unknown'})`); continue; }
@@ -5869,5 +5885,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     ...(options.accessibility ? { accessibility: { rules: accessibilityRules.filter(accessibilityProfiles[options.accessibility.profile ?? 'all']), profile: options.accessibility.profile ?? 'all', contrast: options.accessibility.contrast ?? 'AA', targetLevel: options.accessibility.targetLevel ?? 'AA', targetSize: options.accessibility.targetSize ?? (options.accessibility.targetLevel === 'AAA' ? 44 : 24), warnings: accessibilityWarnings, exempted: accessibilityExempted, notes: accessibilityNotes } } : {}),
     ...(options.integrity ? { integrity: { rules: ['page-overflow-x', 'container-protrusion', 'text-collision', 'target-undersized', 'clipped-content', 'nested-scroll'], targetSize: options.integrity.targetSize ?? 24, protrusion: options.integrity.protrusion ?? 'all', warnings: integrityWarnings, exempted: integrityExempted } } : {}) };
   Object.defineProperty(report, '$intrinsicDepends', { value: intrinsicDepends });
+  Object.defineProperty(report, '$intrinsicTaken', { value: [...intrinsicTaken] });
+  // Each box's contract selector, for the caller's check of where a text's line count steps between those sizes.
+  Object.defineProperty(report, '$contractOf', { value: intrinsicDepends ? Object.fromEntries(boxes.filter(box => box.contractSelector).map(box => [box.path, box.contractSelector])) : {} });
   return report;
 }

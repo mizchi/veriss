@@ -229,6 +229,74 @@ test('a width taken from another text\'s intrinsic size gives Chromium\'s line c
   assert.equal(height(r), undefined);
   assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_INTRINSIC' && d.box === '.t' && /intrinsic size/.test(d.message)), JSON.stringify(unknowns(r)));
 });
+// Found in review: Roboto kerns T toward a space (about -0.3125px at 16px) and Chromium keeps that kerning in the piece's
+// min-content width (AT&T id: 38.171875px, AT id: 18.671875px, measured on macOS and Linux with text-align start). The
+// kerning toward a hanging space counts only for some alignments, so such a piece's width is a range from its shaped width
+// with the kerning to the width without it.
+test('a piece that kerns toward the space after it takes a min-content range that holds Chromium\'s', () => {
+  const contract = text => metrics.resolveBoxes({'.t': {text: {font: roboto, content: text, lang: 'en'}, wrap: 'normal'}})['.t'];
+  for (const [text, chromium] of [['AT&T id', 38.171875], ['AT id', 18.671875]]) {
+    const c = contract(text);
+    assert.ok(c.intrinsicLow.minInlineSize <= chromium && chromium <= c.minInlineSize, `${text}: ${c.intrinsicLow.minInlineSize} ${c.minInlineSize}`);
+  }
+  // The grid min-content column of AT&T id: To by takes two lines in Chromium; never one.
+  const r = boxes('.g{display:grid;grid-template-columns:min-content}', '<div class="g"><p class="a">AT&amp;T id</p><p class="t">To by</p></div>', {'.a': 'AT&T id', '.t': 'To by'});
+  assert.ok(height(r) === '48' || (height(r) === undefined && r.status === 'unknown'), `${r.status} ${height(r)}`);
+  // A box 18.75px wide holds AT id's widest piece in Chromium: no violation.
+  const fits = boxes('.a{width:18.75px}', '<p class="a">AT id</p>', {'.a': 'AT id'});
+  assert.ok(!fits.diagnostics.some(d => d.code === 'E_LAYOUT_CONTENT'), JSON.stringify(fits.diagnostics.map(d => d.code)));
+});
+// Found in review: the least intrinsic sizes must reach every output of the layout, not only the rows' block sizes.
+test('a layout that takes a ranged intrinsic size is Unknown wherever the least gives another result', () => {
+  // A :hover re-layout to min-content (id Hello's widest piece is a later one, up to a unit narrower in Chromium): .z moves
+  // down in Chromium (72px to 96px); never verified as staying.
+  const hover = boxes('.g{width:36.8125px}.g:hover{width:min-content}', '<div class="g"><p class="a">id Hello</p><p class="t">id AV</p></div><p class="z">z</p>', {'.a': 'id Hello', '.t': 'id AV', '.z': 'z'});
+  assert.notEqual(hover.status, 'verified', JSON.stringify(hover.diagnostics.map(d => d.code)));
+  // Inline bounds below a min-content column: .u in Chromium at 122px; no bound placed from the most alone.
+  const r = analyzeHTML('<html lang="en"><body><div class="g"><p class="a">id Hello</p><p class="t">id AV</p><p class="s">Go <a class="u" href="#x">ok</a></p></div></body></html>', metrics.resolveOptions({
+    name: 'P', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+    css: '*{margin:0;padding:0;box-sizing:border-box}body{font-family:Roboto;font-weight:400;font-size:16px;line-height:24px}.g{display:grid;grid-template-columns:min-content}',
+    boxes: {'.a': {text: {font: roboto, content: 'id Hello', lang: 'en'}, wrap: 'normal'}, '.t': {text: {font: roboto, content: 'id AV', lang: 'en'}, wrap: 'normal'}, '.s': {text: {font: roboto, content: 'Go ok', lang: 'en', inline: {'.u': 'ok'}}, wrap: 'normal'}}}));
+  for (const b of (r.inlineBounds ?? []).filter(b => b.box === '.u' && b.outer)) assert.equal(b.outer.blockStart.constant, '122');
+  // The column's own width: Chromium's may be a unit less than the most, so it is not decided at the most.
+  const a = r.sizes.find(s => s.box === '.a' && s.rect);
+  assert.equal(a, undefined, JSON.stringify(a?.rect));
+});
+// Found in review: two auto columns share the free space equally, so each one's width moves by the other's min-content;
+// lowering both alike left office red id's column at 43.875px, Chromium's is 43.859375px (16.3px, 91.28125px wide).
+test('a share of free space between ranged texts is Unknown when some of them at their least move it', () => {
+  const font = {...roboto, size: 16.3};
+  const r = analyzeHTML('<html lang="en"><body><div class="g"><p class="a">office red id</p><p class="b">layout Ta AV</p></div></body></html>', metrics.resolveOptions({
+    name: 'P', viewport: {min: 500, max: 500, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+    css: '*{margin:0;padding:0;box-sizing:border-box}body{font-family:Roboto;font-weight:400;font-size:16.3px;line-height:24px}.g{display:grid;grid-template-columns:auto auto;width:91.28125px}',
+    boxes: {'.a': {text: {font, content: 'office red id', lang: 'en'}, wrap: 'normal'}, '.b': {text: {font, content: 'layout Ta AV', lang: 'en'}, wrap: 'normal'}}}));
+  for (const box of ['.a', '.b']) assert.equal(r.sizes.find(s => s.box === box && s.rect), undefined, box);
+  assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_INTRINSIC' && d.box === '.a'));
+});
+// Contracts by hand (min-content 30px, a range down to 27px or 20px, one line from a given width) in auto columns, which
+// share the free space equally: a column's width moves up with its own min-content and down with the others'.
+const ranged = (step, low) => ({wrap: 'normal', minInlineSize: 30, maxInlineSize: 200, ...(low ? {intrinsicLow: {minInlineSize: low, maxInlineSize: 200}} : {}), intrinsicBlockSize: [{atLeastInlineSize: 0, blockSize: 48}, {atLeastInlineSize: step, blockSize: 24}]});
+const columns = (n, boxes) => analyzeHTML(`<html lang="en"><body><div class="g">${['a', 'b', 'c'].slice(0, n).map(k => `<p class="${k}">${k}</p>`).join('')}</div><p class="z">z</p></body></html>`, {
+  name: 'P', viewport: {min: 500, max: 500, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+  css: `*{margin:0;padding:0;box-sizing:border-box}body{font-size:16px;line-height:24px}.g{display:grid;grid-template-columns:${'auto '.repeat(n)};width:150px}`,
+  boxes: {...boxes, '.z': {wrap: 'normal', minInlineSize: 1, maxInlineSize: 1, intrinsicBlockSize: 24}}});
+test('a pair of texts at their least, the third at its most, is laid out too', () => {
+  // .a is 50px wide at every corner tested one text at a time (48, 51, 51, 50 at all least), 52px with .b and .c at
+  // their least alone: one line from 51.5px, so the row and .z move up 24px there.
+  const r = columns(3, {'.a': ranged(51.5, 27), '.b': ranged(10, 27), '.c': ranged(10, 27)});
+  assert.notEqual(r.status, 'verified');
+  assert.equal(r.sizes.find(s => s.box === '.z' && s.rect), undefined);
+  const at = columns(3, {'.a': ranged(51.5), '.b': {...ranged(10), minInlineSize: 27}, '.c': {...ranged(10), minInlineSize: 27}});
+  assert.equal(at.sizes.find(s => s.box === '.z').rect.blockStart.constant, '24');
+});
+test('a box below two that step in opposite directions inside a range is Unknown though it is the same at both ends', () => {
+  // .b's min-content anywhere from 20px to 30px: .z at 48px at both ends, 24px at 25px (both columns on one line).
+  const at = b => columns(2, {'.a': ranged(77), '.b': {...ranged(72), minInlineSize: b}}).sizes.find(s => s.box === '.z').rect.blockStart.constant;
+  assert.deepEqual([at(30), at(25), at(20)], ['48', '24', '48']);
+  const r = columns(2, {'.a': ranged(77), '.b': ranged(72, 20)});
+  assert.equal(r.sizes.find(s => s.box === '.z' && s.rect), undefined);
+  assert.notEqual(r.status, 'verified');
+});
 test('the intrinsic sizes are exact where the fit rule is, else a range down to where the text surely does not fit', () => {
   const contract = (text, font = roboto) => metrics.resolveBoxes({'.t': {text: {font, content: text, lang: 'en'}, wrap: 'normal'}})['.t'];
   // Chromium (macOS and Linux): office 39.640625px both, office red id min 39.640625 max 83.28125, Hello world min

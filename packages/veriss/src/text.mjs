@@ -903,7 +903,15 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
       const whole = shapedUp(trimEnd(0, n));
       intrinsic.max = exactFont.dyadic ? [Math.min(...whole), Math.max(...whole)] : [Math.min(...whole), chars.includes(' ') ? intrinsic.max[1] : Math.min(intrinsic.max[1], Math.max(...whole) + 1 / UNIT)];
       if (exactFont.dyadic && overflowWrap === 'normal') {
-        const each = pieces.map(([a, b]) => { const up = shapedUp(trimEnd(a, b)); return [Math.min(...up) - (a ? 1 / UNIT : 0), Math.max(...up)]; });
+        // (A piece's last glyph keeps its kerning toward the character after it, a hanging space too, in Chromium's
+        // min-content with text-align start: AT&T id at 16px, 38.171875px, T kerned -0.3125px toward the space. Toward
+        // a hanging space it counts only for some alignments, so the piece lies between the two.)
+        const each = pieces.map(([a, b]) => {
+          let last = b; while (last > a && chars[last - 1] === ' ') last--;
+          const text = chars.slice(a, last).join('');
+          const widths = languages.flatMap(language => { const s = shapeLine(font, text, language), k = pairKerning(language, last); return [roundUp(s + Math.min(0, k)), roundUp(s + Math.max(0, k))]; });
+          return [Math.min(...widths) - (a ? 1 / UNIT : 0), Math.max(...widths)];
+        });
         intrinsic.min = [Math.max(0, ...each.map(e => e[0])), Math.max(0, ...each.map(e => e[1]))];
       }
       intrinsic.max = [Math.max(intrinsic.max[0], intrinsic.min[0]), Math.max(intrinsic.max[1], intrinsic.min[1])];

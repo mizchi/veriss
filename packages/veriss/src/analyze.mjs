@@ -5,8 +5,8 @@ import {validateOptions} from './layout/input.mjs';
 // A text contract's intrinsic sizes (minInlineSize, maxInlineSize) are the most a browser may take; where it may take
 // less (intrinsicLow: a width the exact fit rule does not decide), a layout that took them (a grid track, a flex item, a
 // shrink-to-fit or fit-content box, an automatic table column) is laid out again at the least, and every box whose
-// block position or size differs between the two is Unknown: a line count steps inside the range (found in review:
-// office's min-content column, red id in it). Inline positions differ by the range itself and are not compared.
+// geometry or findings differ between the two is Unknown: a width or a line count steps inside the range (found in
+// review: office's min-content column, red id in it).
 // (At the least, a text at its own least max-content width or wider takes one line, as at the most.)
 const lowered=contract=>{
   if(!contract || typeof contract!=='object') return contract;
@@ -15,20 +15,116 @@ const lowered=contract=>{
   const oneLine=Array.isArray(profile) && max!==undefined ? {intrinsicBlockSize:upTo(profile,profile.at(-1)),...(rest.textMetrics?.kind==='lines' ? {textMetrics:{...rest.textMetrics,profile:upTo(rest.textMetrics.profile,rest.textMetrics.profile.at(-1))}} : {})} : null;
   return {...rest,...(intrinsicLow ? intrinsicLow : {}),...(oneLine ?? {}),...(rest.edgeContract ? {edgeContract:lowered(rest.edgeContract)} : {}),...(rest.textRuns ? {textRuns:rest.textRuns.map(lowered)} : {})};
 };
+// Marks every path whose geometry or findings differ between a report and its re-analysis at least sizes (low: null when
+// that failed, and then everything the report decides).
+function compared(report,low,mark,widths,keys) {
+  for(const row of low?.sizes ?? []) if(row.rect && row.contentInlineSize) { if(!widths.has(row.path)) widths.set(row.path,[]); widths.get(row.path).push({range:JSON.stringify(row.range),width:row.contentInlineSize,keys}); }
+  const group=(rows,key)=>{ const m=new Map(); for(const row of rows ?? []) { const k=key(row); m.set(k,[...(m.get(k) ?? []),row]); } return m; };
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  // Every box's rect (position and size on both axes), per viewport range.
+  const rectOf=rows=>rows.map(row=>JSON.stringify([row.range,row.heightRange ?? null,row.rect ?? null])).sort();
+  const lowSizes=group(low?.sizes,row=>row.path);
+  const blockOf=rows=>rows.map(row=>JSON.stringify([row.range,row.heightRange ?? null,row.rect?.blockStart ?? null,row.rect?.blockSize ?? null])).sort();
+  for(const [path,rows] of group(report.sizes,row=>row.path)) if(rows.some(row=>row.rect) && (!low || !same(rectOf(rows),rectOf(lowSizes.get(path) ?? []))))
+    mark(path,rows[0].box,!low || !same(blockOf(rows),blockOf(lowSizes.get(path) ?? [])) ? 'its box (block)' : 'its box',rows.find(row=>row.rect));
+  // Inline bounds (inline boxes inside text).
+  const boundOf=rows=>rows.map(row=>JSON.stringify(row)).sort();
+  const lowBounds=group(low?.inlineBounds,row=>row.path);
+  for(const [path,rows] of group(report.inlineBounds,row=>row.path)) if(!low || !same(boundOf(rows),boundOf(lowBounds.get(path) ?? []))) mark(path,rows[0].box,'its inline bounds');
+  // Findings, warnings and notes (layout, integrity, accessibility): any that only one of the two has.
+  const keyOf=d=>JSON.stringify([d.code,d.path ?? d.box ?? null,d.severity ?? null,d.axis ?? null]);
+  const lists=r=>({diagnostics:r?.diagnostics ?? [],layoutWarnings:r?.layoutWarnings ?? [],integrity:r?.integrity?.warnings ?? [],accessibility:[...(r?.accessibility?.warnings ?? []),...(r?.accessibility?.notes ?? [])]});
+  const ours=lists(report),theirs=lists(low);
+  for(const kind of Object.keys(ours)) {
+    const mine=new Set(ours[kind].map(keyOf)),other=new Set(theirs[kind].map(keyOf));
+    for(const d of ours[kind]) if(d.severity!=='unknown' && (!low || !other.has(keyOf(d)))) mark(d.path ?? d.box ?? 'document',d.box ?? null,`a finding (${d.code})`);
+    if(low) for(const d of theirs[kind]) if(!mine.has(keyOf(d))) mark(d.path ?? d.box ?? 'document',d.box ?? null,`a finding (${d.code})`);
+  }
+  for(const key of ['transitionSizes','pageScroll']) if(!low || !same(report[key] ?? null,low[key] ?? null)) if(report[key] || low?.[key]) mark('document',null,key);
+}
 function intrinsicChecked(root,options,profile,budget,inputDiagnostics) {
   const report=analyzeBoxTree(structuredClone(root),options,profile,budget,[],inputDiagnostics);
   if(!report.$intrinsicDepends) return report;
-  let low=null;
-  try { low=analyzeBoxTree(structuredClone(root),{...options,integrity:undefined,accessibility:undefined,boxes:Object.fromEntries(Object.entries(options.boxes ?? {}).map(([k,c])=>[k,lowered(c)]))},profile,{remaining:Math.max(0,budget.remaining)},[],[],['intrinsic-low']); } catch { low=null; }
-  const blockOf=rows=>rows.map(row=>JSON.stringify([row.range,row.heightRange ?? null,row.rect ? [row.rect.blockStart,row.rect.blockSize] : null])).sort().join('|');
-  const byPath=rows=>{ const m=new Map(); for(const row of rows ?? []) m.set(row.path,[...(m.get(row.path) ?? []),row]); return m; };
-  const lowRows=byPath(low?.sizes);
-  const changed=new Set([...byPath(report.sizes)].filter(([path,rows])=>rows.some(row=>row.rect) && (!low || blockOf(rows)!==blockOf(lowRows.get(path) ?? []))).map(([path])=>path));
-  if(!changed.size) return report;
-  for(const row of report.sizes) if(changed.has(row.path) && row.rect) {
-    delete row.rect;
-    report.diagnostics.push({code:'U_LAYOUT_INTRINSIC',severity:'unknown',box:row.box,path:row.path,message:`${row.box} is laid out at a width taken from a text's intrinsic size that a browser may take less of (intrinsicLow), and its block position or size differs at the least (a line count steps inside that range)`,range:row.range,...(row.heightRange ? {heightRange:row.heightRange,region:row.region} : {})});
+  // The same analysis at the least sizes, its own re-layouts (states, frames, slides) included, at every corner of the
+  // ranges: each set of the texts it took at their least, the others at their most. A share of free space (auto grid
+  // tracks, table columns, flex items) moves one item by the others' sizes in either direction, so the least of all can
+  // leave a width where it was (found in review: two auto columns, 43.875px at both ends, 43.859375px in Chromium), and
+  // one item's widest or narrowest is where some texts are at their least and the others at their most. Past CORNERS
+  // texts every rect is Unknown instead (2^n analyses).
+  const CORNERS=4;
+  const taken=[...new Set(report.$intrinsicTaken ?? [])].filter(key=>Object.hasOwn(options.boxes ?? {},key));
+  const lowerOnly=keys=>Object.fromEntries(Object.entries(options.boxes ?? {}).map(([k,c])=>[k,!keys || keys.includes(k) ? lowered(c) : c]));
+  const corners=taken.length>1 && taken.length<=CORNERS ? Array.from({length:2**taken.length-1},(_,i)=>taken.filter((_,k)=>(i+1)&(1<<k))) : [null];
+  const unsure=new Map(); // path -> {box, what, row}
+  const mark=(path,box,what,row)=>{ if(!unsure.has(path)) unsure.set(path,{box,what:new Set(),row}); unsure.get(path).what.add(what); };
+  if(taken.length>CORNERS) for(const row of report.sizes) if(row.rect) mark(row.path,row.box,`its box (more than ${CORNERS} texts' ranges, not laid out at every corner)`,row);
+  const widths=new Map(); // path -> its content width at each corner
+  for(const keys of corners) {
+    let low=null;
+    try { low=analyzeBoxTree(structuredClone(root),{...options,boxes:lowerOnly(keys)},profile,{remaining:Math.max(0,budget.remaining)},[],inputDiagnostics); } catch { low=null; }
+    compared(report,low,mark,widths,keys);
   }
+  // Between the corners: each box's width and its own text's line count are monotone in each text's size (a track, a
+  // share, a clamp: up with some, down with others), so they are the same inside the ranges when they are the same at
+  // every corner. A size or place made of several boxes is not: a row as tall as its tallest item (each item stretched
+  // to it), a box below two that step in opposite directions, a column after two that move in opposite directions can
+  // step inside and come back at the corners. So a box whose block place or size differs, or whose width differs across
+  // a width where its text's line count steps, makes every box not wholly above it Unknown (its ancestors too); one whose
+  // width differs otherwise, every box beside it (overlapping it in the block axis) but its ancestors, whose widths come
+  // from their own containers or grow with every intrinsic size.
+  const value=t=>(([n,d='1'])=>Number(n)/Number(d))(String(t).split('/'));
+  const num=e=>e && String(e.coefficient)==='0' ? value(e.constant) : null;
+  const extent=row=>{ const start=num(row.rect.blockStart),size=num(row.rect.blockSize); return start===null || size===null ? null : [start,start+size]; };
+  // A contract's line-count steps: those before one line (both ends), and where it takes one line (each end's own).
+  const profiles=contract=>[contract,contract?.edgeContract].flatMap(c=>[Array.isArray(c?.intrinsicBlockSize) ? c.intrinsicBlockSize : null,c?.textMetrics?.profile ?? null].filter(Boolean)).map(list=>list.map(entry=>entry.atLeastInlineSize));
+  // Whether a step of the box's line count lies between its content widths at the corners, at some viewport width of
+  // each of its ranges (a width c + k·vw at each corner). The step to one line is the text's own max-content width,
+  // which moves with it: a box at least that wide at every corner (its own end's) is on one line inside too.
+  const stepsInside=path=>{
+    const selector=report.$contractOf?.[path];
+    if(!selector) return false;
+    const [key,run]=selector.split(/ text (?=\d+$)/), contract=run===undefined ? options.boxes?.[key] : options.boxes?.[key]?.textRuns?.[Number(run)];
+    if(contract===undefined) return true;
+    const high=profiles(contract),low=profiles(lowered(contract));
+    if(!high.length) return false;
+    const inner=[...high,...low].flatMap(list=>list.slice(1,-1)),oneHigh=Math.max(...high.map(list=>list.at(-1))),oneLow=Math.max(...low.map(list=>list.at(-1)));
+    const corners=widths.get(path) ?? [];
+    return report.sizes.filter(row=>row.path===path && row.rect && row.contentInlineSize).some(row=>{
+      const range=JSON.stringify(row.range), same=corners.filter(c=>c.range===range);
+      const all=[{width:row.contentInlineSize,keys:[]},...(same.length ? same : corners)].map(e=>({c:value(e.width.constant),k:value(e.width.coefficient),one:!e.keys || e.keys.includes(key) ? oneLow : oneHigh}));
+      const [vmin,vmax]=[row.range?.min ?? 0,row.range?.max ?? 0];
+      if(all.some(e=>!Number.isFinite(e.c) || !Number.isFinite(e.k))) return true;
+      const oneLine=all.every(e=>Math.min(e.c+e.k*vmin,e.c+e.k*vmax)>=e.one);
+      const at=oneLine ? inner : [...inner,oneHigh,oneLow];
+      const k=all[0].k, a=Math.min(...all.map(e=>e.c)), b=Math.max(...all.map(e=>e.c));
+      if(all.some(e=>e.k!==k)) { const ends=all.flatMap(e=>[e.c+e.k*vmin,e.c+e.k*vmax]); return at.some(t=>t>Math.min(...ends) && t<=Math.max(...ends)); }
+      // a + k·v < t <= b + k·v for some v in [vmin, vmax]
+      return at.some(t=>k===0 ? t>a && t<=b : (([lo,hi])=>lo<=vmax && hi>=vmin)(k>0 ? [(t-b)/k,(t-a)/k] : [(t-a)/k,(t-b)/k]));
+    });
+  };
+  const varying=report.sizes.filter(row=>row.rect && unsure.has(row.path));
+  for(const row of varying) {
+    const span=extent(row),block=unsure.get(row.path).what.has('its box (block)') || stepsInside(row.path);
+    for(const other of report.sizes) if(other.rect && !unsure.has(other.path) && (block || !row.path.startsWith(other.path+'/'))) {
+      const o=extent(other);
+      const dependent=!span || !o || (block ? o[1]>span[0] : o[1]>span[0] && o[0]<span[1]);
+      if(dependent) mark(other.path,other.box,`its place beside or below ${row.box}, which differs (a sum or a maximum of sizes can step between the corners)`,other);
+    }
+  }
+  if(!unsure.size) return report;
+  const differs=(d)=>unsure.has(d.path ?? d.box ?? 'document');
+  // Whatever differs is not decided: rects and bounds dropped, findings and warnings replaced by an Unknown.
+  for(const row of report.sizes) if(unsure.has(row.path)) delete row.rect;
+  if(report.inlineBounds) report.inlineBounds=report.inlineBounds.filter(row=>!unsure.has(row.path));
+  report.diagnostics=report.diagnostics.filter(d=>d.severity==='unknown' || !differs(d));
+  if(report.layoutWarnings) report.layoutWarnings=report.layoutWarnings.filter(d=>!differs(d));
+  if(report.integrity?.warnings) report.integrity.warnings=report.integrity.warnings.filter(d=>!differs(d));
+  if(report.accessibility?.warnings) report.accessibility.warnings=report.accessibility.warnings.filter(d=>!differs(d));
+  if(report.accessibility?.notes) report.accessibility.notes=report.accessibility.notes.filter(d=>!differs(d));
+  if(unsure.has('document')) { delete report.transitionSizes; delete report.pageScroll; }
+  for(const [path,{box,what,row}] of unsure) report.diagnostics.push({code:'U_LAYOUT_INTRINSIC',severity:'unknown',...(box ? {box} : {}),...(path!=='document' ? {path} : {}),
+    message:`${box ?? 'The page'} is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and ${[...what].join(', ')} differ${what.size>1 ? '' : 's'} at the least (a line count or a width steps inside that range)`,
+    ...(row ? {range:row.range,...(row.heightRange ? {heightRange:row.heightRange,region:row.region} : {})} : {})});
   report.status=reportStatus(report.diagnostics); report.ok=report.status==='verified';
   return report;
 }
