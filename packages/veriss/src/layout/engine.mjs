@@ -3986,7 +3986,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           const m = fs.match(/^(\d+(?:\.\d{1,20})?)(%|em|rem)$/);
           const size = ['medium', 'ua-default', 'initial', 'unset', 'revert'].includes(fs) ? base : m ? mul(base, m[2] === '%' ? div(q(m[1]), q('100')) : q(m[1])) : null;
           if (size) { rootFontSize = size; unitContext.rootFontSize = size; setRootFontSize(size); }
+          else { rootFontSize = null; unitContext.rootFontSize = null; setRootFontSize(null); }
         }
+        // A root font size this region does not resolve (vw, larger, calc(), …): rem is unknown here, never the size
+        // another region of the root resolved to.
+        else if (box.tag === 'html' && !parents.length) { rootFontSize = null; unitContext.rootFontSize = null; setRootFontSize(null); }
         // A fixed table is laid out as its equivalent grid (rows and sections as contents, cells as blocks).
         if (box.tag === 'table' && style.display === 'table') style = tableAsGrid(box, style, state.region, parents, emit, available);
         if (!['grid', 'flex'].includes(style.display) && style.display !== 'none') { const generatedText = generatedElsewhere(box, state.region, [...parents, { box, style }], style); if (generatedText) box.generated = generatedText; }

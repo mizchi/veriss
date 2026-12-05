@@ -49,3 +49,15 @@ test('without the defaultFontSize assumption, a query in rem stays Unknown', () 
   // A px root font-size is enough for the container query.
   assert.equal(run(`.doc{container:doc / inline-size}@container doc (max-width: 34rem)${two}`, 'html{font-size:16px}', {}).status, 'verified');
 });
+
+// Found in review (#148): a root font size resolved in one region of the viewport range (10px from 700px) was kept in
+// the regions where it does not resolve (2vw, larger below 700px).
+test('a root font size that resolves only in part of the range leaves rem Unknown in the rest', () => {
+  const cq = `.doc{container:doc / inline-size}@container doc (max-width: 40rem)${two}`;
+  assert.equal(run(cq, 'html{font-size:2vw}@media (min-width:700px){html{font-size:10px}}').status, 'unknown');
+  assert.equal(run(cq, 'html{font-size:larger}@media (min-width:700px){html{font-size:10px}}').status, 'unknown');
+  // A rem length too.
+  assert.equal(run('.a{width:5rem}', 'html{font-size:2vw}@media (min-width:700px){html{font-size:10px}}').status, 'unknown');
+  // Resolved in every region: decided.
+  assert.equal(run(cq, 'html{font-size:12px}@media (min-width:700px){html{font-size:10px}}').status, 'verified');
+});
