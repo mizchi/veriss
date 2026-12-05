@@ -46,7 +46,10 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
   content: `width: 100%; aspect-ratio: 16/9` inside an inline-block, a float, an auto grid column or a
   shrink-to-fit flex item is cyclic (0×0 before the file loads in Chromium, Firefox and WebKit) and is reported.
   It resolves in a flex item with a definite `flex-basis` (any `flex-grow`), a cell of a `table-layout: fixed`
-  table of definite width, and a box whose height follows a definite width and an `aspect-ratio`.
+  table of definite width, and a box whose height follows a definite width and an `aspect-ratio` (not with
+  `flex-basis: content`). A content-keyword `min-`/`max-` size on the image itself (`max-width: max-content`) leaves
+  that axis undeclared. Known conservative errors: a percentage height in a `flex: 1` item of a definite-height column
+  flex container, and a fixed-layout table inside an inline-block.
 - **Dimension attributes are read by HTML's rules.** `width`/`height` attributes are parsed as dimension values:
   `400px`, `400.5` and `40%` are valid (a percentage one is laid out as a CSS percentage); `auto`, `""` or `x` are
   invalid and give no size hint and no ratio (`"dynamic"` too). They used to count as declared, and a percentage one

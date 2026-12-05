@@ -201,6 +201,9 @@ test('a percentage width counts only where its containing block\'s width does no
   for (const css of ['.c{flex:0 0 200px}', '.c{flex-basis:200px}', '.c{flex:0 1 30%}', '.c{flex-basis:50%}', '.c{flex:0 0 40%}'])
     assert.equal(flagged(`<div class="f"><div class="c"><img src="/a.jpg" alt=""></div>${text}</div>`, '.m{display:block}.f{display:flex}' + css + pct), false, css);
   assert.equal(flagged(`<table class="tb"><tr><td><img src="/a.jpg" alt=""></td><td>long text cell content here</td></tr></table>`, '.m{display:block}.tb{width:100%;table-layout:fixed}' + pct), false, 'table-layout: fixed');
+  // Measured shifting: flex-basis: content (the content's width, as flex: auto).
+  for (const css of ['.c{flex-basis:content}', '.c{flex:1 1 content}'])
+    assert.equal(flagged(`<div class="f"><div class="c"><img src="/a.jpg" alt=""></div>${text}</div>`, '.m{display:block}.f{display:flex}' + css + pct), true, css);
   // Measured shifting: flex: auto beside text (its basis is its content), an auto-layout table, a button.
   assert.equal(flagged(`<div class="f"><div class="c"><img src="/a.jpg" alt=""></div>${text.replace('class="t"', 'class="c"')}</div>`, '.m{display:block}.f{display:flex}.c{flex:auto}' + pct), true, 'flex: auto');
   assert.equal(flagged(`<table class="tb"><tr><td><img src="/a.jpg" alt=""></td><td>text</td></tr></table>`, '.m{display:block}.tb{width:100%}' + pct), true, 'table-layout: auto');
@@ -264,6 +267,23 @@ test('a binding is marked by the adapters with data-veriss-dynamic; the literal 
   const s = run('<img src="/a.jpg" alt="" data-veriss-dynamic="style">');
   assert.equal(undeclared(s).length, 0);
   assert.ok(s.diagnostics.some(d => d.declaration));
+});
+
+test('a content-keyword min or max size on the image is its natural size (0 before the file loads): that axis is not declared', () => {
+  // Measured shifting in Chromium, Firefox and WebKit.
+  for (const css of ['img{width:100%;aspect-ratio:2/1;max-width:max-content}', 'img{width:100%;aspect-ratio:2/1;max-width:fit-content}', 'img{width:600px;aspect-ratio:2/1;max-width:min-content}', 'img{width:100%;aspect-ratio:2/1;min-width:max-content}', 'img{height:300px;aspect-ratio:2/1;max-height:max-content}'])
+    assert.equal(flagged('<div><img src="/a.jpg" alt=""></div>', '.m{display:block}' + css), true, css);
+  assert.equal(flagged('<div><img src="/a.jpg" alt="" width="1200" height="600"></div>', '.m{display:block}img{width:100%;height:auto;max-width:max-content}'), true);
+  // A definite cap is fine.
+  assert.equal(flagged('<div><img src="/a.jpg" alt=""></div>', '.m{display:block}img{width:100%;aspect-ratio:2/1;max-width:600px}'), false);
+});
+
+test('a bare data-veriss-dynamic marks width, height and style as bound', () => {
+  for (const marker of ['data-veriss-dynamic', 'data-veriss-dynamic=""']) {
+    const r = run(`<img src="/a.jpg" alt="" ${marker}>`);
+    assert.equal(undeclared(r).length, 0, marker);
+    assert.ok(r.diagnostics.some(d => d.declaration), marker);
+  }
 });
 
 test('also declared: equal min- and max-heights', () => {

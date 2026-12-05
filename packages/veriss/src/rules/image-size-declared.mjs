@@ -21,7 +21,9 @@
 // A value bound at run time (a dynamic attribute, a dynamic CSS value, a dynamic style on the element) may or may not
 // declare the size: an image that is declared only with it is neither a pass nor an error (dynamic: true, Unknown).
 
-const notDefinite = /^(?:auto|none|initial|inherit|unset|revert|revert-layer|ua|fit-content|min-content|max-content|stretch|-webkit-fill-available|-moz-available|-webkit-fit-content|-moz-fit-content|-webkit-min-content|-webkit-max-content|intrinsic|min-intrinsic)(?![-\w])/i;
+const notDefinite = /^(?:auto|content|none|initial|inherit|unset|revert|revert-layer|ua|fit-content|min-content|max-content|stretch|-webkit-fill-available|-moz-available|-webkit-fit-content|-moz-fit-content|-webkit-min-content|-webkit-max-content|intrinsic|min-intrinsic)(?![-\w])/i;
+
+const contentKeyword = /(?:min|max|fit)-content|intrinsic|available/i;
 
 /** A size value that is not auto, a content keyword or a wide keyword (a percentage is checked by percentBasis). */
 export const definiteSize = value => value !== undefined && value !== null && String(value).trim() !== '' && !notDefinite.test(String(value).trim());
@@ -152,6 +154,9 @@ export function undeclaredImageSize(style, attributes, { ancestors = [], dynamic
     const length = (value, axis) => definiteSize(value) && (!String(value).includes('%') || resolves(axis));
     const axisDeclared = (key, attribute, axis) => {
       if (dynamic(key)) return optimistic;
+      // A content-keyword min or max size (max-width: max-content, min-width: fit-content, …) is the image's natural
+      // size, 0 before its file loads: that axis follows the file (measured shifting in the three browsers).
+      if ([style[`min-${key}`], style[`max-${key}`]].some(v => contentKeyword.test(String(v ?? '')))) return false;
       const value = style[key];
       if (authored(key) || String(value ?? 'auto') !== 'auto') { if (length(value, axis)) return true; }
       else if (attribute === 'dynamic') { if (optimistic) return true; }

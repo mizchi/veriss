@@ -30,7 +30,9 @@ export function accessibilityFacts(tag, attributes) {
   // measured in Chromium, Firefox and WebKit), or 'dynamic' for a value bound at run time: undefined here, or named in
   // the reserved data-veriss-dynamic attribute, which the adapters write ("width height style": the attributes whose
   // value they rendered as a placeholder). A literal "dynamic" written in HTML is an invalid value like any other.
-  const bound = has('data-veriss-dynamic') ? String(value('data-veriss-dynamic') ?? 'width height style').trim().toLowerCase().split(/\s+/) : [];
+  // (A bare marker, or an empty one, binds all three.)
+  const marked = has('data-veriss-dynamic') ? String(value('data-veriss-dynamic') ?? '').trim().toLowerCase() : null;
+  const bound = marked === null ? [] : (marked || 'width height style').split(/\s+/);
   const dimension = name => {
     if (!has(name) && !bound.includes(name)) return undefined;
     const raw = value(name);
