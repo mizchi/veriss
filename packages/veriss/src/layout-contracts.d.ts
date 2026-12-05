@@ -54,6 +54,12 @@ export interface LayoutBoxContract {
    * Sizes boxes that shrink-wrap their content (automatic table columns, flex items with an auto basis or width).
    */
   maxInlineSize?: number;
+  /**
+   * The least min-content and max-content widths a browser may take, where they may be less than `minInlineSize` and
+   * `maxInlineSize` (`/text` sets it where the exact fit rule does not decide them). A layout that takes them is also
+   * laid out at these, and a box whose block position or size differs there is Unknown.
+   */
+  intrinsicLow?: { minInlineSize: number; maxInlineSize?: number };
   /** Width of a text field's placeholder measured with its font; wider than the field's content box is W_A11Y_PLACEHOLDER_CLIPPED. */
   placeholderInlineSize?: number;
   minBlockSize?: number;

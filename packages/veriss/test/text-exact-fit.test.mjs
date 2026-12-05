@@ -199,6 +199,50 @@ test('a min-content box whose lines change within the rounding of its width is U
   assert.equal(lineCount(profile, minContent), null);
 });
 
+// Found in review: a width taken from one text's intrinsic size lays out another text. The min-content column of office
+// (Roboto 16px) is 39.640625px in Chromium, where red id takes 2 lines; at the model's bound (39.65625px) it fits on one.
+// The intrinsic sizes follow the fit rule: exact where it is exact (the first piece's and the whole text's widths rounded
+// up to a layout unit; a later piece a unit less in Chromium), else a range from the width below which the text surely
+// does not fit; a layout that depends on a range is checked at both ends, and boxes whose block sizes differ are Unknown.
+const boxes = (css, html, texts, font = roboto) => analyzeHTML('<html lang="en"><body>' + html + '</body></html>', metrics.resolveOptions({
+  name: 'P', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+  css: `*{margin:0;padding:0;box-sizing:border-box}body{font-family:Roboto;font-weight:400;font-size:${font.size}px;line-height:24px}` + css,
+  boxes: Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, {text: {font, content: v, lang: 'en'}, wrap: 'normal'}]))}));
+// [name, css, html, texts, .t's height in Chromium (macOS and Linux)]
+const intrinsicCases = [
+  ['grid min-content column', '.g{display:grid;grid-template-columns:min-content}', '<div class="g"><p class="a">office</p><p class="t">red id</p></div>', {'.a': 'office', '.t': 'red id'}, 48],
+  ['flex row of two items at min-content', '.f{display:flex;width:0}', '<div class="f"><div class="g"><p class="a">office</p><p class="t">red id</p></div><div class="g"><p class="b">x</p></div></div>', {'.a': 'office', '.t': 'red id', '.b': 'x'}, 48],
+  ['grid max-content column beside 1fr', '.g{display:grid;grid-template-columns:max-content 1fr;width:122.90625px}', '<div class="g"><p class="a">office office</p><p class="t">red id</p></div>', {'.a': 'office office', '.t': 'red id'}, 24],
+  ['absolute box in a max-content box', '.g{position:relative;width:max-content}.t{position:absolute;left:0;right:0;top:0}', '<div class="g"><p class="a">office office</p><p class="t">office red id</p></div>', {'.a': 'office office', '.t': 'office red id'}, 48],
+  ['fit-content box at min-content', 'body{width:0}.g{width:fit-content}', '<div class="g"><p class="a">office</p><p class="t">red id</p></div>', {'.a': 'office', '.t': 'red id'}, 48],
+  ['table auto layout', '.g{border-spacing:0;width:100px}', '<table class="g"><tbody><tr><td class="a">office</td><td class="z">office office</td></tr><tr><td class="t">red id</td><td></td></tr></tbody></table>', {'.a': 'office', '.t': 'red id', '.z': 'office office'}, 48],
+];
+test('a width taken from another text\'s intrinsic size gives Chromium\'s line count', () => {
+  for (const [name, css, html, texts, expected] of intrinsicCases) {
+    const r = boxes(css, html, texts);
+    assert.equal(height(r), String(expected), `${name}: ${r.status} ${JSON.stringify(unknowns(r))}`);
+  }
+  // At a size the rule does not decide (16.3px) the range is wide: Type Type's max-content may be 72.859375px to
+  // 73.078125px, office lazy takes one line at the most and two at the least. Laid out at both, the box is Unknown.
+  const [, css, html] = intrinsicCases[3];
+  const r = boxes(css, html.replace('office office', 'Type Type').replace('office red id', 'office lazy'), {'.a': 'Type Type', '.t': 'office lazy'}, {...roboto, size: 16.3});
+  assert.equal(height(r), undefined);
+  assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_INTRINSIC' && d.box === '.t' && /intrinsic size/.test(d.message)), JSON.stringify(unknowns(r)));
+});
+test('the intrinsic sizes are exact where the fit rule is, else a range down to where the text surely does not fit', () => {
+  const contract = (text, font = roboto) => metrics.resolveBoxes({'.t': {text: {font, content: text, lang: 'en'}, wrap: 'normal'}})['.t'];
+  // Chromium (macOS and Linux): office 39.640625px both, office red id min 39.640625 max 83.28125, Hello world min
+  // 39.484375 (world a unit less in the paragraph at 11px) max 80.265625.
+  assert.deepEqual([contract('office').minInlineSize, contract('office').maxInlineSize, contract('office').intrinsicLow], [39.640625, 39.640625, undefined]);
+  assert.deepEqual([contract('office red id').minInlineSize, contract('office red id').maxInlineSize], [39.640625, 83.28125]);
+  const hello = contract('Hello world');
+  assert.equal(hello.maxInlineSize, 80.265625);
+  assert.equal(hello.minInlineSize - hello.intrinsicLow.minInlineSize, 1 / 64);
+  // At a size the rule does not decide the range is wider.
+  const odd = contract('office', {...roboto, size: 16.3});
+  assert.ok(odd.intrinsicLow.minInlineSize < odd.minInlineSize && odd.intrinsicLow.maxInlineSize < odd.maxInlineSize);
+});
+
 // Found in review: element edges (spans, React's text children) split the text into items that each round on their own,
 // a unit per character in the worst case measured (Linux: あい|うえ|おか|きく|けこ at 16px, 160px, fits from 160.140625px;
 // Roboto 16px n<span>n</span>n… 110px from 110.0625px). With edges a line fits only from its bound plus a unit per

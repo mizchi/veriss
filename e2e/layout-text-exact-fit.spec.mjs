@@ -75,3 +75,72 @@ test('the line count is Chromium\'s wherever the profile states one, near every 
   expect(compared).toBeGreaterThan(1000);
   expect(belowBound).toBeGreaterThan(0);
 });
+
+// A width taken from one text's intrinsic size lays out another text (found in review: office's min-content grid column,
+// 39.640625px in Chromium, where red id takes two lines; the model's 39.65625px gave one). Every box veriss decides has
+// Chromium's block position and size: grid min-content and max-content columns, a flex row of items at min-content, an
+// absolute box across a max-content box, a fit-content box at min-content and an automatic table, at whole and
+// fractional sizes, Roboto and Noto Sans JP.
+const value = text => { const [n, d = '1'] = String(text).split('/'); return Number(n) / Number(d); };
+const intrinsicLayouts = [
+  ['grid min-content column', () => '.g{display:grid;grid-template-columns:min-content}', '<div class="g"><p class="a">A</p><p class="t">T</p></div>'],
+  ['flex row of two items at min-content', () => '.f{display:flex;width:0}', '<div class="f"><div class="g"><p class="a">A</p><p class="t">T</p></div><div class="g"><p class="b">x</p></div></div>'],
+  ['grid max-content column beside 1fr', w => `.g{display:grid;grid-template-columns:max-content 1fr;width:${w}px}`, '<div class="g"><p class="a">A</p><p class="t">T</p></div>'],
+  ['absolute box across a max-content box', () => '.g{position:relative;width:max-content}.t{position:absolute;left:0;right:0;top:0}', '<div class="g"><p class="a">A</p><p class="t">T</p></div>'],
+  ['fit-content box at min-content', () => 'body{width:0}.g{width:fit-content}', '<div class="g"><p class="a">A</p><p class="t">T</p></div>'],
+  ['table auto layout', () => '.g{border-spacing:0;width:100px}', '<table class="g"><tbody><tr><td class="a">A</td><td class="z">office office</td></tr><tr><td class="t">T</td><td></td></tr></tbody></table>'],
+];
+const intrinsicTexts = [
+  {family: 'Roboto', lang: 'en', a: ['office', 'office office', 'Type Type', 'Hello world', 'wo Vo Type', 'layout'], t: ['red id', 'office lazy', 'office red id', 'go To', 'id red', 'a lazy id']},
+  {family: 'NotoJP', lang: 'ja', a: ['日本語のテキスト', 'パン日日', 'すてきなごて'], t: ['日日パン日日', 'くみ日すて', 'ハトアーて']},
+];
+
+test('boxes laid out at a width taken from a text\'s intrinsic size are Chromium\'s wherever veriss decides them', async ({page, browserName}) => {
+  test.skip(browserName !== 'chromium', 'wrapping text is modeled as Chromium lays it out');
+  test.setTimeout(600_000);
+  const {analyzeHTML} = await import('../packages/veriss/src/html.mjs');
+  const metrics = await loadTextMetrics({fonts});
+  for (const [route, family] of [['**/roboto.ttf', 'Roboto'], ['**/noto.ttf', 'NotoJP']]) await page.route(route, r => r.fulfill({body: readFileSync(fonts[family].file), contentType: 'font/ttf'}));
+  let decided = 0, unknown = 0;
+  const repro = [];
+  for (const size of [13, 16, 16.3, 22]) for (const {family, lang, a: as, t: ts} of intrinsicTexts) {
+    const font = {family, size, lineHeight: 24, weight: 400};
+    const contract = text => metrics.resolveBoxes({'.t': {text: {font, content: text, lang}, wrap: 'normal'}})['.t'];
+    const cases = [];
+    for (const a of as) for (const t of ts) for (const [name, css, html] of intrinsicLayouts) {
+      // Beside a 1fr column, the box is as wide as A's max-content plus the width where T's line count steps, and a unit less.
+      const steps = name.includes('1fr') ? contract(t).intrinsicBlockSize.slice(1).map(e => e.atLeastInlineSize).flatMap(s => [contract(a).maxInlineSize + s, contract(a).maxInlineSize + s - 1 / 64]) : [null];
+      for (const w of steps) cases.push({name, a, t, css: css(w), html: html.replace('>A<', `>${a}<`).replace('>T<', `>${t}<`)});
+    }
+    // (.z and .b, the other boxes' text, are Roboto at the case's size.)
+    const base = `*{margin:0;padding:0;box-sizing:border-box}body{font-family:${family};font-weight:400;font-size:${size}px;line-height:24px}.z,.b{font-family:Roboto}`;
+    for (const c of cases) {
+      const texts = Object.fromEntries([['.a', c.a], ['.t', c.t], ['.z', 'office office'], ['.b', 'x']].filter(([k]) => c.html.includes(`"${k.slice(1)}"`)));
+      const r = analyzeHTML(`<html lang="${lang}"><body>${c.html}</body></html>`, metrics.resolveOptions({name: 'P', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+        css: base + c.css, boxes: Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, {text: {font: k === '.z' || k === '.b' ? {...font, family: 'Roboto'} : font, content: v, lang}, wrap: 'normal'}]))}));
+      c.rows = Object.fromEntries(['.a', '.t', '.g'].map(k => [k, r.sizes.find(s => s.box === k && s.rect)?.rect ?? null]));
+    }
+    const frames = cases.map(c => `<iframe style="display:block;width:300px;height:200px;border:0" srcdoc="${`<!doctype html><html lang='${lang}'><head><meta charset='utf-8'><style>@font-face{font-family:Roboto;src:url(/roboto.ttf);font-display:block}@font-face{font-family:NotoJP;src:url(/noto.ttf);font-display:block}${base}${c.css}</style></head><body>${c.html}</body></html>`.replace(/"/g, '&quot;')}"></iframe>`).join('');
+    await page.route('http://intrinsic.test/', r => r.fulfill({contentType: 'text/html; charset=utf-8', body: `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">${frames}</body></html>`}));
+    await page.goto('http://intrinsic.test/');
+    await page.unroute('http://intrinsic.test/');
+    const measured = await page.evaluate(async () => Promise.all([...document.querySelectorAll('iframe')].map(async f => {
+      const d = f.contentDocument; await Promise.all([...d.fonts].map(face => face.load())); await d.fonts.ready;
+      return Object.fromEntries(['.a', '.t', '.g'].map(k => { const b = d.querySelector(k)?.getBoundingClientRect(); return [k, b ? [b.top, b.height] : null]; }));
+    })));
+    cases.forEach((c, i) => {
+      for (const k of ['.a', '.t', '.g']) {
+        const rect = c.rows[k];
+        if (!measured[i][k]) continue;
+        if (!rect) { unknown++; continue; }
+        expect([value(rect.blockStart.constant), value(rect.blockSize.constant)], `${size}px ${family} ${c.name}: ${k} of ${c.a} / ${c.t} (${c.css})`).toEqual(measured[i][k]);
+        decided++;
+      }
+      if (size === 16 && c.a === 'office' && c.t === 'red id') repro.push([c.name, c.rows['.t'] ? value(c.rows['.t'].blockSize.constant) : null, measured[i]['.t'][1]]);
+    });
+  }
+  console.log(`intrinsic layouts: ${decided} boxes decided (Chromium's), ${unknown} Unknown`);
+  expect(decided).toBeGreaterThan(1000);
+  // The review's repro and its variants are decided at 16px, with Chromium's two lines.
+  for (const [name, model, chromium] of repro) if (!name.includes('1fr')) expect([name, model], name).toEqual([name, chromium]);
+});

@@ -886,6 +886,28 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
       const kept = [...profile.filter(entry => entry.atLeastInlineSize < minLeast), {atLeastInlineSize: minLeast, lines: null}, {atLeastInlineSize: past, lines: after}, ...profile.filter(entry => entry.atLeastInlineSize > past)];
       profile.splice(0, profile.length, ...kept.filter((entry, i) => !i || entry.lines !== kept[i - 1].lines));
     }
+    // The intrinsic sizes as [least, most] a browser may take. Where the exact fit rule holds (and no bracket may be trimmed
+    // at a line end), Chromium's are its shaped widths rounded up to a layout unit: the whole text's (max-content), and each
+    // piece's (min-content) but a piece after the first, which may be a unit less in the paragraph (measured, macOS and
+    // Linux, Roboto 11-24px: office 39.640625px at 16px both; Type in wo Vo Type wo a unit under). In a font of 1000
+    // units per em, Linux sets the text up to a unit wider (Noto Sans JP), its words each rounded up (a line with spaces:
+    // the bound), and its pieces in the paragraph's context (min-content: the window from minLeast). Elsewhere a
+    // browser's is no less than the width below which the text surely does not fit on a line (fit.lower) and no more than
+    // the bound.
+    const roundUp = w => Math.ceil(clean(w * UNIT)) / UNIT;
+    const trimEnd = (a, b) => { while (b > a && chars[b - 1] === ' ') b--; return chars.slice(a, b).join(''); };
+    const exactIntrinsic = exactFont && !edges && !rightToLeft.test(collapsed) && !chars.some(c => closingBrackets.has(c)) && languages.every(language => sameInstance(language));
+    const shapedUp = text => languages.map(language => roundUp(shapeLine(font, text, language)));
+    const intrinsic = {min: [minLeast, minContent], max: [Math.max(minLeast, n ? leastFit(0, n) : 0), Math.max(width, minContent)]};
+    if (exactIntrinsic && n) {
+      const whole = shapedUp(trimEnd(0, n));
+      intrinsic.max = exactFont.dyadic ? [Math.min(...whole), Math.max(...whole)] : [Math.min(...whole), chars.includes(' ') ? intrinsic.max[1] : Math.min(intrinsic.max[1], Math.max(...whole) + 1 / UNIT)];
+      if (exactFont.dyadic && overflowWrap === 'normal') {
+        const each = pieces.map(([a, b]) => { const up = shapedUp(trimEnd(a, b)); return [Math.min(...up) - (a ? 1 / UNIT : 0), Math.max(...up)]; });
+        intrinsic.min = [Math.max(0, ...each.map(e => e[0])), Math.max(0, ...each.map(e => e[1]))];
+      }
+      intrinsic.max = [Math.max(intrinsic.max[0], intrinsic.min[0]), Math.max(intrinsic.max[1], intrinsic.min[1])];
+    }
     // Line layouts (break positions) per width interval: greedy breaks stay the same on [widest, w].
     // Only one variant (no language or bracket-trim ambiguity) without emergency breaks has a fixed layout.
     // One list per variant (language × bracket trim); with emergency breaks the layouts start at the widest character.
@@ -902,7 +924,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
       list.reverse(); list[0].atLeastInlineSize = 0;
       return list;
     });
-    return {text: collapsed, width, minContent, overflowWrap, profile, layouts, variantLanguages, floor, chars, kerning, fitted};
+    return {text: collapsed, width, minContent, overflowWrap, profile, layouts, variantLanguages, floor, chars, kerning, fitted, intrinsic};
   }
 
   /**
@@ -1143,8 +1165,11 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
           const lines = breakLines({font, text: wrapContent, overflowWrap, wordBreak, lang: text.lang, extra: extraAt, weightAt, edges});
           // The max-content width: the narrowest width at which the text takes one line (the profile's upper bound).
           const oneLine = lines.profile.find(entry => entry.lines === 1)?.atLeastInlineSize;
-          // (The bound of the whole line, not where the exact fit rule lets it fit: a sufficient width, as minContent.)
-          return {lines, contract: {...rest, minInlineSize: lines.minContent, ...(oneLine !== undefined ? {maxInlineSize: Math.max(oneLine, lines.width, lines.minContent)} : {}), intrinsicBlockSize: lines.profile.map(entry => ({atLeastInlineSize: entry.atLeastInlineSize, blockSize: entry.lines === null ? null : entry.lines * font.lineHeight})),
+          // minInlineSize and maxInlineSize: the most a browser may take (breakLines intrinsic), and where it may take less,
+          // intrinsicLow: the least (the engine checks a layout that depends on them at both).
+          const {min, max} = lines.intrinsic, most = oneLine !== undefined ? Math.max(oneLine, max[1], min[1]) : undefined;
+          const low = min[0] < min[1] || (most !== undefined && max[0] < most) ? {intrinsicLow: {minInlineSize: min[0], ...(most !== undefined ? {maxInlineSize: Math.min(max[0], most)} : {})}} : {};
+          return {lines, contract: {...rest, minInlineSize: min[1], ...(most !== undefined ? {maxInlineSize: most} : {}), ...low, intrinsicBlockSize: lines.profile.map(entry => ({atLeastInlineSize: entry.atLeastInlineSize, blockSize: entry.lines === null ? null : entry.lines * font.lineHeight})),
             font: fontContract, textMetrics: {kind: 'lines', text: lines.text, width: lines.width, minContent: lines.minContent, overflowWrap, ...(wordBreak !== 'normal' ? {wordBreak} : {}), profile: lines.profile, ...(text.lang !== undefined ? {lang: text.lang} : {}),
               ...(text.inline ? {inline: wrappedInlineBounds({font, text: wrapContent, lang: text.lang, inline: Object.fromEntries(Object.entries(text.inline).filter(([, v]) => v?.atomic === undefined).map(([k, v]) => [k, pieceOf(v)])), lines, extraAt, edges: wrapEdges, weights: wrapWeights, atomics: wrapAtomics}), ...(extraAt ? {inlineEdges: wrapEdges} : {}), ...(weightAt ? {inlineWeights: wrapWeights} : {}), ...(wrapAtomics.length ? {inlineAtomics: Object.fromEntries(wrapAtomics.map(a => [a.k, [a.w, a.h]]))} : {})} : {}), baseline: contractBaseline(font),
               // WCAG 1.4.12 text spacing: the same text with letter-spacing 0.12em and word-spacing 0.16em.

@@ -249,6 +249,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // The untransformed re-layout (CSS transforms removed): the layout boxes, which is what a layout shift compares.
   const untransformed = preferences.includes('untransformed');
   let sawTransform = false;
+  // Whether a layout took a text's intrinsic size that a browser may take less of (intrinsicLow): the caller then lays the
+  // page out again at the least sizes (analyzeInput).
+  let intrinsicDepends = false;
+  const intrinsicRead = contract => { if (contract?.intrinsicLow) intrinsicDepends = true; };
   const layoutWarnings = [], generatedTexts = [], textFonts = new Map(), transitionSizes = [], trustedImageAttributes = new Set();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
   const deferredAligns = new Map();
@@ -3223,6 +3227,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           }
           if (widths[c]) ranges[c].fixed = widths[c];
           const sized = sizedChild(cell);
+          if (sized === null) intrinsicRead(cell.contract);
           const lo = add(sized ?? q(String(cell.contract?.minInlineSize ?? 0)), cellEdges), hi = add(sized ?? q(String(cell.contract?.maxInlineSize ?? 0)), cellEdges);
           if (cmp(lo, ranges[c].min) > 0) ranges[c].min = lo;
           if (cmp(hi, ranges[c].max) > 0) ranges[c].max = hi;
@@ -3360,6 +3365,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // A measured text contract carries its max-content width as textMetrics.width (or, unwrapped, its one width).
         // (The measured width is rounded up to six decimals, the precision of layout numbers.)
         const up = v => v === undefined ? undefined : Math.ceil(Number(v) * 1e6 - 1e-9) / 1e6;
+        intrinsicRead(target.contract);
         const value = up(!max ? target.contract?.minInlineSize : target.contract?.maxInlineSize ?? target.contract?.textMetrics?.width ?? (['nowrap', 'one-line'].includes(target.contract?.wrap) && target.contract?.font ? target.contract.minInlineSize : undefined));
         if (value === undefined) unknown(`has text without a ${max ? 'max' : 'min'}-content width (${target.label}; give it a ${key} contract)`);
         return add(q(String(value)), edges(st));
@@ -4843,6 +4849,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     if (String(st['inline-size']) !== 'auto' || !item.box.text || (item.box.children ?? []).length || c?.minInlineSize === undefined || c?.maxInlineSize === undefined) return null;
                     const maxW = String(st['max-inline-size']) === 'none' ? null : pxOf(st['max-inline-size']);
                     if (maxW === null && String(st['max-inline-size']) !== 'none') return null;
+                    intrinsicRead(c);
                     let lo = add(q(String(c.minInlineSize)), edgesInline);
                     let hi = add(q(String(c.maxInlineSize)), edgesInline);
                     // max-width caps the fit-content width, its min-content end too (measured: a 260px max-width bubble
@@ -5739,7 +5746,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     }
   }
   const status = diagnostics.some(d => d.severity === 'unknown') ? 'unknown' : diagnostics.length ? 'violated' : 'verified';
-  return { version: 1, ok: status === 'verified', status, component,
+  const report = { version: 1, ok: status === 'verified', status, component,
     scope: { axis: block ? 'both' : 'inline', viewport: { ...projection(initial, 'x'), ...(block ? { height: options.viewport.height ? projection(initial, 'y') : null } : {}) }, hostInset: options.hostInset ?? 0, ...(block ? { hostBlockInset: options.hostBlockInset ?? 0 } : {}), closedCSS: true, browserRounding: false, blockSizing: block },
     assumptions: ['The supplied CSS is the complete author cascade and the selected root has no external query-container ancestors; host provides the declared containing sizes without unmodeled scrollbar gutters.',
       'Each minInlineSize/minBlockSize is a trusted sufficient content-size bound; intrinsicBlockSize is a trusted exact auto-height profile for the permitted content/fonts.',
@@ -5755,4 +5762,6 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     ...(scrollbars.length ? {scrollbars} : {}), ...(invalidSubstitutions.length ? {invalidSubstitutions} : {}), ...(layoutWarnings.length ? { layoutWarnings } : {}), ...(pageScroll ? { pageScroll } : {}), ...(transitionSizes.length ? { transitionSizes } : {}), ...(options.reportTextFonts ? { textFonts: [...textFonts].map(([path, facts]) => facts === 'varied' ? { path, varied: true } : { path, ...facts }) } : {}), ...((options.selectors || options.scope) && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant ? { selectors: (() => { const usage = options.selectors ? selectorUsage(rules, boxes, options.scope) : { rows: [], warnings: [] }; return options.scope ? { ...usage, warnings: [...usage.warnings, ...selectorScope(rules.filter(rule => !(options.reset ?? []).some((sheet, i) => rule.file === (sheet.file ?? `<reset:${i}>`))), boxes, options.scope).warnings] } : usage; })() } : {}), ...(generatedTexts.length ? { generatedText: generatedTexts } : {}),
     ...(options.accessibility ? { accessibility: { rules: accessibilityRules.filter(accessibilityProfiles[options.accessibility.profile ?? 'all']), profile: options.accessibility.profile ?? 'all', contrast: options.accessibility.contrast ?? 'AA', targetLevel: options.accessibility.targetLevel ?? 'AA', targetSize: options.accessibility.targetSize ?? (options.accessibility.targetLevel === 'AAA' ? 44 : 24), warnings: accessibilityWarnings, exempted: accessibilityExempted, notes: accessibilityNotes } } : {}),
     ...(options.integrity ? { integrity: { rules: ['page-overflow-x', 'container-protrusion', 'text-collision', 'target-undersized', 'clipped-content', 'nested-scroll'], targetSize: options.integrity.targetSize ?? 24, protrusion: options.integrity.protrusion ?? 'all', warnings: integrityWarnings, exempted: integrityExempted } } : {}) };
+  Object.defineProperty(report, '$intrinsicDepends', { value: intrinsicDepends });
+  return report;
 }
