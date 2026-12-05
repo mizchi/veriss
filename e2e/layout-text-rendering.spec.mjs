@@ -2,9 +2,10 @@
 // text metrics' shaping applies, are already on under auto (packages/veriss/test/text-rendering.test.mjs). Measured on
 // blocks of text in Roboto, Noto Sans JP, Arabic and Hebrew at whole and fractional sizes, with normal and explicit
 // line-height: the same width and height (to 1e-4px) in Chromium, Firefox and WebKit. optimizeSpeed is not (it turns
-// kerning and ligatures off in Chromium and WebKit) and stays Unknown. Japanese text set in a system CJK font (glyphs
-// the fixture font lacks, drawn by macOS's fallback) was 0.4–0.6px wider under optimizeLegibility in WebKit: the engine
-// keeps optimizeLegibility on text outside Latin, Arabic and Hebrew Unknown.
+// kerning and ligatures off in Chromium and WebKit) and stays Unknown. WebKit also applies a font's Apple Advanced
+// Typography tables (morx, kerx, trak) under optimizeLegibility, in every script (measured with macOS fonts: PingFang,
+// Hoefler Text, Apple Chancery, Skia were wider or narrower; the fixture fonts here have none): the engine decides
+// optimizeLegibility only with a font known to carry none.
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 

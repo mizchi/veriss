@@ -17,9 +17,6 @@ import { createCssMistakes } from '../rules/css-mistakes.mjs';
 import { createInertDeclarations } from '../rules/inert-declarations.mjs';
 import { restructuredDetail, structureWarnings } from '../rules/html-structure.mjs';
 // User-action and other dynamic pseudo-classes: removed from a selector to ask whether it could match in some state (F83).
-// The text text-rendering: optimizeLegibility was measured on (Latin, Arabic, Hebrew, with ASCII, Latin-1 and general
-// punctuation, combining marks).
-const measuredLegibility = /^[\p{Script=Latin}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Inherited}\u0000-\u00ff\u2000-\u206f]*$/u;
 const dynamicStates = /:(?:hover|focus-visible|focus-within|focus|active|target-within|target|checked|indeterminate|visited|link|any-link|open|closed|popover-open|modal|playing|paused|user-invalid|user-valid|invalid|valid|placeholder-shown|autofill|-webkit-autofill|enabled|disabled|read-only|read-write|required|optional|default|in-range|out-of-range|empty|state\([^)]*\))(?![\w-])/gi;
 import { selectorScope } from './selector-scope.mjs';
 import { viewportFont, zoomShortfall } from './zoom-font.mjs';
@@ -1184,12 +1181,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       && emit && !layoutWarnings.some(w => w.code === 'W_LAYOUT_ROOT_FONT_FIXED' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_ROOT_FONT_FIXED', severity: 'warning', box: box.label, path: box.path, fontSize: style['font-size'],
         message: `${box.label} sets font-size: ${style['font-size']}, an absolute length: it replaces the user's default font size, so text no longer grows with the browser's font size setting. Use a percentage or rem (for example 100%)`, ...ranges(region) });
-    // text-rendering: optimizeLegibility lays out Latin, Arabic and Hebrew text as auto does; WebKit widens CJK text
-    // under it (measured, e2e/layout-text-rendering.spec.mjs): any other text, or text not known, is Unknown.
-    if ((box.text || box.inline?.length) && !box.pseudo && style['text-rendering'] === 'optimizelegibility') {
-      const texts = [box.textContent, ...(box.inline ?? []).map(item => item.textContent)];
-      if (texts.some(t => t === undefined && box.text) || !texts.every(t => t === undefined || measuredLegibility.test(String(t))))
-        throw Object.assign(new Error(`${box.label}: text-rendering: optimizeLegibility on text outside Latin, Arabic and Hebrew (or not known) changes its width in WebKit, which is not modeled`), { code: 'U_LAYOUT_CSS' });
+    // text-rendering: optimizeLegibility lays text out as auto does, except that WebKit then applies a font's Apple
+    // Advanced Typography tables (morx, kerx, trak), which change widths in every script (measured,
+    // e2e/layout-text-rendering.spec.mjs). Text measured from a font is decided only where the font is known to carry
+    // none; a size the caller declared stands as declared.
+    if ((box.text || box.inline?.length) && style['text-rendering'] === 'optimizelegibility') {
+      const fonts = [box, ...(box.inline ?? [])].map(item => item.contract?.textMetrics?.font).filter(Boolean);
+      if (fonts.some(font => font.aat !== false))
+        throw Object.assign(new Error(`${box.label}: text-rendering: optimizeLegibility with a font that may carry Apple Advanced Typography tables (morx, kerx, trak), which WebKit applies under it and the text metrics do not`), { code: 'U_LAYOUT_CSS' });
     }
     // hyphens: auto hyphenates by the content language's dictionary (not modeled); with no language (no lang on the
     // element, an ancestor or the html element) browsers do not hyphenate, so it breaks like manual (measured).

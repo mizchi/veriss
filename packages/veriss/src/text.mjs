@@ -208,6 +208,25 @@ export function mvarTags(data) {
   return [];
 }
 
+// Whether a font file (an sfnt, or every face of a collection) carries Apple Advanced Typography layout tables: morx,
+// mort, kerx or trak. WebKit (Core Text) applies them under text-rendering: optimizeLegibility and not under auto, in
+// Latin text too (measured: PingFang, Hoefler Text, Apple Chancery, Skia); the shaping here does not read them.
+// Unreadable data counts as carrying them.
+const aatCache = new WeakMap();
+export function aatLayout(data) {
+  if (!(data instanceof Uint8Array)) return true;
+  if (aatCache.has(data)) return aatCache.get(data);
+  let found = true;
+  try {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const tag = at => String.fromCharCode(...data.subarray(at, at + 4));
+    const offsets = tag(0) === 'ttcf' ? Array.from({length: view.getUint32(8)}, (_, i) => view.getUint32(12 + 4 * i)) : [0];
+    found = offsets.some(offset => Array.from({length: view.getUint16(offset + 4)}, (_, i) => tag(offset + 12 + 16 * i)).some(t => ['morx', 'mort', 'kerx', 'trak'].includes(t)));
+  } catch { found = true; }
+  aatCache.set(data, found);
+  return found;
+}
+
 export function createTextMetrics({fonts, shaper, limits = {}}) {
   const maxCharacters = limits.characters ?? 128, maxLength = limits.maxLength ?? 1024;
   const loaded = new Map();
@@ -281,7 +300,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     shape(font, c, language) !== shape(font, c) || (i && shape(font, chars[i - 1] + c, language) !== shape(font, chars[i - 1] + c))))];
   const provenance = font => {
     const {entry, info} = lookup(font);
-    return {family: font.family, size: font.size, weight: font.weight ?? 400, unitsPerEm: info.unitsPerEm,
+    return {family: font.family, size: font.size, weight: font.weight ?? 400, unitsPerEm: info.unitsPerEm, ...(entry.data ? {aat: aatLayout(entry.data)} : {}),
       ...(entry.file ? {file: entry.file} : {}), ...(entry.sha256 ? {sha256: entry.sha256} : {}), shaper: 'mizchi/font@0.8.0 shape_text (kerning, ligatures)'};
   };
 
