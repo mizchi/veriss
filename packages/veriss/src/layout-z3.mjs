@@ -26,7 +26,7 @@ export function createLayoutModel(report) {
   const cases=obligations.map((o,i)=>`(and (= layout_case ${i}) ${o.domain} ${o.failure})`);
   const smt2=prelude+`(assert ${or(cases)})\n`;
   if(smt2.length>2_000_000) throw new RangeError('Z3 layout model size limit exceeded');
-  return {version:1,component:report.component,sourceObligations,complete:report.status!=='unknown',assumptions:[...report.assumptions],scope:report.scope,
+  return {version:1,component:report.component,sourceObligations,complete:!report.diagnostics.some(d=>d.severity==='unknown'),assumptions:[...report.assumptions],scope:report.scope,
     diagnostics:report.diagnostics.filter(d=>d.severity==='unknown'),obligations,smt2,domain:prelude};
 }
 

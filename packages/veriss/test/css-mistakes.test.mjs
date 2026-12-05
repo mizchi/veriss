@@ -1748,7 +1748,7 @@ test('F140: a percentage-sized img in a flex or grid container whose width comes
   // width auto). Chromium and Firefox agree; WebKit does not (the grid cases when the image arrives after the first
   // layout, as from the network; the flex cases always). A block container around the same img agrees everywhere.
   const html = '<div class="cb"><div class="p"><img class="i" src="a.png" alt="x"></div></div>';
-  const hit = css => { const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: `*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.cb{position:relative;width:300px;height:60px}.i{display:block}${css}`, viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}, images: {'a.png': {width: 202, height: 31}}}); return [r.status, codes(r, 'W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT')]; };
+  const hit = css => { const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: `*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.cb{position:relative;width:300px;height:60px}.i{display:block}${css}`, viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}, images: {'a.png': {width: 202, height: 31}}}); return [r.diagnostics.some(d => d.severity === 'unknown') ? 'unknown' : r.status, codes(r, 'W_LAYOUT_PERCENT_IMAGE_BROWSER_DEPENDENT')]; }; // (the layout's own verdict: an img with only a max-width is also E_LAYOUT_IMAGE_SIZE_UNDECLARED)
   const abs = 'position:absolute;top:0;left:0;';
   const fires = [
     // grid: a percentage on both axes (WebKit: 0×0, or the ratio-sized width when the height is definite)

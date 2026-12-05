@@ -104,7 +104,7 @@ src/broken/ProfileCard.vue:8  error    E_LAYOUT_IMAGE_UNRESERVED  .avatar has no
 ```
 
 480px の `width` は狭い viewport ではみ出します。`max-width: 480px` にすると縮みます。`width` だけの img は読み込むまで高さが 0 です。
-`width="128" height="128"` を付け、CSS で `height: auto` にします。`--images` を渡さないと、この img は `U_LAYOUT_IMAGE`(not checked)です。
+`width="128" height="128"` を付け、CSS で `height: auto` にします。`--images` を渡さないと、この img の配置は `U_LAYOUT_IMAGE`(not checked)で、かわりに大きさを宣言していないことが `E_LAYOUT_IMAGE_SIZE_UNDECLARED`(error)になります。
 
 `withDefaults(defineProps<{ name?: string }>(), { name: 'Ada Lovelace' })` の既定値は、それ自体が 1 つの状態です
 (`ASSUMPTION  props with a literal default (name) are checked with that default …`)。

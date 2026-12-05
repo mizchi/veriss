@@ -178,7 +178,7 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, e
     const unknown = report.diagnostics.filter(d => d.severity === 'unknown');
     profileResults.push({name: profile.name, status: report.status, unknown: unknown.map(d => ({code: d.code, message: d.message}))});
     // Unknown anywhere: positions are not decided, so nothing is proven to stay below the fold in this profile.
-    if (report.status === 'unknown') { for (const box of treeBoxes) mark(box, `${profile.name}: the layout is Unknown (${unknown[0]?.code ?? 'U_LAYOUT'})`); continue; }
+    if (unknown.length) { for (const box of treeBoxes) mark(box, `${profile.name}: the layout is Unknown (${unknown[0]?.code ?? 'U_LAYOUT'})`); continue; }
     const rows = new Map();
     for (const row of report.sizes ?? []) { if (!rows.has(row.path)) rows.set(row.path, []); rows.get(row.path).push(row); }
     const inBlockFlow = box => { const own = rows.get(box.path); return own?.length && own.every(r => blockLevel.has(String(r.display)) && startAligned.has(String(r.alignContent ?? 'normal')) && ['static', 'relative'].includes(String(r.position ?? 'static')) && [undefined, 'none'].includes(r.float)); };

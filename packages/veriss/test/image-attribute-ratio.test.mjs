@@ -12,7 +12,7 @@ const logo = {'/logo.png': {width: 120, height: 30}, '/square.png': {width: 60, 
 const page = inner => `<html lang="en"><body><div class="s"><div class="a">${inner}</div><div class="b"></div></div></body></html>`;
 const run = (css, inner, extra = {}) => analyzeHTML(page(inner), {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}.b{height:5px}${css}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, images: logo, ...extra});
 const size = (r, box, vw = 500) => { const s = r.sizes.find(s => s.box === box && s.rect && s.range.min <= vw && vw <= s.range.max); const v = a => Number(String(a.coefficient).split('/').reduce((p, c) => p / c)) * vw + Number(String(a.constant).split('/').reduce((p, c) => p / c)); return s && [v(s.rect.inlineSize), v(s.rect.blockSize)]; };
-const decided = r => assert.notEqual(r.status, 'unknown', JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message)));
+const decided = r => assert.ok(!r.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message)));
 const unknowns = r => r.diagnostics.filter(d => d.severity === 'unknown');
 const img = (attrs, src = '/unknown.png') => `<img src="${src}" alt="Logo"${attrs}>`;
 const attrs = ' width="120" height="30"';

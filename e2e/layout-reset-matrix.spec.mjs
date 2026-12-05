@@ -51,9 +51,9 @@ for (const [name, [body, css, boxes, everyUA, perUA = {}]] of Object.entries(com
       await page.setContent(`<!doctype html><html lang="en"><head><style>${reset.css}</style><style>${css}</style></head><body>${html}</body></html>`);
       await page.evaluate(() => Promise.all([...document.images].map(i => i.decode())));
       const expectedUnknown = unknownResets.includes(branch.reset);
-      record.push(`${branch.id}: ${branch.status}${branch.status === 'unknown' ? ` (${branch.unknowns[0]?.message.slice(0, 100)})` : ''}`);
-      expect(branch.status === 'unknown', `${branch.id} Unknown: ${JSON.stringify(branch.unknowns.map(u => u.message))}`).toBe(expectedUnknown);
-      if (branch.status === 'unknown') continue;
+      record.push(`${branch.id}: ${branch.status}${branch.unknowns.length > 0 ? ` (${branch.unknowns[0]?.message.slice(0, 100)})` : ''}`);
+      expect(branch.unknowns.length > 0, `${branch.id} Unknown: ${JSON.stringify(branch.unknowns.map(u => u.message))}`).toBe(expectedUnknown);
+      if (branch.unknowns.length > 0) continue;
       for (const sel of boxes) {
         const browser = await page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }, sel);
         const row = branch.report.sizes.find(r => (r.box === sel || r.box.startsWith(`${sel}@`) || r.box.startsWith(sel)) && r.rect);

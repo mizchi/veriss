@@ -73,7 +73,7 @@ test('static image reservation checks agree with Chromium layout shifts', async 
   for (const attrs of ['', 'width="2" height="1"', 'width="4" height="3"']) {
     const html = `<div class="page"><img class="i" src="/slow.png" alt="" ${attrs}><p class="t">below</p></div>`;
     const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 800, max: 800, height: {min: 600, max: 600}}, images, boxes: {'.t': {minInlineSize: 1, intrinsicBlockSize: 20}}});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
     const predicted = report.diagnostics.some(d => /^E_LAYOUT_IMAGE_/.test(d.code));
     const measured = await shifts(page, `<style>${css}</style>${html}`);
     expect(measured.score > 0, `${attrs || 'no attributes'}: static ${predicted}, Chromium ${measured.score}`).toBe(predicted);
@@ -92,7 +92,7 @@ test('an unreserved image in a box of fixed size: E_LAYOUT_IMAGE_UNRESERVED hold
     [img, 'main{display:grid;grid-template-columns:auto;justify-content:start}.v{width:auto;overflow:visible}']]) {
     const html = `<html lang="en"><body><main><div class="v">${inner}</div><div class="t"></div></main></body></html>`;
     const report = analyzeHTML(html, {name: 'P', css: base + css, viewport: {min: 880, max: 880, height: {min: 800, max: 800}}, images: {'/v/poster.png': {width: 640, height: 360}}});
-    expect(report.status === 'unknown', `${css}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${css}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const predicted = report.diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED');
     let release; const arrived = new Promise(r => release = r);
     await page.unrouteAll();
@@ -136,7 +136,7 @@ test('static :hover layout-shift findings agree with Chromium', async ({page}) =
     // A state before :not(): the rule applies on hover unless :not() excludes the box.
     ['taller unless excluded', '.card:hover:not([data-static]){height:120px}', 50], ['excluded by :not()', '.card:hover:not(.card){height:120px}', 50]]) {
     const report = analyzeHTML(html, {name: 'Page', viewport, css: base + rule, integrity: true});
-    expect(report.status === 'unknown', `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const predicted = report.diagnostics.some(d => d.code === 'E_LAYOUT_HOVER_SHIFT');
     const measured = await shifts(page, `<style>${base + rule}</style>${html}`, {act: async p => { await p.mouse.move(700, 590); await p.waitForTimeout(300); await p.mouse.move(400, y); }});
     expect(measured.score > 0, `${name}: static ${predicted}, Chromium ${measured.score}`).toBe(predicted);
@@ -207,7 +207,7 @@ test('static animation layout-shift findings agree with Chromium', async ({page}
     ['padding', '@keyframes m{to{padding-top:20px}}.a{animation:m .5s infinite}'],
   ]) {
     const report = analyzeHTML(html, {name: 'Page', viewport, css: base + rule});
-    expect(report.status === 'unknown', `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const predicted = report.diagnostics.some(d => d.code === 'E_LAYOUT_ANIMATION_SHIFT');
     const measured = await shifts(page, `<style>${base + rule}</style>${html}`);
     expect(measured.score > 0, `${name}: static ${predicted}, Chromium ${measured.score}`).toBe(predicted);
@@ -230,7 +230,7 @@ test('static carousel slide-switch findings agree with Chromium layout shifts', 
     ['class, stacked in one cell', classSlides, '.slide{grid-row:1;grid-column:1;visibility:hidden}.is-active{visibility:visible}', toggleClass],
   ]) {
     const report = analyzeHTML(html, {name: 'Page', viewport, css: base + css});
-    expect(report.status === 'unknown', `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const predicted = report.diagnostics.some(d => d.code === 'E_LAYOUT_CAROUSEL_SHIFT');
     const measured = await shifts(page, `<style>${base + css}</style>${html}`, {script});
     expect(measured.score > 0, `${name}: static ${predicted}, Chromium ${measured.score}`).toBe(predicted);
@@ -257,7 +257,7 @@ test('font swap warnings: text whose box follows the web font shifts in Chromium
     ['swap, px line-height, wrapping', face('swap') + base + '.t{line-height:48px;width:260px}', '<div class="page"><p class="t">Hello wide world</p><div class="b"></div></div>'],
   ]) {
     const report = analyzeHTML(html, {name: 'Page', viewport, css, boxes: {'.t': {minInlineSize: 300, intrinsicBlockSize: 48}}});
-    expect(report.status === 'unknown', `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const warned = (report.layoutWarnings ?? []).some(w => w.code === 'W_LAYOUT_FONT_SWAP');
     // The page must not wait for the font: route it after first paint by measuring without waiting for load.
     const measured = await shifts(page, `<style>${css}</style>${html}`, {wait: 2000});
@@ -294,15 +294,18 @@ test('video: width/height attributes and aspect-ratio reserve the box like Chrom
   for (const [name, attrs] of [['attributes', 'width="1600" height="900"'], ['css ratio', 'class="r"']]) {
     const html = `<div class="page"><video src="/none.mp4" ${attrs} muted></video><div class="b"></div></div>`;
     const report = analyzeHTML(html, {name: 'Page', css, viewport});
-    expect(report.status === 'unknown', `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     await page.setViewportSize({width: 800, height: 600});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body style="margin:0">${html}</body></html>`);
     const browser = await page.evaluate(() => document.querySelector('video').getBoundingClientRect().height);
     const row = report.sizes.find(r => r.path === 'Page/0' && r.rect);
     expect(Number(row.rect.blockSize.constant) + 800 * Number(eval(row.rect.blockSize.coefficient ?? '0')), name).toBeCloseTo(browser, 2);
   }
-  // Without a reservation the static analysis is Unknown (the natural size arrives with the metadata).
-  expect(analyzeHTML('<div class="page"><video src="/none.mp4" muted></video><div class="b"></div></div>', {name: 'Page', css, viewport}).status).toBe('unknown');
+  // Without a reservation the layout is Unknown (the natural size arrives with the metadata), and the missing
+  // declaration is E_LAYOUT_IMAGE_SIZE_UNDECLARED.
+  const unreserved = analyzeHTML('<div class="page"><video src="/none.mp4" muted></video><div class="b"></div></div>', {name: 'Page', css, viewport});
+  expect(unreserved.diagnostics.some(d => d.severity === 'unknown')).toBe(true);
+  expect(unreserved.diagnostics.map(d => d.code)).toContain('E_LAYOUT_IMAGE_SIZE_UNDECLARED');
 });
 
 test('sticky boxes without room in their parent never stick, as the static warning says', async ({page}) => {
@@ -559,7 +562,7 @@ test('position: fixed under a transformed ancestor scrolls with the page; the st
     const [[y0, before], [y1, after]] = [await top(0), await top(500)];
     expect(y1 - y0, 'the page scrolls').toBe(500);
     expect(contained, `${card || 'no transform'}: bar top ${before} → ${after} after scrolling 500px`).toBe(after !== before);
-    if (!contained) expect(report.status).not.toBe('unknown');
+    if (!contained) expect(report.diagnostics.some(d => d.severity === 'unknown')).toBe(false);
   }
 });
 
@@ -567,7 +570,7 @@ test('hyphens: auto without lang breaks exactly like manual in Chromium, where t
   const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
   const words = 'Internationalization accessibility considerations notwithstanding representatives';
   const report = analyzeHTML(`<html><body><main class="page"><p class="t">${words}</p></main></body></html>`, {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{${g}}.page{${g}}.t{line-height:20px;hyphens:auto}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, boxes: {'.t': {minInlineSize: 40, intrinsicBlockSize: 20}}});
-  expect(report.status).not.toBe('unknown');
+  expect(report.diagnostics.some(d => d.severity === 'unknown')).toBe(false);
   expect((report.layoutWarnings ?? []).some(w => w.code === 'W_LAYOUT_HYPHENS_NO_LANG')).toBe(true);
   for (const width of [90, 120, 160, 240]) {
     const heights = {};
@@ -883,7 +886,7 @@ test('position: sticky with no inset scrolls away in Chromium exactly where the 
     const css = `*{box-sizing:border-box;margin:0}html,body,.page{${g}}body{margin:0}.h{height:40px;background:#246;${h}}.c{height:2000px}`;
     const html = '<div class="page"><div class="h"></div><div class="c"></div></div>';
     const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, viewport: {min: 320, max: 800, height: {min: 400, max: 900}}, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], integrity: true});
-    expect(report.status).not.toBe('unknown');
+    expect(report.diagnostics.some(d => d.severity === 'unknown')).toBe(false);
     expect((report.layoutWarnings ?? []).some(w => w.code === 'W_LAYOUT_STICKY_NO_INSET'), h).toBe(warn);
     await page.setViewportSize({width: 400, height: 600});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1031,7 +1034,7 @@ test('inert resize: dragging the corner resizes a box only where its overflow is
     const html = '<div class="p"></div>';
     const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, viewport: {min: 320, max: 800, height: {min: 300, max: 300}}});
     expect((report.layoutWarnings ?? []).some(w => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.properties.includes('resize')), overflow).toBe(warn);
-    expect(report.status === 'unknown', overflow).toBe(!warn);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), overflow).toBe(!warn);
     await page.setViewportSize({width: 400, height: 300});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
     await page.mouse.move(97, 97); await page.mouse.down(); await page.mouse.move(150, 150, {steps: 5}); await page.mouse.up();
@@ -1080,7 +1083,7 @@ test('tables: a cell margin and a row padding change nothing in Chromium, and a 
   for (const [css, inertExpected] of [['td{margin:8px}', true], ['tr{padding:8px}', true], ['tbody{width:50px}', true], ['tr{width:50px}', true], ['tr{height:50px}', false]]) {
     const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: base + css, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}});
     expect((report.layoutWarnings ?? []).some(w => w.code === 'W_LAYOUT_DECLARATION_INERT'), css).toBe(inertExpected);
-    expect(report.status === 'unknown', css).toBe(!inertExpected);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), css).toBe(!inertExpected);
     expect((await shot(base + css))[0] === plain[0], `${css}: same layout in Chromium`).toBe(inertExpected);
   }
 });

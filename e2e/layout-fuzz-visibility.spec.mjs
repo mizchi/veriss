@@ -76,7 +76,7 @@ test(`fuzz: no invisible region — static item-fit verdicts agree with Chromium
     const c = generateCase(seed, options);
     tally.cases++;
     const report = analyzeHTML(c.html, {name: 'P', css: c.css, viewport: {min: 320, max: 1024, height: {min: 480, max: 900}}, devicePixelRatios: [1, 2], scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});
-    if (report.status === 'unknown') { tally.unknown++; continue; }
+    if (report.diagnostics.some(d => d.severity === 'unknown')) { tally.unknown++; continue; }
     // FUZZ_MUTATE=ignore-dpr drops the pixel-ratio split from the static verdict: the harness must then fail (a
     // check of the harness itself).
     const mutate = process.env.FUZZ_MUTATE === 'ignore-dpr';
@@ -115,7 +115,7 @@ test(`fuzz with flex rows and columns: a flex container overflows in Chromium ex
     if (!c.flexContainers.length) continue;
     tally.cases++;
     const report = analyzeHTML(c.html, {name: 'P', css: c.css, viewport: {min: 320, max: 1024, height: {min: 480, max: 900}}, devicePixelRatios: [1], scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});
-    if (report.status === 'unknown') { tally.unknown++; continue; }
+    if (report.diagnostics.some(d => d.severity === 'unknown')) { tally.unknown++; continue; }
     const childrenOf = id => [...c.body.matchAll(new RegExp(`<div class="${id}">((?:<div class="i\\d+"></div>)*)</div>`, 'g'))].flatMap(m => [...m[1].matchAll(/class="(i\d+)"/g)].map(x => x[1]));
     for (const [w, h] of viewports(c, seed)) {
       await page.setViewportSize({width: w, height: h});

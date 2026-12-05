@@ -19,7 +19,7 @@ test.beforeAll(async () => { metrics = await loadTextMetrics({fonts: {Roboto: {f
 
 async function compare(page, {html, css, boxes, widths, selector}) {
   const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'Case', css: reset + css, viewport: {min: 320, max: 1280, height: {min: 600, max: 900}}, accessibility: true, boxes: metrics.resolveBoxes(boxes)});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   const spaced = report.diagnostics.filter(d => d.code === 'E_A11Y_TEXT_SPACING' && d.axis === 'inline');
   const truncated = (report.layoutWarnings ?? []).filter(w => w.code === 'W_LAYOUT_TRUNCATED');
   const seen = new Set();

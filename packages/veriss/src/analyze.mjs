@@ -1,5 +1,5 @@
 import {normalizeTree} from './tree.mjs';
-import {analyzeBoxTree} from './layout/engine.mjs';
+import {analyzeBoxTree,reportStatus} from './layout/engine.mjs';
 import {validateOptions} from './layout/input.mjs';
 
 // Shared with the HTML adapter; not part of the package export surface.
@@ -36,13 +36,13 @@ export function analyzeInput(tree,options,adapterDiagnostics=[]) {
   if(reports.some(r=>r.pageScroll)) report.pageScroll={fits:reports.some(r=>r.pageScroll?.fits),overflows:reports.some(r=>r.pageScroll?.overflows),stable:reports.every(r=>r.pageScroll?.stable ?? true)};
   if(configuration.devicePixelRatios) report.scope={...report.scope,devicePixelRatios:ratios};
   if(!configuration.scrollbars) {
-    report.status=reports.some(r=>r.status==='unknown') ? 'unknown' : reports.some(r=>r.status==='violated') ? 'violated' : 'verified';
+    report.status=reportStatus(reports.flatMap(r=>r.diagnostics));
     report.ok=report.status==='verified';
     return report;
   }
   report.scope={...report.scope,scrollbarProfiles:configuration.scrollbars};
   report.assumptions=[...report.assumptions,'Native scrollbar geometry must match one of the declared exact platform profiles; auto visibility states are conservatively combined.'];
-  report.status=reports.some(r=>r.status==='unknown') ? 'unknown' : reports.some(r=>r.status==='violated') ? 'violated' : 'verified';
+  report.status=reportStatus(reports.flatMap(r=>r.diagnostics));
   report.ok=report.status==='verified';
   return report;
 }

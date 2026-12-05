@@ -37,7 +37,8 @@ test('Wide.svelte: the state the analysis calls violated overflows the page in C
     await page.setViewportSize({width: 320, height: 700});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${pageCSS}${css}</style></head><body>${html}</body></html>`);
     const overflows = await page.evaluate(() => { const bar = document.querySelector('.bar').getBoundingClientRect(), main = document.querySelector('.page').getBoundingClientRect(); return bar.right > main.right + 0.5; });
-    expect(overflows, JSON.stringify(state.choices)).toBe(state.report.status === 'violated');
+    // The bar's overflow, not the status (another error, such as an undeclared image size, also makes it violated).
+    expect(overflows, JSON.stringify(state.choices)).toBe(state.report.diagnostics.some(d => d.code === 'E_LAYOUT_ITEM_SIZE' && String(d.box).startsWith('.bar')));
   }
 });
 

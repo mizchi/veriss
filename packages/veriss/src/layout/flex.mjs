@@ -99,6 +99,10 @@ export function flexItem(style, { empty = false, axis = 'inline', contentSizes }
   // Size containment on the main axis (container-type: inline-size / size on a row's inline axis): the content
   // contributes nothing, so the content size and the automatic minimum are zero (CSS Containment §3.2).
   const contained = axis === 'inline' ? ['inline-size', 'size'].includes(style['container-type']) : style['container-type'] === 'size';
+  // (With contain-intrinsic-width / -height the contained content size on the main axis is that length, not zero:
+  // measured 30px for contain-intrinsic-height: 30px in a column in Chromium, Firefox and WebKit. Not modeled here.)
+  const intrinsic = String(style[axis === 'inline' ? 'contain-intrinsic-inline-size' : 'contain-intrinsic-block-size'] ?? 'none');
+  if (contained && intrinsic !== 'none') unknown(`a contained flex item with contain-intrinsic-${axis === 'inline' ? 'width' : 'height'}: ${intrinsic} is not modeled`);
   const automatic = style[n.min] === 'auto' && !empty && !scrollContainer && !contained;
   let base;
   if (zeroLength(basis)) base = q(0);

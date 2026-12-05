@@ -66,7 +66,7 @@ const harm = () => {
 for (const c of cases) test(`absolute overhang: ${c.name}`, async ({page}) => {
   const css = reset + c.css;
   const report = analyzeHTML(`<html lang="en"><body>${c.html}</body></html>`, {name: 'Page', css, viewport: {min: 1024, max: 1600, height: {min: 700, max: 1000}}, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], ...(c.boxes ? {boxes: c.boxes} : {})});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))).toBe(false);
   const flagged = report.diagnostics.filter(d => d.severity === 'error' && d.box === '.x' && /^E_LAYOUT_ABSOLUTE_/.test(d.code));
   const warned = (report.layoutWarnings ?? []).filter(w => w.code === 'W_LAYOUT_ABSOLUTE_SCROLL_GROWTH' && w.box === '.x');
   // Nothing else is reported for the box (the 430px popover was E_LAYOUT_ITEM_SIZE too).

@@ -25,8 +25,22 @@ export function accessibilityFacts(tag, attributes) {
   const essential = has('data-a11y-essential') ? (value('data-a11y-essential') === undefined ? 'dynamic' : value('data-a11y-essential').trim() || undefined) : undefined;
   // Image sizes (img and picture's source): the width/height attributes (non-negative integers, presentational
   // hints and the default aspect-ratio), the src, and a source's media.
-  const dimension = name => has(name) && value(name) !== undefined && /^\s*\d+\s*$/.test(value(name)) ? Number(value(name)) : has(name) ? 'dynamic' : undefined;
-  const imageSize = ['img', 'source', 'video', 'iframe'].includes(tag) ? Object.fromEntries([['width', dimension('width')], ['height', dimension('height')], ['src', has('src') ? (value('src') ?? 'dynamic') : undefined], ['srcset', has('srcset') ? (value('srcset') ?? 'dynamic') : undefined], ['media', has('media') ? (value('media') ?? 'dynamic') : undefined], ['type', tag === 'source' && has('type') ? (value('type') ?? 'dynamic') : undefined], ['sizes', ['img', 'source'].includes(tag) && has('sizes') ? (value('sizes') ?? 'dynamic') : undefined], ['loading', tag === 'img' && has('loading') ? (value('loading')?.trim().toLowerCase() ?? 'dynamic') : undefined]].filter(([, v]) => v !== undefined)) : undefined;
+  // Read by HTML's rules for parsing dimension values (leading whitespace, digits, an optional fraction, then % or
+  // anything ignored): a number (CSS px), 'N%' (a percentage), 'invalid' (no size hint: auto, empty, no leading digit;
+  // measured in Chromium, Firefox and WebKit), or 'dynamic' for a value bound at run time: undefined here, or named in
+  // the reserved data-veriss-dynamic attribute, which the adapters write ("width height style": the attributes whose
+  // value they rendered as a placeholder). A literal "dynamic" written in HTML is an invalid value like any other.
+  // (A bare marker, or an empty one, binds all three.)
+  const marked = has('data-veriss-dynamic') ? String(value('data-veriss-dynamic') ?? '').trim().toLowerCase() : null;
+  const bound = marked === null ? [] : (marked || 'width height style').split(/\s+/);
+  const dimension = name => {
+    if (!has(name) && !bound.includes(name)) return undefined;
+    const raw = value(name);
+    if (raw === undefined || bound.includes(name)) return 'dynamic';
+    const m = /^[\t\n\f\r ]*(\d+(?:\.\d+)?)(%?)/.exec(raw);
+    return !m ? 'invalid' : m[2] ? `${Number(m[1])}%` : Number(m[1]);
+  };
+  const imageSize = ['img', 'source', 'video', 'iframe'].includes(tag) ? Object.fromEntries([['width', dimension('width')], ['height', dimension('height')], ['src', has('src') ? (value('src') ?? 'dynamic') : undefined], ['srcset', has('srcset') ? (value('srcset') ?? 'dynamic') : undefined], ['media', has('media') ? (value('media') ?? 'dynamic') : undefined], ['type', tag === 'source' && has('type') ? (value('type') ?? 'dynamic') : undefined], ['sizes', ['img', 'source'].includes(tag) && has('sizes') ? (value('sizes') ?? 'dynamic') : undefined], ['dynamicStyle', ['img', 'video'].includes(tag) && bound.includes('style') ? true : undefined], ['loading', tag === 'img' && has('loading') ? (value('loading')?.trim().toLowerCase() ?? 'dynamic') : undefined]].filter(([, v]) => v !== undefined)) : undefined;
   // An iframe's frameborder attribute (its raw value, 'dynamic' when not known; computeStyle maps it).
   const frameBorder = tag === 'iframe' && has('frameborder') ? (value('frameborder') === undefined ? 'dynamic' : value('frameborder')) : undefined;
   // Images and form fields: alt (text, '' for decorative, 'dynamic'), label[for], placeholder.

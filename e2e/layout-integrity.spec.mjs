@@ -64,7 +64,7 @@ for (const sample of cases) {
     const css = reset + sample.css;
     const boxes = sample.text ? metrics.resolveBoxes(sample.text) : sample.boxes;
     const report = analyzeHTML(sample.html, {name: 'Case', css, viewport: {min: 375, max: 1280, height: {min: 600, max: 1000}}, integrity: true, ...(boxes ? {boxes} : {})});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
     // Exempted overlays count as detected on both sides (vlmkit lists them under "exempted").
     const staticRows = [...report.diagnostics, ...report.integrity.warnings, ...report.integrity.exempted].filter(row => row.rule);
     mkdirSync(results, {recursive: true});

@@ -122,6 +122,7 @@ CLS の計算にも最適化にも寄与しない。アクセシビリティの�
 >   - 大きさを予約していない `img` は `E_LAYOUT_IMAGE_UNRESERVED` になる。読み込み後の配置はファイルの比で計算し、加えるべき `width`/`height` を示す。
 >   - ただし、大きさが中身によらない箱(高さが確定し、幅も確定するか block flow の block-level の箱)のただ一つの中身である `img` は、読み込んでもどの箱も動かないので報告しない(箱からのはみ出しは配置の検査が報告する)。箱の中の兄弟、文字、生成内容があるとき、または箱の大きさが中身で決まるときは報告する。読み込みの前後の箱の位置を Chromium・Firefox・WebKit で照合した(`e2e/layout-cls-facts.spec.mjs`)。
 >   - 予約した比がファイルと違う `img` は `E_LAYOUT_IMAGE_RATIO` になる。
+>   - ファイルの大きさが分からなくても、大きさを宣言していない `img` / `video`(幅と高さ、または片方と `aspect-ratio` がない)は `E_LAYOUT_IMAGE_SIZE_UNDECLARED` になる(宣言の規則。`docs/rule-catalog.md` の 7 節)。`E_LAYOUT_IMAGE_UNRESERVED` を出す画像には重ねない。
 >   - ファイルの大きさが分からない予約なしの `img` は Unknown になる。
 >   - 3 つの変種で、静的な判定と Chromium の CLS の有無が一致した。
 > - Isle の template 言語はまだ `img` を扱えない。そのため、この検査が届くのは HTML の解析(`analyzeHTML`)だけである。build への接続は、言語が `img` に対応してから行う。

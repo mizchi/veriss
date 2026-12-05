@@ -1189,7 +1189,7 @@
       "file": "before.vue",
       "framework": "vue",
       "intent": "Product image gallery: a main photo and a row of thumbnails.",
-      "status": "unknown",
+      "status": "violated",
       "expected": [
         {
           "code": "E_A11Y_IMAGE_ALT",
@@ -1219,7 +1219,7 @@
           "reason": "rem (and a root font-size in %, em or medium) resolved at a Npx browser default font size; other user settings are not checked"
         }
       ],
-      "errors": 1,
+      "errors": 2,
       "warnings": 0,
       "assumptions": [
         "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",

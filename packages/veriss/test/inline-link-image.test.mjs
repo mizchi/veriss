@@ -122,12 +122,13 @@ test('outside the subset the line stays Unknown, and says why', () => {
   };
   for (const [name, [slot, opts]] of Object.entries(cases)) {
     const report = run(slot, opts);
-    assert.equal(report.status, 'unknown', name);
+    // (Its imgs declare no size, so the page is also violated: E_LAYOUT_IMAGE_SIZE_UNDECLARED.)
+    assert.ok(unknowns(report).length, name);
     assert.ok(unknowns(report).some(inline), `${name}: ${JSON.stringify(unknowns(report))}`);
   }
   // Generated content in the link is another inline box on the line: Unknown (as generated text is).
-  assert.equal(run('font-size:0', {css: 'a::after{content:"x"}'}).status, 'unknown');
-  assert.equal(run('font-size:0', {css: 'a::before{content:"";position:absolute}'}).status, 'unknown');
+  assert.ok(unknowns(run('font-size:0', {css: 'a::after{content:"x"}'})).length);
+  assert.ok(unknowns(run('font-size:0', {css: 'a::before{content:"";position:absolute}'})).length);
 });
 
 test('an image that is the block\'s own child: an auto height from its file, a % height of the block\'s px height', () => {
