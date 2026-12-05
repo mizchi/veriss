@@ -34,5 +34,14 @@
     "sample_text": "مرحبا بالعالم",
     "subset_text": " مرحبا بالعالم السلام عليكم ورحمة الله اللغة العربية نص طويل يلتف على عدة أسطر للتحقق",
     "subset_command": "pyftsubset <source> --text-file=<text> --layout-features+=init,medi,fina,isol,rlig,calt,liga,mark,mkmk,ccmp (fontTools 4.55.0); kept to show that Arabic shaping stays outside the model"
+  },
+  {
+    "file": "roboto-bold-static.ttf",
+    "source": "roboto-variable.ttf (this directory)",
+    "source_sha256": "97d8a903899de1ab787e7fd5405a4fb9a48acbc3ea46cdd50838e62d629d80d6",
+    "subset_sha256": "dd704fa0ee2f57a44faed5fbd215471c6b175f1d4256826d0db0b55f64f7a037",
+    "sample_text": "AVATAR office",
+    "subset_text": "(the glyphs of roboto-variable.ttf)",
+    "subset_command": "fonttools varLib.instancer roboto-variable.ttf wght=700 wdth=100 --static (fontTools 4.60.2); a static bold face with no wght axis, OS/2 weight 700"
   }
 ]

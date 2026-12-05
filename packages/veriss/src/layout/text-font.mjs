@@ -220,3 +220,59 @@ export function contractForEngine(contract, engine) {
   }
   return {...contract, minInlineSize: firefox.bound, ...(contract.maxInlineSize !== undefined ? {maxInlineSize: firefox.bound} : {}), textMetrics: {...metrics, width: firefox.width}};
 }
+
+// The weights an @font-face font-weight descriptor gives its face ([min, max]), or null where it cannot be read. With
+// none (or auto) a browser takes a variable font's wght axis (measured: the same widths as font-weight: 100 900 in
+// Chromium, Firefox and WebKit) and a static file as weight 400 (Firefox synthesizes bold on a bold file declared so).
+const faceWeight = (raw, font) => {
+  const v = raw === undefined ? 'auto' : String(raw).trim().toLowerCase();
+  if (v === 'auto') return font.wght ?? [400, 400];
+  const one = w => w === 'normal' ? 400 : w === 'bold' ? 700 : /^\d+(?:\.\d+)?$/.test(w) && Number(w) >= 1 && Number(w) <= 1000 ? Number(w) : null;
+  const parts = v.split(/\s+/).map(one);
+  if (!parts.length || parts.length > 2 || parts.includes(null)) return null;
+  return [Math.min(...parts), Math.max(...parts)];
+};
+// An @font-face unicode-range as code point ranges, or null where it cannot be read.
+const faceRanges = raw => {
+  if (raw === undefined) return [[0, 0x10ffff]];
+  const out = [];
+  for (const item of String(raw).split(',').map(s => s.trim())) {
+    const m = /^u\+([0-9a-f?]{1,6})(?:-([0-9a-f]{1,6}))?$/i.exec(item);
+    if (!m || (m[2] !== undefined && m[1].includes('?')) || (m[1].includes('?') && !/^[0-9a-f]*\?+$/i.test(m[1]))) return null;
+    const lo = parseInt(m[1].replace(/\?/g, '0'), 16), hi = m[2] !== undefined ? parseInt(m[2], 16) : parseInt(m[1].replace(/\?/g, 'f'), 16);
+    if (lo > hi) return null;
+    out.push([lo, hi]);
+  }
+  return out;
+};
+
+/**
+ * Text measured from a font file in a family the page declares with @font-face is drawn with the face the browser
+ * picks by the descriptors: for each weight the text is measured at, exactly one face in normal style must serve it
+ * (its font-weight range holds the weight: then no glyph is synthesized and a variable font's wght is the weight) and
+ * its unicode-range must hold every character (else that character falls back to the next family). Returns a reason
+ * where this is not so (the caller reports Unknown), else null. A family with no @font-face (a local font named by the
+ * caller) is not checked here.
+ */
+export function fontFaceMismatch(faces, metrics) {
+  const font = metrics?.font;
+  if (!font?.family) return null;
+  const family = font.family.trim().toLowerCase(), declared = (faces ?? []).filter(face => face.family.trim().toLowerCase() === family);
+  if (!declared.length) return null;
+  if (declared.some(face => face.conditional)) return `an @font-face for ${font.family} applies only under a condition, which decides the face its text is drawn in`;
+  const parsed = declared.map(face => ({face, weight: faceWeight(face.weight, font), normal: [undefined, 'normal', 'auto'].includes(face.style?.trim().toLowerCase()), ranges: faceRanges(face.unicodeRange)}));
+  const bad = parsed.find(p => !p.weight || !p.ranges);
+  if (bad) return `the @font-face for ${font.family} has a ${!bad.weight ? `font-weight ${bad.face.weight}` : `unicode-range ${bad.face.unicodeRange}`} the analysis cannot read, which decides the face its text is drawn in`;
+  const text = metrics.text ?? metrics.characters;
+  for (const weight of [font.weight ?? 400, ...Object.values(metrics.inlineWeights ?? {})]) {
+    const serving = parsed.filter(p => p.normal && p.weight[0] <= weight && weight <= p.weight[1]);
+    if (!serving.length) return `no @font-face for ${font.family} declares weight ${weight} in normal style: browsers draw the text in another face or instance, or synthesize it, not as measured`;
+    if (serving.length > 1) return `several @font-face rules for ${font.family} serve weight ${weight}: which file draws which character is not modeled`;
+    const ranges = serving[0].ranges;
+    if (ranges.length === 1 && ranges[0][0] === 0 && ranges[0][1] === 0x10ffff) continue;
+    if (typeof text !== 'string') return `the @font-face for ${font.family} has a unicode-range and the text is not known`;
+    const outside = [...text].find(c => !ranges.some(([lo, hi]) => c.codePointAt(0) >= lo && c.codePointAt(0) <= hi));
+    if (outside !== undefined) return `U+${outside.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')} is outside the unicode-range of the @font-face for ${font.family}: browsers draw it in the next family`;
+  }
+  return null;
+}

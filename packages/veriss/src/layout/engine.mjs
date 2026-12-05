@@ -26,7 +26,7 @@ import {absoluteOrigin, absoluteMarginText, insetLength} from './positioned.mjs'
 import {easedFrames} from './animation-extremes.mjs';
 // The rounding a layout may accumulate past the exact model (see obligation): 1/16px, four 1/64px units, about four 1/60px.
 const LAYOUT_ROUNDING = scalar('0.0625');
-import {textFontMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.mjs';
+import {textFontMismatch, fontFaceMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.mjs';
 import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
 import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
 import { judgeOverhangs } from './overhang.mjs';
@@ -1198,6 +1198,13 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (root.tag !== 'html') throw Object.assign(new Error(`${box.label}: hyphens: auto in a fragment: whether it hyphenates depends on the document's lang, which is not known here`), { code: 'U_LAYOUT_CSS' });
       if (emit && !layoutWarnings.some(w => w.code === 'W_LAYOUT_HYPHENS_NO_LANG' && w.path === box.path)) layoutWarnings.push({ code: 'W_LAYOUT_HYPHENS_NO_LANG', severity: 'warning', box: box.label, path: box.path,
         message: `${box.label} has hyphens: auto but no language (no lang attribute on it, an ancestor or html): browsers do not hyphenate it, and long words overflow or break as with hyphens: manual. Set lang on the html element`, ...ranges(region) });
+    }
+    // Text measured from a font file is drawn as measured only in the face the page's @font-face descriptors give that
+    // weight, with no glyph synthesized and every character in its unicode-range (fontFaceMismatch; measured,
+    // e2e/layout-font-synthesis.spec.mjs). A size the caller declared stands as declared.
+    if (box.text || box.inline?.length) for (const item of [box, ...(box.inline ?? [])]) {
+      const reason = item.contract?.textMetrics?.font ? fontFaceMismatch(fontFaces, item.contract.textMetrics) : null;
+      if (reason) throw Object.assign(new Error(`${box.label}: ${reason}`), { code: 'U_LAYOUT_TEXT_FONT' });
     }
     // Derived text metrics apply only to the exact font they were measured with.
     if (box.contract?.font) { const reason = textFontMismatch(style, box.contract.font, options.defaultFontSize) ?? textLangMismatch(style.$lang, box.contract.textMetrics?.lang) ?? (box.contract.textMetrics?.kind === 'lines' ? textLinesMismatch(style, box.contract) : null); if (reason) throw Object.assign(new Error(reason), {code: 'U_LAYOUT_TEXT_FONT'});

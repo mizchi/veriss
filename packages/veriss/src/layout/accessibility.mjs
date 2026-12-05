@@ -116,7 +116,7 @@ import { languageTag } from './text-font.mjs';
 import { matches } from './selectors.mjs';
 import { q, add, mul, cmp, div } from './linear.mjs';
 import { intersect, subtract } from './integrity.mjs';
-import { createContrast, unplacedContrast, large } from '../rules/contrast.mjs';
+import { createContrast, unplacedContrast, requiredRatio } from '../rules/contrast.mjs';
 
 export const accessibilityRules = ['accessible-name', 'text-contrast', 'occluded-target', 'target-overlap', 'visual-order', 'hidden-focusable',
   'empty-heading', 'heading-order', 'nested-interactive', 'duplicate-id', 'aria-reference', 'positive-tabindex', 'multiple-main',
@@ -149,7 +149,7 @@ export function paintFacts(style) {
   const clipStacks = !['none', 'initial', 'unset', 'revert', 'revert-layer', 'inherit', undefined].includes(style['clip-path']);
   // (paintUnmodeled: a rule the analysis cannot read may repaint this box: its colors are not judged.)
   return { ...(clipText ? { clip: clipText } : {}), ...(style.$paintUnmodeled ? { paintUnmodeled: true } : {}), ...(style.$droppedImage ? { droppedImage: style.$droppedImage } : {}), ...(style.$iconPaint !== undefined ? { iconPaint: style.$iconPaint } : {}), ...(hiddenVisually ? { hiddenVisually: true } : {}), caretColor: style['caret-color'], objectFit: style['object-fit'], scrollBehavior: style['scroll-behavior'], touchAction: style['touch-action'], color: style.color, backgroundColor: style['background-color'], backgroundImage: style['background-image'], opacity: style.opacity,
-    visibility: style.visibility, pointerEvents: style['pointer-events'], fontSize: style['font-size'], fontStyle: style['font-style'], fontWeight: style['font-weight'], position: style.position, decoration: style['text-decoration-line'],
+    visibility: style.visibility, pointerEvents: style['pointer-events'], fontSize: style['font-size'], fontStyle: style['font-style'], fontWeight: style['font-weight'], fontSynthesisWeight: style['font-synthesis-weight'], position: style.position, decoration: style['text-decoration-line'],
     isolation: style.isolation, transform: style.transform, ...(style['transform-style'] === 'preserve-3d' && style.display !== 'inline' ? { preserve3d: true } : {}), backdropFilter: style['backdrop-filter'] ?? 'none', filter: style.filter ?? 'none', ...(style.$stacks || clipStacks || /\b(?:layout|paint)\b/.test(style.contain ?? 'none') ? { stacks: true } : {}), willChange: style['will-change'] ?? 'auto', scrollMargin: { top: style['scroll-margin-top'], bottom: style['scroll-margin-bottom'] }, scrollPadding: { top: style['scroll-padding-top'], bottom: style['scroll-padding-bottom'] }, outlineStyle: style['outline-style'], outlineWidth: style['outline-width'], outlineColor: style['outline-color'], outlineOffset: style['outline-offset'], clippedAway: style['clip-path'] === 'empty' || (style.clip === 'empty' && ['absolute', 'fixed'].includes(style.$fixed ? 'fixed' : style.position)), borderColors: { top: style['border-top-color'], right: style['border-right-color'], bottom: style['border-bottom-color'], left: style['border-left-color'] }, boxShadow: style['box-shadow'], cursor: style.cursor, listStyleType: style['list-style-type'],
     animations: animationsOf(style).map(a => ({ name: a.name, duration: a.duration, count: a.count, playState: a.playState, direction: a.direction })),
     transitions: transitionsOf(style).map(t => ({ property: t.property, duration: t.duration })) };
@@ -2077,7 +2077,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     for (const after of geometry.filter(r => r.box === next && visible(r))) {
       const region = intersect(row.region, after.region);
       if (!region) continue;
-      const bold = weight(row.paint.fontWeight) >= 600 && weight(after.paint.fontWeight) < 600;
+      // (Under font-synthesis-weight: none a face with no bold draws the weight regular: not a known bold look.)
+      const bold = weight(row.paint.fontWeight) >= 600 && weight(after.paint.fontWeight) < 600 && row.paint.fontSynthesisWeight !== 'none';
       const a = px(row.paint.fontSize), b = px(after.paint.fontSize), bigger = a !== undefined && b !== undefined && a >= b * 1.2;
       if (bold || bigger) report(warnings, 'W_A11Y_P_AS_HEADING', 'warning', `${row.box.label} is styled as a heading (${bold ? 'bold' : 'larger'}) but is a paragraph`, row, region, { rule: 'p-as-heading' });
     }
@@ -2175,8 +2176,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       const color = parseColor(state.color), alpha = /^(?:\d+(?:\.\d+)?|\.\d+)%?$/.test(String(state.opacity)) ? (String(state.opacity).endsWith('%') ? parseFloat(state.opacity) / 100 : Number(state.opacity)) : null;
       if (fill.unknown || !color || alpha === null) { report(unknowns, 'U_A11Y_PLACEHOLDER_CONTRAST', 'unknown', `${row.box.label}: ${fill.unknown ?? `placeholder color ${state.color} or opacity ${state.opacity} is not modeled`}`, row, region, { rule: 'placeholder-contrast' }); continue; }
       const ratio = contrastRatio(over({ ...color, a: color.a * alpha }, fill.bg), fill.bg);
-      const required = large(row.paint) ? (contrast === 'AAA' ? 4.5 : 3) : (contrast === 'AAA' ? 7 : 4.5);
-      if (Math.abs(ratio - required) < 1e-9) report(unknowns, 'U_A11Y_PLACEHOLDER_CONTRAST', 'unknown', `${row.box.label}: placeholder contrast at the ${required}:1 threshold within numeric error`, row, region, { rule: 'placeholder-contrast' });
+      const { required = 0, unsure } = requiredRatio(row.paint, ratio, contrast === 'AAA' ? [7, 4.5] : [4.5, 3]);
+      if (unsure) report(unknowns, 'U_A11Y_PLACEHOLDER_CONTRAST', 'unknown', `${row.box.label}'s placeholder: ${unsure}`, row, region, { rule: 'placeholder-contrast' });
+      else if (Math.abs(ratio - required) < 1e-9) report(unknowns, 'U_A11Y_PLACEHOLDER_CONTRAST', 'unknown', `${row.box.label}: placeholder contrast at the ${required}:1 threshold within numeric error`, row, region, { rule: 'placeholder-contrast' });
       else if (ratio < required) report(findings, 'E_A11Y_PLACEHOLDER_CONTRAST', 'error', `${row.box.label}'s placeholder has contrast ${ratio.toFixed(2)}:1, below ${required}:1`, row, region, { rule: 'placeholder-contrast', ratio, required });
     }
   }
@@ -2224,7 +2226,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       if (!region || (state.paint.color === row.paint.color && state.paint.backgroundColor === row.paint.backgroundColor)) continue;
       const result = backdrop([...row.chain.slice(0, -1), state.paint]);
       if (result.unknown) { report(unknowns, 'U_A11Y_CONTRAST', 'unknown', `${row.box.label} (${name}): ${result.unknown}`, row, region, { rule: 'state-contrast' }); continue; }
-      const ratio = contrastRatio(result.fg, result.bg), required = large(state.paint) ? (contrast === 'AAA' ? 4.5 : 3) : (contrast === 'AAA' ? 7 : 4.5);
+      const ratio = contrastRatio(result.fg, result.bg), { required = 0, unsure } = requiredRatio(state.paint, ratio, contrast === 'AAA' ? [7, 4.5] : [4.5, 3]);
+      if (unsure) { report(unknowns, 'U_A11Y_CONTRAST', 'unknown', `${row.box.label} (${name}): ${unsure}`, row, region, { rule: 'state-contrast' }); continue; }
       if (ratio < required) report(findings, 'E_A11Y_STATE_CONTRAST', 'error', `${row.box.label} has contrast ${ratio.toFixed(2)}:1 when ${name === 'hover' ? 'hovered' : 'focused'}, below ${required}:1`, row, region, { rule: 'state-contrast', state: name, ratio, required });
     }
   }
