@@ -290,8 +290,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const subgridError = (message, box, region, axis) => Object.assign(new Error(message), { code: 'U_LAYOUT_SUBGRID', box, region, axis });
   const boxes = [];
   // Parent links for combinator matching (a symbol: a structuredClone of the tree drops them, so set them here).
-  const collect = box => { if (box) { boxes.push(box); for (const child of [...box.children, ...(box.inline ?? [])]) child[PARENT] = box; box.children.forEach(collect); } };
+  const collect = box => { if (box) { boxes.push(box); for (const child of [...box.children, ...(box.inline ?? [])]) child[PARENT] = box; box.children.forEach(collect); (box.inline ?? []).forEach(collectInline); } };
+  // The elements inside text (a text leaf's inline content, and theirs): not layout boxes, but elements all the same,
+  // with attributes the cascade reads (a style attribute, a dynamic attribute a selector tests). Every check that reads
+  // an element's own attributes walks elements, not only boxes.
+  const inlineElements = [];
+  const collectInline = box => { inlineElements.push(box); for (const child of [...(box.children ?? []), ...(box.inline ?? [])]) { child[PARENT] = box; collectInline(child); } };
   collect(root);
+  const elements = [...boxes, ...inlineElements];
   // Contracts of generated boxes (selector::before / ::after) are applied when the pseudo-element is generated.
   // Each contract as the ua's engine lays its text out (Firefox: its own text widths).
   const contractEngine = resolveUAProfile(options.ua)?.engine;
@@ -319,7 +325,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // A selector testing the value of an attribute that is dynamic on an element (an adapter's placeholder): whether
   // the rule applies there is not known.
   // Likewise a structural pseudo-class on the root of a component: its siblings in the page are not known.
-  for (const box of boxes) if (box.attributes || !box[PARENT]) for (const rule of rules) for (const selector of rule.selectors ?? []) {
+  for (const box of elements) if (box.attributes || !box[PARENT]) for (const rule of rules) for (const selector of rule.selectors ?? []) {
     const tests = dynamicAttributeTests(selector, box);
     const attributes = tests.filter(t => t.kind === 'attribute'), structural = tests.filter(t => ['structural', 'has'].includes(t.kind));
     if (attributes.length && !diagnostics.some(d => d.code === 'U_LAYOUT_ATTRIBUTE' && d.path === box.path)) unknown('U_LAYOUT_ATTRIBUTE', `${box.label}: ${selector.source} tests the value of ${attributes.map(t => t.name).join(', ')}, which is dynamic here`, rule.line, box, rule.file);
@@ -369,19 +375,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   }
   // :disabled / :enabled where an element's disabled attribute is dynamic (an adapter's expression): whether the rule
   // applies is not known.
-  if (rules.some(rule => rule.selectors.some(sel => JSON.stringify(sel).includes('"kind":"disabled"'))) && boxes.some(box => box.disabled === 'dynamic')) unknown('U_LAYOUT_ATTRIBUTE', `${boxes.find(box => box.disabled === 'dynamic').label}: a :disabled or :enabled rule depends on a disabled state that is dynamic, or that browsers decide differently (an option in a disabled select)`);
+  if (rules.some(rule => rule.selectors.some(sel => JSON.stringify(sel).includes('"kind":"disabled"'))) && elements.some(box => box.disabled === 'dynamic')) unknown('U_LAYOUT_ATTRIBUTE', `${elements.find(box => box.disabled === 'dynamic').label}: a :disabled or :enabled rule depends on a disabled state that is dynamic, or that browsers decide differently (an option in a disabled select)`);
   // F64: DOM properties written as HTML attributes.
-  for (const b of boxes) if (b.notAttributes?.length) {
+  for (const b of elements) if (b.notAttributes?.length) {
     const how = { indeterminate: 'set input.indeterminate = true in script', value: b.tag === 'textarea' ? 'put the text inside <textarea>…</textarea>' : 'put selected on the <option>', defaultvalue: 'write value="…"', defaultchecked: 'write checked', disabled: b.tag === 'a' ? 'the link stays focusable and clickable: remove href and set aria-disabled="true", or use a <button disabled>' : 'the element stays focusable and clickable: use a <button disabled> or aria-disabled="true"', checked: 'only a checkbox or a radio button is checked', readonly: `a ${b.tag === 'select' ? 'select' : 'checkbox or radio'} still changes when clicked: use disabled (or prevent the change in script)`, placeholder: `a ${b.tag === 'input' ? `type=${(b.inputType ?? 'text')} input` : `<${b.tag}>`} shows no placeholder: use a label, or a first <option> for a select`, maxlength: 'it limits text fields only: use max (and min) on a number input', selected: 'only an <option> is selected' };
     layoutWarnings.push({ code: 'W_HTML_ATTRIBUTE_NOT_HTML', severity: 'warning', box: b.label, path: b.path, attributes: b.notAttributes,
       message: `${b.label}: ${b.notAttributes.map(a => a === 'defaultvalue' ? 'defaultValue' : a === 'defaultchecked' ? 'defaultChecked' : a).join(', ')} on <${b.tag}> does nothing${b.notAttributes.every(a => ['disabled', 'checked', 'selected', 'readonly', 'placeholder', 'maxlength'].includes(a)) ? ' (this element does not take it)' : ': it is a DOM property (or a framework prop), not an HTML attribute here'}. ${b.notAttributes.map(a => how[a]).join('; ')}` });
   }
   // F28: presentational attributes on elements they do not map to.
-  for (const b of boxes) if (b.inertAttributes?.length) layoutWarnings.push({ code: 'W_HTML_ATTRIBUTE_INERT', severity: 'warning', box: b.label, path: b.path, attributes: b.inertAttributes,
+  for (const b of elements) if (b.inertAttributes?.length) layoutWarnings.push({ code: 'W_HTML_ATTRIBUTE_INERT', severity: 'warning', box: b.label, path: b.path, attributes: b.inertAttributes,
     message: `${b.label}: the ${b.inertAttributes.join(', ')} attribute${b.inertAttributes.length > 1 ? 's do' : ' does'} nothing on <${b.tag}> (only some elements — images, tables and their cells, embedded content — take ${b.inertAttributes.length > 1 ? 'them' : 'it'}). Use CSS (${b.inertAttributes.map(a => a === 'bgcolor' ? 'background-color' : a === 'border' ? 'border' : a).join(', ')})` });
   // F27: the HTML parser changed the structure written in the source (the analysis, like the browser, lays out the
   // parsed tree; the CSS was likely written for the source's).
-  for (const b of boxes) if (b.restructured && !layoutWarnings.some(w => w.code === 'W_HTML_RESTRUCTURED' && w.path === b.path))
+  for (const b of elements) if (b.restructured && !layoutWarnings.some(w => w.code === 'W_HTML_RESTRUCTURED' && w.path === b.path))
     layoutWarnings.push({ code: 'W_HTML_RESTRUCTURED', severity: 'warning', box: b.label, path: b.path, tag: b.tag, rule: 'html-structure', ...restructuredDetail(b), ...(b.restructured === 'dropped' && ['body', 'html'].includes(b.tag) ? { atRoot: true } : {}) });
   // Checklist J3-J6: summary, legend and label placement, and what only the content model forbids.
   for (const w of structureWarnings(boxes, b => b[PARENT])) (w.severity === 'error' ? diagnostics : layoutWarnings).push(w);
@@ -431,7 +437,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   if (rules.some(rule => rule.stateGeometry) && !options.accessibility && !options.integrity) unknown('U_LAYOUT_SELECTOR', 'A state rule moves a box (focus insets or a transform); that is modeled for the accessibility and integrity checks only');
   // style attributes: each element's declarations as a rule that matches only it, element-attached in the cascade.
   const attributeNotes = [];
-  for (const box of boxes.filter(box => box.inlineStyle !== undefined)) {
+  for (const box of elements.filter(box => box.inlineStyle !== undefined)) {
     if (box.inlineStyle === 'dynamic') { unknown('U_LAYOUT_CSS', `${box.label}: a dynamic style attribute decides its styles`, undefined, box); continue; }
     // Parsed as the browser parses it, a list of declarations (style-attribute.mjs): what it drops is dropped and
     // reported, and the rest is one rule whatever braces the attribute holds.
@@ -2039,6 +2045,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // they have no horizontal padding, border or margin (and keep a font-derived contract's font).
   // Each gets its own computed style and DOM facts as a row without a rectangle.
   const fontKeys = ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'word-spacing', 'text-transform'];
+  // Inherited values that decide how a text run breaks into lines and is shaped (inlineContent: the same inside text).
+  const inlineRunKeys = ['white-space', 'text-wrap-mode', 'word-break', 'overflow-wrap', 'hyphens', 'writing-mode', 'font-variant', 'font-stretch', 'font-kerning', 'text-rendering', 'tab-size'];
   // Generated content outside a grid/flex container (a leaf, inline content, or a container whose children are
   // not collected here) has no modeled box: Unknown unless it generates nothing.
   // Generated text is allowed where it cannot change the geometry: in a leaf with px width and height, or in a
@@ -2168,6 +2176,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // value): the whole text is checked.
       if (style['line-break'] === 'strict') strictTextCheck(leaf);
       if (style.display === 'none') continue;
+      // The text is measured as one run under the paragraph's values: an inline element that changes where its lines
+      // may break (white-space, text-wrap-mode, word-break, overflow-wrap, hyphens), its writing mode, or how its glyphs
+      // are shaped (font-variant, font-stretch, font-kerning, text-rendering, tab-size) changes the lines, which the
+      // measured size does not count. Measured in Chromium, Firefox and WebKit (e2e/layout-inline-style-attribute.spec.mjs).
+      {
+        const same = (key, a, b) => String(a) === String(b) || (key === 'font-stretch' && [a, b].every(v => ['normal', '100%'].includes(String(v))));
+        const changed = inlineRunKeys.filter(key => !same(key, style[key], leafStyle[key]));
+        if (changed.length) throw Object.assign(new Error(`${child.label} inside text sets ${changed.map(key => `${key}: ${style[key]}`).join(', ')}, which changes line breaking or shaping inside text measured as one run`), { code: 'U_LAYOUT_INLINE' });
+      }
       const generatedText = generatedElsewhere(child, state.region, parents, style);
       if (generatedText) child.generated = generatedText;
       if (style.display !== 'inline' || style.position !== 'static' || style.float !== 'none') throw Object.assign(new Error(`${child.label} inside text must stay display: inline and static to keep the text's measured size`), { code: 'U_LAYOUT_INLINE' });

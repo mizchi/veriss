@@ -96,3 +96,16 @@ test('an SFC that does not parse carries its compile errors (an error in lint), 
   assert.deepEqual([script.compileErrors[0].line, script.compileErrors[0].column], [2, 19]);
   assert.equal(analyzeVue('<script setup>\nconst a = 1;\n</script>\n<template><div>{{ a }}</div></template>\n').compileErrors, undefined);
 });
+
+test('a static style attribute on an inline element inside text is checked like a class: edges or a display there are Unknown', () => {
+  const run = inner => analyzeVue(`<template><p class="t">ab ${inner} ef</p></template>`, {pageCSS, viewport, assumeText: true, css: '.t{width:60px}'});
+  const codes = r => r.states.flatMap(s => s.report.diagnostics.filter(d => d.severity === 'unknown').map(d => d.code));
+  for (const inner of ['<span style="padding-left:10px">cd</span>', '<a href="/x" style="display:inline-block">cd</a>', '<b style="white-space:nowrap">cd</b>']) {
+    const r = run(inner);
+    assert.equal(r.status, 'unknown', inner);
+    assert.ok(codes(r).includes('U_LAYOUT_INLINE'), `${inner}: ${codes(r)}`);
+  }
+  assert.equal(run('<span style="color:red">cd</span>').status, 'verified');
+  // :style stays the adapter's Unknown (its value is not known statically).
+  assert.ok(run('<span :style="{paddingLeft: \'10px\'}">cd</span>').unknowns.some(u => u.code === 'U_VUE_DYNAMIC_STYLE'));
+});
