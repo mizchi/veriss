@@ -20,6 +20,8 @@ import {customName,variableValue,variableEnvironment,substituteDeclaration} from
 import { compileSelector, matches, greaterRank, scopeProximity, inTreeScope, currentTreeScope, hostSubject } from './selectors.mjs';
 export { matches, simpleSelector } from './selectors.mjs';
 const pointSize = /^(?:\d+(?:\.\d{1,20})?px|0)$/;
+// (A margin may be negative: its rem / em resolves the same way.)
+const remPattern = /^(\d+(?:\.\d{1,20})?)rem$/, signedRemPattern = /^(-?\d+(?:\.\d{1,20})?)rem$/, emPattern = /^(\d+(?:\.\d{1,20})?)em$/, signedEmPattern = /^(-?\d+(?:\.\d{1,20})?)em$/;
 const remLengths = ['top', 'right', 'bottom', 'left'].flatMap(side => [`margin-${side}`, `padding-${side}`, side]).concat(['inline-size', 'block-size', 'min-inline-size', 'max-inline-size', 'min-block-size', 'max-block-size', 'row-gap', 'column-gap', 'flex-basis', 'font-size']);
 // rem resolves against the analysed html root's px font-size once the engine has seen it (setRootFontSize).
 let rootFontSize = null;
@@ -243,7 +245,10 @@ export const dependentProperty = {
   'background-size': ['background-image', 'none'], 'background-position': ['background-image', 'none'], 'background-repeat': ['background-image', 'none'], 'background-attachment': ['background-image', 'none'], 'background-origin': ['background-image', 'none'],
   'text-decoration-color': ['text-decoration-line', 'none'], 'text-decoration-style': ['text-decoration-line', 'none'], 'text-decoration-thickness': ['text-decoration-line', 'none'],
 };
-export const paintProperties = ['hyphens', 'text-rendering', 'font-kerning', 'font-synthesis-weight', 'font-synthesis-style', 'font-synthesis-small-caps', 'object-fit', 'scroll-behavior', 'overscroll-behavior-x', 'overscroll-behavior-y', 'scroll-snap-type', 'scroll-snap-align', 'resize', 'text-wrap-mode', 'text-wrap-style', 'text-overflow', 'line-clamp', 'box-orient', 'touch-action', 'color', 'visibility', 'pointer-events', 'opacity', 'text-decoration-line', 'outline-style', 'outline-width', 'outline-color', 'outline-offset', 'box-shadow', 'cursor', 'list-style-type', 'animation-name', 'animation-duration', 'animation-iteration-count', 'animation-play-state', 'animation-direction', 'animation-timing-function', 'animation-delay', 'animation-fill-mode', 'animation-timeline', 'transition-property', 'transition-duration', 'transition-timing-function', 'transition-delay', 'color-scheme', 'z-index', 'isolation', 'transform-style', 'backface-visibility', 'transform', 'transform-origin', 'translate', 'rotate', 'scale', 'backdrop-filter', 'filter', 'will-change', 'justify-self', 'justify-items', 'fill', 'stroke', 'list-style-position', 'caret-color', 'content-visibility', 'contain-intrinsic-block-size'];
+export const paintProperties = ['hyphens', 'text-rendering', 'font-kerning', 'font-synthesis-weight', 'font-synthesis-style', 'font-synthesis-small-caps', 'object-fit', 'scroll-behavior', 'overscroll-behavior-x', 'overscroll-behavior-y', 'scroll-snap-type', 'scroll-snap-align', 'resize', 'text-wrap-mode', 'text-wrap-style', 'text-overflow', 'line-clamp', 'box-orient', 'touch-action', 'color', 'visibility', 'pointer-events', 'opacity', 'text-decoration-line', 'outline-style', 'outline-width', 'outline-color', 'outline-offset', 'box-shadow', 'cursor', 'list-style-type', 'animation-name', 'animation-duration', 'animation-iteration-count', 'animation-play-state', 'animation-direction', 'animation-timing-function', 'animation-delay', 'animation-fill-mode', 'animation-timeline', 'transition-property', 'transition-duration', 'transition-timing-function', 'transition-delay', 'color-scheme', 'z-index', 'isolation', 'transform-style', 'backface-visibility', 'transform', 'transform-origin', 'translate', 'rotate', 'scale', 'backdrop-filter', 'filter', 'will-change', 'justify-self', 'justify-items', 'fill', 'stroke', 'list-style-position', 'caret-color'];
+// Containment's sizing properties: layout, not paint (a state rule changing them is laid out again, statePaint), parsed
+// by their own branches and reset by all.
+const containmentProperties = ['content-visibility', 'contain-intrinsic-block-size', 'contain-intrinsic-inline-size'];
 // #46: the SVG-only pointer-events keywords. On a non-SVG element each behaves as auto (CSS UI 4 §5.2.2, SVG 2 §15.6):
 // kept as declared (inherited as such) and read as "not none" by the hit tests. On an svg they choose which painted
 // parts take the pointer, which is not modeled: computeStyle keeps that Unknown.
@@ -362,7 +367,7 @@ function expand(property, value) {
     // (Each side's border width and style ($bw-/$bs-) too, for every keyword: without them a later border-width alone
     // kept an iframe's UA style, all: revert dropped its UA border (measured 304x254 for frameborder="0"; revert is
     // Unknown there), and all: var(--x, inherit) wrote keys its inherit expansion did not.)
-    return [...geometry, ...textProperties, ...paintProperties, 'background-color', 'background-image', ...['left', 'right', 'top', 'bottom'].flatMap(side => [side, `padding-${side}`, `margin-${side}`, `border-${side}`, `$bw-${side}`, `$bs-${side}`])].filter(key => key !== 'direction').map(key => [key, value]);
+    return [...geometry, ...textProperties, ...paintProperties, ...containmentProperties, 'background-color', 'background-image', ...['left', 'right', 'top', 'bottom'].flatMap(side => [side, `padding-${side}`, `margin-${side}`, `border-${side}`, `$bw-${side}`, `$bs-${side}`])].filter(key => key !== 'direction').map(key => [key, value]);
   }
   if (property === 'flex') return flexShorthand(value);
   // grid-area: <name> places the item in the named area of its parent's grid-template-areas (grid.mjs resolves it);
@@ -418,8 +423,8 @@ function expand(property, value) {
     if (!parts.length || parts.length > maximum) throw new Error(`${property} requires 1..${maximum} values`);
     // Zero, or auto (only flex items may use it on their main axis; checked by the engine).
     // Zero, auto, or a non-negative px length (grid items take px margins; checked by the engine).
-    // A non-negative rem margin stays rem until computeStyle resolves it against the root font size.
-    const margin = v => { if (v === 'auto') return 'auto'; if (/^\d+(?:\.\d{1,20})?r?em$/.test(v)) return /^0+(?:\.0+)?r?em$/.test(v) ? '0' : v; if (/^-\d+(?:\.\d{1,20})?px$/.test(v)) return v; /* a negative px margin: the engine models it on a flex row's main axis only */ const n = px(v); if (cmp(n, q(0)) === 0) return '0'; if (cmp(n, q(0)) < 0) throw new Error('Negative margins are not modeled'); if (!/^\d+(?:\.\d+)?px$/.test(v)) throw new Error('Only px, zero or auto margins are supported'); return v; };
+    // An rem or em margin (negative too) stays so until computeStyle resolves it against the root's or the element's font size.
+    const margin = v => { if (v === 'auto') return 'auto'; if (/^-?\d+(?:\.\d{1,20})?r?em$/.test(v)) return /^-?0+(?:\.0+)?r?em$/.test(v) ? '0' : v; if (/^-\d+(?:\.\d{1,20})?px$/.test(v)) return v; /* a negative px margin: the engine models it on a flex row's main axis only */ const n = px(v); if (cmp(n, q(0)) === 0) return '0'; if (cmp(n, q(0)) < 0) throw new Error('Negative margins are not modeled'); if (!/^\d+(?:\.\d+)?px$/.test(v)) throw new Error('Only px, zero or auto margins are supported'); return v; };
     const values = property === 'margin' ? [parts[0], parts[1] ?? parts[0], parts[2] ?? parts[0], parts[3] ?? parts[1] ?? parts[0]] : sides.length === 2 ? [parts[0], parts[1] ?? parts[0]] : [parts[0]];
     return sides.map((side, i) => [`margin-${side}`, margin(values[i])]);
   }
@@ -483,8 +488,13 @@ function expand(property, value) {
     return [['container-name', p[0].toLowerCase() === 'none' ? 'none' : p[0]], ['container-type', (p[1] ?? 'normal').toLowerCase()]];
   }
   if (textPropertySet.has(property)) {
-    // letter-spacing: normal, px or em (made px at the declaring element, its computed value); word-spacing: normal.
-    if (property === 'letter-spacing' && !wide.has(value) && !['normal', '0', '0px'].includes(value) && !/^-?\d+(?:\.\d{1,20})?(?:px|em)$/.test(value)) throw new Error(`Unsupported ${property}: ${value}`);
+    // letter-spacing: normal, px, em or rem (made px at the declaring element, its computed value); word-spacing: normal.
+    // A number may start with its point (.02em) or a sign; it is written back as 0.02em, which the later steps read.
+    if (property === 'letter-spacing' && !wide.has(value) && !['normal', '0', '0px'].includes(value)) {
+      const m = /^([+-]?)(\d{0,12})(?:\.(\d{1,20}))?(px|em|rem)$/i.exec(value);
+      if (!m || (!m[2] && !m[3])) throw new Error(`Unsupported ${property}: ${value}`);
+      return [[property, `${m[1] === '-' ? '-' : ''}${m[2] || '0'}${m[3] ? `.${m[3]}` : ''}${m[4].toLowerCase()}`]];
+    }
     if (property === 'word-spacing' && !wide.has(value) && !['normal', '0', '0px'].includes(value)) throw new Error(`Unsupported ${property}: ${value}`);
     return [[property, value]];
   }
@@ -840,9 +850,9 @@ function expand(property, value) {
   // content-visibility: auto lays a box out as usual on screen and skips it offscreen, where contain-intrinsic-size
   // alone sizes it (the engine admits it where the width does not depend on the content). hidden is not modeled.
   if (property === 'content-visibility') { if (!wide.has(value) && !['visible', 'auto'].includes(value.trim())) throw new Error(`Unsupported content-visibility: ${value}`); return [[property, value.trim()]]; }
-  // Only whether the block axis has an intrinsic size is kept (horizontal writing modes).
+  // Both axes are kept (horizontal writing modes): the inline value sizes a box under inline-size containment.
   if (/^contain-intrinsic-(?:size|width|height|inline-size|block-size)$/.test(property)) {
-    if (wide.has(value)) return property === 'contain-intrinsic-size' || /height|block/.test(property) ? [['contain-intrinsic-block-size', value]] : [];
+    if (wide.has(value)) return property === 'contain-intrinsic-size' ? [['contain-intrinsic-inline-size', value], ['contain-intrinsic-block-size', value]] : [[/height|block/.test(property) ? 'contain-intrinsic-block-size' : 'contain-intrinsic-inline-size', value]];
     const parts = value.trim().split(/\s+/), sizes = [];
     for (let i = 0; i < parts.length; i++) {
       if (parts[i] === 'none') { sizes.push('none'); continue; }
@@ -851,8 +861,8 @@ function expand(property, value) {
       sizes.push(`${auto ? 'auto ' : ''}${parts[i]}`);
     }
     if (!sizes.length || sizes.length > (property === 'contain-intrinsic-size' ? 2 : 1)) throw new Error(`Unsupported ${property}: ${value}`);
-    if (property === 'contain-intrinsic-size') return [['contain-intrinsic-block-size', sizes[1] ?? sizes[0]]];
-    return /height|block/.test(property) ? [['contain-intrinsic-block-size', sizes[0]]] : [];
+    if (property === 'contain-intrinsic-size') return [['contain-intrinsic-inline-size', sizes[0]], ['contain-intrinsic-block-size', sizes[1] ?? sizes[0]]];
+    return [[/height|block/.test(property) ? 'contain-intrinsic-block-size' : 'contain-intrinsic-inline-size', sizes[0]]];
   }
   // F117: transform-style and backface-visibility only change how 3D transforms paint (3D transforms stay Unknown);
   // preserve-3d also makes the element the containing block of fixed descendants (containsFixed).
@@ -1674,7 +1684,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     'column-gap': 'normal', 'column-span': 'none', 'grid-template-areas': 'none', 'grid-column': 'auto', 'grid-row': 'auto',
     'background-color': 'transparent', 'background-image': 'none',
     'outline-style': 'none', 'outline-width': 'medium', 'outline-color': 'currentcolor', 'outline-offset': '0', 'box-shadow': 'none',
-    hyphens: inherited.hyphens ?? 'manual', 'text-rendering': inherited['text-rendering'] ?? 'auto', 'font-kerning': inherited['font-kerning'] ?? 'auto', 'font-synthesis-weight': inherited['font-synthesis-weight'] ?? 'auto', 'font-synthesis-style': inherited['font-synthesis-style'] ?? 'auto', 'font-synthesis-small-caps': inherited['font-synthesis-small-caps'] ?? 'auto', 'tab-size': inherited['tab-size'] ?? '8', '-moz-tab-size': inherited['-moz-tab-size'] ?? '8', 'object-fit': 'fill', 'object-position': '50% 50%', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': inherited['text-wrap-mode'] ?? 'white-space', 'text-wrap-style': inherited['text-wrap-style'] ?? 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', clip: 'auto', 'clip-path': 'none', contain: 'none', ...Object.fromEntries(['margin', 'padding'].flatMap(kind => ['top', 'right', 'bottom', 'left'].map(side => [`scroll-${kind}-${side}`, kind === 'padding' ? 'auto' : '0']))), 'color-scheme': inherited['color-scheme'] ?? 'normal', cursor: inherited.cursor ?? 'auto', 'list-style-type': inherited['list-style-type'] ?? 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s',
+    hyphens: inherited.hyphens ?? 'manual', 'text-rendering': inherited['text-rendering'] ?? 'auto', 'font-kerning': inherited['font-kerning'] ?? 'auto', 'font-synthesis-weight': inherited['font-synthesis-weight'] ?? 'auto', 'font-synthesis-style': inherited['font-synthesis-style'] ?? 'auto', 'font-synthesis-small-caps': inherited['font-synthesis-small-caps'] ?? 'auto', 'tab-size': inherited['tab-size'] ?? '8', '-moz-tab-size': inherited['-moz-tab-size'] ?? '8', 'object-fit': 'fill', 'object-position': '50% 50%', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': inherited['text-wrap-mode'] ?? 'white-space', 'text-wrap-style': inherited['text-wrap-style'] ?? 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', 'contain-intrinsic-inline-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', clip: 'auto', 'clip-path': 'none', contain: 'none', ...Object.fromEntries(['margin', 'padding'].flatMap(kind => ['top', 'right', 'bottom', 'left'].map(side => [`scroll-${kind}-${side}`, kind === 'padding' ? 'auto' : '0']))), 'color-scheme': inherited['color-scheme'] ?? 'normal', cursor: inherited.cursor ?? 'auto', 'list-style-type': inherited['list-style-type'] ?? 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s',
     'table-layout': 'auto', // HTML UA: table { border-collapse: separate; border-spacing: 2px } (a UA rule on table, not inherited from above).
     'border-collapse': box.tag === 'table' ? 'separate' : inherited['border-collapse'] ?? 'separate', 'border-spacing': box.tag === 'table' ? '2px' : inherited['border-spacing'] ?? '0', 'caption-side': inherited['caption-side'] ?? 'top', 'empty-cells': 'show',
     // HTML UA: thead, tbody, tfoot, tr { vertical-align: middle } and td, th { vertical-align: inherit }.
@@ -1795,7 +1805,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   if(box.popover==='dynamic') throw Object.assign(new Error('A dynamic popover attribute decides whether it renders'),{code:'U_LAYOUT_ELEMENT'});
   if(box.hiddenAttr==='until-found' || box.hiddenAttr==='dynamic') throw Object.assign(new Error(`hidden=${box.hiddenAttr === 'dynamic' ? '(dynamic)' : 'until-found'} is outside the modeled rendering`),{code:'U_LAYOUT_ELEMENT'});
   const ua = { ...values };
-  const initial = { ...defaults, ...textInitial, 'text-autospace': 'no-autospace', 'tab-size': '8', '-moz-tab-size': '8', fill: 'black', stroke: 'none', 'list-style-position': 'outside', 'caret-color': 'auto', hyphens: 'manual', 'text-rendering': 'auto', 'font-kerning': 'auto', 'font-synthesis-weight': 'auto', 'font-synthesis-style': 'auto', 'font-synthesis-small-caps': 'auto', 'object-fit': 'fill', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': 'white-space', 'text-wrap-style': 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'table-layout': 'auto', clear: 'none', 'column-count': 'auto', 'column-width': 'auto', 'column-span': 'none', 'border-collapse': 'separate', 'border-spacing': '0', 'caption-side': 'top', 'empty-cells': 'show', 'vertical-align': 'baseline', 'outline-style': 'none', 'outline-width': 'medium', 'outline-color': 'currentcolor', 'outline-offset': '0', 'box-shadow': 'none', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', 'color-scheme': 'normal', cursor: 'auto', 'list-style-type': 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s', color: 'canvastext', 'text-decoration-line': 'none', visibility: 'visible', 'pointer-events': 'auto', display: 'inline', 'white-space': 'normal', 'overflow-wrap': 'normal', 'writing-mode': 'horizontal-tb', direction: 'ltr', 'margin-left': '0', 'margin-right': '0', 'margin-top': '0', 'margin-bottom': '0',
+  const initial = { ...defaults, ...textInitial, 'text-autospace': 'no-autospace', 'tab-size': '8', '-moz-tab-size': '8', fill: 'black', stroke: 'none', 'list-style-position': 'outside', 'caret-color': 'auto', hyphens: 'manual', 'text-rendering': 'auto', 'font-kerning': 'auto', 'font-synthesis-weight': 'auto', 'font-synthesis-style': 'auto', 'font-synthesis-small-caps': 'auto', 'object-fit': 'fill', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': 'white-space', 'text-wrap-style': 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'table-layout': 'auto', clear: 'none', 'column-count': 'auto', 'column-width': 'auto', 'column-span': 'none', 'border-collapse': 'separate', 'border-spacing': '0', 'caption-side': 'top', 'empty-cells': 'show', 'vertical-align': 'baseline', 'outline-style': 'none', 'outline-width': 'medium', 'outline-color': 'currentcolor', 'outline-offset': '0', 'box-shadow': 'none', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', 'contain-intrinsic-inline-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', 'color-scheme': 'normal', cursor: 'auto', 'list-style-type': 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s', color: 'canvastext', 'text-decoration-line': 'none', visibility: 'visible', 'pointer-events': 'auto', display: 'inline', 'white-space': 'normal', 'overflow-wrap': 'normal', 'writing-mode': 'horizontal-tb', direction: 'ltr', 'margin-left': '0', 'margin-right': '0', 'margin-top': '0', 'margin-bottom': '0',
     // A side's border width and style as the border properties keep them ($bw-/$bs-side): medium and none.
     ...Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap(side => [[`$bw-${side}`, '3px'], [`$bs-${side}`, 'none']])) };
   const inheritedProperties = new Set(['text-autospace', 'text-rendering', 'font-kerning', 'font-synthesis-weight', 'font-synthesis-style', 'font-synthesis-small-caps', 'tab-size', '-moz-tab-size', 'white-space', 'overflow-wrap', 'word-break', 'line-break', 'writing-mode', 'direction', 'border-collapse', 'border-spacing', 'caption-side', 'empty-cells', ...textProperties, ...inheritedPaint]);
@@ -1987,32 +1997,39 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     if (['nowrap', 'pre'].includes(String(ws)) && sources['white-space'] && sources['text-wrap-mode']) values.$wrapRestored = { whiteSpace: ws, by: sources['text-wrap-mode'], from: sources['white-space'] };
     values['white-space'] = ({ nowrap: 'normal', pre: 'pre-wrap' })[ws] ?? ws;
   }
-  // letter-spacing in em computes to px against the element's own font-size (then inherits as px).
-  const em = /^(-?\d+(?:\.\d{1,20})?)em$/.exec(String(values['letter-spacing'] ?? ''));
-  if (em) values['letter-spacing'] = /^\d+(?:\.\d{1,20})?px$/.test(values['font-size']) ? `${+(Number(em[1]) * Number(values['font-size'].slice(0, -2))).toFixed(6)}px` : 'em-unresolved';
   // $stacks: sticky makes a stacking context whatever its insets (measured in Chromium), even where it never sticks.
   if (values.position === 'sticky') { values.position = 'relative'; values.$sticky = true; values.$stacks = true; }
   // rem box lengths compute to px once the root font size is known (setRootFontSize), so every px-only check sees
   // them as px. Only an exact decimal is written (decimal(): never the nearest double of the product); a value that
   // has none stays rem (Unknown where it is used).
   if (rootFontSize) for (const key of remLengths) {
-    const m = /^(\d+(?:\.\d{1,20})?)rem$/.exec(String(values[key] ?? ''));
+    const m = (key.startsWith('margin-') ? signedRemPattern : remPattern).exec(String(values[key] ?? ''));
     if (!m) continue;
     const text = decimal(mul(q(m[1]), rootFontSize));
     if (text !== null) values[key] = text === '0' ? '0' : `${text}px`;
+  }
+  // letter-spacing in em computes to px against the element's own font-size (after a rem font-size became px), in rem
+  // against the root's, and then inherits as px (measured in Chromium, Firefox and WebKit: .02em on a 16px body is
+  // 0.32px on its 12px and 24px descendants). The exact decimal of the product; a font-size that is not px leaves it
+  // unresolved (Unknown where text is measured).
+  const spacing = /^(-?\d+(?:\.\d{1,20})?)(r?em)$/.exec(String(values['letter-spacing'] ?? ''));
+  if (spacing) {
+    const base = spacing[2] === 'rem' ? rootFontSize : /^\d+(?:\.\d{1,20})?px$/.test(String(values['font-size'])) ? q(values['font-size'].slice(0, -2)) : null;
+    const text = base ? decimal(mul(q(spacing[1]), base)) : null;
+    values['letter-spacing'] = text === null ? `${spacing[2]}-unresolved` : text === '0' || text === '-0' ? '0' : `${text}px`;
   }
   // scroll-margin / scroll-padding sides in rem: against the root font size (the root's own once the engine has it).
   if (box?.tag !== 'html') foldScrollLengths(values, rootFontSize);
   // em box lengths (checklist D2) compute to px against the element's own px font-size, as rem does against the root's.
   // (font-size in em is relative to the parent's and is left as it is.)
   if (/^\d+(?:\.\d{1,20})?px$/.test(String(values['font-size']))) for (const key of remLengths.filter(k => k !== 'font-size')) {
-    const m = /^(\d+(?:\.\d{1,20})?)em$/.exec(String(values[key] ?? ''));
+    const m = (key.startsWith('margin-') ? signedEmPattern : emPattern).exec(String(values[key] ?? ''));
     if (!m) continue;
     const text = decimal(mul(q(m[1]), q(values['font-size'].slice(0, -2))));
     if (text !== null) values[key] = text === '0' ? '0' : `${text}px`;
   }
   // An em length left over (the font-size is not px): Unknown, attributed to the declaration that set it.
-  for (const key of remLengths.filter(k => k !== 'font-size')) if (/^\d+(?:\.\d{1,20})?em$/.test(String(values[key] ?? '')))
+  for (const key of remLengths.filter(k => k !== 'font-size')) if ((key.startsWith('margin-') ? signedEmPattern : emPattern).test(String(values[key] ?? '')))
     throw Object.assign(new Error(`${key}: ${values[key]} needs a px font-size to resolve (font-size is ${values['font-size']})`), { code: 'U_LAYOUT_CSS', css: sources[key] ? { file: sources[key].file, line: sources[key].line } : undefined });
   // A list's UA padding-inline-start is 40px (Chromium's UA sheet): on the left in ltr, on the right in rtl.
   if (['ul', 'ol'].includes(box.tag) && values['padding-left'] === 'ua') {

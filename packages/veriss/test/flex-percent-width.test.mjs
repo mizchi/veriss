@@ -25,7 +25,11 @@ test('items whose percentages fit the row are decided; a row that must shrink on
   const known = run('.m{width:100%}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
   assert.equal(known.status, 'verified', JSON.stringify(unknown(known)));
   assert.deepEqual(rect(known, '.m'), ['0', '60', '1', '-60']);
-  const r = run('.m{width:100%}.x{width:50%}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
+  // (A percentage-width child counts as auto in its min-content width: an empty one is 0 too.)
+  const cyclic = run('.m{width:100%}.x{width:50%}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
+  assert.equal(cyclic.status, 'verified', JSON.stringify(unknown(cyclic)));
+  assert.deepEqual(rect(cyclic, '.m'), ['0', '60', '1', '-60']);
+  const r = run('.m{width:100%}.x{width:50%;min-width:10%}', '<div class="row"><div class="s"></div><div class="m"><div class="x"></div></div></div>');
   assert.equal(r.status, 'unknown');
   assert.ok(unknown(r).some(m => /automatic minimum depends on its content would shrink/.test(m)), JSON.stringify(unknown(r)));
   // A flex-basis percentage (auto width) has its content measured (here: min-content 0), so it shrinks to the room left.
