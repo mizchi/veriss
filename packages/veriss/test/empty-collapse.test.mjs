@@ -38,10 +38,13 @@ test('a plain block whose first child is empty does not let margins out through 
 });
 
 test('what is not an empty block stays Unknown where its margins would matter', () => {
-  // A box with a min-height is not empty (its margins do not collapse together); its height is 10px.
+  // A box with a min-height is not empty (its margins do not collapse together): laid out at 10px, its margins apart
+  // (e2e). One with a min-height that may be zero is Unknown.
   const min = run('.e{display:block;min-height:10px;margin:30px 0 15px}', three);
-  assert.equal(min.status, 'unknown');
-  assert.ok(unknowns(min).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(min)));
+  assert.equal(min.status, 'verified', JSON.stringify(unknowns(min)));
+  const maybe = run('.e{display:block;min-height:0%;height:0%;margin:30px 0 15px}', three);
+  assert.equal(maybe.status, 'unknown');
+  assert.ok(unknowns(maybe).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(maybe)));
 });
 
 // Found in review (#151): boxes with nothing in them whose margins do not collapse together in the browsers. A list
@@ -61,4 +64,82 @@ test('an empty-looking box that does not collapse through stays Unknown', () => 
   assert.equal(list.status, 'unknown', JSON.stringify(unknowns(list)));
   // With no marker, an empty list item is an empty block.
   assert.equal(run(base + '.e{display:list-item;list-style-type:none}', three).status, 'verified');
+});
+
+// Found in review (#151), older than it: a box of height 0 collapses through like one of auto height; a box whose only
+// in-flow content is empty boxes (or nothing: every child display: none) is empty too, its margins collapsing with its
+// children's and its neighbours'.
+test('a zero-height empty box is laid out as an empty block', () => {
+  const base = '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}';
+  for (const extra of ['.e{height:0}', '.e{height:0px}']) {
+    const r = run(base + extra, three);
+    assert.equal(r.status, 'verified', `${extra}: ${JSON.stringify(unknowns(r))}`);
+    // .a ends at 31; the four margins collapse to 20: .e and .b at 51.
+    assert.equal(top(r, '.b'), 51, extra);
+  }
+});
+
+test('a box holding only empty boxes is not laid out as a box with content', () => {
+  const base = '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}';
+  for (const [extra, inner] of [['.f{display:block;margin:30px 0 2px}', '<div class="f"></div>'], ['.f{display:none}', '<div class="f"></div>'],
+    ['.f,.g{display:block}.g{margin-top:9px}', '<div class="f"><div class="g"></div></div>']]) {
+    const r = run(base + extra, `<div class="a"></div><div class="e">${inner}</div><div class="b"></div>`);
+    assert.equal(r.status, 'unknown', `${extra}: ${top(r, '.b')}`);
+    assert.ok(unknowns(r).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(r)));
+  }
+});
+
+test('a box holding only empty boxes at the edge of its parent does not let margins out through it', () => {
+  const r = run('.q,.e{display:block}.e{margin-top:7px}.f{display:none}.b{margin-top:5px}', '', '<div class="p"><div class="q"><div class="e"><div class="f"></div></div><div class="b"></div></div></div>');
+  assert.equal(r.status, 'unknown', String(top(r, '.b')));
+});
+
+test('a replaced element is content, not an empty box', () => {
+  const r = run('.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}img{display:block;width:10px;height:10px}', '<div class="a"></div><div class="e"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div><div class="b"></div>');
+  assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(r)));
+});
+
+test('a box whose child\'s style changes across the range is not taken for empty when it holds content', () => {
+  const r = run('.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}.f{display:block;padding-top:4px}@media (min-width:500px){.f{padding-top:6px}}img{display:block;width:10px;height:10px}',
+    '<div class="a"></div><div class="e"><div class="f"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div></div><div class="b"></div>');
+  assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(r)));
+});
+
+// Found in review (#152).
+test('a zero height however written, and a hollow box positioned or wrapping display: contents, stay Unknown', () => {
+  const base = '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}';
+  for (const h of ['0%', '0vh', '0.0px', 'max(0px,0px)', '-0px']) {
+    const r = run(`${base}.e{height:${h}}`, three);
+    assert.ok(r.status === 'unknown' || top(r, '.b') === 51, `${h}: ${r.status} ${top(r, '.b')}`);
+  }
+  for (const [extra, inner] of [
+    ['.e{position:relative}', '<div style="display:block"></div>'],
+    ['.f{display:block;position:relative;margin:30px 0 2px}', '<div class="f"></div>'],
+    ['.f{display:block;position:sticky;margin:30px 0 2px}', '<div class="f"></div>'],
+    ['.f{display:contents}', '<div class="f"></div>'],
+    ['.f{display:contents}.g{display:block}', '<div class="f"><div class="g"></div></div>'],
+    ['.f{display:block;height:0%;margin:30px 0 2px}', '<div class="f"></div>'],
+    ['.e{height:0%}.f{display:block}', '<div class="f"></div>'],
+  ]) {
+    const r = run(base + extra, `<div class="a"></div><div class="e">${inner}</div><div class="b"></div>`);
+    assert.equal(r.status, 'unknown', `${extra} ${inner}: ${top(r, '.b')}`);
+  }
+});
+
+test('a child whose style varies but has a height in every variant is content', () => {
+  const base = '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}';
+  for (const extra of ['.f{display:block;height:10px}@media (min-width:500px){.f{height:12px}}', '.f{display:block;padding:1px}@media (min-width:500px){.f{padding:2px}}']) {
+    const r = run(base + extra, '<div class="a"></div><div class="e"><div class="f"></div></div><div class="b"></div>');
+    assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), `${extra}: ${JSON.stringify(unknowns(r))}`);
+  }
+});
+
+test('a percentage height of a container with a px height is a height', () => {
+  const r = run('.p{height:200px}.e{display:block;height:10%;margin:20px 0 13px}.a{margin-bottom:5px}.b{margin-top:5px}', three);
+  assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(r)));
+});
+
+test('a percentage of a border-box container whose padding takes all its height may be zero', () => {
+  const r = run('.p{box-sizing:border-box;height:22px;padding:10px 0}.e{display:block;height:10%;margin:20px 0 13px}.a{margin-bottom:5px}.b{margin-top:5px}', three);
+  assert.equal(r.status === 'verified' && top(r, '.b') !== 51, false, `${r.status} ${top(r, '.b')}`);
 });
