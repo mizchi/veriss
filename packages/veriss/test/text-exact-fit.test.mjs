@@ -234,3 +234,10 @@ test('overflow-wrap anywhere: a line starting where a run was broken breaks as i
   assert.equal(at('ABCD-1234', 12.4375), 8);
   assert.equal(at('ABCD-cdef', 12.4375), 8);
 });
+
+// Found by fuzzing (overflow-wrap: anywhere, Roboto 15px, letter-spacing 1px): Chromium sets AVo, 29.92px with the
+// letter-spacing after its o, in 28.90625px when the line breaks inside the word: the count there is Unknown.
+test('overflow-wrap anywhere with letter-spacing: a line broken inside a word may be set without its last spacing', () => {
+  const {profile} = metrics.breakLines({font: {...roboto, size: 15, letterSpacing: 1}, text: 'r.AVAVAAVAVo"Yo"TypeTeayThe', lang: 'en', overflowWrap: 'anywhere'});
+  assert.notEqual(lineCount(profile, 28.90625), 11);
+});

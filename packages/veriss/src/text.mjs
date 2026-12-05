@@ -811,7 +811,11 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
       if (!localEnds.has(start)) localEnds.set(start, [...breakOpportunities(chars.slice(start).join(''), {wordBreak}).map(o => o + start), n]);
       return localEnds.get(start);
     };
-    const greedy = (w, size, breaks) => {
+    // A line broken inside an unbreakable run (overflow-wrap: anywhere) may or may not be set with the letter-spacing
+    // after its last character (Chromium: AVo with letter-spacing 1px at 15px, 29.92px with it, fits 28.90625px): the
+    // lower sweep takes a positive one off such a line, the upper adds a negative one, so the widths between are Unknown.
+    const trailing = spacing?.letter ?? 0;
+    const greedy = (w, size, breaks, lift = 0) => {
       let start = 0, count = 0, widest = 0, reach = Infinity;
       while (start < n) {
         const ends = endsFrom(start);
@@ -824,7 +828,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
           const limit = ends[next];
           reach = Math.min(reach, size.lower(start, limit));
           end = start + 1;
-          for (let c = start + 1; c <= limit && size(start, c) <= w; c++) end = c;
+          for (let c = start + 1; c <= limit && size(start, c) + (c < limit ? lift : 0) <= w; c++) end = c;
           if (end < limit) reach = Math.min(reach, size.lower(start, end + 1));
           if (size(start, end) <= w) widest = Math.max(widest, size(start, end));
           if (chars.slice(end, limit).every(c => c === ' ')) end = limit;
@@ -835,10 +839,10 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     };
     const width = n ? bound(0, n) : 0;
     // Line counts as an ascending step function, keeping the smallest width of each count.
-    const sweep = size => {
+    const sweep = (size, lift = 0) => {
       const runs = [];
       for (let w = Infinity; ;) {
-        const {count, widest} = greedy(w, size);
+        const {count, widest} = greedy(w, size, undefined, lift);
         runs.push({atLeastInlineSize: widest, lines: count});
         if (widest === 0) break;
         w = widest - 1 / UNIT;
@@ -854,7 +858,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     // lower bound and fits when its bound does, and the greedy count only grows with the line widths (each line ends
     // at least as far on narrower lines), so the browser's count lies between the two. Where they differ (a line
     // within the allowance of the width) the count is not known: Unknown, never the wider count.
-    const sweeps = variants.flatMap(size => [sweep(size.fit), sweep(size.fit.lower)]);
+    const sweeps = variants.flatMap(size => [sweep(size.fit, Math.max(0, -trailing)), sweep(size.fit.lower, -Math.max(0, trailing))]);
     const profile = [];
     for (const w of [...new Set(sweeps.flat().map(entry => entry.atLeastInlineSize))].sort((a, b) => a - b)) {
       const counts = new Set(sweeps.map(steps => at(steps, w))), lines = counts.size === 1 ? [...counts][0] : null;
