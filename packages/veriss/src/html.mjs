@@ -1,4 +1,4 @@
-import {accessibilityFacts,normalizeTree} from './tree.mjs';
+import {accessibilityFacts,normalizeTree,phrasingTags} from './tree.mjs';
 import {styleDeclarations} from './layout/style-attribute.mjs';
 import {restructuredDetail,paragraphContent,flowOnly} from './rules/html-structure.mjs';
 // The tags whose elements inside a text-bearing element are its inline content (no boxes of their own).
@@ -109,11 +109,17 @@ function shapeStyle(shape) {
 const staticFacts=(tag,attrs)=>{ const facts=accessibilityFacts(tag,attrs); if(facts.inlineStyle==='dynamic') facts.inlineStyle='dynamic;'; return facts; };
 // The runs of an element (see runs below). Past the box tree's 4096 runs (white space between many elements), the
 // runs without white space, as before they kept it, and a final 'dynamic' (the rendered text is then not known exactly).
+// Runs are not the DOM's text nodes: adjacent text nodes (split by comments) are merged into one string, so nothing
+// about the text nodes themselves (how many there are, a single text node) may be derived from runs; read childNodes.
 function htmlRuns(node) {
-  const own=node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value));
+  // White space is kept in an element with text of its own and in a phrasing element (which may be inline content
+  // of a text leaf, where the white space between its elements is a space of the text).
+  const own=node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) || phrasingTags.has(node.tagName);
   const runs=[]; let i=0;
   for(const n of node.childNodes) {
-    if(n.tagName) { runs.push(i++); continue; }
+    // (Two elements with no text between them get an empty string between their indices: no white space there, as
+    // opposed to runs that do not record white space.)
+    if(n.tagName) { if(own && typeof runs.at(-1)==='number') runs.push(''); runs.push(i++); continue; }
     if(n.nodeName!=='#text' || !n.value || !(own || /[^\t\n\r ]/.test(n.value))) continue;
     const text=n.value.replace(/[\t\n\r ]+/g,' ');
     if(typeof runs.at(-1)==='string') runs[runs.length-1]=(runs.at(-1)+text).replace(/ {2,}/g,' '); else runs.push(text);

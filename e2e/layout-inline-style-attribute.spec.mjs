@@ -102,3 +102,15 @@ test('a hidden inline child: Unknown with its text in the contract, verified at 
     }
   }
 });
+
+// White space between elements nested in the text (an inline element with no text of its own) is part of the rendered
+// text: the contract without it is Unknown, the one with it is the browser's two lines.
+test('a hidden inline child beside nested inline elements: the rendered text keeps the space between them', async ({page: p}) => {
+  const text = {lang: 'en', family: 'Roboto', width: 80, html: () => 'ab <span hidden>x</span><span><span>cdef</span> <span>ghij</span></span>'};
+  const input = page(text, text.html(), '');
+  const browser = await load(p, input);
+  const r = analyze({...text, content: 'ab cdef ghij'}, input);
+  expect(r.status, reasons(r)).toBe('verified');
+  expect(num(r.sizes.find(s => s.box === '.t' && s.rect && holds(s.range, 300)).rect.blockSize.constant)).toBe(browser);
+  expect(analyze({...text, content: 'ab cdefghij'}, input).status).toBe('unknown');
+});

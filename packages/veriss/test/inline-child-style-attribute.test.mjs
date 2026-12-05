@@ -11,7 +11,7 @@ import {loadTextMetrics} from '../src/text-node.mjs';
 import {analyzeLayout} from '../src/index.mjs';
 
 const fixture = name => fileURLToPath(new URL(`../text-metrics/fixtures/${name}`, import.meta.url));
-const metrics = await loadTextMetrics({fonts: {NotoJP: {file: fixture('japanese-variable.ttf')}}});
+const metrics = await loadTextMetrics({fonts: {NotoJP: {file: fixture('japanese-variable.ttf')}, Roboto: {file: fixture('roboto-variable.ttf')}}});
 const font = {family: 'NotoJP', size: 16, lineHeight: 24, weight: 400};
 const T = '日日日日日日';
 const reset = '*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}body{font-family:NotoJP;font-weight:400;font-size:16px;line-height:24px}.t{width:33px}';
@@ -149,4 +149,23 @@ test('runs: a no-break or ideographic space between a cell\'s blocks is still a 
   // 1400 items, each followed by white space split by a comment: analysed (as on main), not a runs-limit error.
   const items = Array.from({length: 1400}, () => '<li>i</li> <!--c-->').join('\n');
   assert.doesNotThrow(() => analyzeHTML(`<html><body><ul class="l">\n${items}\n</ul></body></html>`, {name: 'x', css: 'ul{margin:0;padding:0}', viewport: {min: 300, max: 400}}));
+});
+
+test('the rendered text keeps the white space between elements nested in the text (an inline element with no text of its own)', () => {
+  const rob = {family: 'Roboto', size: 16, lineHeight: 24, weight: 400};
+  const html = '<p class="t">ab <span hidden>x</span><span><span>cdef</span> <span>ghij</span></span></p>';
+  const run = (content, tree) => (tree ? analyzeLayout : analyzeHTML)(tree ?? `<html lang="en"><body>${html}</body></html>`,
+    metrics.resolveOptions({name: 'P', css: reset + 'body{font-family:Roboto}.t{width:80px}', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, boxes: {'.t': {text: {font: rob, content}, wrap: 'normal'}}}));
+  assert.deepEqual(htmlBoxTree(html).tree.children[1].runs, [0, ' ', 1]);
+  // Two elements with nothing between them: '' (no white space), not a missing record.
+  assert.deepEqual(htmlBoxTree(html).tree.runs, ['ab ', 0, '', 1]);
+  // Without the space the contract measures one line; Chromium and Firefox lay out two (48px).
+  unknown(run('ab cdefghij'), /display: none/);
+  const r = run('ab cdef ghij');
+  assert.equal(r.status, 'verified', JSON.stringify(reasons(r)));
+  assert.equal(height(r), 48);
+  // A box tree whose runs give two elements with nothing between them (white space not recorded): not known.
+  const {tree} = htmlBoxTree(`<html lang="en"><body>${html}</body></html>`);
+  tree.children[0].children[0].children[1].runs = [0, 1];
+  unknown(run('ab cdef ghij', tree), /not known/);
 });

@@ -2182,8 +2182,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (!box.runs) return box.inline?.length || box.children?.length ? null : box.textContent ?? null;
     const elements = box.inline?.length ? box.inline : box.children ?? [];
     let out = '';
-    for (const run of box.runs) {
+    for (const [k, run] of box.runs.entries()) {
       if (typeof run === 'number') {
+        // Two elements with nothing recorded between them (the HTML adapter records '' where nothing is): whether white
+        // space separated them is not known.
+        if (typeof box.runs[k - 1] === 'number') return null;
         const child = elements[run];
         if (!child) return null;
         if (hidden.has(child)) continue;
