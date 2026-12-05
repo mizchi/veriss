@@ -191,11 +191,15 @@ function candidateSelector(text) {
 // Unknown ($unmodeled), or only the paint when its declarations only repaint ($paintUnmodeled).
 function markRule(candidates, message, node, contexts, layer, file, preferences, kind = paintsOnly(node) ? 'paint' : 'layout') {
   const line = node.source.start.line;
-  const declaration = kind === 'paint' ? { property: '$paintUnmodeled', paintUnmodeled: message, file, line } : { property: '$unmodeled', unmodeled: message, code: 'U_LAYOUT_SELECTOR', file, line };
+  // kind 'hide': the rule only takes the box out of the rendering (display: none); on an out-of-flow box that moves no
+  // other box, so the engine waives it there (the box itself is then simply not rendered in that state).
+  const declaration = kind === 'paint' ? { property: '$paintUnmodeled', paintUnmodeled: message, file, line } : { property: '$unmodeled', unmodeled: message, code: 'U_LAYOUT_SELECTOR', file, line, ...(kind === 'hide' ? { outOfFlowHide: true } : {}) };
   return { selectors: candidates.map(c => ({ ...c, specificity: [0, 0, 0] })), contexts, declarations: [declaration], layer, file, line, ...(preferences.length ? { preferences } : {}), marker: kind };
 }
 // Declarations that only repaint (the state paint list, and custom properties).
 const paintsOnly = node => (node.nodes ?? []).every(d => d.type !== 'decl' || d.prop.startsWith('--') || statePaint.test(d.prop.toLowerCase()));
+// Declarations that only repaint or take the box out of the rendering (display: none).
+const hidesOnly = node => (node.nodes ?? []).every(d => d.type !== 'decl' || d.prop.startsWith('--') || statePaint.test(d.prop.toLowerCase()) || (d.prop.toLowerCase() === 'display' && /^none(?:\s*!important)?$/i.test(d.value.trim())));
 const statePaint = /^(?:z-index|color|clip|clip-path|background(?:-.*)?|border-(?:(?:top|right|bottom|left)-)?color|border-radius|outline(?:-.*)?|box-shadow|text-shadow|text-decoration(?:-.*)?|text-underline-offset|cursor|opacity|visibility|pointer-events|animation(?:-.*)?|transition(?:-.*)?|interpolate-size|color-scheme)$/;
 // Paint and hit-testing facts for the accessibility rules (never geometry).
 // An element that is the containing block of its fixed (and absolute) descendants: a transform, a backdrop filter,
@@ -1152,7 +1156,10 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
         if (!scope) for (const raw of node.selectors) { try { readable.push(compileSelector(raw)); } catch { unread.push(raw); } }
         const candidates = scope ? null : unread.map(candidateSelector);
         if (!candidates || candidates.some(c => !c)) { problem('U_LAYOUT_SELECTOR', error.message, node.source.start.line); continue; }
-        rules.push(markRule(candidates, error.message, node, contexts, layer, filename, preferences));
+        // A user-action state before a combinator (.field:focus ~ .hint) never holds in the initial state: a rule that only
+        // hides boxes there is waived on the out-of-flow ones, like a :placeholder-shown one (F49).
+        const userAction = raw => !/:not\(/i.test(raw) && (raw.replace(/\[[^\]]*\]/g, '').match(/:[\w-]+/g) ?? []).every(p => /^:(?:hover|focus|focus-visible|focus-within|active)$/i.test(p));
+        rules.push(markRule(candidates, error.message, node, contexts, layer, filename, preferences, !paintsOnly(node) && hidesOnly(node) && unread.every(userAction) ? 'hide' : undefined));
         if (!readable.length) continue;
         selectors = readable;
       }
@@ -1194,7 +1201,18 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
         continue;
       }
       // F49: :placeholder-shown stops holding once the user types; a rule in it that changes the layout depends on that.
-      if (/:placeholder-shown(?![\w-])/i.test(node.selector) && (node.nodes ?? []).some(d => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase()))) { problem('U_LAYOUT_SELECTOR', `${node.selector}: :placeholder-shown holds only until the user types, and this rule changes the layout`, node.source.start.line); continue; }
+      // Like the other states not laid out, it keeps Unknown only the boxes it may match in some state (the selectors with
+      // their states removed), not the whole page; a selector with no such candidate keeps the page Unknown.
+      if (/:placeholder-shown(?![\w-])/i.test(node.selector) && (node.nodes ?? []).some(d => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase()))) {
+        const message = `${node.selector}: :placeholder-shown holds only until the user types, and this rule changes the layout`;
+        const candidates = postcss.list.comma(node.selector).map(text => candidateSelector(text.trim()));
+        // A rule that only hides boxes stays in the cascade, which applies it in the initial state (the placeholder shown);
+        // the marker stands for the other state, waived on the out-of-flow boxes (whose hiding moves no other box).
+        if (!candidates.length || !candidates.every(Boolean)) { problem('U_LAYOUT_SELECTOR', message, node.source.start.line); continue; }
+        const hides = hidesOnly(node);
+        rules.push(markRule(candidates, message, node, contexts, layer, filename, preferences, hides ? 'hide' : 'layout'));
+        if (!hides) continue;
+      }
       // F48: :link matches only while the link is unvisited; a rule in it that changes the layout depends on the history.
       if (/:link(?![\w-])/i.test(node.selector) && (node.nodes ?? []).some(d => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase()))) { problem('U_LAYOUT_SELECTOR', `${node.selector}: :link holds only while the link is unvisited, and this rule changes the layout (use :any-link for every link)`, node.source.start.line); continue; }
       // F59: border-radius is paint (not cascaded here); the rules that round a box are kept for the engine, which tells
@@ -1739,7 +1757,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
         // still read the rest).
         if (declaration.paintUnmodeled) { paintUnmodeled = true; continue; }
         if (declaration.droppedImage) { droppedImages.push({ ...declaration.droppedImage, selector: selector.source, file: declaration.file, line: declaration.line }); continue; }
-        if (declaration.unmodeled) { const entry = { message: declaration.unmodeled, code: declaration.code, file: declaration.file, line: declaration.line }; if (declaration.write) applied.push({ entry, write: declaration.write }); else if (!unmodeled.some(u => u.line === entry.line && u.message === entry.message)) unmodeled.push(entry); continue; }
+        if (declaration.unmodeled) { const entry = { message: declaration.unmodeled, code: declaration.code, file: declaration.file, line: declaration.line, ...(declaration.outOfFlowHide ? { outOfFlowHide: true } : {}) }; if (declaration.write) applied.push({ entry, write: declaration.write }); else if (!unmodeled.some(u => u.line === entry.line && u.message === entry.message)) unmodeled.push(entry); continue; }
         const layer = rule.layer === null ? (declaration.important ? -Infinity : Infinity) : declaration.important ? -rule.layer : rule.layer;
         // The style attribute (element-attached) wins over every selector and layer, below only importance (Cascade 5).
         // Scope proximity (Cascade 6 §6.6): after specificity, the nearer scope root wins; unscoped is farthest.
