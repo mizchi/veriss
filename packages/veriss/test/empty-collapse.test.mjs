@@ -43,3 +43,22 @@ test('what is not an empty block stays Unknown where its margins would matter', 
   assert.equal(min.status, 'unknown');
   assert.ok(unknowns(min).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(min)));
 });
+
+// Found in review (#151): boxes with nothing in them whose margins do not collapse together in the browsers. A list
+// item's outside marker makes a line box; a box that establishes a formatting context (container-type, align-content,
+// content-visibility, contain, multicol) keeps its margins apart; an aspect-ratio gives it a height. None is laid out as
+// an empty block: Unknown where its margins would matter.
+test('an empty-looking box that does not collapse through stays Unknown', () => {
+  const base = '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}';
+  for (const extra of ['.e{display:list-item}', '.e{container-type:inline-size}', '.e{align-content:center}', '.e{aspect-ratio:1/1;width:20px}',
+    '.e{content-visibility:auto}', '.e{contain:layout}', '.e{column-count:2}']) {
+    const r = run(base + extra, three);
+    assert.equal(r.status, 'unknown', `${extra}: ${JSON.stringify(unknowns(r))}`);
+  }
+  const list = analyzeHTML('<html lang="en"><body><ul class="p"><li class="a"></li><li class="e"></li><li class="b"></li></ul><div class="c"></div></body></html>', {
+    name: 'P', viewport: {min: 400, max: 600, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+    css: 'body{margin:0}.p{display:block;padding:10px 0;border:1px solid #000;margin:0}.a,.b,.c{display:block;height:20px}' + base.replace('.e{display:block;', '.e{')});
+  assert.equal(list.status, 'unknown', JSON.stringify(unknowns(list)));
+  // With no marker, an empty list item is an empty block.
+  assert.equal(run(base + '.e{display:list-item;list-style-type:none}', three).status, 'verified');
+});
