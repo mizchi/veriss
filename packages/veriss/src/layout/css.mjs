@@ -1720,6 +1720,9 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   const tableDisplay = {table: 'table', caption: 'table-caption', thead: 'table-header-group', tbody: 'table-row-group', tfoot: 'table-footer-group', tr: 'table-row', th: 'table-cell', td: 'table-cell'};
   if (tableDisplay[box.tag]) values.display = tableDisplay[box.tag];
   if (box.tag === 'th') { values['font-weight'] = 'bold'; values['text-align'] = 'ua'; }
+  // A button (and input type=button/submit/reset) centres its text: the UA sheet's text-align: center (HTML rendering;
+  // Chromium, Firefox and WebKit), which its content inherits.
+  if (!box.pseudo && (box.tag === 'button' || (box.tag === 'input' && ['button', 'submit', 'reset'].includes(box.inputType)))) values['text-align'] = 'center';
   // UA cell padding (HTML rendering: td, th { padding: 1px }).
   if (['td', 'th'].includes(box.tag)) for (const side of ['left', 'right', 'top', 'bottom']) values[`padding-${side}`] = '1px';
   // fieldset/legend: UA border, padding, margin and min-inline-size until reset.

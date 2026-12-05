@@ -1149,6 +1149,13 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (box.text) throw new Error('Automatic text height needs an intrinsicBlockSize contract');
     return [{ region, value: scalar(0) }];
   }
+  // Remove what was recorded for a box and its descendants (rows, sizes, findings and the errors and warnings on them)
+  // when its own layout turns out Unknown after they were recorded.
+  function dropSubtree(box) {
+    const within = path => path === box.path || String(path ?? '').startsWith(`${box.path}/`);
+    for (const list of [geometry, sizes, findings, checks, overhangs, waived, scrollbars]) for (let i = list.length - 1; i >= 0; i--) if (within(list[i]?.path)) list.splice(i, 1);
+    for (const list of [diagnostics, layoutWarnings]) for (let i = list.length - 1; i >= 0; i--) if (list[i]?.severity !== 'unknown' && within(list[i]?.path)) list.splice(i, 1);
+  }
   const hiddenBoxes = [];
   function recordHidden(box, region, emit) {
     if (options.reportHiddenBoxes && emit && !box.pseudo) hiddenBoxes.push({path:box.path, ...ranges(region)});
@@ -2329,8 +2336,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // floor is assumed. Not modeled: Unknown in a WebKit profile where its final height may be below it (judged in the
     // pass that reports; a measuring pass's content height is not the final one).
     if (uaEngine === 'webkit' && !box.pseudo && buttonLikeBox(box) && style.appearance !== 'none' && !nativeLookDropped(style)
-      && emit && (!blockSize || clip(region, diff(scalar(15), blockSize), true)))
+      && emit && (!blockSize || clip(region, diff(scalar(15), blockSize), true))) {
+      // What was already recorded for its content, and every error and warning on it or its content (an overflow of
+      // the height it does not have), depends on that height: dropped, not reported with the Unknown.
+      dropSubtree(box);
       throw Object.assign(new Error(`${box.label}: it keeps WebKit's native button look (appearance ${style.appearance}, no author background or border), which on macOS is at least 15px tall whatever its height, and its height here may be less; that is not modeled. Give it a background or border, or appearance: none`), { code: 'U_LAYOUT_BROWSER' });
+    }
     {
       const vh = style['block-size'] === 'auto' && style.position !== 'absolute' && /^(\d+(?:\.\d+)?)vh$/.exec(String(style['max-block-size']));
       if (vh && blockSize) {
@@ -4756,7 +4767,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     // two, and it lays that grandchild out without it (collapsedTop / collapsedBottom). The grandchild's
                     // style must be the same across this region.
                     const zeroEdge = (st, side) => cmp(add(px(st[`padding-${side}`] === 'ua' ? '0' : st[`padding-${side}`]), px(st[`border-${side}`] === 'ua' ? '0' : st[`border-${side}`])), zero) === 0;
-                    const plainBlock = st => st.display === 'block' && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static' && !/\b(?:layout|paint)\b/.test(String(st.contain ?? 'none'));
+                    // (A button lays its content out in a formatting context of its own (HTML "button layout"): never plain.)
+                    const plainBlock = st => st.display === 'block' && !st.$buttonCentre && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static' && !/\b(?:layout|paint)\b/.test(String(st.contain ?? 'none'));
                     // An empty block box (CSS 2.2 §8.3.1): nothing in it, no padding or border, an auto height and no
                     // minimum; not a replaced element or form control, a pseudo-element or a box on a line box.
                     // Only what is known to let its margins collapse together counts: a list item's marker makes a line box, an
@@ -4858,7 +4870,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       // scroll, absolute, contain: layout or paint) keeps its children's margins inside it (measured): nothing collapses through.
                       const parentStyle = parents.at(-1)?.style;
                       // (The root element always establishes one.)
-                      const formattingRoot = (!parents.length && box.documentRoot) || (parentStyle && ['grid', 'flex', 'inline-grid', 'inline-flex'].includes(parentStyle.display) && !parentStyle.$blockFlow) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-x'])) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-y'])) || style.position === 'absolute' || /\b(?:layout|paint)\b/.test(String(style.contain ?? 'none'));
+                      const formattingRoot = (!parents.length && box.documentRoot) || Boolean(style.$buttonCentre) || (parentStyle && ['grid', 'flex', 'inline-grid', 'inline-flex'].includes(parentStyle.display) && !parentStyle.$blockFlow) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-x'])) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-y'])) || style.position === 'absolute' || /\b(?:layout|paint)\b/.test(String(style.contain ?? 'none'));
                       // An empty block (CSS 2.2 §8.3.1: no content, no padding or border, auto height, zero min-height) lets its
                       // top and bottom margins collapse together and with its neighbours': the margins between the last
                       // box with content before it and the next one after it make one, the largest. The empty box's top
@@ -4873,7 +4885,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       // (a pseudo-element, a replaced element, a box with a minimum height): Unknown. One with a border or
                       // padding on either side, or one that establishes a formatting context, never collapses through
                       // (measured): laid out as any box with content, at its own height.
-                      const keepsApart = child => !zeroEdge(child.style, 'top') || !zeroEdge(child.style, 'bottom') || ['flex', 'grid', 'flow-root'].includes(String(child.style.display)) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-x'])) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-y']));
+                      const keepsApart = child => !zeroEdge(child.style, 'top') || !zeroEdge(child.style, 'bottom') || Boolean(child.style.$buttonCentre) || ['flex', 'grid', 'flow-root'].includes(String(child.style.display)) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-x'])) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-y']));
                       for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && !emptyBlock(child) && !keepsApart(child) && mayBeZero(child.style, style) || ((child.box.children ?? []).length && hollow(child, ancestors, style)))
                         unknownCollapse(`${child.box.label} may be empty, so its own margins would collapse together`);
                       // group: the margins collapsing since the last box with content (its bottom margin included);

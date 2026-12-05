@@ -39,6 +39,9 @@ const cases = [
   ['auto width, margin-left: auto', '.b{margin-left:auto}.c{width:40px}', `<form>${one}</form>`],
   ['auto width, margin: 0 auto, min-width', '.b{margin:0 auto;min-width:60px}.c{width:40px}', `<form>${one}</form>`, undefined, {unknownOk: true}],
   ['auto width, margin: 0 auto, rtl', '.b{margin:0 auto}.c{width:40px}.r{direction:rtl}', `<form class="r">${one}</form>`, undefined, {unknownOk: true}],
+  // The button lays its content out in a formatting context of its own: a child's margin stays inside it.
+  ['child margin stays inside', '.c{width:30px;margin-top:10px}', `<form>${one}<div style="height:7px"></div></form>`],
+  ['child margin stays inside, height 60px', '.b{height:60px}.c{width:30px;margin-top:10px}', `<form>${one}<div style="height:7px"></div></form>`],
   ['auto width, margin-right: auto, rtl', '.b{margin-right:auto}.c{width:40px}.r{direction:rtl}', `<form class="r">${one}</form>`, undefined, {unknownOk: true}],
 ];
 const num = t => { const [n, d = '1'] = String(t ?? '0').split('/'); return Number(n) / Number(d); };
@@ -99,6 +102,8 @@ const textCases = [
   ['auto width in block flow, height 40px', '.b{padding:8px 16px;height:40px}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
   ['auto width in block flow, min-width', '.b{padding:8px 16px;min-width:120px}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
   ['auto width as a grid item (stretched)', '.b{padding:8px 16px}', '<button class="b">Send</button>', {'.b': label('Send')}],
+  // The UA text-align: center of a button centres its line of inline-blocks.
+  ['inline-blocks centred in a 200px button', '.b{width:200px}.s{display:inline-block;font:14px/20px NotoJP;padding:6px 12px;border:1px solid #000}', '<div><button class="b"><span class="s a">Save</span><span class="s z">Cancel</span></button></div>', {'.s.a': {text: {font: {family: 'NotoJP', size: 14, lineHeight: 20, weight: 400}, content: 'Save'}, wrap: 'one-line'}, '.s.z': {text: {font: {family: 'NotoJP', size: 14, lineHeight: 20, weight: 400}, content: 'Cancel'}, wrap: 'one-line'}}],
   ['auto width in block flow, margin: 0 auto', '.b{padding:8px 16px;margin:0 auto}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
   ['auto width in block flow, margin-left: auto', '.b{padding:8px 16px;margin-left:auto}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
 ];
@@ -137,3 +142,31 @@ for (const [name, css, html, boxes] of textCases) {
     expect(compared).toBeGreaterThanOrEqual(widths.length);
   });
 }
+
+test('a button centres its text: a cover at its content box\'s start does not hide the start of its text', async ({page}, testInfo) => {
+  const ua = uaOf(testInfo.project.name);
+  const html = '<main class="m"><div class="w"><button class="t" type="button">Save</button><div class="cv"></div></div></main>';
+  const css = '*{margin:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}.t{appearance:none;padding:0;border:0;display:block;font-size:16px;line-height:20px;height:60px;background:#fff;color:#000}.cv{position:absolute;left:0;top:29px;width:10px;height:2px;background:#000}';
+  const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 600, max: 600}}, accessibility: true, ua, boxes: {'.t': {minInlineSize: 0, intrinsicBlockSize: 20}}});
+  expect(report.diagnostics.filter(d => d.code === 'E_A11Y_TEXT_START_OBSCURED')).toEqual([]);
+  await page.setViewportSize({width: 400, height: 600});
+  await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
+  const start = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.t')); return r.getBoundingClientRect().left; });
+  expect(start).toBeGreaterThan(10);
+});
+
+test('a WebKit native-look button below 15px: nothing that depends on its height is reported', async ({page}, testInfo) => {
+  const ua = uaOf(testInfo.project.name);
+  const css = '*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}.n{display:block;height:4px}.n2{height:8px}';
+  const html = '<button class="n2"><span class="n"></span></button><div style="height:3px"></div>';
+  const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 600, max: 600}}, ua});
+  await page.setViewportSize({width: 400, height: 600});
+  await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
+  const [y, h] = await page.evaluate(() => [document.querySelector('.n').getBoundingClientRect().top, document.querySelector('.n2').getBoundingClientRect().height]);
+  if (testInfo.project.name === 'webkit') {
+    if (platform === 'macos') expect(h).toBe(15);
+    expect(report.status).toBe('unknown');
+    expect(report.diagnostics.filter(d => d.severity !== 'unknown').map(d => d.code)).toEqual([]);
+    expect(report.sizes.filter(s => ['.n', '.n2'].includes(s.box) && s.rect)).toEqual([]);
+  } else for (const row of report.sizes.filter(s => s.box === '.n' && s.rect)) expect(Number(row.rect.blockStart.constant)).toBe(y);
+});

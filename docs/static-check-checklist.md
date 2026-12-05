@@ -910,6 +910,9 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   契約がない文字だけの button は、中央寄せの量がわからないので `contentLeadUnknown` を持ち、文字は内容箱のどこかとして扱う
   (integrity は内容箱、文字の始まりを覆う検査は覆う箱があれば `U_A11Y_TEXT_UNPLACED`)。行に並ぶ inline-block の button は、
   高さが決まっていれば文字の行を中央に置いた位置が baseline になる(40px と 60px の button を並べると 40px の方が 10px 下がる)。
+  button は中身を独立した整形文脈に置くので(flow-root と同じ)、子の margin は button を突き抜けて相殺しない(子の
+  margin-top: 10px は button の中に残り、その高さごと中央に寄る)。button と input の button は UA の text-align: center を
+  持ち、中身が継承する(inline-block の行は中央に並び、文字の始まりを覆う検査は start でないので見ない)。
   幅: width が auto の button は、block flow では display(block・flow-root・list-item・table・flex・grid)によらず
   shrink-to-fit で、行の幅に広がらない(3 つのブラウザーで測った。min-width・max-width は効く)。block の button は
   width: fit-content として解き(中身の幅がわからなければ Unknown。auto の margin はその幅の残りを取る: margin: 0 auto で中央、
@@ -922,7 +925,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   background(none も)・background-color・background-image・border とその辺・色の longhand に限って読む。border-spacing・
   border-collapse・background-repeat・background-blend-mode・outline・box-shadow は見た目を変えない(測定)。border-radius・
   border-image・background-position なども見た目をやめさせるが、読まないので Unknown のまま。grid の行などで 15px 以上に
-  stretch される button は下限が効かないので解く。
+  stretch される button は下限が効かないので解く。Unknown にした button について、その前に記録した中身の矩形と、その button
+  とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
   単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
   300〜600px の矩形を照合。WebKit のネイティブの高さも)。
 

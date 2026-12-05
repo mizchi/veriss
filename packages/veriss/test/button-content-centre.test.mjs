@@ -90,7 +90,7 @@ test('a button whose content is a line of inline-blocks: modeled at its content 
 test('a button\'s text starts on its centred line: the text checks look there', () => {
   // A 60px button with one 20px line: the line is at 20–40px, its start point at y = 30px.
   const html = '<html lang="en"><body><main class="m"><div class="w"><button class="t" type="button">Save</button><div class="cv"></div></div></main></body></html>';
-  const css = top => `*{margin:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}.t{appearance:none;padding:0;border:0;display:block;font-size:16px;line-height:20px;height:60px;background:#fff;color:#000}.cv{position:absolute;left:0;top:${top}px;width:10px;height:4px;background:#000}`;
+  const css = top => `*{margin:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}.t{appearance:none;padding:0;border:0;display:block;font-size:16px;line-height:20px;height:60px;background:#fff;color:#000;text-align:left}.cv{position:absolute;left:0;top:${top}px;width:10px;height:4px;background:#000}`;
   const start = top => analyzeHTML(html, {name: 'P', css: css(top), viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, boxes: {'.t': {minInlineSize: 0, intrinsicBlockSize: 20}}})
     .diagnostics.filter(d => d.code === 'E_A11Y_TEXT_START_OBSCURED').map(d => d.box);
   assert.deepEqual(start(28), ['.t']);
@@ -211,5 +211,37 @@ test('a shrink-to-fit button in block flow: its auto margins take the room its w
   for (const [extra, html, x] of [['.b{margin:0 auto;min-width:60px}', `<form>${one}</form>`, '-30+1/2w'], ['.b{margin:0 auto}.r{direction:rtl}', `<form class="r">${one}</form>`, '-20+1/2w'], ['.b{margin-right:auto}.r{direction:rtl}', `<form class="r">${one}</form>`, '0+0w'], ['.r{direction:rtl}', `<form class="r">${one}</form>`, '-40+1w']]) {
     const r = run(css + extra, html);
     if (r.status !== 'unknown') assert.deepEqual(xs(r), [x], extra);
+  }
+});
+
+test('a button keeps its content\'s margins inside it (it lays its content out in a formatting context of its own)', () => {
+  // A child's margin-top does not collapse through the button: the button is 30px tall at y = 0, the child at y = 10;
+  // in a 60px button the 30px content is centred: the child at 15 + 10 (measured in Chromium, Firefox and WebKit).
+  const go = extra => run(`.b{background:#ccc}.c{width:30px;margin-top:10px}${extra}`, '<form><button class="b"><span class="c"></span></button><div class="d" style="height:7px"></div></form>');
+  const at = (r, label) => [...new Set(r.sizes.filter(s => s.box === label && s.rect).map(s => `${s.rect.blockStart.constant}/${s.rect.blockSize.constant}`))];
+  const auto = go('');
+  assert.equal(auto.status, 'verified', JSON.stringify(auto.diagnostics.map(d => d.message)));
+  assert.deepEqual([at(auto, '.b'), at(auto, '.c'), at(auto, '.d')], [['0/30'], ['10/20'], ['30/7']]);
+  const tall = go('.b{height:60px}');
+  assert.deepEqual([at(tall, '.b'), at(tall, '.c'), at(tall, '.d')], [['0/60'], ['25/20'], ['60/7']]);
+});
+
+test('a button centres its text (the UA text-align: center): the start of its text is not at its content box\'s start', () => {
+  const html = '<html lang="en"><body><main class="m"><div class="w"><button class="t" type="button">Save</button><div class="cv"></div></div></main></body></html>';
+  const css = '*{margin:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}.t{appearance:none;padding:0;border:0;display:block;font-size:16px;line-height:20px;height:60px;background:#fff;color:#000}.cv{position:absolute;left:0;top:29px;width:10px;height:2px;background:#000}';
+  const r = analyzeHTML(html, {name: 'P', css, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, boxes: {'.t': {minInlineSize: 0, intrinsicBlockSize: 20}}});
+  assert.ok(!r.diagnostics.some(d => d.code === 'E_A11Y_TEXT_START_OBSCURED'), JSON.stringify(r.diagnostics.map(d => d.code)));
+  // With text-align: left it starts there, and the cover hides it.
+  const left = analyzeHTML(html, {name: 'P', css: css + '.t{text-align:left}', viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, boxes: {'.t': {minInlineSize: 0, intrinsicBlockSize: 20}}});
+  assert.ok(left.diagnostics.some(d => d.code === 'E_A11Y_TEXT_START_OBSCURED'));
+});
+
+test('WebKit: a native-look button below 15px reports nothing that depends on its height (its content, its overflow)', () => {
+  const css = '.n{display:block;height:4px}.n2{height:8px}';
+  for (const extra of ['', '.n2{background-position:0 0}']) {
+    const r = run(css + extra, '<button class="n2"><span class="n"></span></button><div style="height:3px"></div>', {ua: 'webkit-macos'});
+    assert.equal(r.status, 'unknown');
+    assert.deepEqual(r.diagnostics.filter(d => d.severity !== 'unknown' && /^\.n/.test(String(d.box))).map(d => d.code), [], extra);
+    assert.deepEqual(r.sizes.filter(s => ['.n', '.n2'].includes(s.box) && s.rect).map(s => s.box), [], extra);
   }
 });
