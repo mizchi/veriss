@@ -73,6 +73,9 @@ export const cases = [
   {name: 'a button grid item with negative margins and wide content', css: '.s{grid-template-columns:100px 1fr}.x{margin:0 -16px;width:auto}.x i{display:block;width:400px;height:4px}', html: '<div class="a"></div><button class="b x"><i></i></button>'},
 ];
 export const unknowns = [
+  // A contained column flex item with contain-intrinsic-height: 30px tall in all three browsers; its flex base size from
+  // that length is not modeled.
+  ...['', '.a{flex:0 0 auto}', '.s{height:200px}.a{min-height:0}'].map(css => ({name: `a contained column flex item with contain-intrinsic-height ${css}`, css: `.s{display:flex;flex-direction:column}.a{min-height:5px;height:auto;container-type:size;contain-intrinsic-height:30px}${css}`, html: `<div class="a">${w}</div><div class="a"></div>`})),
   // Containment does not apply to display: contents (its content counts: 60px), and a contained grid with explicit
   // tracks, list item or button is not modeled (the tracks count in Chromium and WebKit, not in Firefox).
   {name: 'display: contents with container-type in a min-content column', css: '.s{grid-template-columns:min-content 1fr}.p{display:contents;container-type:inline-size}', html: `<div class="a"><div class="p">${w}</div></div><div class="a"></div>`},

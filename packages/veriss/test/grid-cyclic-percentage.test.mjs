@@ -161,3 +161,11 @@ test('container-type: size: the block value of contain-intrinsic-size is its con
   }
   assert.equal(run('.s{justify-content:start;width:400px}.p{container-type:size;contain-intrinsic-size:auto 100px auto 20px}', `<div class="a"><div class="p">${w}</div></div>`).status, 'unknown');
 });
+
+test('a contained flex item with contain-intrinsic-height in a column is not decided as 0 tall', () => {
+  // Measured: 30px in Chromium, Firefox and WebKit; the flex base size from contain-intrinsic-height is not modeled.
+  for (const css of ['', '.a{flex:0 0 auto}', '.s{height:200px}.a{min-height:0}']) {
+    const r = run(`.s{display:flex;flex-direction:column;width:auto}.a{display:block;min-height:5px;height:auto;container-type:size;contain-intrinsic-height:30px}${css}`, `<div class="a">${w}</div><div class="a"></div>`);
+    if (r.status !== 'unknown') assert.deepEqual(r.sizes.filter(s => s.box === '.a' && s.rect).map(s => value(s.rect.blockSize, 500)).slice(0, 1), [30], css);
+  }
+});
