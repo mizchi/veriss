@@ -34,14 +34,22 @@ const cases = [
   ['grid button', '.b{height:40px;display:grid}', one],
   ['flex button', '.b{height:40px;display:flex}', one],
   ['grid button align-content end', '.b{height:40px;display:grid;align-content:end}', one],
+  // A shrink-to-fit button in block flow (40px wide here): its auto margins take the room its width leaves.
+  ['auto width, margin: 0 auto', '.b{margin:0 auto}.c{width:40px}', `<form>${one}</form>`],
+  ['auto width, margin-left: auto', '.b{margin-left:auto}.c{width:40px}', `<form>${one}</form>`],
+  ['auto width, margin: 0 auto, min-width', '.b{margin:0 auto;min-width:60px}.c{width:40px}', `<form>${one}</form>`, undefined, {unknownOk: true}],
+  ['auto width, margin: 0 auto, rtl', '.b{margin:0 auto}.c{width:40px}.r{direction:rtl}', `<form class="r">${one}</form>`, undefined, {unknownOk: true}],
+  ['auto width, margin-right: auto, rtl', '.b{margin-right:auto}.c{width:40px}.r{direction:rtl}', `<form class="r">${one}</form>`, undefined, {unknownOk: true}],
 ];
 const num = t => { const [n, d = '1'] = String(t ?? '0').split('/'); return Number(n) / Number(d); };
 const holds = (r, w) => (r.minInclusive === false ? w > r.min : w >= r.min) && (r.maxInclusive === false ? w < r.max : w <= r.max);
 
-for (const [name, css, html, boxes] of cases) {
+for (const [name, css, html, boxes, {unknownOk = false} = {}] of cases) {
   test(`button content: ${name}`, async ({page}, testInfo) => {
     const ua = uaOf(testInfo.project.name), sheet = reset + css;
     const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: sheet, viewport: {min: widths[0], max: widths.at(-1), height: {min: 600, max: 600}}, ua, ...(boxes ? {boxes} : {})});
+    // (Unknown is allowed where it is not modeled; whatever is decided must match.)
+    if (unknownOk && report.status === 'unknown') return;
     expect(report.status, `${ua}: ${JSON.stringify(report.diagnostics.filter(d => d.severity !== 'warning').map(d => d.message))}`).not.toBe('unknown');
     let compared = 0;
     for (const width of widths) {
@@ -91,6 +99,8 @@ const textCases = [
   ['auto width in block flow, height 40px', '.b{padding:8px 16px;height:40px}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
   ['auto width in block flow, min-width', '.b{padding:8px 16px;min-width:120px}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
   ['auto width as a grid item (stretched)', '.b{padding:8px 16px}', '<button class="b">Send</button>', {'.b': label('Send')}],
+  ['auto width in block flow, margin: 0 auto', '.b{padding:8px 16px;margin:0 auto}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
+  ['auto width in block flow, margin-left: auto', '.b{padding:8px 16px;margin-left:auto}', '<form><button class="b">Send</button></form>', {'.b': label('Send')}],
 ];
 let metrics;
 for (const [name, css, html, boxes] of textCases) {
@@ -109,8 +119,10 @@ for (const [name, css, html, boxes] of textCases) {
       for (const row of report.sizes.filter(s => s.rect && holds(s.range, width) && s.path.split('/').slice(2).every(seg => /^\d+$/.test(seg)) && s.path.split('/').length > 2)) {
         const browser = await page.evaluate(indices => { let node = document.body; for (const i of indices) node = node.children[i]; const r = node.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }, row.path.split('/').slice(2).map(Number));
         const model = ['inlineStart', 'blockStart', 'inlineSize', 'blockSize'].map(k => num(row.rect[k].constant) + width * num(row.rect[k].coefficient));
-        // (Text widths differ between the engines' shapers by a few hundredths of a pixel.)
-        model.forEach((v, i) => expect(Math.abs(v - browser[i]), `${ua} @${width} ${row.box} [x, y, w, h][${i}]: model ${v}, browser ${browser[i]}`).toBeLessThanOrEqual(0.05));
+        // (A width from text differs from the engines' by a few hundredths of a pixel (their 1/64px rounding of the
+        // shaped advance): 0.05px there. Positions and heights, and widths not from text, to 1/64px.)
+        const textWidth = row.box in boxes;
+        model.forEach((v, i) => expect(Math.abs(v - browser[i]), `${ua} @${width} ${row.box} [x, y, w, h][${i}]: model ${v}, browser ${browser[i]}`).toBeLessThanOrEqual(i === 2 && textWidth ? 0.05 : 1 / 64 + 1e-6));
         compared++;
       }
       // An inline element's bounds hold the browser's box.

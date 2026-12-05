@@ -4825,7 +4825,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   // would shrink to fit its content: Unknown.
                   const autoMargins = item => ['margin-left', 'margin-right'].some(key => item.style[key] === 'auto');
                   // In block flow an auto width fills the area, max-inline-size caps it, and the auto margins center it.
-                  const blockFill = item => style.$blockFlow && !item.style.$inlineLevel && String(item.style['inline-size']) === 'auto' && /^(?:none|\d+(?:\.\d+)?px)$/.test(String(item.style['max-inline-size']));
+                  // (A block button with an auto width is shrink-to-fit there (solve lays it out as fit-content): its
+                  // auto margins take the room its fit-content width leaves, below.)
+                  const buttonFit = item => style.$blockFlow && buttonLikeBox(item.box) && !item.box.pseudo && !item.style.$inlineLevel && item.style.display === 'block' && String(item.style['inline-size']) === 'auto' && ['static', 'relative'].includes(item.style.position);
+                  const blockFill = item => style.$blockFlow && !item.style.$inlineLevel && !buttonFit(item) && String(item.style['inline-size']) === 'auto' && /^(?:none|\d+(?:\.\d+)?px)$/.test(String(item.style['max-inline-size']));
                   // An intrinsic width keyword on a block in block flow (sized by the box itself, see "An intrinsic width
                   // keyword" above): its auto margins take the free space left of its used width — max-content for
                   // fit-content and max-content, min-content for min-content — and none of it when that is negative (the box
@@ -4835,7 +4838,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   const intrinsicAuto = item => {
                     const st = item.style;
                     // (An inline-level box alone on its line, aligned by text-align, is shrink-to-fit: fit-content.)
-                    const keyword = st.$lineAligned && String(st['inline-size']) === 'auto' ? 'fit-content' : String(st['inline-size']);
+                    const keyword = (st.$lineAligned || buttonFit(item)) && String(st['inline-size']) === 'auto' ? 'fit-content' : String(st['inline-size']);
                     return style.$blockFlow && ['fit-content', 'min-content', 'max-content'].includes(keyword) && !item.box.pseudo && (st.display === 'block' || st.$lineAligned)
                       && ['static', 'relative'].includes(st.position) && ['block', 'flow-root'].includes(String(ancestors.at(-1)?.style.display)) && ['auto', '0', '0px'].includes(String(st['min-inline-size']))
                       && String(st['max-inline-size'] ?? 'none') === 'none' && !['inline-size', 'size'].includes(String(st['container-type'])) && ['left', 'right'].every(side => ['auto', '0', '0px'].includes(String(st[`margin-${side}`]))) && style.direction !== 'rtl';

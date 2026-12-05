@@ -197,3 +197,19 @@ test('WebKit: border-spacing, border-collapse and background-repeat keep the nat
   const tall = go('', '<div class="s"><div style="height:40px"></div><button class="x"><span class="w"></span></button></div>');
   assert.equal(tall.status, 'verified', JSON.stringify(tall.diagnostics.map(d => d.message)));
 });
+
+test('a shrink-to-fit button in block flow: its auto margins take the room its width leaves', () => {
+  // A 40px child: the button is 40px wide; margin: 0 auto centres it, margin-left: auto puts it at the end (measured in
+  // Chromium, Firefox and WebKit: at 80px wide, x = 20 and 40).
+  const css = '.c{width:40px}';
+  const xs = r => [...new Set(r.sizes.filter(s => s.box === '.b' && s.rect).map(s => `${s.rect.inlineStart.constant}+${s.rect.inlineStart.coefficient}w`))];
+  const centred = run(`${css}.b{margin:0 auto}`, `<form>${one}</form>`);
+  assert.equal(centred.status, 'verified', JSON.stringify(centred.diagnostics.map(d => d.message)));
+  assert.deepEqual(xs(centred), ['-20+1/2w']);
+  assert.deepEqual(xs(run(`${css}.b{margin-left:auto}`, `<form>${one}</form>`)), ['-40+1w']);
+  // With a min-width, or right to left: where decided, at the browsers' place.
+  for (const [extra, html, x] of [['.b{margin:0 auto;min-width:60px}', `<form>${one}</form>`, '-30+1/2w'], ['.b{margin:0 auto}.r{direction:rtl}', `<form class="r">${one}</form>`, '-20+1/2w'], ['.b{margin-right:auto}.r{direction:rtl}', `<form class="r">${one}</form>`, '0+0w'], ['.r{direction:rtl}', `<form class="r">${one}</form>`, '-40+1w']]) {
+    const r = run(css + extra, html);
+    if (r.status !== 'unknown') assert.deepEqual(xs(r), [x], extra);
+  }
+});

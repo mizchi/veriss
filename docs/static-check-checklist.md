@@ -885,7 +885,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   高さが決まっていれば文字の行を中央に置いた位置が baseline になる(40px と 60px の button を並べると 40px の方が 10px 下がる)。
   幅: width が auto の button は、block flow では display(block・flow-root・list-item・table・flex・grid)によらず
   shrink-to-fit で、行の幅に広がらない(3 つのブラウザーで測った。min-width・max-width は効く)。block の button は
-  width: fit-content として解き(中身の幅がわからなければ Unknown)、ほかの display と、left・right の両方を持つ absolute の
+  width: fit-content として解き(中身の幅がわからなければ Unknown。auto の margin はその幅の残りを取る: margin: 0 auto で中央、
+  margin-left: auto で右端。min-width・max-width・rtl との組み合わせは Unknown)、ほかの display と、left・right の両方を持つ absolute の
   button は Unknown。grid の項目(justify-self: normal)と flex の縦の項目は div と同じく stretch する。
   あわせて、WebKit(macOS)は作者の background・border(border-radius も)のない、appearance が none でない button を
   ネイティブの見た目で描き、高さ・display・font によらず border box を 15px 以上にする(height: 10px でも 15px)。Chromium・
