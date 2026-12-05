@@ -72,7 +72,9 @@ for (const [decl, size, spacing] of cases) {
     await browser.evaluate(async () => { await Promise.all([...document.fonts].map(f => f.load())); await document.fonts.ready; });
     const left = await browser.evaluate(() => document.querySelector('.k').getBoundingClientRect().left);
     expect(model - left, `model ${model}, ${browserName} ${left}`).toBeGreaterThanOrEqual(-1e-4);
-    expect(model - left, `model ${model}, ${browserName} ${left}`).toBeLessThanOrEqual(2 / 64 + 1e-4);
+    // The text's width is an upper bound: at a fractional size Chromium may draw it narrower than the shaping (on Linux,
+    // 13.33px with 0.9331px spacing: 0.047px over 33 glyphs), within the layout rounding the engine allows (1/16px).
+    expect(model - left, `model ${model}, ${browserName} ${left}`).toBeLessThanOrEqual(1 / 16 + 1e-4);
   });
 }
 
