@@ -562,7 +562,7 @@ test('position: fixed under a transformed ancestor scrolls with the page; the st
     const [[y0, before], [y1, after]] = [await top(0), await top(500)];
     expect(y1 - y0, 'the page scrolls').toBe(500);
     expect(contained, `${card || 'no transform'}: bar top ${before} → ${after} after scrolling 500px`).toBe(after !== before);
-    if (!contained) expect(report.status).not.toBe('unknown');
+    if (!contained) expect(report.diagnostics.some(d => d.severity === 'unknown')).toBe(false);
   }
 });
 
@@ -570,7 +570,7 @@ test('hyphens: auto without lang breaks exactly like manual in Chromium, where t
   const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
   const words = 'Internationalization accessibility considerations notwithstanding representatives';
   const report = analyzeHTML(`<html><body><main class="page"><p class="t">${words}</p></main></body></html>`, {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{${g}}.page{${g}}.t{line-height:20px;hyphens:auto}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, boxes: {'.t': {minInlineSize: 40, intrinsicBlockSize: 20}}});
-  expect(report.status).not.toBe('unknown');
+  expect(report.diagnostics.some(d => d.severity === 'unknown')).toBe(false);
   expect((report.layoutWarnings ?? []).some(w => w.code === 'W_LAYOUT_HYPHENS_NO_LANG')).toBe(true);
   for (const width of [90, 120, 160, 240]) {
     const heights = {};
@@ -886,7 +886,7 @@ test('position: sticky with no inset scrolls away in Chromium exactly where the 
     const css = `*{box-sizing:border-box;margin:0}html,body,.page{${g}}body{margin:0}.h{height:40px;background:#246;${h}}.c{height:2000px}`;
     const html = '<div class="page"><div class="h"></div><div class="c"></div></div>';
     const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, viewport: {min: 320, max: 800, height: {min: 400, max: 900}}, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], integrity: true});
-    expect(report.status).not.toBe('unknown');
+    expect(report.diagnostics.some(d => d.severity === 'unknown')).toBe(false);
     expect((report.layoutWarnings ?? []).some(w => w.code === 'W_LAYOUT_STICKY_NO_INSET'), h).toBe(warn);
     await page.setViewportSize({width: 400, height: 600});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);

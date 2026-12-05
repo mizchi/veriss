@@ -85,7 +85,8 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
           unknown('U_SVELTE_DYNAMIC_CLASS', `<${node.name}> has a dynamic class={…}: its classes are not known`);
           continue;
         }
-        if (attr.name === 'style') { unknown('U_SVELTE_DYNAMIC_STYLE', `<${node.name}> has a dynamic style attribute`); continue; }
+        // (An img or video with a bound style is marked: its size may be declared there, so an undeclared size is Unknown.)
+        if (attr.name === 'style') { unknown('U_SVELTE_DYNAMIC_STYLE', `<${node.name}> has a dynamic style attribute`); if (['img', 'video'].includes(node.name)) statics.push(' data-veriss-dynamic-style'); continue; }
         // A literal conditional (dir={rtl ? 'rtl' : 'ltr'}) is a choice between its two values.
         const literal = parts.length === 1 && parts[0].type === 'ExpressionTag' ? parts[0].expression : null;
         if (literal?.type === 'ConditionalExpression' && [literal.consequent, literal.alternate].every(e => e.type === 'Literal' && ['string', 'number'].includes(typeof e.value))) {
@@ -99,7 +100,7 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
       } else if (attr.type === 'ClassDirective') {
         const { key, negate } = attr.expression ? condition(source, attr.expression) : { key: attr.name, negate: false };
         classVariants.push([true, false].map(v => ({ html: v !== negate ? attr.name : '', choices: choose(key, v) })));
-      } else if (attr.type === 'StyleDirective') unknown('U_SVELTE_DYNAMIC_STYLE', `<${node.name}> has a style:${attr.name} directive`);
+      } else if (attr.type === 'StyleDirective') { unknown('U_SVELTE_DYNAMIC_STYLE', `<${node.name}> has a style:${attr.name} directive`); if (['img', 'video'].includes(node.name) && !statics.includes(' data-veriss-dynamic-style')) statics.push(' data-veriss-dynamic-style'); }
       else if (attr.type === 'SpreadAttribute') unknown('U_SVELTE_SPREAD', `<${node.name}> spreads attributes; its classes and attributes are not known`);
       // on:/onclick= handlers, bind:, use:, transition: do not change the static tree.
     }

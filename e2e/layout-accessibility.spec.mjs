@@ -1044,7 +1044,7 @@ for (const sample of cases) {
   test(`${sample.name}: static accessibility agrees with the browser`, async ({page}) => {
     const css = reset + sample.css;
     const report = analyzeHTML(sample.html, {name: 'Page', css, viewport: {min: sample.min ?? 375, max: 1280, height: {min: 600, max: 1000}}, accessibility: sample.accessibility ?? true, ...(sample.boxes ? {boxes: sample.boxes} : {})});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
     // The hit-test oracle does not tell what covers a control: an invisible blocker (a cover that paints nothing) is an
     // occluded target to it.
     const rows = [...report.diagnostics, ...report.accessibility.warnings].map(row => row.rule === 'invisible-blocker' ? {...row, rule: 'occluded-target'} : row).filter(row => rules.includes(row.rule) && !row.preference);
@@ -1107,7 +1107,7 @@ for (const hidden of [true, false]) {
     const body = `<body class="page"${hidden ? ' aria-hidden="true"' : ''}><main class="m"><button class="b" aria-label="Go"></button></main></body>`;
     const css = `${reset}.page{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:40px;background:#fff}.m{display:grid;grid-template-columns:40px;grid-template-rows:40px}.b{${button}}`;
     const report = analyzeHTML(body, {name: 'Page', css, viewport: {min: 375, max: 1280, height: {min: 600, max: 1000}}, accessibility: true});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
     const flagged = report.accessibility.warnings.some(d => d.code === 'W_A11Y_ARIA_HIDDEN_BODY');
     // The other rules keep the button exposed: it is named, so no name finding either way.
     expect(report.diagnostics.filter(d => d.code === 'E_A11Y_NAME')).toEqual([]);
@@ -1126,7 +1126,7 @@ test('generated ::after overlays occlude like Chromium hit testing', async ({pag
   for (const [cover, occluded] of [['inline-size:200px;block-size:80px', ['Page/1']], ['inline-size:200px;block-size:40px', []], ['inline-size:200px;block-size:120px;pointer-events:none', []], ['inline-size:200px;block-size:120px', ['Page/1', 'Page/2']]]) {
     const css = `${reset}.page{display:grid;grid-template-columns:200px;grid-auto-rows:40px;position:relative;background:#fff}.card{display:grid;grid-template-columns:minmax(0,1fr)}.b1,.b2{${button}}.card::after{content:"";position:absolute;left:0;top:0;${cover}}`;
     const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 375, max: 1280, height: {min: 600, max: 1000}}, accessibility: true});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
     const statics = [...new Set(report.diagnostics.filter(d => blocks(d)).map(d => d.path))].sort();
     await page.setViewportSize({width: 800, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1143,7 +1143,7 @@ test('z-index and opacity stacking decide occlusion like Chromium', async ({page
   for (const extra of ['', '.b1{position:relative;z-index:1}', '.c{z-index:-1}', '.c{z-index:2}.b2{position:relative;z-index:3}', '.d{z-index:1}.c{z-index:2}', '.b1{opacity:.5}', '.c{z-index:0}.b1{position:relative;z-index:0}']) {
     const css = base + extra;
     const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 375, max: 1280, height: {min: 600, max: 1000}}, accessibility: true});
-    expect(report.status === 'unknown', `${extra}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${extra}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const statics = [...new Set(report.diagnostics.filter(d => blocks(d)).map(d => d.path))].sort();
     await page.setViewportSize({width: 800, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1159,7 +1159,7 @@ test('z-index and opacity stacking decide occlusion like Chromium', async ({page
     '.w{backdrop-filter:blur(4px)}.b{position:relative;z-index:99}.v{z-index:2}', '.w{will-change:transform}.b{position:relative;z-index:99}.v{z-index:2}', '.w{will-change:opacity}.b{position:relative;z-index:99}.v{z-index:2}', '.w{will-change:scroll-position}.b{position:relative;z-index:99}.v{z-index:2}', '.w{position:sticky;top:0}.b{position:relative;z-index:99}.v{z-index:2}', '.w{position:sticky}.b{position:relative;z-index:99}.v{z-index:2}']) {
     const css = nestedBase + extra;
     const report = analyzeHTML(nestedHtml, {name: 'Page', css, viewport: {min: 375, max: 1280, height: {min: 600, max: 1000}}, accessibility: true});
-    expect(report.status === 'unknown', `${extra}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${extra}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const statics = report.diagnostics.some(d => blocks(d));
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${nestedHtml}</body></html>`);
     const browser = await page.evaluate(() => { const b = document.querySelector('.b'), r = b.getBoundingClientRect(); for (let x = r.left + 0.5; x < r.right; x += 4) for (let y = r.top + 0.5; y < r.bottom; y += 4) if (document.elementFromPoint(x, y) !== b) return true; return false; });
@@ -1178,7 +1178,7 @@ test('what covers a dialog close button decides occlusion as hit testing does', 
     ['.m{z-index:2147483647}.o{z-index:2147483647}', true], ['.m{z-index:2147483647}.o{z-index:2147483646}', false], ['.m{transform:scale(1)}.x{position:relative;z-index:99}.o{z-index:12}', true]]) {
     const css = base + extra;
     const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 375, max: 1280, height: {min: 600, max: 1000}}, accessibility: true});
-    expect(report.status === 'unknown', `${extra}: ${JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${extra}: ${JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))}`).toBe(false);
     const statics = [...new Set(report.diagnostics.filter(d => blocks(d)).map(d => d.box))];
     await page.setViewportSize({width: 800, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1197,7 +1197,7 @@ test('filter traps a z-index and keeps the hit area, as hit testing does', async
   for (const [filter, covered] of [['none', false], ['drop-shadow(30px 30px 4px black)', true], ['blur(3px)', true], ['brightness(1)', true], ['opacity(.5) saturate(2)', true]]) {
     const css = `${base}.a{filter:${filter}}`;
     const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 375, max: 1280, height: {min: 600, max: 1000}}, accessibility: true});
-    expect(report.status === 'unknown', `${filter}: ${JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${filter}: ${JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))}`).toBe(false);
     const statics = [...new Set(report.diagnostics.filter(d => blocks(d)).map(d => d.box))].sort();
     await page.setViewportSize({width: 800, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1217,7 +1217,7 @@ test('inert layers and controls match hit testing; an inert control on top is re
   const css = `${reset}.page{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:40px;background:#fff}.bg{display:grid;grid-template-columns:40px}.under,.x{${button}inline-size:40px;block-size:40px}.layer{position:fixed;left:0;top:0;right:0;bottom:0;z-index:10;background:rgba(0,0,0,.9)}.x{position:absolute;left:200px;top:0}`;
   for (const [layerInert, pageInert, occluded, shown] of [[false, false, ['.under'], []], [true, false, [], ['.x']], [false, true, [], []], [true, true, [], ['.x']]]) {
     const report = analyzeHTML(html(layerInert, pageInert), {name: 'Page', css, viewport: {min: 375, max: 1280, height: {min: 600, max: 1000}}, accessibility: true});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))).toBe(false);
     const statics = {occluded: [...new Set(report.diagnostics.filter(d => blocks(d)).map(d => d.box))], shown: [...new Set(report.accessibility.warnings.filter(d => d.code === 'W_A11Y_INERT_SHOWN').map(d => d.box))]};
     await page.setViewportSize({width: 800, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html(layerInert, pageInert)}</body></html>`);
@@ -1273,7 +1273,7 @@ test('automatic tables share width between min- and max-content like Chromium', 
   const ranges = await page.evaluate(n => Array.from({length: n}, (_, i) => [document.getElementById(`mn${i}`).getBoundingClientRect().width, document.getElementById(`mx${i}`).getBoundingClientRect().width]), cells.length);
   const boxes = Object.fromEntries(ranges.map(([min, max], i) => [`.c${i}`, {minInlineSize: up64(min), maxInlineSize: up64(max), overflowBlock: 'visible'}]));
   const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280}, boxes});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   for (const width of [1280, 900, 600, 375]) {
     await page.setViewportSize({width, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1287,7 +1287,7 @@ test('max-width in px clamps widths like Chromium', async ({page}) => {
   const css = `*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}.page{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:20px}.a{max-width:600px}.b{max-width:500px;padding:0 20px;box-sizing:content-box}.c{max-width:300px;min-width:400px}.d{max-width:60%}`;
   const html = '<div class="page"><div class="a"></div><div class="b"></div><div class="c"></div><div class="d"></div></div>';
   const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280}});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   for (const width of [1280, 700, 550, 375]) {
     await page.setViewportSize({width, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1308,7 +1308,7 @@ test('an auto-width automatic table shrinks to its content like Chromium', async
   const ranges = await page.evaluate(n => Array.from({length: n}, (_, i) => [document.getElementById(`mn${i}`).getBoundingClientRect().width, document.getElementById(`mx${i}`).getBoundingClientRect().width]), cells.length);
   const boxes = Object.fromEntries(ranges.map(([min, max], i) => [`.c${i}`, {minInlineSize: up64(min), maxInlineSize: up64(max), overflowBlock: 'visible'}]));
   const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280}, boxes});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   for (const width of [1280, 400, 340]) {
     await page.setViewportSize({width, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1325,7 +1325,7 @@ test('flex items freeze at their px max-width like Chromium', async ({page}) => 
   const css = `*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}.row{display:flex;column-gap:10px;block-size:20px}.a,.b,.c{flex:1 1 0px;min-width:0}.a{max-width:200px}.b{max-width:150px;min-width:120px}.c{flex-grow:2}`;
   const html = '<div class="row"><div class="a"></div><div class="b"></div><div class="c"></div></div>';
   const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280, height: {min: 600, max: 1000}}});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   for (const width of [1280, 800, 500, 375, 320]) {
     await page.setViewportSize({width, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1342,7 +1342,7 @@ test('max-height in px caps heights like Chromium', async ({page}) => {
   const css = `*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}.page{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:100px 300px auto;row-gap:10px}.a{height:200px;max-height:120px}.b{height:50%;max-height:120px}.c{display:grid;grid-template-columns:minmax(0,1fr)}.leaf{max-height:30px;overflow:hidden;white-space:pre;font-family:sans-serif;font-size:16px;line-height:20px}`;
   const html = '<div class="page"><div class="a"></div><div class="b"></div><div class="c"><p class="leaf">A\nB\nC</p></div></div>';
   const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280, height: {min: 600, max: 1000}}, boxes: {'.leaf': {minInlineSize: 1, intrinsicBlockSize: 60, overflowBlock: 'clip'}}});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   for (const width of [1280, 375]) {
     await page.setViewportSize({width, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1365,7 +1365,7 @@ test('automatic tables mixing px and content columns share width like Chromium',
     const ranges = await page.evaluate(n => Array.from({length: n}, (_, i) => [document.getElementById(`mn${i}`).getBoundingClientRect().width, document.getElementById(`mx${i}`).getBoundingClientRect().width]), cells.length);
     const boxes = Object.fromEntries(ranges.map(([min, max], i) => [`.c${i}`, {minInlineSize: up64(min), maxInlineSize: up64(max), overflowBlock: 'visible'}]));
     const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 100, max: 1280}, boxes});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
     for (const width of [1280, 600, 400, 300, 250, 200, 160, 120]) {
       await page.setViewportSize({width, height: 800});
       await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1403,7 +1403,7 @@ test('a rowspan cell of stacked px blocks grows its rows like Chromium', async (
   const css = `*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}.t{table-layout:fixed;inline-size:300px;border-spacing:2px}td{padding:0}.a{inline-size:100px}.b{inline-size:194px}.r1,.r2{block-size:20px}.x,.y{display:block;block-size:50px}.y{display:grid;grid-template-columns:minmax(0,1fr)}.z{block-size:30px}.w{display:block;font-family:sans-serif;font-size:16px;line-height:20px;padding:5px 0;white-space:nowrap}.v{display:grid;grid-template-columns:minmax(0,1fr);padding:3px 0;border:1px solid #000}.v1,.v2{block-size:12px}.f{display:flex;padding:2px 0}.f1{flex:none;inline-size:20px;block-size:18px}.f2{flex:none;inline-size:20px;block-size:25px}.g2{display:grid;grid-template-columns:30px 30px;grid-template-rows:10px 10px;row-gap:4px}`;
   const html = '<table class="t"><tbody><tr><td class="a" rowspan="2"><div class="x"></div><div class="y"><div class="z"></div></div><p class="w">AB</p><div class="v"><div class="v1"></div><div class="v2"></div></div><div class="f"><div class="f1"></div><div class="f2"></div></div><div class="g2"><div class="g21"></div><div class="g22"></div><div class="g23"></div><div class="g24"></div></div></td><td class="b r1"></td></tr><tr><td class="r2"></td></tr></tbody></table>';
   const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280, height: {min: 600, max: 1000}}, boxes: {'.w': {minInlineSize: 1, intrinsicBlockSize: 20}}});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   await page.setViewportSize({width: 1280, height: 800});
   await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
   for (const cls of ['a', 'b.r1', 'r2', 'x', 'y', 'z', 'w', 'v', 'v1', 'v2', 'f', 'f1', 'f2', 'g2', 'g21', 'g24']) {
@@ -1421,7 +1421,7 @@ test('img width/height attributes and aspect-ratio size images like Chromium', a
   // The file is 2×1 (its natural size, as the browser has it after decode()); without it the attributes' ratio is not
   // taken as the file's (#55).
   const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280, height: {min: 600, max: 3000}}, images: {[src]: {width: 2, height: 1}}});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   for (const width of [1280, 700, 375]) {
     await page.setViewportSize({width, height: 800});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
@@ -1447,7 +1447,7 @@ test('vw, vh, vmin, vmax, rem, em, % and calc()/min()/max()/clamp() size boxes l
   const html = `<html lang="en"><body>${body}</body></html>`;
   for (const height of [500, 900]) {
     const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280, height: {min: height, max: height}}});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown'))).toBe(false);
     for (const width of [1280, 1000, 700, 375, 320]) {
       await page.setViewportSize({width, height});
       await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${body}</body></html>`);
@@ -1467,7 +1467,7 @@ test('a rowspan cell stacks gapped one-column grids and column flexes like Chrom
 .g{display:grid;grid-template-columns:minmax(0,1fr);row-gap:6px;padding:2px 0}.g1,.g2,.g3{block-size:10px}.f{display:flex;flex-direction:column;row-gap:4px}.f1{block-size:12px}.f2{block-size:8px}.f3{display:none}`;
   const html = '<table class="t"><tbody><tr><td class="a" rowspan="2"><div class="g"><div class="g1"></div><div class="g2"></div><div class="g3"></div></div><div class="f"><div class="f1"></div><div class="f3"></div><div class="f2"></div></div></td><td class="b r1"></td></tr><tr><td class="r2"></td></tr></tbody></table>';
   const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280, height: {min: 600, max: 1000}}});
-  expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+  expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   await page.setViewportSize({width: 1280, height: 800});
   await page.setContent(`<!doctype html><html lang="en"><head><style>${css}</style></head><body>${html}</body></html>`);
   for (const cls of ['a', 'b.r1', 'r2', 'g', 'g3', 'f', 'f2']) {
@@ -1509,7 +1509,7 @@ test('white-space and the text-wrap shorthand: the later or more specific wrap m
     const report = analyzeHTML(html, {name: 'P', css: `*{box-sizing:border-box;margin:0}.page{display:grid;grid-template-columns:minmax(0,1fr)}.t{line-height:20px}${css}`, viewport: {min: 320, max: 800}, boxes: {'.t': {minInlineSize: 10, intrinsicBlockSize: 20, wrap: 'nowrap'}}});
     // balance on text that wraps is Unknown by design: that itself says the text wraps.
     const balanced = report.diagnostics.some(d => d.severity === 'unknown' && /text-wrap: balance/.test(d.message));
-    expect(report.status === 'unknown' && !balanced, `${css}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown') && !balanced, `${css}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const staticNowrap = !balanced && !report.diagnostics.some(d => d.code === 'E_LAYOUT_WRAP');
     await page.setContent(`<!doctype html><html lang="en"><head><style>.page{display:grid}${css}</style></head><body>${html}</body></html>`);
     const mode = await page.evaluate(() => getComputedStyle(document.querySelector('.t')).textWrapMode);
@@ -1528,7 +1528,7 @@ test('forced-colors: controls drawn only by fill or shadow lose their edge in Ch
   for (const [name, css, expectWarning] of cases) {
     const html = '<main class="page"><button class="b" aria-label="Save"></button></main>';
     const report = analyzeHTML(html, {name: 'P', css: `*{box-sizing:border-box;margin:0}.page{${g}}${css}`, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true});
-    expect(report.status === 'unknown', JSON.stringify(report.diagnostics)).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
     const warned = report.accessibility.warnings.some(w => w.code === 'W_A11Y_FORCED_COLORS');
     expect(warned, name).toBe(expectWarning);
     // Chromium forced colors: is any edge left (a border, or a fill different from the page's)?
@@ -2178,7 +2178,7 @@ test('an absolute menu inside an overflow: hidden card is cut off exactly when C
   for (const [extra, name] of [['.card{overflow:hidden}.menu{height:100px}', 'cut below'], ['.card{overflow:hidden}.menu{height:30px}', 'fits'], ['.card{overflow:visible}.menu{height:100px}', 'not clipped'], ['.card{overflow:hidden}.menu{height:30px;left:auto;right:-40px}', 'cut at the side']]) {
     const css = base + extra;
     const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280, height: {min: 600, max: 1000}}, accessibility: true});
-    expect(report.status === 'unknown', `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const flagged = report.diagnostics.some(d => d.code === 'E_LAYOUT_ABSOLUTE_CLIPPED');
     let cut = false;
     for (const width of [320, 800]) {
@@ -2198,7 +2198,7 @@ test('an absolute menu in an overflow: hidden card inside scrolling ancestors is
   for (const [extra, name] of [['.card{overflow:hidden}.menu{height:100px}', 'cut below'], ['.card{overflow:hidden}.menu{height:30px}', 'fits'], ['.card{overflow:hidden}.menu{height:30px;left:auto;right:-40px}', 'cut at the side']]) {
     const css = base + extra;
     const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280, height: {min: 600, max: 1000}}, accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});
-    expect(report.status === 'unknown', `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
+    expect(report.diagnostics.some(d => d.severity === 'unknown'), `${name}: ${JSON.stringify(report.diagnostics)}`).toBe(false);
     const flagged = report.diagnostics.some(d => d.code === 'E_LAYOUT_ABSOLUTE_CLIPPED');
     let cut = false;
     for (const width of [320, 800]) {

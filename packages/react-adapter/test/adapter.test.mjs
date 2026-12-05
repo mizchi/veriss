@@ -230,3 +230,15 @@ test('a Linaria template whose CSS cannot be read is Unknown (U_LINARIA_CSS), as
   assert.ok(result.unknowns.some(u => u.code === 'U_LINARIA_CSS' && /\ba\b/.test(u.message)), JSON.stringify(result.unknowns));
   assert.equal(result.states.length, 1);
 });
+
+test('an img sized only by a value bound at run time is Unknown for E_LAYOUT_IMAGE_SIZE_UNDECLARED, neither verified nor an error', () => {
+  const css = '*{margin:0;box-sizing:border-box}.v{display:block;overflow:hidden;width:300px;height:170px}img{display:block}';
+  const options = {css, viewport: {min: 800, max: 800, height: {min: 600, max: 600}}, images: {'/a.png': {width: 200, height: 100}}};
+  const of = jsx => analyzeReact(`export default function C({w, h}) { return <div className="v">${jsx}</div>; }`, options);
+  for (const jsx of ['<img src="/a.png" alt="" width={w} height={h} />', '<img src="/a.png" alt="" style={{width: w, height: h}} />']) {
+    const r = of(jsx);
+    assert.equal(r.status, 'unknown', jsx);
+    assert.ok(!r.findings.some(f => f.code === 'E_LAYOUT_IMAGE_SIZE_UNDECLARED'), jsx);
+  }
+  assert.equal(of('<img src="/a.png" alt="" />').status, 'violated');
+});

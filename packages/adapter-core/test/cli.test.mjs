@@ -103,6 +103,16 @@ test('css-lint --resets: findings are grouped into every branch / only in the sm
   if (result.unknownBranches.length) assert.match(text.stdout, /not decided in /);
 });
 
+test('css-lint --resets: a branch with an Unknown stays undecided when another error (an undeclared image size) makes it violated', () => {
+  const {'Pic.svelte': file, 'images.json': images} = files({'Pic.svelte': '<div class="col"><textarea class="s" aria-label="Note"></textarea><div class="v"><img src="/a.png" alt=""></div></div>\n\n<style>\n  .col { width: 107px; }\n  .s { display: block; inline-size: 100px; block-size: 40px; resize: none; }\n  .v { width: 10px; height: 10px; overflow: hidden; }\n  img { display: block; }\n</style>\n', 'images.json': '{"/a.png": {"width": 4, "height": 2}}'});
+  const r = run([...small, '--images', images, '--resets', 'none', '--ua', 'chromium,firefox,webkit', '--format', 'json', file]);
+  const [result] = JSON.parse(r.stdout).files;
+  assert.equal(result.branches.find(b => b.id === 'webkit:none').status, 'violated');
+  assert.ok(result.unknownBranches.some(b => b.id === 'webkit:none'), JSON.stringify(result.unknownBranches));
+  const overflow = result.onlyIn.find(f => f.code === 'E_LAYOUT_ITEM_SIZE');
+  assert.ok(overflow && !overflow.absent.includes('webkit:none') && overflow.undecided.includes('webkit:none'), JSON.stringify(overflow));
+});
+
 test('css-lint --resets: --ua narrows the UA axis, a list of resets the reset axis, and the exit status is 0 without an error in any branch', () => {
   const file = note();
   const r = run([...small, '--resets', 'none,modern-normalize', '--ua', 'chromium,webkit', '--format', 'json', file]);

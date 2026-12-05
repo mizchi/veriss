@@ -158,7 +158,8 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
       const attr = p.arg.content, expr = p.exp?.content ?? attr;
       if (attr === 'key') continue;
       if (attr === 'class') { const variants = classVariants(expr); if (variants) classLists = classLists.flatMap(l => variants.map(v => { const choices = merge(l.choices, v.choices); return choices && { classes: [...l.classes, ...v.classes], choices }; })).filter(Boolean); continue; }
-      if (attr === 'style') { unknown('U_VUE_DYNAMIC_STYLE', `<${node.tag}> has a dynamic :style`); continue; }
+      // (An img or video with a bound style is marked: its size may be declared there, so an undeclared size is Unknown.)
+      if (attr === 'style') { unknown('U_VUE_DYNAMIC_STYLE', `<${node.tag}> has a dynamic :style`); if (['img', 'video'].includes(node.tag)) statics.push(' data-veriss-dynamic-style'); continue; }
       let lit;
       try { lit = parseExpression(expr); } catch { lit = null; }
       if (lit?.type === 'ConditionalExpression' && [lit.consequent, lit.alternate].every(e => e.type === 'StringLiteral' || e.type === 'NumericLiteral')) {

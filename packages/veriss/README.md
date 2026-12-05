@@ -84,7 +84,10 @@ instead: the layout before the files load is checked, and the report's `assumpti
 Whatever `images` says, a rendered `img` or `video` that declares neither both a width and a height nor one of them
 and an `aspect-ratio` (CSS, or its `width`/`height` attributes) is the error `E_LAYOUT_IMAGE_SIZE_UNDECLARED`. That
 makes the report `violated` even where the layout below the image stays Unknown: read the `unknown` diagnostics, not
-the status, to know whether the geometry was decided.
+the status, to know whether the geometry was decided. A percentage size counts only against a containing block whose
+size does not follow its content (inside an inline-block, a float or an auto grid column it is cyclic and reported);
+`width`/`height` attributes are read by HTML's rules for dimension values (`auto` or `""` declares nothing); an image
+declared only by a value bound at run time is Unknown (`U_LAYOUT_IMAGE`).
 
 ## Supply a box tree from another tool
 

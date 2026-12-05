@@ -42,6 +42,14 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
   `violated` (it used to be `unknown` with `U_LAYOUT_IMAGE` when the file's size was not passed, or `verified` when the
   image sat alone in a fixed box). Declare the size (`width`/`height` attributes, or a definite width and an
   `aspect-ratio`). `E_LAYOUT_IMAGE_UNRESERVED` also makes a report `violated` while other parts are Unknown.
+  A percentage width or height counts as declared only against a containing block whose size does not follow its
+  content: `width: 100%; aspect-ratio: 16/9` inside an inline-block, a float, an auto grid column or a
+  shrink-to-fit flex item is cyclic (0×0 before the file loads in Chromium, Firefox and WebKit) and is reported.
+- **Dimension attributes are read by HTML's rules.** `width`/`height` attributes are parsed as dimension values:
+  `400px`, `400.5` and `40%` are valid (a percentage one is laid out as a CSS percentage); `auto`, `""` or `x` are
+  invalid and give no size hint and no ratio. They used to count as declared, and a percentage one as a number.
+- **Reset matrix and css-lint `--resets`.** A branch whose analysis has an Unknown diagnostic is undecided (never a
+  branch where a finding is absent, and listed among the branches not decided) even when its status is `violated`.
 - **Style attributes (#114).** A `style` attribute is parsed as the browser parses it. Braces, nested rules and
   at-rules inside it no longer leak into the cascade, so a page that relied on that (by accident) lays out
   differently.
@@ -54,7 +62,11 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
   that `E_LAYOUT_IMAGE_UNRESERVED` reports (known file, its load moves the layout) is not reported twice. It makes the
   page `violated` even where the layout under the image is Unknown (the `U_LAYOUT_IMAGE` diagnostic stays); read the
   Unknown diagnostics, not the status, to know whether the geometry was decided. Added to the adapter-core
-  recommended rules.
+  recommended rules. An image whose size is declared only by a value bound at run time (a dynamic attribute or
+  style in the React, Vue and Svelte adapters) is Unknown (`U_LAYOUT_IMAGE` with `declaration: true`), neither a
+  pass nor an error. Fallback content of `video`, `audio` and `object` is not checked; a `picture` source of a type
+  not every browser decodes (`image/jxl`, an unknown type) does not give the `img` its size. Equal `min-`/`max-`
+  sizes count as a declaration.
 - `veriss/diff` and the `veriss diff <comparison.json>` CLI: the width intervals where a CSS change changes the layout
   of selected boxes, with reproducible witness widths and a check of candidate fixes (#98).
 - `veriss/skeleton`, `veriss/skeleton/compact` and `applySkeleton` / `replace` in `veriss/runtime`: a

@@ -140,14 +140,104 @@ test('absolutely positioned between insets: not a declaration (browsers disagree
   assert.equal(flagged('<div class="c"><img src="/a.jpg" alt=""></div>', '.c{position:relative;height:200px}img{position:absolute;inset:0;width:100%;height:100%}'), false);
 });
 
-test('a percentage height counts where its containing block has a definite height; against an auto height it behaves as auto', () => {
-  assert.equal(flagged('<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:block;width:300px;height:200px}img{width:100%;height:100%}'), false);
-  // Measured: height: 100% in an auto-height block is auto (Chromium, Firefox and WebKit).
-  assert.equal(flagged('<div class="c"><img src="/a.jpg" alt=""></div>', '.m{display:block}.c{display:block}img{width:100%;height:100%}'), true);
-  // (A stretched grid item's height is definite for its content's percentages.)
-  assert.equal(flagged('<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:block}img{width:100%;height:100%}'), false);
-  // (A grid area is definite: a grid item's percentage height resolves against it.)
-  assert.equal(flagged('<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:grid;grid-template-rows:200px}img{width:100%;height:100%}'), false);
+test('a percentage height counts only where it resolves before the file loads: a containing block of definite height', () => {
+  const pct = 'img{width:100px;height:100%}';
+  // Measured in Chromium, Firefox and WebKit (the file held back until after the first layout): stable.
+  for (const [inner, css] of [
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.m{display:block}.c{display:block;height:200px}'],
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:grid;grid-template-rows:200px}'],
+    ['<div class="g"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.g{display:grid;grid-template-rows:200px}'],
+    ['<div class="f"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.f{display:flex;height:200px}'],
+    ['<div class="f"><img src="/a.jpg" alt=""></div>', '.f{display:flex;height:200px}'],
+    ['<div class="w"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.m{display:block}.w{height:400px}.c{height:50%}'],
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.c{position:fixed;top:0;bottom:0;left:0;width:300px}'],
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.m{display:block}.c{position:relative}img{position:absolute}'],
+  ]) assert.equal(flagged(inner, css + pct), false, css);
+  // Measured: the height follows the file (0 before it loads), so the percentage is not a declaration.
+  for (const [inner, css] of [
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.m{display:block}.c{display:block}'],
+    // a stretched grid item in an auto row
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:block}'],
+    // the img a grid item of auto rows, or of 1fr rows in an auto-height grid
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:grid}'],
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:grid;grid-template-rows:1fr}'],
+    ['<div class="f"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.f{display:flex}.c{display:block}'],
+    ['<div class="f"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.f{display:flex;flex-direction:column}.c{display:block}'],
+    ['<div class="w"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.m{display:block}.w{display:block}.c{display:block;height:50%}'],
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.m{display:block}.c{display:block;height:fit-content}'],
+    // html, body and main 100% tall, the img a grid item of main's auto row
+    ['<img src="/a.jpg" alt="">', 'html,body,.m{height:100%}'],
+  ]) assert.equal(flagged(inner, css + pct), true, css);
+  // Both axes 100% in a box of fixed size: declared.
+  assert.equal(flagged('<div class="c"><img src="/a.jpg" alt=""></div>', '.m{display:block}.c{display:block;width:300px;height:200px}img{width:100%;height:100%}'), false);
+});
+
+test('a percentage width counts only where its containing block\'s width does not follow its content', () => {
+  const pct = 'img{width:100%;aspect-ratio:16/9}';
+  // Measured in Chromium, Firefox and WebKit: stable.
+  for (const [inner, css] of [
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:grid}'],
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:grid;grid-template-columns:1fr}'],
+    ['<div class="c"><img src="/a.jpg" alt=""><div></div><div></div></div>', '.c{display:grid;grid-template-columns:repeat(3,1fr)}'],
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start}'],
+    ['<div class="f"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.f{display:flex}.c{flex:1}'],
+    ['<div class="f"><img src="/a.jpg" alt=""></div>', '.f{display:flex}'],
+    ['<div class="f"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.f{display:flex;flex-direction:column}'],
+    ['<div class="r"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.r{position:relative;width:500px;height:300px}.c{position:absolute;left:0;right:0}'],
+    ['<div class="c"><div><img src="/a.jpg" alt=""></div></div>', '.m{display:block}'],
+  ]) assert.equal(flagged(inner, css + pct), false, css);
+  // Measured: 0×0 before the file loads, 800×450 after (a shrink-to-fit containing block).
+  for (const [inner, css] of [
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.m{display:block}.c{display:inline-block}'],
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.m{display:block}.c{float:left}'],
+    ['<div class="c"><img src="/a.jpg" alt=""></div>', '.c{display:grid;grid-template-columns:auto;justify-content:start}'],
+    ['<div class="c"><div><img src="/a.jpg" alt=""></div></div>', '.c{display:flex}'],
+    ['<div class="f"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.f{display:flex;flex-direction:column;align-items:flex-start}'],
+    ['<div class="r"><div class="c"><img src="/a.jpg" alt=""></div></div>', '.r{position:relative;width:500px;height:300px}.c{position:absolute;left:0}'],
+  ]) assert.equal(flagged(inner, css + pct), true, css);
+  // The attributes' pair with width: 100%; height: auto inside an inline-block: the width is cyclic too.
+  assert.equal(flagged('<div class="c"><img src="/a.jpg" alt="" width="400" height="300"></div>', '.m{display:block}.c{display:inline-block}img{width:100%;height:auto}'), true);
+});
+
+test('dimension attributes are read by HTML\'s rules for dimension values: an invalid one is no size hint', () => {
+  for (const attrs of ['width="auto" height="auto"', 'width="" height=""', 'width="abc" height="abc"', 'width=" x1" height="-5"'])
+    assert.equal(flagged(`<img src="/a.jpg" alt="" ${attrs}>`), true, attrs);
+  // Measured in Chromium, Firefox and WebKit: these reserve their box.
+  for (const attrs of ['width="400px" height="300px"', 'width="40%" height="300"', 'width="400.5" height="300.5"', 'width=" 400" height="300abc"'])
+    assert.equal(flagged(`<img src="/a.jpg" alt="" ${attrs}>`), false, attrs);
+  // An invalid pair gives no ratio either.
+  assert.equal(flagged('<img src="/a.jpg" alt="" width="auto" height="auto">', 'img{width:100%;height:auto}'), true);
+  // The reviewer's case: invalid attributes in a fixed box with a known file were verified.
+  const r = run('<div class="v"><img src="/a.jpg" alt="" width="auto" height="auto"></div>', '.v{display:block;overflow:hidden;width:300px;height:170px}', {images: {'/a.jpg': {width: 200, height: 100}}});
+  assert.equal(r.status, 'violated', JSON.stringify(r.diagnostics.map(d => d.code)));
+  // A valid px attribute is laid out as the browsers do (300px wide).
+  const laid = run('<img src="/a.jpg" alt="" width="300px" height="200px">', '', {images: {'/a.jpg': {width: 300, height: 200}}});
+  assert.equal(laid.status, 'verified', JSON.stringify(laid.diagnostics));
+  assert.equal(laid.sizes.find(s => s.box.startsWith('img')).inlineSize.constant, '300');
+});
+
+test('fallback content of a video, audio or object is not rendered; a canvas fallback is (Firefox draws it)', () => {
+  // Measured: no box in Chromium, Firefox and WebKit for the video and object fallback; Firefox draws a canvas's.
+  assert.equal(flagged('<video width="640" height="360"><img src="/a.jpg" alt=""></video>'), false);
+  assert.equal(flagged('<audio controls><img src="/a.jpg" alt=""></audio>'), false);
+  assert.equal(flagged('<object data="/x.svg" type="image/svg+xml" width="64" height="36"><img src="/a.jpg" alt=""></object>'), false);
+  assert.equal(flagged('<canvas width="64" height="36"><img src="/a.jpg" alt=""></canvas>', 'canvas{display:block}'), true);
+});
+
+test('a picture source of a type the browsers do not all decode does not give the img its size', () => {
+  for (const type of ['image/x-bogus', 'image/jxl']) {
+    const r = run(`<picture><source srcset="/a.jxl" type="${type}" width="800" height="600"><img src="/a.jpg" alt=""></picture>`, 'img{width:100%;height:auto}');
+    assert.notEqual(r.status, 'verified', type);
+  }
+});
+
+test('also declared: equal min- and max-heights', () => {
+  // Measured stable in Chromium, Firefox and WebKit. (contain: size with a contain-intrinsic-size is stable too, but
+  // contain: size is not modeled: the value is dropped, so such an image stays flagged.)
+  assert.equal(flagged('<img src="/a.jpg" alt="">', 'img{width:100px;min-height:300px;max-height:300px}'), false);
+  // (contain-intrinsic-size without contain: size is the file's size once it loads.)
+  assert.equal(flagged('<img src="/a.jpg" alt="">', 'img{width:100px;contain-intrinsic-size:100px 50px}'), true);
+  assert.equal(flagged('<img src="/a.jpg" alt="">', 'img{width:100px;min-height:300px;max-height:400px}'), true);
 });
 
 test('with the file\'s size known: an unreserved image that shifts is E_LAYOUT_IMAGE_UNRESERVED alone; one sealed in a fixed box is undeclared only', () => {

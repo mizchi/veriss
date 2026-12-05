@@ -603,20 +603,6 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // single1x: the file is the img's src alone (no srcset or picture source). A density descriptor scales the natural
   // size (a 120×30 file as the 2x candidate is 60×15 CSS px, measured), and several candidates leave the loaded one open,
   // so the natural width is used only then; the width from a height and the ratio does not depend on the density.
-  // A percentage height of an in-flow box behaves as auto when its containing block's height depends on its content
-  // (CSS 2 §10.5; measured: an img with height: 100% in an auto-height block is its natural height in Chromium, Firefox
-  // and WebKit): the containing block (the nearest ancestor that is not inline or display: contents, a picture is
-  // skipped) has an auto height, is not a grid container (a grid area is definite) and is not itself stretched as a
-  // grid or flex item, or positioned. Other cases are taken as definite.
-  function percentHeightAuto(style, ancestors) {
-    if (['absolute', 'fixed'].includes(style.position) || style.$fixed) return false;
-    let i = ancestors.length - 1;
-    while (i >= 0 && ['inline', 'contents'].includes(String(ancestors[i].style?.display))) i--;
-    const cb = ancestors[i]?.style, outer = ancestors[i - 1]?.style;
-    if (!cb) return false;
-    return String(cb['block-size']) === 'auto' && !(['grid', 'inline-grid'].includes(cb.display) && !cb.$blockFlow) && !['absolute', 'fixed'].includes(cb.position) && !cb.$fixed
-      && !(['flex', 'inline-flex', 'grid', 'inline-grid'].includes(outer?.display) && !outer?.$blockFlow);
-  }
   function imageWidthFromRatio(style, natural, parentStyle, single1x) {
     // Only in block flow: a stretched flex or grid item (column flex, justify-items: stretch) fills its area instead
     // (measured: 300px in a 300px column flex container in all three).
@@ -903,10 +889,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // An iframe is a replaced box of 300×150 by default (its width/height attributes are presentational hints) with
       // no natural aspect ratio: an auto height stays 150px whatever its width, unless aspect-ratio sizes it.
       if (box.tag === 'iframe' && !box.pseudo && style.display === 'block') {
-        const { width: w, height: hgt } = box.imageSize ?? {};
-        if (style['inline-size'] === 'auto' && !style.$sources['inline-size'] && (w === undefined || Number.isFinite(w))) style = { ...style, 'inline-size': `${w ?? 300}px` };
-        if (style['block-size'] === 'auto' && !style.$sources['block-size'] && (hgt === undefined || Number.isFinite(hgt)) && (style['aspect-ratio'] === 'auto' || !style.$sources['aspect-ratio']))
-          style = { ...style, 'block-size': `${hgt ?? 150}px`, ...(hgt === undefined && style.$sources['inline-size'] ? { $embedDefaultHeight: true } : {}) };
+        // (An invalid attribute is no hint: the default size; a percentage one is a CSS percentage.)
+        const hint = v => v === 'invalid' ? undefined : v, percent = v => typeof v === 'string' && v.endsWith('%');
+        const w = hint(box.imageSize?.width), hgt = hint(box.imageSize?.height);
+        if (style['inline-size'] === 'auto' && !style.$sources['inline-size'] && (w === undefined || Number.isFinite(w) || percent(w))) style = { ...style, 'inline-size': percent(w) ? w : `${w ?? 300}px` };
+        if (style['block-size'] === 'auto' && !style.$sources['block-size'] && (hgt === undefined || Number.isFinite(hgt) || percent(hgt)) && (style['aspect-ratio'] === 'auto' || !style.$sources['aspect-ratio']))
+          style = { ...style, 'block-size': percent(hgt) ? hgt : `${hgt ?? 150}px`, ...(hgt === undefined && style.$sources['inline-size'] ? { $embedDefaultHeight: true } : {}) };
       }
       // An inline svg (a replaced box, measured in Chromium): width/height attributes are presentational hints; with a
       // width its height is the height attribute, else width × the viewBox ratio, else 150px; with only a height its
@@ -945,13 +933,16 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // E_LAYOUT_IMAGE_SIZE_UNDECLARED (rules/image-size-declared.mjs): judged on the author's declarations and the
       // attributes in effect, before the attributes and the file's size are applied below; reported by the style walk.
       if (['img', 'video'].includes(box.tag) && !box.pseudo) {
-        const missing = undeclaredImageSize(style, imageFacts ?? box.imageSize, String(style['block-size']).includes('%') && percentHeightAuto(style, ancestors));
-        if (missing) style = { ...style, $imageUndeclared: missing };
+        const undeclared = undeclaredImageSize(style, imageFacts ?? box.imageSize, { ancestors, dynamicStyle: box.imageSize?.dynamicStyle === true });
+        if (undeclared) style = { ...style, $imageUndeclared: undeclared };
       }
       if (['img', 'video'].includes(box.tag) && imageFacts && !box.pseudo) {
         const { width: w, height: hgt } = imageFacts;
         if (Number.isFinite(w) && style['inline-size'] === 'auto' && !style.$sources['inline-size']) style = { ...style, 'inline-size': `${w}px`, ...(!style.$sources['max-inline-size'] ? { $widthFromAttribute: w } : {}) };
         if (Number.isFinite(hgt) && style['block-size'] === 'auto' && !style.$sources['block-size']) style = { ...style, 'block-size': `${hgt}px` };
+        // A percentage attribute (width="40%") is a percentage hint (HTML's rules for dimension values; measured).
+        if (typeof w === 'string' && w.endsWith('%') && style['inline-size'] === 'auto' && !style.$sources['inline-size']) style = { ...style, 'inline-size': w };
+        if (typeof hgt === 'string' && hgt.endsWith('%') && style['block-size'] === 'auto' && !style.$sources['block-size']) style = { ...style, 'block-size': hgt };
         const fromAttributes = Number.isFinite(w) && Number.isFinite(hgt) && w > 0 && hgt > 0 && style['aspect-ratio'] === 'auto' && !style.$sources['aspect-ratio'];
         if (fromAttributes) style = { ...style, 'aspect-ratio': `auto ${w}/${hgt}` };
         // The loaded image's natural size (a static file read at build time) against what was reserved before it loads.
@@ -5041,9 +5032,18 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // E_LAYOUT_IMAGE_SIZE_UNDECLARED (rules/image-size-declared.mjs), on every rendered state of an img or video. A box
     // that E_LAYOUT_IMAGE_UNRESERVED already reports (its file is known and its load moves the layout) is not reported
     // twice: that finding is the same missing declaration, with the file's size to declare.
-    const imageSizeUndeclared = (box, style, region) => {
-      const missing = style.$imageUndeclared;
-      if (!missing || box.pseudo || diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED' && d.path === box.path)) return;
+    // Fallback content of a video, audio or object is not rendered (measured: no box in Chromium, Firefox and WebKit;
+    // an object's shows only when its resource fails, which is not known here). A canvas's is checked: Firefox draws it.
+    // A declaration that depends on a value bound at run time is Unknown (U_LAYOUT_IMAGE), not an error or a pass.
+    const imageSizeUndeclared = (box, style, region, ancestors) => {
+      const undeclared = style.$imageUndeclared;
+      if (!undeclared || box.pseudo || ancestors.some(a => ['video', 'audio', 'object'].includes(a.box?.tag)) || diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED' && d.path === box.path)) return;
+      if (undeclared.dynamic) {
+        if (!diagnostics.some(d => d.code === 'U_LAYOUT_IMAGE' && d.path === box.path && d.declaration)) diagnostics.push({ code: 'U_LAYOUT_IMAGE', severity: 'unknown', box: box.label, path: box.path, source: box.source, declaration: true,
+          message: `${box.label}: whether its size is declared depends on a value bound at run time (a dynamic width or height attribute, style or CSS value): without it the image declares ${undeclared.missing.length === 2 ? 'no width or height' : `no ${undeclared.missing[0]} and no aspect-ratio`}. Declare a static width and height (or a width and an aspect-ratio)`, ...ranges(region) });
+        return;
+      }
+      const missing = undeclared.missing;
       const what = missing.length === 2 ? 'no width or height' : `a ${missing[0] === 'width' ? 'height' : 'width'} but no ${missing[0]} and no aspect-ratio`;
       findings.push({ code: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', severity: 'error', box: box.label, path: box.path, source: box.source, missing,
         message: `${box.label} declares ${what}, so its box is not reserved before its ${box.tag === 'video' ? 'video' : 'file'} loads and what follows it moves when it does. Add width and height attributes (the file's size: with a CSS width and height: auto they still give the ratio), or a definite width${missing.length === 2 ? ' (or height)' : ''} and an aspect-ratio`,
@@ -5059,7 +5059,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           for (const c of styles(pbox, state.region, ancestors, state.style, false, false, new Set([`::${kind}`]))) pseudoWithoutContent(pbox, c.style);
         } catch { /* the rest still runs */ }
         if (state.style.display === 'none') continue;
-        if (shown) imageSizeUndeclared(box, state.style, state.region);
+        if (shown) imageSizeUndeclared(box, state.style, state.region, ancestors);
         keepRow(box, state.region, environment, ancestors, state.style, shown);
         // A closed details shows its summary only (open 'dynamic' is not known to show the rest).
         for (const child of box.children ?? []) styleChecks(child, state.region, [...ancestors, { box, style: state.style, names: [] }], state.style, environment, shown && !(box.tag === 'details' && box.detailsOpen !== true && child.tag !== 'summary'));
@@ -5068,7 +5068,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           let inlineStates; try { inlineStates = styles(child, at, chain, parentStyle, false, false); } catch { return; }
           for (const c of inlineStates) {
             if (c.style.display === 'none') continue;
-            if (shown) imageSizeUndeclared(child, c.style, c.region);
+            if (shown) imageSizeUndeclared(child, c.style, c.region, chain);
             keepRow(child, c.region, environment, chain, c.style, shown);
             try { inlineStateTransforms(child, c.style); } catch { /* the rest still runs */ }
             try { inlineTextAlignment(child, c.style); } catch { /* the rest still runs */ }

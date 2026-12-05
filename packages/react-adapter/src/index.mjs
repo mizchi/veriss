@@ -413,7 +413,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       if (key === 'style') {
         const obj = literal(value);
         if (obj && typeof obj === 'object') statics.push(` style="${escapeAttr(Object.entries(obj).filter(([, v]) => v !== null).map(([p, v]) => `${kebab(p)}: ${cssValue(p, v)}`).join('; '))}"`);
-        else unknown('U_REACT_DYNAMIC_STYLE', `<${tag}> has a dynamic style={${text(value)}}`);
+        else { unknown('U_REACT_DYNAMIC_STYLE', `<${tag}> has a dynamic style={${text(value)}}`); if (['img', 'video'].includes(tag)) statics.push(' data-veriss-dynamic-style'); } // (marked: its size may be declared there, so an undeclared size is Unknown)
         continue;
       }
       // size, span, cols, rows: React writes them only for a number of at least 1 ('medium', '8px', 0 are dropped); a

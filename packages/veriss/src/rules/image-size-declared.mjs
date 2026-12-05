@@ -3,42 +3,162 @@
 // style (no layout, no file size): the layout-shift checks (E_LAYOUT_IMAGE_UNRESERVED, E_LAYOUT_IMAGE_RATIO) compute
 // what the load moves where the file's size is known.
 //
-// Declared on an axis: a CSS width/height (inline-size/block-size) that is a definite length (px, %, vw, rem, em,
-// calc(), …: not auto, the content keywords or a wide keyword), a dynamic value (bound at run time: some value is
-// declared), else the width/height attribute in effect (a presentational hint: any author width/height overrides it).
-// A ratio: a CSS aspect-ratio other than auto (w / h or auto w / h), else the ratio both attributes give
+// Declared on an axis:
+// - a CSS width/height (inline-size/block-size) that is a definite length (px, vw, rem, em, calc(), …: not auto, the
+//   content keywords or a wide keyword). A percentage (or a calc() with one) only where it resolves before the file
+//   loads: against a containing block whose size does not follow its content (percentBasis below). A percentage
+//   against a content-sized box is cyclic and behaves as auto: measured in Chromium, Firefox and WebKit, an img with
+//   width: 100%; aspect-ratio: 16/9 in an inline-block is 0×0 before its file loads and 800×450 after.
+// - else the width/height attribute in effect (a presentational hint: any author width/height overrides it), read by
+//   HTML's rules for dimension values ('invalid' is no hint), a percentage one as a CSS percentage;
+// - equal min- and max- sizes (definite lengths; measured stable in the three browsers). (contain: size with a
+//   contain-intrinsic-size is stable too, but contain: size is not modeled: css.mjs drops it.)
+// A ratio: a CSS aspect-ratio other than auto (w / h or auto w / h), else the ratio two numeric attributes give
 // (aspect-ratio: auto w / h, HTML §15.4.3), which an author aspect-ratio (auto included) overrides.
-// Not declarations: min-/max- sizes, srcset/sizes, contain-intrinsic-size, object-fit, insets (an img between top: 0
-// and bottom: 0 is stretched by Chromium and keeps its natural height in Firefox and WebKit, measured).
+// Not declarations: srcset/sizes, contain-intrinsic-size without contain: size, object-fit, a poster, and insets (an
+// img between top: 0 and bottom: 0 is stretched by Chromium and keeps its natural height in Firefox and WebKit).
+//
+// A value bound at run time (a dynamic attribute, a dynamic CSS value, a dynamic style on the element) may or may not
+// declare the size: an image that is declared only with it is neither a pass nor an error (dynamic: true, Unknown).
 
 const notDefinite = /^(?:auto|none|initial|inherit|unset|revert|revert-layer|ua|fit-content|min-content|max-content|stretch|-webkit-fill-available|-moz-available|-webkit-fit-content|-moz-fit-content|-webkit-min-content|-webkit-max-content|intrinsic|min-intrinsic)(?![-\w])/i;
 
-/** A size value known before the file loads (not auto, a content keyword or a wide keyword). */
+/** A size value that is not auto, a content keyword or a wide keyword (a percentage is checked by percentBasis). */
 export const definiteSize = value => value !== undefined && value !== null && String(value).trim() !== '' && !notDefinite.test(String(value).trim());
+
+// --- Whether a percentage size resolves before the image loads ---------------------------------------------------
+// chain: the computed styles from the root to the box (nearest last). A percentage on chain[k] resolves against its
+// containing block; it is taken as definite only where that block's size provably does not follow its content.
+const isGrid = s => ['grid', 'inline-grid'].includes(s.display) && !s.$blockFlow;
+const isFlex = s => ['flex', 'inline-flex'].includes(s.display);
+const isFixed = s => s.position === 'fixed' || Boolean(s.$fixed);
+const set = v => v !== undefined && v !== null && String(v) !== 'auto';
+// The nearest ancestor that can be a containing block (an inline box or display: contents is skipped: a picture).
+const containerOf = (chain, k) => { let i = k - 1; while (i >= 0 && ['inline', 'contents'].includes(String(chain[i].$inlineDisplay ?? chain[i].display))) i--; return i; };
+const stretched = (own, parentDefault) => { const self = String(own ?? 'auto'); return self === 'auto' ? ['normal', 'stretch', 'legacy'].includes(String(parentDefault ?? 'normal')) : ['normal', 'stretch'].includes(self); };
+
+function percentBasis(chain, k, axis) {
+  const s = chain[k];
+  // An absolutely positioned box's containing block is laid out before it (and a fixed one's is the viewport).
+  if (isFixed(s) || s.position === 'absolute') return true;
+  const j = containerOf(chain, k);
+  if (j < 0) return true; // the root: the initial containing block
+  return isGrid(chain[j]) ? tracksDefinite(chain, j, axis) : definite(chain, j, axis);
+}
+
+function definite(chain, j, axis) {
+  const s = chain[j], value = String(s[axis === 'inline' ? 'inline-size' : 'block-size'] ?? 'auto');
+  if (value !== 'auto') return definiteSize(value) && (!value.includes('%') || percentBasis(chain, j, axis));
+  const [start, end] = axis === 'inline' ? ['left', 'right'] : ['top', 'bottom'];
+  if (isFixed(s) || s.position === 'absolute') return set(s[start]) && set(s[end]);
+  const p = containerOf(chain, j);
+  if (axis === 'inline') {
+    // (An inline-level box laid out in block flow carries its own display as $inlineDisplay: shrink-to-fit.)
+    if (s.$inlineLevel || ['inline-block', 'inline-flex', 'inline-grid', 'inline-table', 'table', 'table-cell', 'inline'].includes(String(s.$inlineDisplay ?? s.display))) return false;
+    if (![undefined, 'none'].includes(s.float)) return false;
+    if (p < 0) return true; // the root fills the initial containing block
+    const ps = chain[p];
+    if (isGrid(ps)) return stretched(s['justify-self'], ps['justify-items']) && tracksDefinite(chain, p, 'inline');
+    if (isFlex(ps)) {
+      if (String(ps['flex-direction'] ?? 'row').startsWith('column')) return stretched(s['align-self'], ps['align-items']) && definite(chain, p, 'inline');
+      const basis = String(s['flex-basis'] ?? 'auto');
+      return basis !== 'auto' && definiteSize(basis) && Number(s['flex-grow'] ?? 0) > 0 && definite(chain, p, 'inline');
+    }
+    return definite(chain, p, 'inline'); // a block-level box in block flow fills its containing block
+  }
+  if (p < 0) return false; // an auto-height root follows its content
+  const ps = chain[p];
+  if (isGrid(ps)) return stretched(s['align-self'], ps['align-items']) && tracksDefinite(chain, p, 'block');
+  if (isFlex(ps) && !String(ps['flex-direction'] ?? 'row').startsWith('column')) return stretched(s['align-self'], ps['align-items']) && definite(chain, p, 'block');
+  return false;
+}
+
+// The tracks of a grid (its template, else its implicit tracks) do not follow their items: fixed lengths, and
+// percentages and fr where the grid's own size is definite. An auto column is the area's width only when every column
+// is auto and stretched (justify-content normal or stretch; measured); an auto or content-sized row follows its items.
+function tracksDefinite(chain, j, axis) {
+  const s = chain[j];
+  const template = String(s[axis === 'inline' ? 'grid-template-columns' : 'grid-template-rows'] ?? 'none');
+  const tracks = trackKinds(template === 'none' ? String(s[axis === 'inline' ? 'grid-auto-columns' : 'grid-auto-rows'] ?? 'auto') : template);
+  if (!tracks || !tracks.length || tracks.includes('content')) return false;
+  if (tracks.includes('auto') && (axis === 'block' || tracks.some(t => t !== 'auto') || !['normal', 'stretch'].includes(String(s['justify-content'] ?? 'normal')))) return false;
+  return tracks.every(t => t === 'fixed') || definite(chain, j, axis);
+}
+const kindOf = token => {
+  const t = token.trim().toLowerCase();
+  if (/^-?\d*\.?\d+fr$/.test(t)) return 'fr';
+  if (t === 'auto') return 'auto';
+  const minmax = /^minmax\((.*)\)$/.exec(t);
+  if (minmax) {
+    const parts = splitTop(minmax[1], ',');
+    if (parts.length !== 2) return 'content';
+    const [low, high] = parts.map(kindOf);
+    return high === 'fixed' && low !== 'fixed' ? 'content' : high === 'auto' ? 'content' : high;
+  }
+  if (!definiteSize(t) || /^fit-content\(/.test(t)) return 'content';
+  return t.includes('%') ? 'percent' : 'fixed';
+};
+function trackKinds(list) {
+  const kinds = [];
+  for (const token of splitTop(list, ' ')) {
+    if (!token || /^\[.*\]$/.test(token)) continue; // a line name
+    const repeat = /^repeat\((.*)\)$/i.exec(token);
+    if (repeat) { const [, ...rest] = splitTop(repeat[1], ','); const inner = trackKinds(rest.join(',')); if (!inner) return null; kinds.push(...inner); continue; }
+    if (/^subgrid$/i.test(token)) return null;
+    kinds.push(kindOf(token));
+  }
+  return kinds;
+}
+function splitTop(text, separator) {
+  const out = []; let depth = 0, current = '';
+  for (const ch of String(text)) {
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    if (depth === 0 && (separator === ' ' ? /\s/.test(ch) : ch === separator)) { if (current.trim()) out.push(current.trim()); current = ''; continue; }
+    current += ch;
+  }
+  if (current.trim()) out.push(current.trim());
+  return out;
+}
 
 /**
  * style: the box's computed style before its attributes are applied ($sources: the winning author declarations,
  *   $dynamic: those whose value is known only at run time).
- * attributes: the dimension attributes in effect ({ width, height }: a number, 'dynamic' or undefined): the selected
- *   picture source's when it has either, else the img's (or video's) own.
- * percentHeightAuto: a percentage height behaves as auto here (its containing block's height depends on its content).
- * Returns null when the size is declared, else the axes to declare: ['width', 'height'], ['width'] or ['height'] (one
- * axis is declared and there is no ratio: the other, or an aspect-ratio).
+ * attributes: the dimension attributes in effect ({ width, height }: a number, 'N%', 'invalid', 'dynamic' or
+ *   undefined): the selected picture source's when it has either, else the img's (or video's) own.
+ * context: { ancestors: [{ style }] from the root (nearest last), dynamicStyle: the element has a style bound at run time }.
+ * Returns null when the size is declared, else { missing, dynamic }: missing the axes to declare (['width', 'height'],
+ * ['width'] or ['height']: one axis is declared and there is no ratio), and dynamic true when a value bound at run
+ * time may declare it (not decided).
  */
-export function undeclaredImageSize(style, attributes, percentHeightAuto = false) {
-  const dynamic = key => Boolean(style.$dynamic?.some(d => d.property === key));
-  const authored = key => Boolean(style.$sources?.[key]);
-  const axis = (key, attribute, percentAuto) => {
-    if (dynamic(key)) return true;
-    const value = style[key];
-    if (authored(key) || String(value ?? 'auto') !== 'auto') return definiteSize(value) && !(percentAuto && String(value).includes('%'));
-    return attribute !== undefined;
+export function undeclaredImageSize(style, attributes, { ancestors = [], dynamicStyle = false } = {}) {
+  let chain = null;
+  const resolves = axis => percentBasis(chain ??= [...ancestors.map(a => a.style), style], ancestors.length, axis);
+  const measure = optimistic => {
+    if (optimistic && dynamicStyle) return null;
+    const dynamic = key => Boolean(style.$dynamic?.some(d => d.property === key));
+    const authored = key => Boolean(style.$sources?.[key]);
+    const length = (value, axis) => definiteSize(value) && (!String(value).includes('%') || resolves(axis));
+    const axisDeclared = (key, attribute, axis) => {
+      if (dynamic(key)) return optimistic;
+      const value = style[key];
+      if (authored(key) || String(value ?? 'auto') !== 'auto') { if (length(value, axis)) return true; }
+      else if (attribute === 'dynamic') { if (optimistic) return true; }
+      else if (typeof attribute === 'number' || (typeof attribute === 'string' && attribute.endsWith('%') && resolves(axis))) return true;
+      // Equal min- and max- lengths fix the size.
+      const min = style[`min-${key}`], max = style[`max-${key}`];
+      if (definiteSize(min) && String(min) === String(max) && !String(min).includes('%')) return true;
+      return false;
+    };
+    const width = axisDeclared('inline-size', attributes?.width, 'inline');
+    const height = axisDeclared('block-size', attributes?.height, 'block');
+    if (width && height) return null;
+    const numeric = v => (Number.isFinite(v) && v > 0) || (optimistic && v === 'dynamic');
+    const ratio = (dynamic('aspect-ratio') && optimistic) || String(style['aspect-ratio'] ?? 'auto') !== 'auto' || (!authored('aspect-ratio') && numeric(attributes?.width) && numeric(attributes?.height));
+    if ((width || height) && ratio) return null;
+    return width ? ['height'] : height ? ['width'] : ['width', 'height'];
   };
-  const width = axis('inline-size', attributes?.width, false);
-  const height = axis('block-size', attributes?.height, percentHeightAuto);
-  if (width && height) return null;
-  const pair = [attributes?.width, attributes?.height].every(v => v === 'dynamic' || (Number.isFinite(v) && v > 0));
-  const ratio = dynamic('aspect-ratio') || String(style['aspect-ratio'] ?? 'auto') !== 'auto' || (!authored('aspect-ratio') && pair);
-  if ((width || height) && ratio) return null;
-  return width ? ['height'] : height ? ['width'] : ['width', 'height'];
+  const missing = measure(false);
+  if (!missing) return null;
+  return { missing, dynamic: measure(true) === null };
 }

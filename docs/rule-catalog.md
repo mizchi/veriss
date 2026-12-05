@@ -189,13 +189,15 @@ css-lint は `--images <file.json>`)で渡す。`images` にないファイル�
 `E_LAYOUT_IMAGE_SIZE_UNDECLARED` の規則(`rules/image-size-declared.mjs`): 描画される `img`(`picture` の中も)と `video` は、
 ファイルを読み込む前に大きさを宣言する。適合するのは (a) 幅と高さの両方を宣言する、(b) 片方の軸を確定した長さで宣言し、比も宣言する、のどちらか。
 
-- 確定した長さ: `auto`、内容で決まるキーワード(`fit-content`・`min-content`・`max-content`・`stretch`)、全称キーワード以外の値。px・%・vw/vh・rem/em・`calc()` など、`var()` は代入した後の値で読む(`!important` と `style` 属性も cascade どおり)。動的な値(adapter の実行時の値)は宣言とみなす。
-- 割合の高さは、包含ブロックの高さが中身で決まるとき(高さ auto の block で、grid 容器でも grid / flex の item でも位置指定でもない)は auto と同じなので宣言にならない(3 ブラウザーで計測)。
-- HTML の `width` / `height` 属性はその軸の宣言(作者の CSS の幅・高さが上書きする)。両方あると `aspect-ratio: auto w/h` にもなる(作者の `aspect-ratio` が、`auto` も含めて上書きする)。だから `<img width="400" height="300">` に `width: 100%; height: auto` は適合、`width` 属性だけ、`style="width:100%"` だけは違反。
+- 確定した長さ: `auto`、内容で決まるキーワード(`fit-content`・`min-content`・`max-content`・`stretch`)、全称キーワード以外の値。px・%・vw/vh・rem/em・`calc()` など、`var()` は代入した後の値で読む(`!important` と `style` 属性も cascade どおり)。
+- 割合(幅も高さも)は、包含ブロックの大きさが読み込み前に決まると示せるときだけ宣言になる。中身で大きさが決まる包含ブロックに対する割合は循環し、auto と同じになる(3 ブラウザーで計測: `width: 100%; aspect-ratio: 16/9` の img は inline-block・float・auto の grid 列・縮む flex item の中で、読み込み前 0×0、読み込み後 800×450)。決まるとみなすのは、固定の長さ、確定した親に対する割合、位置指定(fixed、両側の inset がある absolute)、伸ばされる grid の item で列・行が固定か確定した grid の fr / % のもの(auto の列はすべての列が auto で `justify-content` が normal / stretch のときだけ)、伸ばされる flex item(行方向の高さ、列方向の幅。行方向の幅は確定した `flex-basis` と正の `flex-grow` が要る)、block flow の幅。高さが auto の block、auto や中身で決まる grid の行、`height: fit-content`、高さ auto の親に対する `height: 50%` は宣言にならない。
+- 実行時に決まる値(adapter の動的な属性、動的な CSS の値、要素の動的な `style`)でしか大きさを宣言していない画像は、違反とも適合とも決めない: `U_LAYOUT_IMAGE`(`declaration: true`)の Unknown になる。
+- HTML の `width` / `height` 属性はその軸の宣言(作者の CSS の幅・高さが上書きする)。値は HTML の寸法値の規則で読む: 先頭の空白の後の数字(`400`、`400px`、`400.5`、`300abc` は 300)、`%` が続けば割合(上の割合の規則に従う)。数字で始まらない値(`auto`、空、`x`)は無効で、宣言にも比にもならない。両方あると `aspect-ratio: auto w/h` にもなる(作者の `aspect-ratio` が、`auto` も含めて上書きする)。だから `<img width="400" height="300">` に `width: 100%; height: auto` は適合、`width` 属性だけ、`style="width:100%"` だけは違反。
 - 比: `auto` 以外の `aspect-ratio`(`16/9`、`auto 4/3`)。`aspect-ratio: auto` だけは比ではない。
 - 選ばれた `picture` の `source` に `width` か `height` があれば、それが `img` の大きさの属性になる(Chromium・Firefox・WebKit で計測。`img` の属性を置き換える)。`source` の `media` で選ばれる `source` が変わるときは、宣言のない区間だけを範囲つきで報告する。
-- 宣言にならないもの: `min-*` / `max-*`(`max-width: 100%` だけでは違反)、`srcset` / `sizes`、`contain-intrinsic-size`、`object-fit`、`video` の `poster`、位置指定の inset(`top: 0; bottom: 0` の `img` を Chromium は引き伸ばし、Firefox と WebKit は自然な大きさのままにする。計測)。
-- 描画されない画像(`display: none`、`hidden` 属性、閉じた `details` の中)は検査しない。インラインの `svg` はこの規則ではなく `W_LAYOUT_SVG_UNSIZED`。
+- 同じ長さの `min-*` と `max-*`(`min-height: 300px; max-height: 300px`)はその軸の宣言(3 ブラウザーで計測)。`contain: size` と `contain-intrinsic-size` も読み込み前の大きさを決めるが、`contain: size` を扱わないので宣言とみなさない。
+- 宣言にならないもの: 値の違う `min-*` / `max-*`(`max-width: 100%` だけでは違反)、`srcset` / `sizes`、`contain-intrinsic-size`、`object-fit`、`video` の `poster`、位置指定の inset(`top: 0; bottom: 0` の `img` を Chromium は引き伸ばし、Firefox と WebKit は自然な大きさのままにする。計測)。
+- 描画されない画像(`display: none`、`hidden` 属性、閉じた `details` の中、`video` / `audio` / `object` の代替内容)は検査しない。`canvas` の代替内容は Firefox が描くので検査する。すべてのブラウザーが扱う `type`(avif・webp・png・jpeg・gif・svg)以外の `picture` の `source` は選ばれるか決まらないので Unknown(`image/jxl` や未知の型の `source` の属性で適合にはならない)。インラインの `svg` はこの規則ではなく `W_LAYOUT_SVG_UNSIZED`。
 - ファイルの大きさが分かり、読み込みで配置が動く画像は `E_LAYOUT_IMAGE_UNRESERVED`(加えるべき `width`/`height` を示す)だけを出し、この規則では重ねて報告しない。大きさが中身によらない箱のただ一つの中身(読み込んでも動かない)でも、宣言がなければこの規則の違反になる。
 - 宣言がないことはレイアウトによらず決まった違反なので、報告の `status` は `violated` になる。その画像の高さが分からず配置が決まらないときは `U_LAYOUT_IMAGE` などの Unknown も残す(配置が決まったかは `status` でなく Unknown の診断で読む)。
 
