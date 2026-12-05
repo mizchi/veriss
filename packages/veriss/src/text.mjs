@@ -744,6 +744,10 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
             if (fitBelow !== undefined && endKern > 0 && start > 0 && (before?.first || chars[start] === 'ー' || chars[start - 1] === 'ー')) fitBelow = Math.min(fitBelow, (Math.floor(clean((fitBelow - endKern) * UNIT)) - 1) / UNIT);
             // (Its words each rounded up on Linux: such a line surely fits only from its bound.)
             if (fitFrom !== undefined && !exactFont.dyadic && chars.slice(start, last).includes(' ')) fitFrom = Math.max(fitFrom, upper - edgeSum(start, last) - itemUnits(start, last));
+            // In a font of 1000 units per em, a line ending inside a positively kerned pair may fit a unit under the rule
+            // on Linux (日日く before み at 15px in 日日パン日日くみ…, 45.6px: fits 45.578125px; 日くみ alone from
+            // 30.59375px, as on macOS).
+            if (fitBelow !== undefined && endKern > 0 && !exactFont.dyadic) fitBelow -= 1 / UNIT;
             // A line ending before a negative kerning is reshaped from the last safe break: its width is the snapped
             // position there plus the snapped reshaped end, up to a unit over the rule (すてきなごてんでぜて before っ at
             // 20px: 199.4px, fits from 199.40625px on macOS).
@@ -798,9 +802,19 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     // lower bound of the first line end that does not fit (by its bound) on any line. A browser fits a line whose width
     // lies between the two bounds by its own rounding (measured: kana set at exactly 16px fill an 80px line in Chromium,
     // whose bound is 80.078125px), so from reach on the breaks, and the count, are not known.
+    // A line starting where an unbreakable run was broken (overflow-wrap: anywhere) takes its break opportunities from
+    // the text after its start, as if the text began there (Chromium: ABCD-1234 at 14px in 12.4375px sets D | -1 | 2,
+    // no break after a hyphen before a digit at the start of a line; ABCD-cdef sets D | - | c).
+    const endSet = new Set(ends), localEnds = new Map();
+    const endsFrom = start => {
+      if (!emergency || start === 0 || endSet.has(start) || chars.includes(placeholder)) return ends;
+      if (!localEnds.has(start)) localEnds.set(start, [...breakOpportunities(chars.slice(start).join(''), {wordBreak}).map(o => o + start), n]);
+      return localEnds.get(start);
+    };
     const greedy = (w, size, breaks) => {
       let start = 0, count = 0, widest = 0, reach = Infinity;
       while (start < n) {
+        const ends = endsFrom(start);
         let next = ends.findIndex(e => e > start), best = -1;
         for (let k = next; k < ends.length && size(start, ends[k]) <= w; k++) best = k;
         let end;

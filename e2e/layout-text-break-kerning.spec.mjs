@@ -4,13 +4,11 @@
 // around the second character of the pair: the edge profile, breakLines edges, which the engine takes for a box with
 // inline elements; a comment splitting the text into text nodes too). <wbr> inside a text box is Unknown in the engine (and drops the kerning around it: と<wbr>くみ is
 // 48.64px, とくみ 48.17px). Around every width where the modeled line count steps, the model gives Chromium's count
-// wherever it gives one, except within the rounding allowance below a step (a line exactly as wide as the box, the
-// exact-fit rule), where it may give one more, never fewer. Firefox and WebKit are not claimed for wrapping text
-// (textBrowserMismatch).
+// wherever it gives one (within the rounding of a line's width, where Linux and macOS may differ, it gives none).
+// Firefox and WebKit are not claimed for wrapping text (textBrowserMismatch).
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
-import {scriptRuns} from '../packages/veriss/src/text.mjs';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
 test.beforeEach(({}, testInfo) => applyBrowserBaseline(testInfo));
 
@@ -57,10 +55,9 @@ test('lines ending inside a kerning pair: Chromium\'s line count wherever the mo
       if (modeled === null) { unknown++; return; }
       compared++;
       const where = `${h[0]} ${h[1]} at ${size}px in ${w}px`;
-      expect(modeled, where).toBeGreaterThanOrEqual(browser);
-      // Within the rounding allowance below a step ((2k − 1)/64 for k script runs, after the ceiling) the browser may
-      // already fit the next layout (exact fit).
-      if (lines(profile, w + (2 * scriptRuns(text) + 1) / 64) === modeled) expect(modeled, where).toBe(browser);
+      // A decided count is the browser's (the exact fit rule decides lines as wide as the box; within the rounding the
+      // count is Unknown).
+      expect(modeled, where).toBe(browser);
       if (modeled === browser) exact++;
     }));
   }

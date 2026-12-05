@@ -111,15 +111,20 @@ test('Japanese text with Latin letters in another weight\'s instance is Unknown 
 
 // A line ending inside a kerning pair (パ|ン: +0.05em in Noto Sans JP) fits with that kerning: Chromium picks line ends
 // from the paragraph's shaping. Chromium (Linux and macOS): 日日パン日日 at 16px is 3 lines up to 48.78125px and 2 from
-// 48.796875 = floor64(48 + 0.8); at 20px 3 lines up to 60.96875, 2 from 60.984375 (61 on the grid, macOS).
+// 48.796875 = floor64(48 + 0.8); at 20px 3 lines up to 60.96875, 2 from 60.984375 (61 on the grid, macOS). Linux fits
+// such a line a unit under the rule elsewhere (日日く before み at 15px in 日日パン日日くみ…, 45.6px, from 45.578125px),
+// so the unit under is Unknown.
 test('a line ending inside a positively kerned pair fits from its width with the kerning', () => {
   const {profile} = metrics.breakLines({font, text: '日日パン日日', lang: 'ja'});
-  assert.equal(lineCount(profile, 48.78125), 3);
+  assert.equal(lineCount(profile, 48.78125), null);
+  assert.equal(lineCount(profile, 48.765625), 3);
   assert.equal(lineCount(profile, 48.796875), 2);
   assert.equal(lineCount(profile, 48.5), 3); // the line shaped on its own (48px) would fit here
   const large = metrics.breakLines({font: {...font, size: 20}, text: '日日パン日日', lang: 'ja'}).profile;
-  assert.equal(lineCount(large, 60.96875), 3);
+  assert.equal(lineCount(large, 60.953125), 3);
   assert.equal(lineCount(large, 61), 2);
+  const sentence = metrics.breakLines({font: {...font, size: 15}, text: '日日パン日日くみ日すてパトごて日', lang: 'ja'}).profile;
+  assert.equal(lineCount(sentence, 45.578125), null);
 });
 
 // A line starting inside a kerning pair fits up to one unit narrower: Chromium (Linux and macOS) sets ハトハト at 24px in
@@ -218,4 +223,14 @@ test('in a font of 1000 units per em a line with spaces fits surely only from it
   const {profile} = metrics.breakLines({font: {...font, size: 20}, text: 'カード ショップ ごて パン 、 カード パン ハト 。 。', lang: 'ja'});
   for (const w of [159.46875, 159.5]) assert.notEqual(lineCount(profile, w), 3, String(w));
   assert.equal(lineCount(profile, 159.625), 3);
+});
+
+// Found by fuzzing (overflow-wrap: anywhere, Roboto 14px, 12.4375px): Chromium sets ABCD-1234 as A | B | C | D | -1 |
+// 2 | 3 | 4 (a line starting at the hyphen, where the run was broken, has no break after it before a digit) and
+// ABCD-cdef as A | B | C | D | - | c | d | ef. A line starting inside an unbreakable run takes its break opportunities
+// from the text after its start.
+test('overflow-wrap anywhere: a line starting where a run was broken breaks as if the text began there', () => {
+  const at = (text, w) => lineCount(metrics.breakLines({font: {...roboto, size: 14}, text, lang: 'en', overflowWrap: 'anywhere'}).profile, w);
+  assert.equal(at('ABCD-1234', 12.4375), 8);
+  assert.equal(at('ABCD-cdef', 12.4375), 8);
 });

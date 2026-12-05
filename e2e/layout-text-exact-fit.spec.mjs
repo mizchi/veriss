@@ -53,10 +53,7 @@ test('the line count is Chromium\'s wherever the profile states one, near every 
     widths.forEach((w, i) => {
       const entry = at(w);
       if (entry.lines === null) { unknown.push(w); return; }
-      // (Window 0, kerning: Chromium may fit a line ending inside a kerned pair a unit under the rule, never more than
-      // the model's count; Linux: 日く before み at 15px fits 30.578125px in this text, from 30.59375px alone.)
-      if (!window && at(w + 1 / 64).lines !== entry.lines) expect(counts[i], `${size}px ls ${ls} ${text} at ${w}px`).toBeLessThanOrEqual(entry.lines);
-      else expect(counts[i], `${size}px ls ${ls} ${text} at ${w}px`).toBe(entry.lines);
+      expect(counts[i], `${size}px ls ${ls} ${text} at ${w}px`).toBe(entry.lines);
       compared++;
       if (entry.lines === 1 && w < bound) belowBound++;
     });
