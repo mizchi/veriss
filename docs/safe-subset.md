@@ -85,9 +85,9 @@ veriss が判定できる形で書くための規約である。エンジンが�
 - `line-height` は px か数値にする。
 - `word-break: break-all` は、フォントファイルで測るテキストにだけ使える。測ったテキストは、break-all の改行で判定する(Chromium の改行)。
   寸法を仮定するテキストは Unknown になる。`keep-all` は、折り返すテキストでは Unknown になる。
-- `line-break: strict` は、strict で改行が変わる文字のないテキストにだけ使える(そのテキストは auto と同じに配置する)。
-  小書きかなと `ー`、WebKit が strict で切り方を変える ASCII の組(`!a`・`-a`・`/1` など)、ASCII の約物の後に ASCII でない文字と
-  ASCII の文字が続く語(`時間:〜18`)、測っていない文字(絵文字、`‐` など)、文字の分からない動的なテキストは Unknown になる。
+- `line-break: strict` は、strict で改行が変わる文字のないテキストにだけ使える(そのテキストは auto と同じに配置する。Chromium と
+  Firefox で実測。WebKit の折り返しは元から Unknown)。小書きかなと `ー`、測っていない文字(絵文字、`‐` など)、文字の分からない
+  動的なテキストは Unknown になる。中の inline の要素と生成内容の文字も見る。
   `line-break` のほかの値(`normal`・`loose`・`anywhere`)は、折り返すテキストでは Unknown になる。
   - break-all の中でも、`$ % + \\` が漢字・かなの隣にある場合と、`-` の後に Latin-1 の文字が来る場合は Unknown になる(前後の文字で改行が変わる)。
 - `text-box`(`text-box-trim`)は使わない(Unknown)。
