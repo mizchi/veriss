@@ -22,6 +22,8 @@ export const cases = [
   ...[['a bottom border', 'display:block;border-bottom:2px solid #000'], ['display: flex', 'display:flex'], ['display: grid', 'display:grid'], ['overflow: hidden', 'display:block;overflow:hidden']]
     .map(([what, decl]) => ({name: `an empty box with ${what} keeps its margins apart`, css: `.a{margin-bottom:10px}.e{${decl};margin:30px 0 15px}.b{margin-top:5px}`, html: '<div class="a"></div><div class="e"></div><div class="b"></div>'})),
   {name: 'an empty list item with no marker', css: '.a{margin-bottom:5px}.e{display:list-item;list-style-type:none;margin:20px 0 13px}.b{margin-top:5px}', html: '<div class="a"></div><div class="e"></div><div class="b"></div>'},
+  {name: 'an empty box of height 0', css: '.a{margin-bottom:5px}.e{display:block;height:0;margin:20px 0 13px}.b{margin-top:5px}', html: '<div class="a"></div><div class="e"></div><div class="b"></div>'},
+  {name: 'two empty boxes of height 0 and auto', css: '.a{margin-bottom:4px}.e{display:block;height:0;margin:12px 0 3px}.f{display:block;margin:7px 0 18px}.b{margin-top:6px}', html: '<div class="a"></div><div class="e"></div><div class="f"></div><div class="b"></div>'},
   {name: 'only empty children', css: '.e{display:block;margin:9px 0 3px}.f{display:block;margin:2px 0 12px}', html: '<div class="e"></div><div class="f"></div>'},
 ];
 

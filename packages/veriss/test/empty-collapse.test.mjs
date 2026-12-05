@@ -62,3 +62,42 @@ test('an empty-looking box that does not collapse through stays Unknown', () => 
   // With no marker, an empty list item is an empty block.
   assert.equal(run(base + '.e{display:list-item;list-style-type:none}', three).status, 'verified');
 });
+
+// Found in review (#151), older than it: a box of height 0 collapses through like one of auto height; a box whose only
+// in-flow content is empty boxes (or nothing: every child display: none) is empty too, its margins collapsing with its
+// children's and its neighbours'.
+test('a zero-height empty box is laid out as an empty block', () => {
+  const base = '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}';
+  for (const extra of ['.e{height:0}', '.e{height:0px}']) {
+    const r = run(base + extra, three);
+    assert.equal(r.status, 'verified', `${extra}: ${JSON.stringify(unknowns(r))}`);
+    // .a ends at 31; the four margins collapse to 20: .e and .b at 51.
+    assert.equal(top(r, '.b'), 51, extra);
+  }
+});
+
+test('a box holding only empty boxes is not laid out as a box with content', () => {
+  const base = '.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}';
+  for (const [extra, inner] of [['.f{display:block;margin:30px 0 2px}', '<div class="f"></div>'], ['.f{display:none}', '<div class="f"></div>'],
+    ['.f,.g{display:block}.g{margin-top:9px}', '<div class="f"><div class="g"></div></div>']]) {
+    const r = run(base + extra, `<div class="a"></div><div class="e">${inner}</div><div class="b"></div>`);
+    assert.equal(r.status, 'unknown', `${extra}: ${top(r, '.b')}`);
+    assert.ok(unknowns(r).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(r)));
+  }
+});
+
+test('a box holding only empty boxes at the edge of its parent does not let margins out through it', () => {
+  const r = run('.q,.e{display:block}.e{margin-top:7px}.f{display:none}.b{margin-top:5px}', '', '<div class="p"><div class="q"><div class="e"><div class="f"></div></div><div class="b"></div></div></div>');
+  assert.equal(r.status, 'unknown', String(top(r, '.b')));
+});
+
+test('a replaced element is content, not an empty box', () => {
+  const r = run('.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}img{display:block;width:10px;height:10px}', '<div class="a"></div><div class="e"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div><div class="b"></div>');
+  assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(r)));
+});
+
+test('a box whose child\'s style changes across the range is not taken for empty when it holds content', () => {
+  const r = run('.a{margin-bottom:5px}.e{display:block;margin:20px 0 13px}.b{margin-top:5px}.f{display:block;padding-top:4px}@media (min-width:500px){.f{padding-top:6px}}img{display:block;width:10px;height:10px}',
+    '<div class="a"></div><div class="e"><div class="f"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div></div><div class="b"></div>');
+  assert.ok(!unknowns(r).some(m => /may be empty/.test(m)), JSON.stringify(unknowns(r)));
+});

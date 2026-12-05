@@ -4527,23 +4527,37 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     // Only what is known to let its margins collapse together counts: a list item's marker makes a line box, an
                     // aspect-ratio a height, and a box that establishes a formatting context keeps its margins apart.
                     const collapsesThrough = st => (!st.$listItem || st['list-style-type'] === 'none') && (st['container-type'] ?? 'normal') === 'normal' && (st['align-content'] ?? 'normal') === 'normal' && (st['aspect-ratio'] ?? 'auto') === 'auto' && (st['content-visibility'] ?? 'visible') === 'visible' && (st.contain ?? 'none') === 'none' && (st['column-count'] ?? 'auto') === 'auto' && (st['column-width'] ?? 'auto') === 'auto';
-                    const emptyBlock = child => plainBlock(child.style) && collapsesThrough(child.style) && !child.style.$lineBox && !child.box.pseudo && !child.box.text && !(child.box.children ?? []).length && !(child.box.inline ?? []).length && child.style['block-size'] === 'auto' && ['auto', '0', '0px', undefined].includes(child.style['min-block-size']) && zeroEdge(child.style, 'top') && zeroEdge(child.style, 'bottom') && !/^(?:img|input|select|textarea|button|iframe|video|audio|canvas|svg|object|embed|picture|progress|meter|hr|br|wbr|fieldset|details|summary|legend|math)$/i.test(String(child.box.tag ?? ''));
+                    const replacedTag = child => /^(?:img|input|select|textarea|button|iframe|video|audio|canvas|svg|object|embed|picture|progress|meter|hr|br|wbr|fieldset|details|summary|legend|math)$/i.test(String(child.box.tag ?? ''));
+                    const zeroHeight = st => ['auto', '0', '0px'].includes(String(st['block-size'])) && ['auto', '0', '0px', 'undefined'].includes(String(st['min-block-size']));
+                    const emptyBlock = child => plainBlock(child.style) && collapsesThrough(child.style) && !child.style.$lineBox && !child.box.pseudo && !child.box.text && !(child.box.children ?? []).length && !(child.box.inline ?? []).length && zeroHeight(child.style) && zeroEdge(child.style, 'top') && zeroEdge(child.style, 'bottom') && !replacedTag(child);
+                    // The in-flow children of a box ({ box, style }), or null when one's style varies here.
+                    const flowOf = (owner, ownerStyle, at) => {
+                      const out = [];
+                      for (const g of owner.children ?? []) {
+                        let pieces;
+                        try { pieces = styles(g, children.region, at, ownerStyle, false); } catch { return null; }
+                        const keys = new Set(pieces.map(p => JSON.stringify([p.style.display, p.style.position, p.style['margin-top'], p.style['margin-bottom'], p.style['padding-top'], p.style['padding-bottom'], p.style['border-top'], p.style['border-bottom'], p.style['block-size'], p.style['overflow-x'], p.style['overflow-y'], p.style.contain])));
+                        if (keys.size !== 1) return null;
+                        const st = pieces[0].style;
+                        if (st.display !== 'none' && st.position !== 'absolute') out.push({ box: g, style: st });
+                      }
+                      return out;
+                    };
+                    // A box whose only in-flow content is empty boxes (or nothing: every child display: none, or out of
+                    // flow) is empty too: its margins collapse with its children's and through it (CSS 2.2 §8.3.1). Not
+                    // modeled: true where that may be so.
+                    const hollow = (child, at, depth = 0) => {
+                      if (depth > 16 || replacedTag(child) || !plainBlock(child.style) || !collapsesThrough(child.style) || child.style.$lineBox || child.box.pseudo || child.box.text || (child.box.inline ?? []).length || !zeroHeight(child.style) || !zeroEdge(child.style, 'top') || !zeroEdge(child.style, 'bottom')) return false;
+                      const inner = [...at, { box: child.box, style: child.style, inline: null, block: null, type: child.style['container-type'], names: [] }];
+                      const kids = flowOf(child.box, child.style, inner);
+                      // Where a child's style varies here, by the markup alone: no text, inline content, pseudo-element or
+                      // replaced element anywhere below.
+                      const bare = (b, d = 0) => d < 32 && !b.text && !(b.inline ?? []).length && !b.pseudo && !replacedTag({ box: b }) && (b.children ?? []).every(c => bare(c, d + 1));
+                      return kids ? kids.every(k => emptyBlock(k) || hollow(k, inner, depth + 1)) : bare(child.box);
+                    };
                     flow.forEach((child, k) => {
                       if (!plainBlock(child.style) || child.box.text || !(child.box.children ?? []).length) return;
                       const childAncestors = [...ancestors, { box: child.box, style: child.style, inline: null, block: null, type: child.style['container-type'], names: [] }];
-                      // The in-flow children of a box ({ box, style }), or null when one's style varies here.
-                      const flowOf = (owner, ownerStyle, at) => {
-                        const out = [];
-                        for (const g of owner.children ?? []) {
-                          let pieces;
-                          try { pieces = styles(g, children.region, at, ownerStyle, false); } catch { return null; }
-                          const keys = new Set(pieces.map(p => JSON.stringify([p.style.display, p.style.position, p.style['margin-top'], p.style['margin-bottom'], p.style['padding-top'], p.style['padding-bottom'], p.style['border-top'], p.style['border-bottom'], p.style['block-size'], p.style['overflow-x'], p.style['overflow-y'], p.style.contain])));
-                          if (keys.size !== 1) return null;
-                          const st = pieces[0].style;
-                          if (st.display !== 'none' && st.position !== 'absolute') out.push({ box: g, style: st });
-                        }
-                        return out;
-                      };
                       const gm = (st, side) => /^\d+(?:\.\d+)?px$/.test(String(st[`margin-${side}`])) ? px(st[`margin-${side}`]) : zero;
                       // The margin that collapses out of a box on one side: its own and, through every plain block with
                       // no padding or border there (and an auto height, for the bottom), its first (last) child's
@@ -4613,7 +4627,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       // padding on either side, or one that establishes a formatting context, never collapses through
                       // (measured): laid out as any box with content, at its own height.
                       const keepsApart = child => !zeroEdge(child.style, 'top') || !zeroEdge(child.style, 'bottom') || ['flex', 'grid', 'flow-root'].includes(String(child.style.display)) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-x'])) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-y']));
-                      for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && !emptyBlock(child) && !keepsApart(child) && child.style['block-size'] === 'auto')
+                      for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && !emptyBlock(child) && !keepsApart(child) && child.style['block-size'] === 'auto' || ((child.box.children ?? []).length && hollow(child, ancestors)))
                         unknownCollapse(`${child.box.label} may be empty, so its own margins would collapse together`);
                       // group: the margins collapsing since the last box with content (its bottom margin included);
                       // spent: how much of them is already laid out below that box's border edge.
