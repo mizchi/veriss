@@ -71,7 +71,7 @@ export async function measureShift(page, c) {
 }
 
 // Chromium's measurement of an animation case: the layout-shift entries from page load for as long as the animation
-// runs (an infinite one: 6.5 s, more than one 5 s session window), and Chromium's CLS of them, the largest session
+// runs, after its delay (an infinite one: 6.5 s, more than one 5 s session window), and Chromium's CLS of them, the largest session
 // window (entries less than 1 s apart, the window at most 5 s long). The moved boxes are the entries' sources, which list
 // at most five nodes per entry: enough to catch a box moving that was not predicted, not to prove one did not move.
 const observe = `<script>window.__shifts=[];new PerformanceObserver(l=>{for(const e of l.getEntries()){const path=n=>{const p=[];for(let el=n;el&&el!==document.documentElement;el=el.parentElement){if(!el.parentElement)return null;p.unshift([...el.parentElement.children].filter(c=>c.tagName!=='HEAD').indexOf(el));}return['P',...p].join('/');};window.__shifts.push({t:e.startTime,value:e.value,input:e.hadRecentInput,sources:(e.sources||[]).map(s=>s.node&&s.node.nodeType===1?path(s.node):null).filter(Boolean)});}}).observe({type:'layout-shift',buffered:true});</script>`;
@@ -93,7 +93,7 @@ export async function measureAnimation(page, c) {
   const body = `<!doctype html>${observe}<style>${c.css}</style>${withoutDoctype(c.html)}`;
   await page.route('http://shift-eval.test/', route => route.fulfill({ contentType: 'text/html', body }), { times: 1 });
   await page.goto('http://shift-eval.test/');
-  const runs = c.count === 'infinite' ? 6.5 : c.delay + c.duration * Number(c.count) + 0.6;
+  const runs = Math.max(0, c.delay) + (c.count === 'infinite' ? 6.5 : c.duration * Number(c.count) + 0.6);
   await page.waitForTimeout(Math.ceil(runs * 1000));
   const shifts = (await page.evaluate(() => window.__shifts)).filter(e => !e.input);
   const targetPath = await page.evaluate(selector => {

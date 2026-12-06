@@ -224,3 +224,22 @@ test('a margin-top keyframe moves the animated box and the boxes after it, with 
   assert.deepEqual(moved, ['.a', '.b']);
   assert.ok(shifts(report).every(d => typeof d.scoreBound?.window === 'number'), JSON.stringify(shifts(report).map(d => d.scoreBound)));
 });
+
+
+test('an animation shorthand with a math function is not read as a time it is not: Unknown, never verified', () => {
+  // The shorthand parser took only plain times: calc(1s) was dropped (duration 0s, no animation) and calc(.3s) left the
+  // delay at 0s, which took the start jump out of the bound.
+  for (const css of ['.a{animation:grow calc(1s) linear infinite}', '.a{animation:grow 1s linear calc(.3s) 1}']) {
+    const report = run('@keyframes grow{from{height:60px}to{height:80px}}' + css);
+    assert.notEqual(report.status, 'verified', css);
+    assert.ok(report.diagnostics.some(d => d.severity === 'unknown'), `${css}: ${JSON.stringify(report.diagnostics.map(d => d.code))}`);
+  }
+});
+
+test('a longhand delay the bound cannot read (calc()) counts as a positive one: the start jump stays in the bound', () => {
+  const at = {min: 800, max: 800, height: {min: 600, max: 600}};
+  const bound = delay => analyzeHTML(html, {name: 'P', css: base + `@keyframes grow{from{height:60px}to{height:80px}}.a{animation-name:grow;animation-duration:1s;animation-delay:${delay}}`, viewport: at})
+    .diagnostics.find(d => d.code === 'E_LAYOUT_ANIMATION_SHIFT')?.scoreBound;
+  assert.ok(bound('.3s').startJump > 0);
+  assert.equal(bound('calc(.3s)').startJump, bound('.3s').startJump);
+});

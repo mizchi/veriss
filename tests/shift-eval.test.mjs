@@ -69,3 +69,12 @@ test('the largest session window: entries under 1 s apart, a window at most 5 s 
   // A gap of 1 s or more ends a window.
   assert.ok(Math.abs(largestSessionWindow([{t: 0, value: 0.3}, {t: 1000, value: 0.2}, {t: 1500, value: 0.2}]) - 0.4) < 1e-12);
 });
+
+test('an animation report violated by an unsized image but with Unknowns left is an unknown prediction', async () => {
+  const {predictAnimation} = await import('../tools/shift-eval/predict.mjs');
+  const c = {html: '<html lang="en"><body><main class="m"><img src="x.png" alt="x"><div class="t"></div><div class="b"></div></main></body></html>',
+    css: '*{margin:0}html,body,.m{display:block}.m>div{height:40px}@keyframes k{to{height:60px}}.t{animation:k 1s infinite}', width: 390, height: 700};
+  const p = predictAnimation(c, 'P/0/0/1');
+  assert.ok(p.unknown.length, 'the case leaves an Unknown');
+  assert.equal(p.status, 'unknown');
+});

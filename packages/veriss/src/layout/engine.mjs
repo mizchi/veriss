@@ -5598,7 +5598,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           // The start: with no delay (or a negative one) the first frame drawn is already inside the animation, and a
           // backwards fill shows the first keyframe during the delay; only a positive delay without it draws the box's own
           // layout first and then jumps to the first keyframe.
-          const delayed = Number.parseFloat(entry.delay ?? '0') > 0 && !['backwards', 'both'].includes(entry.fill);
+          // A delay that is not a plain time (calc(), var()) may be positive: count it as one, which only adds the jump.
+          const delayTime = /^\s*(-?(?:\d+(?:\.\d+)?|\.\d+))(m?s)\s*$/.exec(String(entry.delay ?? '0s'));
+          const delayed = (delayTime ? Number(delayTime[1]) > 0 : String(entry.delay ?? '0').trim() !== '0') && !['backwards', 'both'].includes(entry.fill);
           const startJump = delayed ? (jump(sizes, frames[0].sizes) ?? 0) : 0, wrapJump = wraps ? (jump(frames.at(-1).sizes, frames[0].sizes) ?? 0) : 0;
           // A finite animation ends by jumping back to the box's own layout, unless a forwards fill keeps the last frame. Where it ends depends on the direction and a fractional
           // count, so the largest jump back from any frame bounds it.

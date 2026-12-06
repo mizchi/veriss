@@ -961,6 +961,9 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
     1 秒で 10 回、1.25 秒で 9 回だった。旧上限はそれぞれ 9 回分と 7 回分しかなかった。window はイテレーションの途中から
     始まり、フレームの時刻の揺らぎでさらに 1 回入る。そのため各部分を `floor(5 / duration) + 2` 回まで数える。
     小数の count は丸ごと数える。
+  - `animation` の shorthand に数式の関数(`calc(1s)` など)があると、以前は時間として読まずに捨てていた。duration なら
+    アニメーションが無いことになり(verified)、delay なら開始時の跳びが上限から抜けていた。いまは `U_LAYOUT_CSS`。
+    longhand の `animation-delay: calc(…)` は正の delay として数える。
 - **クリティカル CSS と CLS の差分 fuzz** (`e2e/layout-fuzz-critical-shifts.spec.mjs`):
   SVG 内部と参照先の塗り、名前付きレイヤーを最初に宣言する位置、media query 内で宣言済みレイヤーを再利用したときの fold、
   フォーカス・アニメーションを含む 10 種の操作を 3 ブラウザーで照合。生成条件・観測データ・再現方法は [critical-css.md](critical-css.md#差分-fuzz-のコーパス)。

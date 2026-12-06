@@ -23,7 +23,7 @@ export function predictAnimation(c, targetPath) {
   const shifts = report.diagnostics.filter(d => d.code === 'E_LAYOUT_ANIMATION_SHIFT' && d.animatedPath === targetPath);
   const bounds = shifts.map(d => d.scoreBound?.window).filter(b => typeof b === 'number');
   return {
-    status: report.status,
+    status: report.diagnostics.some(d => d.severity === 'unknown') ? 'unknown' : report.status,
     moved: [...new Set(shifts.map(d => d.path))],
     scoreBound: bounds.length ? Math.max(...bounds) : null,
     bound: shifts.find(d => d.scoreBound)?.scoreBound ?? null,

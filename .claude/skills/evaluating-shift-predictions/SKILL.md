@@ -21,7 +21,7 @@ veriss claims, per change, which boxes move and a bound of Chromium's layout-shi
 
 ## The loop
 
-1. **Sweep.** `node tools/shift-eval/run.mjs [--kind animation --jobs 6] --seed 1 --count 200 --out rows.jsonl`, then other seeds. Hover compares `E_LAYOUT_HOVER_SHIFT` with one change; animation compares `E_LAYOUT_ANIMATION_SHIFT` with Chromium's CLS (largest session window). It exits 1 on any `unsound`.
+1. **Sweep.** `node tools/shift-eval/run.mjs --seed 1 --count 200 --out rows.jsonl` (hover) or `node tools/shift-eval/run.mjs --kind animation --jobs 6 --seed 1 --count 200 --out rows.jsonl`, then other seeds. Hover compares `E_LAYOUT_HOVER_SHIFT` with one change; animation compares `E_LAYOUT_ANIMATION_SHIFT` with Chromium's CLS (largest session window). It exits 1 on any `unsound`.
 2. **Take a row of the worst verdict** from `rows.jsonl`, shrink its `case` (fewer boxes, round sizes), re-run alone: `--cases one.jsonl` (`{html, css, width, height, target}` per line).
 3. **Find the cause by measurement, not guesses.** Read the rectangles before and after in Chromium, recompute the score each way you suspect, keep the one that reproduces the measured value exactly.
 4. **Red.** A unit test under `packages/veriss/test/` asserting the prediction against the measured value, written as a constant with where it was measured. Add to `e2e/layout-shift-eval.spec.mjs` when the measurement path matters.
