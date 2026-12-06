@@ -400,6 +400,31 @@ export function createCssMistakes({ report, facts, tools }) {
       }
     }
   }
+  // The per-box checks below look for selectors with one pseudo-class (:empty, :lang(), :read-write, …). Which selectors
+  // have it does not depend on the box: found once per rule list, so a box is matched only against those (the rules grow
+  // with the boxes on a CSS-in-JS page: one pass over every rule per box made the walk quadratic in the boxes).
+  let featureIndex = null;
+  const featureTests = {
+    empty: s => s.parts.includes('"name":"empty"'),
+    childIndex: s => /"name":"(?:first-child|last-child|only-child|nth-child|nth-last-child)"/.test(s.parts),
+    dir: s => s.parts.includes('"kind":"dir"'),
+    lang: s => s.parts.includes('"kind":"lang"'),
+    readWrite: s => s.chained.includes('"kind":"read-write"'),
+    required: s => s.chained.includes('"kind":"required"'),
+    placeholder: s => s.chained.includes('"kind":"placeholder-shown"'),
+    link: s => s.chained.includes('"kind":"link"'),
+  };
+  const featured = key => {
+    if (featureIndex?.size !== rules.length) {
+      const lists = Object.fromEntries(Object.keys(featureTests).map(k => [k, []]));
+      for (const rule of rules) for (const sel of rule.selectors ?? []) {
+        const text = { parts: JSON.stringify(sel.parts ?? []), chained: JSON.stringify([sel.parts, sel.chain ?? []]) };
+        for (const k in featureTests) if (featureTests[k](text)) lists[k].push([rule, sel]);
+      }
+      featureIndex = { size: rules.length, lists };
+    }
+    return featureIndex.lists[key];
+  };
   function cssMistakes(box, style, ancestors, inherited, gridItem, r, state) {
     firstPseudoInert(box, style);
     stateShadowed(box, style, ancestors, inherited, r);
@@ -660,7 +685,7 @@ export function createCssMistakes({ report, facts, tools }) {
         }
         // F29: :empty does not match an element with whitespace in it (measured in Chromium, Firefox and WebKit: a space or
         // a line break is content; a comment is not): a rule that would match it but for that whitespace never applies.
-        if (box.whitespace) for (const rule of rules) for (const sel of rule.selectors ?? []) {
+        if (box.whitespace) for (const [rule, sel] of featured('empty')) {
           if (!JSON.stringify(sel.parts ?? []).includes('"name":"empty"') || matches(sel, box, state) || !matches(sel, { ...box, whitespace: false }, state) || layoutWarnings.some(w => w.code === 'W_CSS_EMPTY_WHITESPACE' && w.path === box.path && w.selector === sel.source)) continue;
           layoutWarnings.push({ code: 'W_CSS_EMPTY_WHITESPACE', severity: 'warning', box: box.label, path: box.path, selector: sel.source, css: [{ property: ':empty', file: rule.file, line: rule.line, selector: sel.source }],
             message: `${sel.source} does not match ${box.label}: it holds only whitespace (a space or a line break), and whitespace is content to :empty. Remove the whitespace in the markup, or use :not(:has(*)) for "no child elements"` });
@@ -669,7 +694,7 @@ export function createCssMistakes({ report, facts, tools }) {
         // one that never renders (template, script, style, link, meta: display: none, measured in Chromium, Firefox and
         // WebKit): a rule that would match without such a sibling silently misses.
         const hiddenSiblings = (box[PARENT]?.children ?? []).filter(c => neverRendered.has(c.tag));
-        if (hiddenSiblings.length && !box.pseudo) for (const rule of rules) for (const sel of rule.selectors ?? []) {
+        if (hiddenSiblings.length && !box.pseudo) for (const [rule, sel] of featured('childIndex')) {
           if (!/"name":"(?:first-child|last-child|only-child|nth-child|nth-last-child)"/.test(JSON.stringify(sel.parts ?? [])) || matches(sel, box, state) || !ignoringSiblings(neverRendered, () => matches(sel, box, state)) || layoutWarnings.some(w => w.code === 'W_CSS_CHILD_INDEX_HIDDEN_SIBLING' && w.path === box.path && w.selector === sel.source)) continue;
           const tags = [...new Set(hiddenSiblings.map(c => `<${c.tag}>`))].join(', ');
           layoutWarnings.push({ code: 'W_CSS_CHILD_INDEX_HIDDEN_SIBLING', severity: 'warning', box: box.label, path: box.path, selector: sel.source, css: [{ property: 'selector', file: rule.file, line: rule.line, selector: sel.source }],
@@ -683,7 +708,7 @@ export function createCssMistakes({ report, facts, tools }) {
         }
         // F63: :dir() follows the dir attributes; where the directionality is not known it is Unknown, and a rule that
         // misses only because the direction comes from CSS (direction: rtl, not dir="rtl") is reported.
-        if (!box.pseudo) for (const rule of rules) for (const sel of rule.selectors ?? []) for (const part of (sel.parts ?? []).filter(p => p.kind === 'dir')) {
+        if (!box.pseudo) for (const [rule, sel] of featured('dir')) for (const part of (sel.parts ?? []).filter(p => p.kind === 'dir')) {
           const st = sel.pseudoElement ? new Set([...(state ?? []), `::${sel.pseudoElement}`]) : state;
           const rest = matches({ ...sel, parts: sel.parts.filter(p => p !== part) }, box, st);
           if (!rest) continue;
@@ -694,11 +719,11 @@ export function createCssMistakes({ report, facts, tools }) {
               message: `${sel.source} does not apply to ${box.label}: :dir(${part.value}) follows the dir attribute, and ${box.label} is direction: ${part.value} only by CSS. Set dir="${part.value}" on it (or an ancestor) instead of the CSS direction` });
         }
         // F62: :lang() where the language is not known is Unknown (the rule may or may not apply).
-        if (!box.pseudo) for (const rule of rules) for (const sel of rule.selectors ?? []) for (const part of (sel.parts ?? []).filter(p => p.kind === 'lang'))
+        if (!box.pseudo) for (const [rule, sel] of featured('lang')) for (const part of (sel.parts ?? []).filter(p => p.kind === 'lang'))
           if (langMatches(box, part.value) === 'unknown' && matches({ ...sel, parts: sel.parts.filter(p => p !== part) }, box, sel.pseudoElement ? new Set([...(state ?? []), `::${sel.pseudoElement}`]) : state)) unknown('U_LAYOUT_SELECTOR', `${sel.source}: the language of ${box.label} is not known here (or browsers match :lang(${part.value}) differently)`, rule.line, box, rule.file);
         // F61: :read-write on what can never be edited (not a text field or textarea, or a checkbox) never applies; where
         // editability is not known (contenteditable, a dynamic disabled, an unmeasured input type) it is Unknown.
-        if (!box.pseudo) for (const rule of rules) for (const sel of rule.selectors ?? []) {
+        if (!box.pseudo) for (const [rule, sel] of featured('readWrite')) {
           const v = JSON.stringify([sel.parts, sel.chain ?? []]).match(/"kind":"read-write","value":(true|false)/)?.[1];
           if (!v) continue;
           const st = sel.pseudoElement ? new Set([...(state ?? []), `::${sel.pseudoElement}`]) : state;
@@ -714,7 +739,7 @@ export function createCssMistakes({ report, facts, tools }) {
         }
         // F50: :required / :optional on what is not a form field (a label, a div) or on an input type that ignores required
         // never apply; :optional where browsers differ (Firefox) is Unknown.
-        if (!box.pseudo) for (const rule of rules) for (const sel of rule.selectors ?? []) {
+        if (!box.pseudo) for (const [rule, sel] of featured('required')) {
           const name = JSON.stringify([sel.parts, sel.chain ?? []]).match(/"kind":"required","value":(true|false)/)?.[1];
           const st = sel.pseudoElement ? new Set([...(state ?? []), `::${sel.pseudoElement}`]) : state;
           if (!name || matches(sel, box, st)) continue;
@@ -728,7 +753,7 @@ export function createCssMistakes({ report, facts, tools }) {
         }
         // F49: :placeholder-shown on a field with no placeholder attribute never applies; where the value is not known (a
         // dynamic value, a textarea holding whitespace) whether it applies is Unknown.
-        if (!box.pseudo && placeholderField(box)) for (const rule of rules) for (const sel of rule.selectors ?? []) {
+        if (!box.pseudo && placeholderField(box)) for (const [rule, sel] of featured('placeholder')) {
           if (!JSON.stringify([sel.parts, sel.chain ?? []]).includes('"kind":"placeholder-shown"')) continue;
           const empty = { ...box, placeholderAttr: true, value: undefined, text: false, whitespace: false, textContent: undefined, inline: [] };
           const st = sel.pseudoElement ? new Set([...(state ?? []), `::${sel.pseudoElement}`]) : state;
@@ -740,7 +765,7 @@ export function createCssMistakes({ report, facts, tools }) {
         }
         // F48: :link / :any-link on an element that is not a link (an a without href, a button): the rule would select it
         // were it a link, but never applies.
-        if (!box.pseudo && !((box.tag === 'a' && box.href !== undefined) || box.tag === 'area')) for (const rule of rules) for (const sel of rule.selectors ?? []) {
+        if (!box.pseudo && !((box.tag === 'a' && box.href !== undefined) || box.tag === 'area')) for (const [rule, sel] of featured('link')) {
           const name = JSON.stringify([sel.parts, sel.chain ?? []]).match(/"kind":"link","name":"([a-z-]+)"/)?.[1];
           const st = sel.pseudoElement ? new Set([...(state ?? []), `::${sel.pseudoElement}`]) : state;
           if (!name || matches(sel, box, st) || !matches(sel, { ...box, tag: 'a', href: '#' }, st) || layoutWarnings.some(w => w.code === 'W_CSS_STATE_UNREACHABLE' && w.path === box.path && w.selector === sel.source)) continue;

@@ -4,7 +4,7 @@ import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.mjs
 const lengthText = v => { const text = decimal(v); if (text === null) throw Object.assign(new Error(`A computed length of ${exact(v)}px has no finite decimal form; laying it out exactly is not modeled`), { code: 'U_LAYOUT_GEOMETRY' }); return text; };
 import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.mjs';
 import { validateOptions } from './input.mjs';
-import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
+import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
 import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
@@ -179,6 +179,15 @@ function layoutStartMoves(before, after, keep = () => true, within = null) {
   }
   return { moves };
 }
+// Chromium scores shifts on quantised geometry (measured with tools/shift-eval): layout positions are LayoutUnits
+// (1/64 px), and the impact region is made of the enclosing integer-pixel rectangles of the moved boxes. A bound from
+// exact positions covers both: each rectangle is widened to integer pixels, and a move is widened by 1/64 px unless its
+// ends are already in LayoutUnits (rounding each end by at most 1/128 px changes the move by at most 1/64 px).
+const enclose = (c, W, H) => [Math.max(0, Math.floor(c.x)), Math.max(0, Math.floor(c.y)), Math.min(W, Math.ceil(c.x + c.w)), Math.min(H, Math.ceil(c.y + c.h))];
+const quantisedMove = (a, b) => {
+  const move = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+  return move === 0 || [a.x, a.y, b.x, b.y].every(v => Number.isInteger(v * 64)) ? move : move + 1 / 64;
+};
 // An upper bound of the Layout Instability score of one change (a frame), at viewport point p = {x: W, y: H}:
 // impact fraction (the union of every moved box's before and after layout rectangles, inside the viewport, over the
 // viewport area) × distance fraction (the largest horizontal or vertical move over max(W, H)). Every moved layout box
@@ -198,10 +207,10 @@ function shiftScoreBound(before, after, keep, p) {
     if (!other) continue;
     const a = box(row), b = box(other);
     if (!a || !b) return null;
-    const move = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    const move = quantisedMove(a, b);
     if (move === 0) continue;
     distance = Math.max(distance, move);
-    for (const c of [a, b]) { const x0 = Math.max(0, c.x), y0 = Math.max(0, c.y), x1 = Math.min(W, c.x + c.w), y1 = Math.min(H, c.y + c.h); if (x1 > x0 && y1 > y0) pieces.push([x0, y0, x1, y1]); }
+    for (const c of [a, b]) { const [x0, y0, x1, y1] = enclose(c, W, H); if (x1 > x0 && y1 > y0) pieces.push([x0, y0, x1, y1]); }
   }
   if (!pieces.length) return 0;
   // Union area by coordinate compression (few rectangles).
@@ -228,10 +237,11 @@ function sweptBound(before, after, p) {
     if (!other) continue;
     const a = box(row), b = box(other);
     if (!a || !b) return null;
-    const move = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    const move = quantisedMove(a, b);
     if (move === 0) continue;
     moves += move;
-    const x0 = Math.max(0, Math.min(a.x, b.x)), y0 = Math.max(0, Math.min(a.y, b.y)), x1 = Math.min(W, Math.max(a.x + a.w, b.x + b.w)), y1 = Math.min(H, Math.max(a.y + a.h, b.y + b.h));
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    const [x0, y0, x1, y1] = enclose({ x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }, W, H);
     if (x1 > x0 && y1 > y0) pieces.push([x0, y0, x1, y1]);
   }
   const xs = [...new Set(pieces.flatMap(q => [q[0], q[2]]))].sort((m, n) => m - n), ys = [...new Set(pieces.flatMap(q => [q[1], q[3]]))].sort((m, n) => m - n);
@@ -676,6 +686,68 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   };
   // A cell of a collapsing table takes its share of the shared borders (tableAsGrid sets $collapsed): the cascade's own
   // widths are read with it cleared.
+  // computeStyle is a function of the box, which relevant rules are active, the state, the inherited style and the
+  // style environment of css.mjs (the root font size, which the root's media rules change per region, the UA profile,
+  // the registered properties and the safe area); the layout asks again for the same box under many regions and
+  // parents (128,050 calls with 182 distinct inputs on a visibility fuzz case). The memo keys the inherited style and
+  // the environment by their content. A hit replays the custom-property work the first call spent: that work goes to
+  // the call being computed (a ledger), also when it is a lookup through an ancestor's environment, whose recorded
+  // spend function is the memo's. Hits share variable environments, whose lookups are cached, so the budget can run
+  // out later than without the memo, never on a different style. A throwing call is not kept.
+  const styleMemo = new WeakMap(), inheritedIds = new WeakMap(), inheritedByContent = new Map(), functionIds = new WeakMap();
+  let functionNext = 0;
+  const memoValue = (key, value) => {
+    if (value === undefined) return '\u0000undefined';
+    if (typeof value === 'bigint') return `\u0000bigint:${value}`;
+    if (typeof value === 'function') { if (!functionIds.has(value)) functionIds.set(value, ++functionNext); return `\u0000function:${functionIds.get(value)}`; }
+    if (value instanceof Map) return {'\u0000map': [...value]};
+    if (value instanceof Set) return {'\u0000set': [...value]};
+    if (value && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return {'\u0000class': value.constructor?.name, ...value};
+    return value;
+  };
+  const inheritedId = inherited => {
+    if (inherited === null || typeof inherited !== 'object') return String(inherited);
+    let id = inheritedIds.get(inherited);
+    if (id === undefined) {
+      const content = JSON.stringify(inherited, memoValue);
+      id = inheritedByContent.get(content);
+      if (id === undefined) inheritedByContent.set(content, id = inheritedByContent.size + 1);
+      inheritedIds.set(inherited, id);
+    }
+    return id;
+  };
+  // A pseudo-element's box is made afresh by each caller ({...box, pseudo}): copies that are shallowly equal (the same
+  // keys, the same primitives, the same objects; any empty array alike) share one entry, as computeStyle cannot tell them apart.
+  const objectIds = new WeakMap(), pseudoBoxes = new Map();
+  let objectNext = 0;
+  const objectId = value => { let id = objectIds.get(value); if (id === undefined) objectIds.set(value, id = ++objectNext); return id; };
+  const memoBox = box => {
+    if (!box.pseudo) return box;
+    const content = Reflect.ownKeys(box).map(key => { const value = box[key]; return `${String(key)}=${typeof value}:${Array.isArray(value) && !value.length ? '[]' : value !== null && (typeof value === 'object' || typeof value === 'function') ? objectId(value) : String(value)}`; }).join('\u0001');
+    let kept = pseudoBoxes.get(content);
+    if (!kept) pseudoBoxes.set(content, kept = box);
+    return kept;
+  };
+  let ledger = null;
+  const memoSpend = count => { ledger?.push(count); return spendVariables(count); };
+  const environmentKey = () => {
+    const {rootFontSize, uaProfile, registeredProperties, safeArea} = styleEnvironment();
+    return `${JSON.stringify([rootFontSize, safeArea], memoValue)}|${uaProfile ? objectId(uaProfile) : ''}|${objectId(registeredProperties)}`;
+  };
+  function memoStyle(relevant, box, active, inherited, state) {
+    const key = `${relevant.map(rule => active(rule) ? 1 : 0).join('')}|${[...(state ?? [])].join(',')}|${inheritedId(inherited)}|${environmentKey()}`;
+    const owner = memoBox(box);
+    let byKey = styleMemo.get(owner);
+    if (!byKey) styleMemo.set(owner, byKey = new Map());
+    const kept = byKey.get(key);
+    if (kept) { for (const count of kept.spent) memoSpend(count); return {...kept.style}; }
+    const outer = ledger, spent = ledger = [];
+    let style;
+    try { style = computeStyle(relevant, box, active, inherited, {spend: memoSpend, state}); }
+    finally { ledger = outer; outer?.push(...spent); }
+    byKey.set(key, {style: {...style}, spent});
+    return style;
+  }
   function styles(box, ...rest) { const out = cascadeStyles(box, ...rest); return box.$collapsed ? out.map(s => ({ ...s, style: { ...s.style, ...box.$collapsed } })) : out; }
   function cascadeStyles(box, region, ancestors, inherited, emit, gridItem = true, state) {
     // What the input could not model on this box (an element with no size adapter, an attribute that renders here,
@@ -732,7 +804,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const p = sample(r), activeContext = compiled => compiled.groups.some(group => group.every(atom => compare(cmp(evaluate(atom.slack, p), zero), atom.relation)));
       const active = rule => rule.contexts.every(condition => activeContext(contexts.get(condition)));
       let style;
-      try {style=computeStyle(relevant,box,active,inherited,{spend:spendVariables,state});}
+      try {style=memoStyle(relevant,box,active,inherited,state);}
       catch(error) {error.box ??= box;throw error;}
       // A declaration the analysis does not model applies to this box: what is laid out from this style is Unknown. The
       // style checks (readingStyles: the style stage's walk) still read the rest.
@@ -5576,15 +5648,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (eased.unknown) { diagnostics.push({ code: 'U_LAYOUT_ANIMATION_SHIFT', severity: 'unknown', message: `${entry.box.label}: animation ${entry.name}: ${eased.unknown}`, box: entry.box.label, path: entry.box.path }); continue; }
       for (const frame of eased.frames) {
         const label = frame.extreme ? `${entry.name} between ${frame.extreme.from} and ${frame.extreme.to} (the easing ${frame.extreme.easing} ${frame.extreme.y > 1 || frame.extreme.y < 0 ? 'overshoots' : 'turns'} to ${frame.extreme.value})` : `${entry.name} at ${number(q(String(Math.round(frame.offset * 1e4) / 100)))}%`;
-        // A nonzero px margin-top/left (the checked layout has zero margins) moves an in-flow box's own start: a shift
-        // without a re-layout (margins are outside the layout subset).
-        const starts = Object.fromEntries(frame.layout.split(';').flatMap(decl => {
-          const [prop, ...rest] = decl.split(':'), value = rest.join(':').trim(), parts = value.split(/\s+/), name = prop.trim().toLowerCase();
-          if (name === 'margin') return [['blockStart', parts[0]], ['inlineStart', parts[3] ?? parts[1] ?? parts[0]]];
-          if (name === 'margin-block' || name === 'margin-top' || name === 'margin-block-start') return [['blockStart', parts[0]]];
-          if (name === 'margin-inline' || name === 'margin-left' || name === 'margin-inline-start') return [['inlineStart', parts[0]]];
-          return [];
-        }));
+        // Margins are laid out again like any other layout property (the boxes after the animated one move too, and the
+        // frame enters the score bound). Only a relative box's offsets move it alone, without a re-layout.
+        const starts = {};
         // A position: relative box's offsets move it alone, by the change from its own offset (CSS 2 §9.4.3: top wins
         // over bottom, left over right in ltr). An rtl box is laid out again instead.
         let offsetsOnly = false;
@@ -5608,7 +5674,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (shifted && !reported.has(entry.box.path) && !['absolute', 'fixed'].includes(entry.position)) {
           reported.add(entry.box.path);
           diagnostics.push({ code: 'E_LAYOUT_ANIMATION_SHIFT', severity: 'error', box: entry.box.label, path: entry.box.path, animated: entry.box.label, animatedPath: entry.box.path, animation: entry.name, offset: frame.offset, field: shifted[0], delta: exact(q(shifted[1].replace(/px$/, ''))),
-            message: `Animation ${label} on ${entry.box.label} ${entry.position === 'relative' && /(?:^|;)\s*(?:top|bottom|left|right)\s*:/i.test(frame.layout) ? `moves its relative offset by ${shifted[1]}` : `sets a ${shifted[1]} start margin`}, which moves it (${shifted[0]}): a layout shift while it runs. Animate transform (translate) instead`, ...ranges(entry.region) });
+            message: `Animation ${label} on ${entry.box.label} moves its relative offset by ${shifted[1]}, which moves it (${shifted[0]}): a layout shift while it runs. Animate transform (translate) instead`, ...ranges(entry.region) });
           complete = false;
           continue;
         }
@@ -5664,18 +5730,26 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const duration = seconds[2] === 'ms' ? Number(seconds[1]) / 1000 : Number(seconds[1]);
         const count = entry.count === 'infinite' ? Infinity : Number(entry.count);
         if (ok && duration > 0 && count > 0) {
-          const iterations = Math.min(count, Math.ceil(5 / duration));
-          const wraps = ['normal', 'reverse'].includes(entry.direction) ? Math.max(0, iterations - 1) : 0;
+          // A session window is shorter than 5 s but can start anywhere in an iteration, and frames land a little after
+          // the times they show: each part of an iteration (a keyframe interval, the wrap back to the first keyframe) can
+          // fall in one window up to floor(5 / duration) + 2 times (premise: a frame is less than one iteration late;
+          // measured with tools/shift-eval: 10 jumps of two-per-iteration steps at 1 s, 9 at 1.25 s). A fractional count
+          // can end anywhere in its last iteration, so it counts whole.
+          const repeats = Math.floor(5 / duration) + 2, whole = Math.ceil(count);
+          const iterations = Math.min(whole, repeats);
+          const wraps = ['normal', 'reverse'].includes(entry.direction) ? Math.min(Math.max(0, whole - 1), repeats) : 0;
           // The start: with no delay (or a negative one) the first frame drawn is already inside the animation, and a
           // backwards fill shows the first keyframe during the delay; only a positive delay without it draws the box's own
           // layout first and then jumps to the first keyframe.
-          const delayed = Number.parseFloat(entry.delay ?? '0') > 0 && !['backwards', 'both'].includes(entry.fill);
+          // A delay that is not a plain time (calc(), var()) may be positive: count it as one, which only adds the jump.
+          const delayTime = /^\s*(-?(?:\d+(?:\.\d+)?|\.\d+))(m?s)\s*$/.exec(String(entry.delay ?? '0s'));
+          const delayed = (delayTime ? Number(delayTime[1]) > 0 : String(entry.delay ?? '0').trim() !== '0') && !['backwards', 'both'].includes(entry.fill);
           const startJump = delayed ? (jump(sizes, frames[0].sizes) ?? 0) : 0, wrapJump = wraps ? (jump(frames.at(-1).sizes, frames[0].sizes) ?? 0) : 0;
           // A finite animation ends by jumping back to the box's own layout, unless a forwards fill keeps the last frame. Where it ends depends on the direction and a fractional
           // count, so the largest jump back from any frame bounds it.
           const endJump = count === Infinity || ['forwards', 'both'].includes(entry.fill) ? 0 : Math.max(0, ...frames.map(f => jump(f.sizes, sizes) ?? 0));
           const windowBound = perIteration * iterations + wraps * wrapJump + startJump + endJump;
-          for (const d of found) d.scoreBound = { window: windowBound, perIteration, iterations, ...(startJump ? { startJump } : {}), ...(endJump ? { endJump } : {}), viewport: { width: number(p.x), height: number(p.y) }, assumes: 'boxes move monotonically between keyframes and the easing extremes' };
+          for (const d of found) d.scoreBound = { window: windowBound, perIteration, iterations, ...(startJump ? { startJump } : {}), ...(endJump ? { endJump } : {}), viewport: { width: number(p.x), height: number(p.y) }, assumes: 'boxes move monotonically between keyframes and the easing extremes; a frame is less than one iteration late' };
         }
       }
     }
