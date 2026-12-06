@@ -78,6 +78,8 @@ const envPattern = /^env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,\s*(\
 const maxEnv = /^max\(\s*(\d+(?:\.\d{1,20})?px|0)\s*,\s*(env\([^()]*\))\s*\)$/;
 let safeArea = null;
 export function setSafeArea(area) { safeArea = area; }
+// What computeStyle reads besides its arguments (the setters above): the engine's style memo keys on it.
+export function styleEnvironment() { return { rootFontSize, uaProfile, registeredProperties, safeArea }; }
 // em (checklist D2) also resolves later, against the element's font-size (computeStyle); else it is Unknown where used.
 const pxSyntax = text => { if (!/^\d+(?:\.\d{1,20})?r?em$/.test(text) && !envPattern.test(text) && !maxEnv.test(text)) px(text); };
 export function px(text) {
