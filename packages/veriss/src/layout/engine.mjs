@@ -678,6 +678,56 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   };
   // A cell of a collapsing table takes its share of the shared borders (tableAsGrid sets $collapsed): the cascade's own
   // widths are read with it cleared.
+  // computeStyle is a function of the box, which relevant rules are active, the state and the inherited style; the
+  // layout asks again for the same box under many regions and parents (128,050 calls with 182 distinct inputs on a
+  // visibility fuzz case). The memo keys the inherited style by its content and replays the budget the first call spent,
+  // so the budget runs out where it did. A throwing call is not kept.
+  const styleMemo = new WeakMap(), inheritedIds = new WeakMap(), inheritedByContent = new Map(), functionIds = new WeakMap();
+  let functionNext = 0;
+  const memoValue = (key, value) => {
+    if (value === undefined) return '\u0000undefined';
+    if (typeof value === 'bigint') return `\u0000bigint:${value}`;
+    if (typeof value === 'function') { if (!functionIds.has(value)) functionIds.set(value, ++functionNext); return `\u0000function:${functionIds.get(value)}`; }
+    if (value instanceof Map) return {'\u0000map': [...value]};
+    if (value instanceof Set) return {'\u0000set': [...value]};
+    if (value && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return {'\u0000class': value.constructor?.name, ...value};
+    return value;
+  };
+  const inheritedId = inherited => {
+    if (inherited === null || typeof inherited !== 'object') return String(inherited);
+    let id = inheritedIds.get(inherited);
+    if (id === undefined) {
+      const content = JSON.stringify(inherited, memoValue);
+      id = inheritedByContent.get(content);
+      if (id === undefined) inheritedByContent.set(content, id = inheritedByContent.size + 1);
+      inheritedIds.set(inherited, id);
+    }
+    return id;
+  };
+  // A pseudo-element's box is made afresh by each caller ({...box, pseudo}): copies that are shallowly equal (the same
+  // keys, the same primitives, the same objects; any empty array alike) share one entry, as computeStyle cannot tell them apart.
+  const objectIds = new WeakMap(), pseudoBoxes = new Map();
+  let objectNext = 0;
+  const objectId = value => { let id = objectIds.get(value); if (id === undefined) objectIds.set(value, id = ++objectNext); return id; };
+  const memoBox = box => {
+    if (!box.pseudo) return box;
+    const content = Reflect.ownKeys(box).map(key => { const value = box[key]; return `${String(key)}=${typeof value}:${Array.isArray(value) && !value.length ? '[]' : value !== null && (typeof value === 'object' || typeof value === 'function') ? objectId(value) : String(value)}`; }).join('\u0001');
+    let kept = pseudoBoxes.get(content);
+    if (!kept) pseudoBoxes.set(content, kept = box);
+    return kept;
+  };
+  function memoStyle(relevant, box, active, inherited, state) {
+    const key = `${relevant.map(rule => active(rule) ? 1 : 0).join('')}|${[...(state ?? [])].join(',')}|${inheritedId(inherited)}`;
+    const owner = memoBox(box);
+    let byKey = styleMemo.get(owner);
+    if (!byKey) styleMemo.set(owner, byKey = new Map());
+    const kept = byKey.get(key);
+    if (kept) { for (const [n, what] of kept.spent) spendVariables(n, what); return {...kept.style}; }
+    const spent = [];
+    const style = computeStyle(relevant, box, active, inherited, {spend: (n, what) => { spent.push([n, what]); return spendVariables(n, what); }, state});
+    byKey.set(key, {style: {...style}, spent});
+    return style;
+  }
   function styles(box, ...rest) { const out = cascadeStyles(box, ...rest); return box.$collapsed ? out.map(s => ({ ...s, style: { ...s.style, ...box.$collapsed } })) : out; }
   function cascadeStyles(box, region, ancestors, inherited, emit, gridItem = true, state) {
     // What the input could not model on this box (an element with no size adapter, an attribute that renders here,
@@ -734,7 +784,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const p = sample(r), activeContext = compiled => compiled.groups.some(group => group.every(atom => compare(cmp(evaluate(atom.slack, p), zero), atom.relation)));
       const active = rule => rule.contexts.every(condition => activeContext(contexts.get(condition)));
       let style;
-      try {style=computeStyle(relevant,box,active,inherited,{spend:spendVariables,state});}
+      try {style=memoStyle(relevant,box,active,inherited,state);}
       catch(error) {error.box ??= box;throw error;}
       // A declaration the analysis does not model applies to this box: what is laid out from this style is Unknown. The
       // style checks (readingStyles: the style stage's walk) still read the rest.
