@@ -1277,10 +1277,15 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
               kerning: lines.kerning, font: provenance(font), allowance: layoutAllowance.rule}}};
         };
         const plain = contractFor(false);
-        // (Every text with more than one character may be set otherwise in items: the edge measurement is kept wherever its
-        // profile differs.)
+        // (Every text with more than one character may be set otherwise in items.)
         const edged = [...wrapContent].length > 1 ? contractFor(true) : null;
-        out[selector] = edged && JSON.stringify(edged.contract.intrinsicBlockSize) !== JSON.stringify(plain.contract.intrinsicBlockSize) ? {...plain.contract, edgeContract: edged.contract} : plain.contract;
+        // The edge measurement is kept wherever its sizes or line counts differ (its max-content width too: Today is
+        // 43.078125px alone, up to 44.046875px in items); where none differ the plain contract says so (textMetrics.edges:
+        // 'same'), and the engine takes it for a box with inline elements too, unlike a contract resolved before edges
+        // were measured.
+        const sizes = c => JSON.stringify([c.minInlineSize, c.maxInlineSize, c.intrinsicLow ?? null, c.intrinsicBlockSize, c.textMetrics.profile, c.textMetrics.spacedProfile]);
+        out[selector] = !edged ? plain.contract : sizes(edged.contract) !== sizes(plain.contract) ? {...plain.contract, edgeContract: edged.contract}
+          : {...plain.contract, textMetrics: {...plain.contract.textMetrics, edges: 'same'}};
         continue;
       }
       let metrics, width;

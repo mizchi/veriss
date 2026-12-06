@@ -376,6 +376,17 @@ test('a wrapping flex container whose items take a ranged size is Unknown', () =
   assert.equal(rectOf(r, '#f1'), undefined);
   assert.notEqual(r.status, 'verified');
 });
+test('text whose edges change only its max-content width keeps the edge measurement: a box that is not one text node is decided', () => {
+  // Today (To kerns) takes one line either way, 43.078125px alone and up to 44.046875px in items: the contract keeps the
+  // edge measurement for its sizes, so a box with a comment in it is laid out from it instead of being Unknown.
+  const c = metrics.resolveBoxes({'#t': {text: {font: roboto, content: 'Today', lang: 'en'}, wrap: 'normal'}})['#t'];
+  assert.equal(c.textMetrics.kerning, true);
+  assert.equal(c.edgeContract?.maxInlineSize, 44.046875);
+  assert.deepEqual(c.edgeContract.intrinsicBlockSize, c.intrinsicBlockSize);
+  const r = sized('#t{width:200px}', '<p id="t">Today<!-- a comment --></p>', {'#t': ['Today']});
+  assert.deepEqual(r.diagnostics.filter(d => d.code === 'U_LAYOUT_TEXT_METRICS').map(d => d.message), []);
+  assert.notEqual(rectOf(r, '#t'), undefined);
+});
 test('letter-spacing off the layout-unit grid keeps the intrinsic sizes a range', () => {
   // Ta To at -0.3px: max-content 37.4375px in Chromium, 37.421875px rounded up; PWFyeke-o-e at 13px, 0.3px: min-content
   // 59.078125px in Chromium. A box 50.421875px wide overflows with Wawwt o at -0.3px in Chromium.

@@ -337,10 +337,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // split into items, and Chromium may then fit its lines without the kerning across an item edge (breakLines edges):
   // it takes the contract measured for edges (edgeContract; each item also snaps on its own, so a line fits only from its
   // bound plus a unit per character after its first). Text without one (its edge measurement gives the same counts)
-  // breaks the same either way; a contract measured before kerning was (no kerning) is not used.
+  // breaks the same either way (the resolver marks it: textMetrics.edges 'same'); a contract measured before kerning was
+  // (no kerning) is not used.
   const forElementEdges = (box, contract) => {
     if (contract?.textMetrics?.kind !== 'lines' || (box.oneTextNode && !(box.inline ?? []).length)) return contract;
     if (contract.edgeContract) return contract.edgeContract;
+    if (contract.textMetrics.edges === 'same') return contract;
     if (contract.textMetrics.kerning === false) return contract;
     unknown('U_LAYOUT_TEXT_METRICS', `${box.label}: its wrapping text is not known to be one text item (inline elements, comments or an expansion may split it), whose edges may change where Chromium breaks a line next to kerned characters, and its contract has no measurement for them (resolve it again with this version)`, undefined, box);
     return undefined;
