@@ -5,6 +5,7 @@
 //   node tools/bench-rows.mjs [--a11y] [--repeat N] 100 200 400
 //
 // --a11y turns on accessibility and integrity. Each count is analysed --repeat times (default 1); the fastest is kept.
+import { pathToFileURL } from 'node:url';
 import { analyzeHTML } from '../packages/veriss/src/html.mjs';
 
 export const rows = n => {
@@ -22,11 +23,12 @@ export const rows = n => {
 };
 export const viewport = { min: 252, max: 900, height: { min: 300, max: 1200 } };
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const a11y = args.includes('--a11y');
   const repeatAt = args.indexOf('--repeat'), repeat = repeatAt >= 0 ? Number(args[repeatAt + 1]) : 1;
-  const counts = args.filter((a, i) => /^\d+$/.test(a) && i !== repeatAt + 1).map(Number);
+  if (!Number.isInteger(repeat) || repeat < 1) { console.error('--repeat takes a positive integer'); process.exit(2); }
+  const counts = args.filter((a, i) => /^\d+$/.test(a) && (repeatAt < 0 || i !== repeatAt + 1)).map(Number);
   for (const n of counts.length ? counts : [100, 200, 400]) {
     const { html, css, boxes } = rows(n);
     let best = Infinity, report;

@@ -16,12 +16,13 @@ export const sample = region => {
 };
 /**
  * Where an interval [start, end] of linear expressions can lie over a region, in doubles: [the least start, the
- * greatest end] (a linear expression on a convex polygon is extreme at a vertex). null without vertices or a finite value.
+ * greatest end] (a linear expression on a convex polygon is extreme at a vertex). Each value is exact before it becomes a
+ * double, so it is off by one rounding at most (within spansApart's margin). null without vertices or a finite value.
  */
 export function span(region, start, end = start) {
   const vertices = region?.vertices;
   if (!vertices?.length) return null;
-  const at = (e, v) => number(e.x) * number(v.x) + number(e.y) * number(v.y) + number(e.b);
+  const at = (e, v) => number(evaluate(e, v));
   let lo = Infinity, hi = -Infinity;
   for (const v of vertices) { lo = Math.min(lo, at(start, v)); hi = Math.max(hi, at(end, v)); }
   return Number.isFinite(lo) && Number.isFinite(hi) ? [lo, hi] : null;
