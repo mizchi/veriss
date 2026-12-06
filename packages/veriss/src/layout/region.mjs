@@ -14,6 +14,20 @@ export const sample = region => {
   const n = q(region.vertices.length);
   return { x: div(region.vertices.map(p => p.x).reduce(add, z), n), y: div(region.vertices.map(p => p.y).reduce(add, z), n) };
 };
+/**
+ * Where an interval [start, end] of linear expressions can lie over a region, in doubles: [the least start, the
+ * greatest end] (a linear expression on a convex polygon is extreme at a vertex). null without vertices or a finite value.
+ */
+export function span(region, start, end = start) {
+  const vertices = region?.vertices;
+  if (!vertices?.length) return null;
+  const at = (e, v) => number(e.x) * number(v.x) + number(e.y) * number(v.y) + number(e.b);
+  let lo = Infinity, hi = -Infinity;
+  for (const v of vertices) { lo = Math.min(lo, at(start, v)); hi = Math.max(hi, at(end, v)); }
+  return Number.isFinite(lo) && Number.isFinite(hi) ? [lo, hi] : null;
+}
+/** Two spans leave a gap wider than the doubles' rounding: no point of one is in the other. A missing span is not apart. */
+export const spansApart = (s, t) => !!s && !!t && (s[1] + 1e-6 * (1 + Math.abs(s[1])) < t[0] || t[1] + 1e-6 * (1 + Math.abs(t[1])) < s[0]);
 export function rectangle(inline, block) {
   return { vertices: unique([{ x: inline.min, y: block.min }, { x: inline.max, y: block.min }, { x: inline.max, y: block.max }, { x: inline.min, y: block.max }]), constraints: [] };
 }
