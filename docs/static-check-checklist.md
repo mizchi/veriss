@@ -937,6 +937,33 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   ホバーで高さが 80px から 100px になるバナーと、最初から 100px を予約した対照を描く。
   後続要素の開始位置を比較し、Layout Instability API のある環境では動いた要素、矩形差、
   CSS の候補行、ゼロ予算の成否も照合する。
+- **ホバーのシフト予測と Layout Instability API の照合** (`tools/shift-eval/`、`e2e/layout-shift-eval.spec.mjs`、
+  skill `.claude/skills/evaluating-shift-predictions`):
+  5 種のコンテナ(block、flex の column・row・wrap、grid)と 8 種のホバー効果(transform・outline・背景の対照 3 種を含む)を生成する。
+  Chromium で動いた要素(transform を外した矩形)と hadRecentInput のない layout-shift の値を測り、`E_LAYOUT_HOVER_SHIFT` の箱と
+  `scoreBound` と比べる。seed 1〜3 の各 200 例(計 600 例)で、予測外の移動や上限超えはなかった。
+  測って判ったこと:
+  - 縮む flex item のように小数位置の箱では、Chromium の値が正確な有理数の面積より大きい
+    (seed 1 #87: 実測 0.00082465、旧上限 0.00082324)。外接する整数ピクセルの矩形で計算すると実測と一致した。
+    そのため上限は矩形を整数ピクセルに広げ、LayoutUnit(1/64px)に乗らない移動には 1/64px を足す。
+  - Chromium の `el.matches(':hover')` は `:hover` の規則が効いている間も false を返す。ホバーが保たれているかは、
+    カスタムプロパティで判定する。
+  - ポインターの下から箱が動くとホバーが外れ、変化が 1 回ではなくなる。こうした例は比較しない(`unstable`)。
+- **アニメーションのシフト予測と CLS の照合** (`tools/shift-eval/` の `--kind animation`):
+  6 種のプロパティ(transform と opacity は対照)、4 種のキーフレームの形、6 種の easing、count(1、2、2.5、infinite)、
+  direction、fill、delay、後続の箱の数を生成する。Chromium で読み込みから動いている間の layout-shift を測り、最大の
+  session window と `E_LAYOUT_ANIMATION_SHIFT` の箱と `scoreBound.window` を比べる。動いた箱は sources から読む。
+  sources は最大 5 ノードなので、予測外の移動は見つけられるが、予測した箱が動かなかったことは示せない。
+  修正前の engine では、seed 1 の 200 例のうち 15 例が unsound だった。修正後は seed 1〜4 の計 800 例で 0 例。
+  - margin のキーフレームでは、後ろの箱も動く(sources に出る)。engine は、その箱自身だけを報告して上限を出していなかった。
+    いまは配置し直すので、後ろの箱と上限が出る。
+  - 1 イテレーションに 2 回跳ぶ `steps(2, jump-none)` で、後ろの箱が 1 つのとき、最大の window に入った跳びは
+    1 秒で 10 回、1.25 秒で 9 回だった。旧上限はそれぞれ 9 回分と 7 回分しかなかった。window はイテレーションの途中から
+    始まり、フレームの時刻の揺らぎでさらに 1 回入る。そのため各部分を `floor(5 / duration) + 2` 回まで数える。
+    小数の count は丸ごと数える。
+  - `animation` の shorthand に数式の関数(`calc(1s)` など)があると、以前は時間として読まずに捨てていた。duration なら
+    アニメーションが無いことになり(verified)、delay なら開始時の跳びが上限から抜けていた。いまは `U_LAYOUT_CSS`。
+    longhand の `animation-delay: calc(…)` は正の delay として数える。
 - **クリティカル CSS と CLS の差分 fuzz** (`e2e/layout-fuzz-critical-shifts.spec.mjs`):
   SVG 内部と参照先の塗り、名前付きレイヤーを最初に宣言する位置、media query 内で宣言済みレイヤーを再利用したときの fold、
   フォーカス・アニメーションを含む 10 種の操作を 3 ブラウザーで照合。生成条件・観測データ・再現方法は [critical-css.md](critical-css.md#差分-fuzz-のコーパス)。

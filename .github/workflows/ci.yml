@@ -1,11 +1,13 @@
 # The checks a pull request must pass (docs/handoff.md「どこで何が走るか」). tools/gate.sh runs only the unit tests by
 # default; this workflow runs the rest on Linux:
-#   unit  root tests and every package's tests
+#   unit          root tests and every package's tests, in three jobs: the root and the small packages, and the veriss
+#                 package's test files in two halves (node --test-shard)
 #   e2e           the layout e2e (playwright.layout.config.mjs), one job per browser x shard; shards are cut per test by
 #                 measured time (tools/ci/e2e-shards.mjs, tools/ci/e2e-durations.json) so each takes a few minutes. The
 #                 safe-subset fuzz runs only its fixed regression cases here (FUZZ_CASES=0); the seeded run is fuzz.yml's
-#   eval          the component-lint eval, one job per attempt (before, run-1, run-2, run-3)
-#   eval-compare  the four results must reproduce evals/results/component-lint/
+#   eval          the component-lint eval: the four attempts (before, run-1, run-2, run-3) run at once in one job, and
+#                 their results must reproduce evals/results/component-lint/
+# GitHub runs at most 20 jobs of an account at once: keep the total (unit 3, e2e 15, eval 1) under it, or the rest wait.
 name: ci
 on:
   pull_request:
@@ -20,6 +22,10 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [root, veriss-1, veriss-2]
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -31,10 +37,18 @@ jobs:
       - name: Install the recorded Linux fonts
         run: tools/ci/install-fonts.sh
       - name: Root tests
+        if: matrix.part == 'root'
         run: node --test tests/*.test.mjs
-      - name: Package tests
-        if: success() || failure()
-        run: pnpm -r test
+      - name: Package tests (all but veriss)
+        if: matrix.part == 'root' && (success() || failure())
+        run: pnpm -r --filter '!veriss' test
+      # The veriss package's files in two halves (node --test-shard: every other file, in sorted order).
+      - name: veriss package tests (${{ matrix.part }})
+        if: startsWith(matrix.part, 'veriss-')
+        working-directory: packages/veriss
+        run: node --test "--test-shard=${PART#veriss-}/2" test/*.test.mjs
+        env:
+          PART: ${{ matrix.part }}
 
   e2e:
     runs-on: ubuntu-latest
@@ -50,10 +64,14 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5]
     env:
-      SHARDS: 6
+      SHARDS: 5
+      WORKERS: 2
       FUZZ_CASES: 0
+      # The visibility fuzz checks seeds 1–8 here (the fewest whose population checks hold in every variant); fuzz.yml
+      # runs seeds 1–45 every day.
+      FUZZ_SEEDS: 8
       PLAYWRIGHT_HTML_OPEN: never
       HOME: /root
     steps:
@@ -67,18 +85,18 @@ jobs:
       - name: Install the recorded Linux fonts
         run: tools/ci/install-fonts.sh
       # The tests of this shard: every job lists the same tests and cuts the same plan (the longest test first, each to
-      # the shard it lengthens least, two workers a shard). A test missing from e2e-durations.json counts as the median.
+      # the shard it lengthens least, $WORKERS workers a shard). A test missing from e2e-durations.json counts as the median.
       - name: Plan the shard
         run: |
           npx playwright test -c playwright.layout.config.mjs --list --reporter json > e2e-list.json
           node tools/ci/e2e-shards.mjs plan --list e2e-list.json --project ${{ matrix.browser }} \
-            --shards "$SHARDS" --shard ${{ matrix.shard }} --workers 2 --out e2e-shard.txt
-      # The config is fullyParallel: the two workers take tests one at a time (a spec whose tests depend on each other
+            --shards "$SHARDS" --shard ${{ matrix.shard }} --workers "$WORKERS" --out e2e-shard.txt
+      # The config is fullyParallel: the workers take tests one at a time (a spec whose tests depend on each other
       # keeps them in one worker with test.describe.configure).
       - name: Layout e2e
         run: >-
           npx playwright test -c playwright.layout.config.mjs --project ${{ matrix.browser }}
-          --test-list e2e-shard.txt --workers 2 --trace retain-on-failure --reporter list,html
+          --test-list e2e-shard.txt --workers "$WORKERS" --trace retain-on-failure --reporter list,html
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -98,12 +116,8 @@ jobs:
       options: --ipc=host
     env:
       HOME: /root
-    # evals/results/component-lint/ is recorded by these jobs (Linux, Chromium of the pinned Playwright): to record
-    # again, download the component-lint-eval artifact of a run (eval-compare uploads all four) and commit its files.
-    strategy:
-      fail-fast: false
-      matrix:
-        attempt: [before, run-1, run-2, run-3]
+    # evals/results/component-lint/ is recorded by this job (Linux, Chromium of the pinned Playwright): to record again,
+    # download the component-lint-eval artifact of a run and commit its files.
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -112,44 +126,19 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Component-lint eval (${{ matrix.attempt }})
-        env:
-          ATTEMPT: ${{ matrix.attempt }}
+      # The four attempts at once (each its own process and Chromium); every one must finish before the comparison.
+      - name: Component-lint eval (before, run-1, run-2, run-3)
+        id: attempts
         run: |
-          if [ "$ATTEMPT" = before ]; then node tools/eval-component-lint.mjs; else node tools/eval-component-lint.mjs --attempt "$ATTEMPT"; fi
-      # Also after a failed attempt: whatever it wrote is uploaded (eval-compare then refuses to compare).
-      - uses: actions/upload-artifact@v4
-        if: success() || failure()
-        with:
-          name: component-lint-eval-${{ matrix.attempt }}
-          path: evals/results/component-lint/${{ matrix.attempt }}.json
-          if-no-files-found: warn
-          retention-days: 14
-
-  eval-compare:
-    needs: eval
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v4
-        if: needs.eval.result == 'success'
-        with:
-          pattern: component-lint-eval-*
-          path: eval-out/
-          merge-multiple: true
+          node tools/eval-component-lint.mjs > eval-before.log 2>&1 & pids="$!"
+          for a in run-1 run-2 run-3; do node tools/eval-component-lint.mjs --attempt "$a" > "eval-$a.log" 2>&1 & pids="$pids $!"; done
+          status=0; for p in $pids; do wait "$p" || status=1; done
+          for a in before run-1 run-2 run-3; do echo "::group::$a"; cat "eval-$a.log"; echo "::endgroup::"; done
+          exit "$status"
       - name: Compare with the committed results
-        env:
-          EVAL_OUTCOME: ${{ needs.eval.result }}
+        if: steps.attempts.outcome == 'success'
         run: |
-          # Compared only when all four attempts ran: with one missing, the checkout's file would "match".
-          missing=$(for a in before run-1 run-2 run-3; do [ -f "eval-out/$a.json" ] || echo "$a"; done | xargs)
-          if [ "$EVAL_OUTCOME" != success ] || [ -n "$missing" ]; then
-            { echo "## component-lint eval on Linux"; echo "Not every attempt finished (outcome: $EVAL_OUTCOME; missing: ${missing:-none}), so the results were not compared."; } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          cp eval-out/*.json evals/results/component-lint/
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git diff --no-ext-diff --stat evals/results/component-lint/ > eval.diffstat
           git diff --no-ext-diff evals/results/component-lint/ > eval.diff
           {
@@ -163,12 +152,19 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           [ ! -s eval.diff ]
-      # Also when the comparison fails: that is when the results are downloaded to be recorded again.
+      # Also when the comparison fails: that is when the results are downloaded to be recorded again. Never when an
+      # attempt failed, which would leave the committed result of that attempt beside new ones (its logs go up instead).
       - uses: actions/upload-artifact@v4
-        if: (success() || failure()) && needs.eval.result == 'success'
+        if: (success() || failure()) && steps.attempts.outcome == 'success'
         with:
           name: component-lint-eval
           path: |
             evals/results/component-lint/
             eval.diff
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.attempts.outcome == 'failure'
+        with:
+          name: component-lint-eval-logs
+          path: eval-*.log
           retention-days: 14
