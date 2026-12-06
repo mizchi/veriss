@@ -32,6 +32,8 @@ const cases = [
 
 test('the line count is Chromium\'s wherever the profile states one, near every step', async ({page, browserName}) => {
   test.skip(browserName !== 'chromium', 'wrapping text is modeled as Chromium lays it out');
+  // About 120 pages of every width near each step: 10s locally, past the default 30s on a CI runner with two workers.
+  test.setTimeout(120_000);
   const metrics = await loadTextMetrics({fonts});
   for (const [route, family] of [['**/roboto.ttf', 'Roboto'], ['**/noto.ttf', 'NotoJP']]) await page.route(route, r => r.fulfill({body: readFileSync(fonts[family].file), contentType: 'font/ttf'}));
   let compared = 0, belowBound = 0;

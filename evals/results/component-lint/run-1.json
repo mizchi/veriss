@@ -1,13 +1,13 @@
 {
   "run": "run-1",
-  "browser": "chromium 156.0.8078.4",
+  "browser": "chromium 156.0.8078.80",
   "cases": 72,
-  "breaks": 3,
-  "caught": 3,
+  "breaks": 1,
+  "caught": 1,
   "missed": 0,
   "silentMisses": 0,
   "analysisFailures": [],
-  "unconfirmedErrors": 0,
+  "unconfirmedErrors": 1,
   "environment": 14,
   "clean": [
     "accordion",
@@ -1069,7 +1069,6 @@
         }
       ],
       "caught": [
-        "page-overflow html [1x@320 2x@320 dark@320] via E_LAYOUT_CONTENT",
         "text-overflow .text [1x@320 1x@329 2x@320 2x@329 dark@320 dark@329]"
       ],
       "missed": [],
@@ -1275,13 +1274,13 @@
           "found": false
         }
       ],
-      "caught": [
-        "text-overflow .heading [1x@320 2x@320 dark@320]"
-      ],
+      "caught": [],
       "missed": [],
       "silentMissed": [],
       "crashed": false,
-      "unconfirmed": [],
+      "unconfirmed": [
+        "E_LAYOUT_CONTENT .heading requires 88.42px but receives 88.2px on inline axis at viewport 320.2px × 690px"
+      ],
       "environment": [
         "env-dark-canvas-contrast .heading [dark@320 dark@375 dark@768 dark@1280]",
         "env-dark-canvas-contrast .lead [dark@320 dark@375 dark@768 dark@1280]",
