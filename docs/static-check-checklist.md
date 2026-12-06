@@ -949,6 +949,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   - Chromium の `el.matches(':hover')` は `:hover` の規則が効いている間も false を返す。ホバーが保たれているかは、
     カスタムプロパティで判定する。
   - ポインターの下から箱が動くとホバーが外れ、変化が 1 回ではなくなる。こうした例は比較しない(`unstable`)。
+- **アニメーションのシフト予測と CLS の照合** (`tools/shift-eval/` の `--kind animation`):
+  6 種のプロパティ(transform と opacity は対照)、4 種のキーフレームの形、6 種の easing、count(1、2、2.5、infinite)、
+  direction、fill、delay、後続の箱の数を生成する。Chromium で読み込みから動いている間の layout-shift を測り、最大の
+  session window と `E_LAYOUT_ANIMATION_SHIFT` の箱と `scoreBound.window` を比べる。動いた箱は sources から読む。
+  sources は最大 5 ノードなので、予測外の移動は見つけられるが、予測した箱が動かなかったことは示せない。
+  修正前の engine では、seed 1 の 200 例のうち 15 例が unsound だった。修正後は seed 1〜4 の計 800 例で 0 例。
+  - margin のキーフレームでは、後ろの箱も動く(sources に出る)。engine は、その箱自身だけを報告して上限を出していなかった。
+    いまは配置し直すので、後ろの箱と上限が出る。
+  - 1 イテレーションに 2 回跳ぶ `steps(2, jump-none)` で、後ろの箱が 1 つのとき、最大の window に入った跳びは
+    1 秒で 10 回、1.25 秒で 9 回だった。旧上限はそれぞれ 9 回分と 7 回分しかなかった。window はイテレーションの途中から
+    始まり、フレームの時刻の揺らぎでさらに 1 回入る。そのため各部分を `floor(5 / duration) + 2` 回まで数える。
+    小数の count は丸ごと数える。
 - **クリティカル CSS と CLS の差分 fuzz** (`e2e/layout-fuzz-critical-shifts.spec.mjs`):
   SVG 内部と参照先の塗り、名前付きレイヤーを最初に宣言する位置、media query 内で宣言済みレイヤーを再利用したときの fold、
   フォーカス・アニメーションを含む 10 種の操作を 3 ブラウザーで照合。生成条件・観測データ・再現方法は [critical-css.md](critical-css.md#差分-fuzz-のコーパス)。

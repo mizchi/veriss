@@ -1,7 +1,8 @@
 // veriss's predicted layout shift of one change against Chromium's measurement of it.
 //   prediction:  {status: 'verified' | 'violated' | 'unknown', moved: [path], scoreBound: number | null}
 //   measurement: {moved: [path], score: number, held?: boolean}   (moved: every element whose layout rectangle moved;
-//                score: the sum of the layout-shift entries without recent input; held: false when the target lost :hover)
+//                score: the sum of the layout-shift entries without recent input; held: false when the target lost :hover;
+//                partialMoved: the moved set is a subset, read from LayoutShift sources, so it cannot show imprecision)
 // Verdicts, worst first:
 //   unstable   the change was not one hover: the box moved from under the pointer, which unhovered it (and maybe hovered it
 //              again), so the shifts add up over several changes; compared with nothing
@@ -15,7 +16,7 @@ export function compareShift(prediction, measurement) {
   const predicted = new Set(prediction.moved), measured = new Set(measurement.moved);
   const decided = prediction.status !== 'unknown';
   const unpredicted = decided ? [...measured].filter(path => !predicted.has(path)).sort() : [];
-  const unmeasured = [...predicted].filter(path => !measured.has(path)).sort();
+  const unmeasured = measurement.partialMoved ? [] : [...predicted].filter(path => !measured.has(path)).sort();
   const bound = prediction.scoreBound;
   const scoreOver = typeof bound === 'number' && measurement.score > bound + 1e-9 * (1 + bound) ? measurement.score - bound : null;
   const verdict = unpredicted.length || scoreOver !== null ? 'unsound' : !decided ? 'unknown' : unmeasured.length ? 'imprecise' : 'ok';

@@ -42,17 +42,22 @@ test('an animation shift carries a session-window score bound under the monotone
   const per = (800 * 80 / 480000) * (40 / 800);
   const infinite = page('@keyframes grow{from{height:40px}to{height:80px}}.a{animation:grow .5s infinite}');
   assert.ok(Math.abs(infinite.perIteration - per) < 1e-12);
-  assert.equal(infinite.iterations, 10); // a 5 s window holds 10 iterations of 0.5 s
-  assert.ok(Math.abs(infinite.window - (10 * per + 9 * per)) < 1e-12); // plus 9 jumps back from 100% to 0%
-  assert.equal(infinite.assumes, 'boxes move monotonically between keyframes and the easing extremes');
+  // A window under 5 s that starts mid-iteration, with frames landing a little late, meets each part of a 0.5 s
+  // iteration up to floor(5 / 0.5) + 2 = 12 times: 12 sweeps and 12 jumps back from 100% to 0%.
+  assert.equal(infinite.iterations, 12);
+  assert.ok(Math.abs(infinite.window - (12 * per + 12 * per)) < 1e-12);
+  assert.equal(infinite.assumes, 'boxes move monotonically between keyframes and the easing extremes; a frame is less than one iteration late');
   // A finite animation ends by jumping back to the box's own layout: 2 iterations, 1 wrap, and the jump back at the end.
   const twice = page('@keyframes grow{from{height:40px}to{height:80px}}.a{animation:grow .5s 2}');
   assert.ok(Math.abs(twice.window - (2 * per + per + per)) < 1e-12, JSON.stringify(twice));
   assert.ok(Math.abs(twice.endJump - per) < 1e-12);
   const alternate = page('@keyframes grow{from{height:40px}to{height:80px}}.a{animation:grow .5s infinite alternate}');
-  assert.ok(Math.abs(alternate.window - 10 * per) < 1e-12); // no jumps
-  // A margin keyframe is reported without a layout of its own: no bound.
-  assert.equal(page('@keyframes nudge{to{margin-top:12px}}.a{animation:nudge 1s}'), undefined);
+  assert.ok(Math.abs(alternate.window - 12 * per) < 1e-12); // no jumps
+  // A margin keyframe is laid out again: .a and .b move 12px down (both rows' hull, 800 × 92 of 800 × 600; the moves
+  // add up to 24px), and the end jumps back by 12px.
+  const nudge = page('@keyframes nudge{to{margin-top:12px}}.a{animation:nudge 1s}');
+  const hull = 800 * 92 / (800 * 600);
+  assert.ok(Math.abs(nudge.perIteration - hull * 24 / 800) < 1e-12 && Math.abs(nudge.endJump - hull * 12 / 800) < 1e-12, JSON.stringify(nudge));
 });
 
 // Easing overshoot (easing.mjs): between keyframes a value goes as far as v0 + (v1 − v0)·y for the easing's extreme y,
@@ -209,4 +214,13 @@ test('undecided flash colours preserve the independent geometry result', () => {
   assert.ok(report.diagnostics.some(d => d.code === 'U_A11Y_FLASH'));
   assert.deepEqual(shifts(report).map(d => [d.box, d.field, d.delta]), [['.b', 'blockStart', '24']]);
   assert.equal(report.status, 'unknown');
+});
+
+test('a margin-top keyframe moves the animated box and the boxes after it, with a score bound (tools/shift-eval, seed 1 #38)', () => {
+  // Chromium reports the layout shifts of .a and .b (the sources of the layout-shift entries); the analysis reported
+  // only .a and no bound.
+  const report = run('@keyframes nudge{from{margin-top:0px}to{margin-top:13px}}.a{animation:nudge .2s ease 2}');
+  const moved = shifts(report).map(d => d.box).sort();
+  assert.deepEqual(moved, ['.a', '.b']);
+  assert.ok(shifts(report).every(d => typeof d.scoreBound?.window === 'number'), JSON.stringify(shifts(report).map(d => d.scoreBound)));
 });
