@@ -4,7 +4,7 @@ import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.mjs
 const lengthText = v => { const text = decimal(v); if (text === null) throw Object.assign(new Error(`A computed length of ${exact(v)}px has no finite decimal form; laying it out exactly is not modeled`), { code: 'U_LAYOUT_GEOMETRY' }); return text; };
 import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.mjs';
 import { validateOptions } from './input.mjs';
-import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
+import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
 import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
@@ -678,10 +678,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   };
   // A cell of a collapsing table takes its share of the shared borders (tableAsGrid sets $collapsed): the cascade's own
   // widths are read with it cleared.
-  // computeStyle is a function of the box, which relevant rules are active, the state and the inherited style; the
-  // layout asks again for the same box under many regions and parents (128,050 calls with 182 distinct inputs on a
-  // visibility fuzz case). The memo keys the inherited style by its content and replays the budget the first call spent,
-  // so the budget runs out where it did. A throwing call is not kept.
+  // computeStyle is a function of the box, which relevant rules are active, the state, the inherited style and the
+  // style environment of css.mjs (the root font size, which the root's media rules change per region, the UA profile,
+  // the registered properties and the safe area); the layout asks again for the same box under many regions and
+  // parents (128,050 calls with 182 distinct inputs on a visibility fuzz case). The memo keys the inherited style and
+  // the environment by their content. A hit replays the custom-property work the first call spent: that work goes to
+  // the call being computed (a ledger), also when it is a lookup through an ancestor's environment, whose recorded
+  // spend function is the memo's. Hits share variable environments, whose lookups are cached, so the budget can run
+  // out later than without the memo, never on a different style. A throwing call is not kept.
   const styleMemo = new WeakMap(), inheritedIds = new WeakMap(), inheritedByContent = new Map(), functionIds = new WeakMap();
   let functionNext = 0;
   const memoValue = (key, value) => {
@@ -716,15 +720,23 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (!kept) pseudoBoxes.set(content, kept = box);
     return kept;
   };
+  let ledger = null;
+  const memoSpend = count => { ledger?.push(count); return spendVariables(count); };
+  const environmentKey = () => {
+    const {rootFontSize, uaProfile, registeredProperties, safeArea} = styleEnvironment();
+    return `${JSON.stringify([rootFontSize, safeArea], memoValue)}|${uaProfile ? objectId(uaProfile) : ''}|${objectId(registeredProperties)}`;
+  };
   function memoStyle(relevant, box, active, inherited, state) {
-    const key = `${relevant.map(rule => active(rule) ? 1 : 0).join('')}|${[...(state ?? [])].join(',')}|${inheritedId(inherited)}`;
+    const key = `${relevant.map(rule => active(rule) ? 1 : 0).join('')}|${[...(state ?? [])].join(',')}|${inheritedId(inherited)}|${environmentKey()}`;
     const owner = memoBox(box);
     let byKey = styleMemo.get(owner);
     if (!byKey) styleMemo.set(owner, byKey = new Map());
     const kept = byKey.get(key);
-    if (kept) { for (const [n, what] of kept.spent) spendVariables(n, what); return {...kept.style}; }
-    const spent = [];
-    const style = computeStyle(relevant, box, active, inherited, {spend: (n, what) => { spent.push([n, what]); return spendVariables(n, what); }, state});
+    if (kept) { for (const count of kept.spent) memoSpend(count); return {...kept.style}; }
+    const outer = ledger, spent = ledger = [];
+    let style;
+    try { style = computeStyle(relevant, box, active, inherited, {spend: memoSpend, state}); }
+    finally { ledger = outer; outer?.push(...spent); }
     byKey.set(key, {style: {...style}, spent});
     return style;
   }
