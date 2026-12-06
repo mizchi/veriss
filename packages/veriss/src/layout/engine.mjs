@@ -171,6 +171,15 @@ function layoutStartMoves(before, after, keep = () => true, within = null) {
   }
   return { moves };
 }
+// Chromium scores shifts on quantised geometry (measured with tools/shift-eval): layout positions are LayoutUnits
+// (1/64 px), and the impact region is made of the enclosing integer-pixel rectangles of the moved boxes. A bound from
+// exact positions covers both: each rectangle is widened to integer pixels, and a move is widened by 1/64 px unless its
+// ends are already in LayoutUnits (rounding each end by at most 1/128 px changes the move by at most 1/64 px).
+const enclose = (c, W, H) => [Math.max(0, Math.floor(c.x)), Math.max(0, Math.floor(c.y)), Math.min(W, Math.ceil(c.x + c.w)), Math.min(H, Math.ceil(c.y + c.h))];
+const quantisedMove = (a, b) => {
+  const move = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+  return move === 0 || [a.x, a.y, b.x, b.y].every(v => Number.isInteger(v * 64)) ? move : move + 1 / 64;
+};
 // An upper bound of the Layout Instability score of one change (a frame), at viewport point p = {x: W, y: H}:
 // impact fraction (the union of every moved box's before and after layout rectangles, inside the viewport, over the
 // viewport area) × distance fraction (the largest horizontal or vertical move over max(W, H)). Every moved layout box
@@ -190,10 +199,10 @@ function shiftScoreBound(before, after, keep, p) {
     if (!other) continue;
     const a = box(row), b = box(other);
     if (!a || !b) return null;
-    const move = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    const move = quantisedMove(a, b);
     if (move === 0) continue;
     distance = Math.max(distance, move);
-    for (const c of [a, b]) { const x0 = Math.max(0, c.x), y0 = Math.max(0, c.y), x1 = Math.min(W, c.x + c.w), y1 = Math.min(H, c.y + c.h); if (x1 > x0 && y1 > y0) pieces.push([x0, y0, x1, y1]); }
+    for (const c of [a, b]) { const [x0, y0, x1, y1] = enclose(c, W, H); if (x1 > x0 && y1 > y0) pieces.push([x0, y0, x1, y1]); }
   }
   if (!pieces.length) return 0;
   // Union area by coordinate compression (few rectangles).
@@ -220,10 +229,11 @@ function sweptBound(before, after, p) {
     if (!other) continue;
     const a = box(row), b = box(other);
     if (!a || !b) return null;
-    const move = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    const move = quantisedMove(a, b);
     if (move === 0) continue;
     moves += move;
-    const x0 = Math.max(0, Math.min(a.x, b.x)), y0 = Math.max(0, Math.min(a.y, b.y)), x1 = Math.min(W, Math.max(a.x + a.w, b.x + b.w)), y1 = Math.min(H, Math.max(a.y + a.h, b.y + b.h));
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    const [x0, y0, x1, y1] = enclose({ x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }, W, H);
     if (x1 > x0 && y1 > y0) pieces.push([x0, y0, x1, y1]);
   }
   const xs = [...new Set(pieces.flatMap(q => [q[0], q[2]]))].sort((m, n) => m - n), ys = [...new Set(pieces.flatMap(q => [q[1], q[3]]))].sort((m, n) => m - n);

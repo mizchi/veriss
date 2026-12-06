@@ -937,6 +937,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   ホバーで高さが 80px から 100px になるバナーと、最初から 100px を予約した対照を描く。
   後続要素の開始位置を比較し、Layout Instability API のある環境では動いた要素、矩形差、
   CSS の候補行、ゼロ予算の成否も照合する。
+- **ホバーのシフト予測と Layout Instability API の照合** (`tools/shift-eval/`、`e2e/layout-shift-eval.spec.mjs`、
+  skill `.claude/skills/evaluating-shift-predictions`):
+  5 種のコンテナ(block、flex の column・row・wrap、grid)と 8 種のホバー効果(transform・outline・背景の対照 3 種を含む)を生成する。
+  Chromium で動いた要素(transform を外した矩形)と hadRecentInput のない layout-shift の値を測り、`E_LAYOUT_HOVER_SHIFT` の箱と
+  `scoreBound` と比べる。seed 1〜3 の各 200 例(計 600 例)で、予測外の移動や上限超えはなかった。
+  測って判ったこと:
+  - 縮む flex item のように小数位置の箱では、Chromium の値が正確な有理数の面積より大きい
+    (seed 1 #87: 実測 0.00082465、旧上限 0.00082324)。外接する整数ピクセルの矩形で計算すると実測と一致した。
+    そのため上限は矩形を整数ピクセルに広げ、LayoutUnit(1/64px)に乗らない移動には 1/64px を足す。
+  - Chromium の `el.matches(':hover')` は `:hover` の規則が効いている間も false を返す。ホバーが保たれているかは、
+    カスタムプロパティで判定する。
+  - ポインターの下から箱が動くとホバーが外れ、変化が 1 回ではなくなる。こうした例は比較しない(`unstable`)。
 - **クリティカル CSS と CLS の差分 fuzz** (`e2e/layout-fuzz-critical-shifts.spec.mjs`):
   SVG 内部と参照先の塗り、名前付きレイヤーを最初に宣言する位置、media query 内で宣言済みレイヤーを再利用したときの fold、
   フォーカス・アニメーションを含む 10 種の操作を 3 ブラウザーで照合。生成条件・観測データ・再現方法は [critical-css.md](critical-css.md#差分-fuzz-のコーパス)。
