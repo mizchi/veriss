@@ -67,7 +67,7 @@ jobs:
         shard: [1, 2, 3, 4, 5]
     env:
       SHARDS: 5
-      WORKERS: 3
+      WORKERS: 2
       FUZZ_CASES: 0
       PLAYWRIGHT_HTML_OPEN: never
       HOME: /root
