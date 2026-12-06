@@ -2,7 +2,7 @@
 // media branches. For every grid item, at every sampled viewport and pixel ratio, the static check's verdict
 // (E_LAYOUT_ITEM_SIZE on that item, in a region holding the viewport) must equal Chromium's: the item's border box
 // leaves the grid area it is placed in. A static Unknown case is counted and never taken as agreement.
-// The regular run checks 15 seeds; more with FUZZ_SEEDS (150 seeds: 25,528 item × viewport × pixel-ratio verdicts, all
+// The regular run checks 15 seeds (CI: 8 on a pull request, 45 daily in fuzz.yml); more with FUZZ_SEEDS (150 seeds: 25,528 item × viewport × pixel-ratio verdicts, all
 // equal; 4 cases Unknown at the analysis work limit).
 //   FUZZ_SEEDS=200 FUZZ_FIRST=1000 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-visibility.spec.mjs
 import {test, expect} from '@playwright/test';

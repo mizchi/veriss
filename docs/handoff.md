@@ -78,8 +78,8 @@ tools/gate.sh                                     # push の前に毎回。単�
 |---|---|---|---|
 | 手元 `tools/gate.sh` | push の前 | root と全 package の単体テスト(並列、1 分ほど) | `tools/gate.sh` |
 | 手元 `tools/gate.sh --full` | 必要なときだけ | 以前の gate(単体テスト、eval、css-mistakes の e2e を 3 ブラウザー。20〜30 分) | `tools/gate.sh --full` |
-| `ci.yml`(Linux) | PR と main への push | `unit`(単体テスト)、`e2e`(layout の e2e 全部を 3 ブラウザー × 6 shard。shard はテストごとに実測時間で切る。安全なサブセットの fuzz は固定の `regressions` だけ、`FUZZ_CASES=0`)、`eval`(component-lint の eval を before / run-1 / run-2 / run-3 の 4 job で)と `eval-compare`(4 つそろったときだけ記録と比べる)。どの job も数分 | PR を開く、または `tools/gate.sh --remote` |
-| `fuzz.yml`(Linux) | 毎日 03:17 JST(記録の日付は UTC。前日の日付で記録される)。main が最後に記録した commit から動いていなければ何もしない(手動の実行は常に走る) | 安全なサブセットの seed つき fuzz(既定 5000 ケース × seed 1,2,3 × 3 ブラウザーを 500 ケースずつ 90 job)。結果を `fuzz-data` branch に足し、[fuzz dashboard](https://mizchi.github.io/veriss/fuzz/) を出し直す | `gh workflow run fuzz.yml -f cases=5000 -f seeds=7 -f browsers=webkit`(記録するときは `-f record=true`) |
+| `ci.yml`(Linux) | PR と main への push | `unit`(単体テストを 3 job で: root と小さい package、veriss package の前半と後半)、`e2e`(layout の e2e 全部を 3 ブラウザー × 5 shard、shard ごとに 2 worker。shard はテストごとに実測時間 `tools/ci/e2e-durations.json` で切る。安全なサブセットの fuzz は固定の `regressions` だけ、`FUZZ_CASES=0`。visibility の fuzz は seed 1〜8、`FUZZ_SEEDS=8`)、`eval`(component-lint の eval の before / run-1 / run-2 / run-3 を 1 job で同時に走らせ、記録と比べる)。GitHub が同時に走らせる job は 20 まで(超えた分は待つ)なので、合計を 19 に保つ。どの job も数分 | PR を開く、または `tools/gate.sh --remote` |
+| `fuzz.yml`(Linux) | 毎日 03:17 JST(記録の日付は UTC。前日の日付で記録される)。main が最後に記録した commit から動いていなければ何もしない(手動の実行は常に走る) | 安全なサブセットの seed つき fuzz(既定 5000 ケース × seed 1,2,3 × 3 ブラウザーを 500 ケースずつ 90 job)と、visibility の fuzz の seed 1〜45(ブラウザーごとに 1 job。15 seed の範囲では片方の結果が出ないことがあるので分けない。ダッシュボードには載らない)。結果を `fuzz-data` branch に足し、[fuzz dashboard](https://mizchi.github.io/veriss/fuzz/) を出し直す | `gh workflow run fuzz.yml -f cases=5000 -f seeds=7 -f browsers=webkit`(記録するときは `-f record=true`) |
 | `macos.yml`(macOS) | 毎週 | platform で UA プロファイルを選ぶ spec(ua-profiles、reset-matrix)を 3 ブラウザー。`webkit-macos` / `firefox-macos` の照合 | `gh workflow run macos.yml` |
 | `coverage.yml` | 手動だけ | 安全なサブセットの被覆(`tools/subset-coverage.mjs`、mizchi/vlmkit を `.corpus/vlmkit` に checkout して渡す) | `gh workflow run coverage.yml` |
 | `text-widths.yml` | 手動だけ | Windows / macOS の文字幅の記録と照合 | `gh workflow run text-widths.yml -f os=both` |
@@ -88,7 +88,7 @@ tools/gate.sh                                     # push の前に毎回。単�
   main にあるものしか起動できない(新しい workflow を branch で試すときは、一時的に `push: branches: [<branch>]` を足す)
 - Linux の job は `tools/ci/install-fonts.sh` で、文字幅の記録(`models/text/linux-widths.json`)を取ったマシンのフォントをそろえる
 - 結果の見方: `gh run list --workflow ci.yml --branch <branch>`、`gh run watch <id> --exit-status`、落ちた job のログは `gh run view <id> --log-failed`、
-  Playwright の report と trace・fuzz の縮めたケース・eval の結果は `gh run download <id>`(e2e の artifact は失敗したときに上がる。fuzz と eval は失敗した job でも毎回。eval は attempt ごとの `component-lint-eval-<attempt>` と、4 つそろったとき比較が落ちても上がるまとめの `component-lint-eval`)
+  Playwright の report と trace・fuzz の縮めたケース・eval の結果は `gh run download <id>`(e2e の artifact は失敗したときに上がる。fuzz と eval は失敗した job でも毎回。eval は 4 本とも終わったとき比較が落ちても上がる `component-lint-eval`。attempt が落ちたときはログの `component-lint-eval-logs` だけ)
 - 各 job の summary(run のページ)に、eval の差分と fuzz の決まった割合の表が出る
 - `tools/gate.sh --remote` は branch を push し、その commit の ci.yml を `gh run watch` で待つ(PR がないと ci.yml は走らない)。`--print` でコマンドだけ出す
 - e2e の config は `fullyParallel`(テストごとに別の worker・別の shard に行ける)。テストどうしが状態を共有する spec は

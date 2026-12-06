@@ -6,6 +6,9 @@
 #   aggregate  merges the chunks into the day's result, appends it to the fuzz-data branch (history/<date>.json and
 #              index.json, tools/ci/fuzz-summary.mjs) and redeploys GitHub Pages, whose /fuzz/ page is the dashboard
 #              (tools/fuzz-dashboard/build.mjs): https://mizchi.github.io/veriss/fuzz/
+#   visibility the visibility fuzz (e2e/layout-fuzz-visibility.spec.mjs) on seeds 1–45, one job per browser; pull
+#              requests check seeds 1–8 (ci.yml, FUZZ_SEEDS). Its population checks are made over all 45 seeds: a range
+#              of 15 can miss one outcome (seeds 31–45 have no fitting flex container). Not recorded on the dashboard.
 # The scheduled run always records; a dispatched one only with record=true:
 #   gh workflow run fuzz.yml -f cases=5000 -f seeds=7 -f browsers=webkit
 #   gh workflow run fuzz.yml -f browsers=firefox -f seeds=3 -f first=63 -f cases=1 -f chunk=1   one case again
@@ -133,6 +136,47 @@ jobs:
           path: |
             fuzz-out/
             test-results/
+          retention-days: 30
+
+  visibility:
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      FUZZ_FIRST: 1
+      FUZZ_SEEDS: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the recorded Linux fonts
+        run: tools/ci/install-fonts.sh
+      - id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Visibility fuzz
+        run: |
+          npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-visibility.spec.mjs \
+            --project ${{ matrix.browser }} --workers 2 --trace retain-on-failure --reporter list
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: visibility-${{ matrix.browser }}
+          path: test-results/
           retention-days: 30
 
   aggregate:
