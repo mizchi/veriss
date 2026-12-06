@@ -4886,6 +4886,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       // padding on either side, or one that establishes a formatting context, never collapses through
                       // (measured): laid out as any box with content, at its own height.
                       const keepsApart = child => !zeroEdge(child.style, 'top') || !zeroEdge(child.style, 'bottom') || Boolean(child.style.$buttonCentre) || ['flex', 'grid', 'flow-root'].includes(String(child.style.display)) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-x'])) || ['hidden', 'auto', 'scroll', 'clip'].includes(String(child.style['overflow-y']));
+                      // A button with no content keeps margins apart in Chromium and Firefox, but WebKit lets its own and its
+                      // neighbours' margins collapse through it (measured: 10px and 15px margins after a 5px box put the next
+                      // box at 30 in Chromium and Firefox, 20 in WebKit; also with height: 0, a width, list-item): Unknown
+                      // except in the Chromium and Firefox profiles.
+                      if (!['chromium', 'firefox'].includes(uaEngine)) for (const child of flow) if (child.style.$buttonCentre && !child.box.pseudo && !(child.box.children ?? []).length && !child.box.text && !(child.box.inline ?? []).length)
+                        unknownCollapse(`${child.box.label} is a button with no content, which WebKit lets the margins around it collapse through (Chromium and Firefox do not)`);
                       for (const child of flow) if (cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0 && !(child.box.children ?? []).length && !child.box.text && !emptyBlock(child) && !keepsApart(child) && mayBeZero(child.style, style) || ((child.box.children ?? []).length && hollow(child, ancestors, style)))
                         unknownCollapse(`${child.box.label} may be empty, so its own margins would collapse together`);
                       // group: the margins collapsing since the last box with content (its bottom margin included);

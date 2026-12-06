@@ -1142,6 +1142,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   // text-start-obscured: an opaque later-painted box over the point where
   // its text starts (ltr, text-align start/left: the first glyph sits at the content box's left edge, in the middle
   // of the first line) hides its first characters, whatever the text's width (a badge or overlay laid on a heading).
+  // The shaped width of a text on one line (a measured contract that does not wrap), or null.
+  const centredUnmeasured = row => ['center', 'right', 'end'].includes(String(row.textAlign)) && (row.box.tag === 'button' || (row.box.tag === 'input' && ['button', 'submit', 'reset'].includes(row.box.inputType))) && overflowWidth(row) === null;
+  const overflowWidth = row => { const c = row.box.contract, m = c?.textMetrics; return ['center', 'right', 'end'].includes(String(row.textAlign)) && m && !['lines', 'domain'].includes(m.kind) && typeof m.width === 'number' && ['one-line', 'nowrap'].includes(c.wrap) ? q(String(Math.floor(m.width * 1e6) / 1e6)) : null; };
   const scrollersOf = target => placed.filter(row => row.scroller && clipsIt(row, target) && row.path !== root?.path && !row.box.documentRoot);
   // A button's text whose height is not known (no intrinsicBlockSize contract) is centred by an unknown lead: where its
   // first line sits in the content box is not known, so the checks of its first line below skip it, and a cover over
@@ -1154,7 +1157,12 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       if (region) { report(unknowns, 'U_A11Y_TEXT_UNPLACED', 'unknown', `${cover.box.label} paints over ${target.box.label}, a button whose text is centred in it by a lead that is not known (its text height is not: give it an intrinsicBlockSize contract): whether it hides the start of the text is not checked`, target, region, { rule: 'text-start-obscured', cover: cover.path }); break; }
     }
   }
-  for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo && row.content && !row.contentLeadUnknown && ['start', 'left'].includes(String(row.textAlign)) && row.direction !== 'rtl' && /^\d+(?:\.\d+)?px$/.test(String(row.lineHeight)))) {
+  for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo && row.content && !row.contentLeadUnknown && (['start', 'left'].includes(String(row.textAlign)) || overflowWidth(row) !== null || centredUnmeasured(row)) && row.direction !== 'rtl' && /^\d+(?:\.\d+)?px$/.test(String(row.lineHeight)))) {
+    // (Centred or end-aligned text on one line that is wider than its content box starts there too (CSS Text 3 §6.1):
+    // only where it is.)
+    // A button's centred text whose width is not measured may be wider than the button, and start at its content box's
+    // start: a cover there is Unknown, not an error.
+    const aligned = !['start', 'left'].includes(String(target.textAlign)) ? overflowWidth(target) : null, unplaced = aligned === null && centredUnmeasured(target);
     const own = layer(target), half = Number(String(target.lineHeight).slice(0, -2)) / 2;
     const x = sum(target.origin.inline, scalar(target.content.left)), y = sum(textTop(target), scalar(q(String(half))));
     // Where a cover was already reported: the next covers are looked at only in the rest (another cover may hide the text
@@ -1164,6 +1172,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
       if (!paintsOverText(cover, target)) continue;
       let region = intersect(target.region, cover.region);
+      if (aligned !== null) region = atMost(region, target.content.inline, scalar(aligned));
+      // (Unmeasured: where its content box is wider than its widest line (maxInlineSize) by at least the 4px the probe
+      // needs, its centred text starts at least 2px past the probe: not covered there.)
+      if (unplaced && typeof target.box.contract?.maxInlineSize === 'number') region = below(region, target.content.inline, scalar(q(String(target.box.contract.maxInlineSize + 4))));
       region = below(below(region, scalar(0), target.inline), scalar(0), target.block);
       // The cover holds [x, x + 2] × [y − 1, y + 1].
       region = atMost(region, cover.origin.inline, x); region = atMost(region, sum(x, scalar(2)), right(cover));
@@ -1180,6 +1192,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
         ]);
       }
       for (const d of done) pieces = pieces.flatMap(piece => subtract(piece, d));
+      if (unplaced) { for (const region of pieces) report(unknowns, 'U_A11Y_TEXT_UNPLACED', 'unknown', `${cover.box.label} covers the start of ${target.box.label}'s content box, where its centred text starts if it is wider than the box; its width is not measured (give it a font-derived text contract), so whether the cover hides the start of the text is not checked`, target, region, { rule: 'text-start-obscured', cover: cover.path }); done.push(...pieces); continue; }
       for (const region of pieces) report(findings, 'E_A11Y_TEXT_START_OBSCURED', 'error', `the start of ${target.box.label}'s text is hidden behind ${cover.box.label} (it covers where the first line begins); move ${cover.box.label} off the text or give the text room (padding) beside it`, target, region, { rule: 'text-start-obscured', cover: cover.path });
       done.push(...pieces);
     }

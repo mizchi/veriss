@@ -170,3 +170,39 @@ test('a WebKit native-look button below 15px: nothing that depends on its height
     expect(report.sizes.filter(s => ['.n', '.n2'].includes(s.box) && s.rect)).toEqual([]);
   } else for (const row of report.sizes.filter(s => s.box === '.n' && s.rect)) expect(Number(row.rect.blockStart.constant)).toBe(y);
 });
+
+// An empty button: Chromium and Firefox keep the margins around it apart; WebKit lets them collapse through it. The
+// Chromium and Firefox profiles decide it, the WebKit profiles (and no profile) leave it Unknown.
+const emptyCases = [
+  ['own margins', '.b{appearance:none;padding:0;border:0;background:#ccc;display:block;margin:10px 0 15px}', '<form><div style="height:5px"></div><button class="b"></button><div class="z" style="height:7px"></div></form>', 30, 20],
+  ['own margins, whitespace, height 0', '.b{appearance:none;padding:0;border:0;background:#ccc;display:block;margin:10px 0 15px;height:0}', '<form><div style="height:5px"></div><button class="b"> </button><div class="z" style="height:7px"></div></form>', 30, 20],
+  ['siblings\' margins', '.b{appearance:none;padding:0;border:0;background:#ccc;display:block}', '<form><div style="height:5px;margin-bottom:8px"></div><button class="b"></button><div class="z" style="height:5px;margin-top:6px"></div></form>', 19, 13],
+];
+for (const [name, css, html, apart, collapsed] of emptyCases) {
+  test(`empty button: ${name}`, async ({page}, testInfo) => {
+    const engine = testInfo.project.name, ua = uaOf(engine);
+    const sheet = '*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}' + css;
+    await page.setViewportSize({width: 400, height: 600});
+    await page.setContent(`<!doctype html><html lang="en"><head><style>${sheet}</style></head><body>${html}</body></html>`);
+    const z = await page.evaluate(() => document.querySelector('.z').getBoundingClientRect().top);
+    expect(z).toBe(engine === 'webkit' ? collapsed : apart);
+    const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: sheet, viewport: {min: 400, max: 400, height: {min: 600, max: 600}}, ua});
+    if (engine === 'webkit') expect(report.status).toBe('unknown');
+    else expect(report.sizes.filter(s => s.box === '.z' && s.rect).map(s => Number(s.rect.blockStart.constant))).toEqual([z]);
+    expect(analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: sheet, viewport: {min: 400, max: 400, height: {min: 600, max: 600}}}).status).toBe('unknown');
+  });
+}
+
+test('centred text wider than its button starts at its content box\'s start', async ({page}, testInfo) => {
+  metrics ??= await loadTextMetrics({fonts: {NotoJP: {file: fontFile}}});
+  const ua = uaOf(testInfo.project.name);
+  const html = '<main class="m"><div class="w"><button class="t" type="button">Send this message</button><div class="cv"></div></div></main>';
+  const css = textReset + '.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:60px}.t{appearance:none;border:0;font:inherit;display:block;height:60px;background:#fff;color:#000;white-space:nowrap}.cv{position:absolute;left:0;top:29px;width:10px;height:2px;background:#000}';
+  const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, metrics.resolveOptions({name: 'P', css, accessibility: true, viewport: {min: 400, max: 400, height: {min: 600, max: 600}}, ua, boxes: {'.t': {...label('Send this message'), wrap: 'nowrap'}}}));
+  expect(report.diagnostics.filter(d => d.code === 'E_A11Y_TEXT_START_OBSCURED').map(d => d.box)).toEqual(['.t']);
+  await page.setViewportSize({width: 400, height: 600});
+  await page.setContent(`<!doctype html><html lang="en"><head><style>${face}${css}</style></head><body>${html}</body></html>`);
+  await page.evaluate(() => Promise.all([...document.fonts].map(f => f.load())));
+  const start = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.t')); return r.getBoundingClientRect().left; });
+  expect(start).toBeLessThan(1);
+});

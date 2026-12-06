@@ -912,7 +912,11 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   高さが決まっていれば文字の行を中央に置いた位置が baseline になる(40px と 60px の button を並べると 40px の方が 10px 下がる)。
   button は中身を独立した整形文脈に置くので(flow-root と同じ)、子の margin は button を突き抜けて相殺しない(子の
   margin-top: 10px は button の中に残り、その高さごと中央に寄る)。button と input の button は UA の text-align: center を
-  持ち、中身が継承する(inline-block の行は中央に並び、文字の始まりを覆う検査は start でないので見ない)。
+  持ち、中身が継承する(inline-block の行は中央に並ぶ)。中央寄せの文字も、1 行が内容箱より広いところでは始まりに置かれる
+  (CSS Text 3 §6.1)ので、測った幅があればそこで文字の始まりを覆う検査をする。幅を測っていない button の文字は、内容箱の
+  始まりを覆う箱があれば `U_A11Y_TEXT_UNPLACED`(maxInlineSize より 4px 以上広いところは除く)。中身のない button は、
+  Chromium と Firefox では margin を隔てるが、WebKit では自分と隣の margin が突き抜けて相殺する(10px と 15px の margin で
+  次の箱が 30 と 20)。Chromium・Firefox の ua では解き、WebKit の ua と ua なしでは Unknown。
   幅: width が auto の button は、block flow では display(block・flow-root・list-item・table・flex・grid)によらず
   shrink-to-fit で、行の幅に広がらない(3 つのブラウザーで測った。min-width・max-width は効く)。block の button は
   width: fit-content として解き(中身の幅がわからなければ Unknown。auto の margin はその幅の残りを取る: margin: 0 auto で中央、

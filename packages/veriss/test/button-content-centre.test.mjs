@@ -245,3 +245,49 @@ test('WebKit: a native-look button below 15px reports nothing that depends on it
     assert.deepEqual(r.sizes.filter(s => ['.n', '.n2'].includes(s.box) && s.rect).map(s => s.box), [], extra);
   }
 });
+
+test('an empty button: WebKit lets margins collapse through it (Unknown there and without a profile), Chromium and Firefox do not', () => {
+  const at = (r, label) => [...new Set(r.sizes.filter(s => s.box === label && s.rect).map(s => s.rect.blockStart.constant))];
+  // Its own margins (10px, 15px) after a 5px box: .z at 30 in Chromium and Firefox, 20 in WebKit (measured); and the
+  // siblings' margins (8px, 6px) around it: 19 and 13.
+  for (const [css, html, z] of [
+    ['.b{background:#ccc;margin:10px 0 15px}', '<form><div style="height:5px"></div><button class="b"></button><div class="z" style="height:7px"></div></form>', '30'],
+    ['.b{background:#ccc;margin:10px 0 15px;height:0}', '<form><div style="height:5px"></div><button class="b"> </button><div class="z" style="height:7px"></div></form>', '30'],
+    ['', '<form><div style="height:5px;margin-bottom:8px"></div><button class="b"></button><div class="z" style="height:5px;margin-top:6px"></div></form>', '19'],
+  ]) {
+    for (const ua of [undefined, 'webkit', 'webkit-macos', 'webkit-linux']) {
+      const r = run(css, html, {ua});
+      assert.equal(r.status, 'unknown', `${ua} ${css} ${html}`);
+      assert.ok(r.diagnostics.some(d => d.severity === 'unknown' && /collapse/.test(d.message)), JSON.stringify(r.diagnostics.map(d => d.message)));
+    }
+    for (const ua of ['chromium', 'firefox']) {
+      const r = run(css, html, {ua});
+      assert.equal(r.status, 'verified', `${ua} ${html} ${JSON.stringify(r.diagnostics.map(d => d.message))}`);
+      assert.deepEqual(at(r, '.z'), [z], `${ua} ${html}`);
+    }
+  }
+  // With content (a child, even an empty block) the margins stay apart everywhere.
+  const kept = run('.b{background:#ccc;margin:10px 0 15px}', '<form><div style="height:5px"></div><button class="b"><span style="display:block"></span></button><div class="z" style="height:7px"></div></form>');
+  assert.equal(kept.status, 'verified', JSON.stringify(kept.diagnostics.map(d => d.message)));
+  assert.deepEqual(at(kept, '.z'), ['30']);
+});
+
+test('centred text wider than its button starts at its content box\'s start: a cover there hides it', async () => {
+  const metrics = await noto();
+  const html = '<main class="m"><div class="w"><button class="t" type="button">Send this message</button><div class="cv"></div></div></main>';
+  const css = width => `.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:${width}px}.t{appearance:none;border:0;font:inherit;display:block;height:60px;background:#fff;color:#000;white-space:nowrap}.cv{position:absolute;left:0;top:29px;width:10px;height:2px;background:#000}`;
+  const go = width => notoRun(metrics, css(width), html, {'.t': {...notoText('Send this message'), wrap: 'nowrap'}}).diagnostics.filter(d => d.code === 'E_A11Y_TEXT_START_OBSCURED').map(d => d.box);
+  assert.deepEqual(go(60), ['.t']);
+  assert.deepEqual(go(250), []);
+});
+
+test('a button\'s centred text of unmeasured width: a cover at its content box\'s start is Unknown (the text may be wider than the button)', () => {
+  const html = '<html lang="en"><body><main class="m"><div class="w"><button class="t" type="button">Save</button><div class="cv"></div></div></main></body></html>';
+  const css = '*{margin:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:20px}.t{appearance:none;padding:0;border:0;display:block;font-size:16px;line-height:20px;height:60px;background:#fff;color:#000}.cv{position:absolute;left:0;top:29px;width:10px;height:2px;background:#000;pointer-events:none}';
+  const go = contract => analyzeHTML(html, {name: 'P', css, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, boxes: {'.t': {intrinsicBlockSize: 20, ...contract}}});
+  const r = go({minInlineSize: 0});
+  assert.ok(r.diagnostics.some(d => d.code === 'U_A11Y_TEXT_UNPLACED'), JSON.stringify(r.diagnostics.map(d => d.code)));
+  assert.notEqual(r.status, 'verified');
+  // Its widest line fits with room: centred, not at the start.
+  assert.ok(!go({minInlineSize: 0, maxInlineSize: 10}).diagnostics.some(d => /TEXT_UNPLACED|TEXT_START/.test(d.code)));
+});
