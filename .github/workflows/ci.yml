@@ -125,6 +125,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The four attempts at once (each its own process and Chromium); every one must finish before the comparison.
       - name: Component-lint eval (before, run-1, run-2, run-3)
+        id: attempts
         run: |
           node tools/eval-component-lint.mjs > eval-before.log 2>&1 & pids="$!"
           for a in run-1 run-2 run-3; do node tools/eval-component-lint.mjs --attempt "$a" > "eval-$a.log" 2>&1 & pids="$pids $!"; done
@@ -132,6 +133,7 @@ jobs:
           for a in before run-1 run-2 run-3; do echo "::group::$a"; cat "eval-$a.log"; echo "::endgroup::"; done
           exit "$status"
       - name: Compare with the committed results
+        if: steps.attempts.outcome == 'success'
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git diff --no-ext-diff --stat evals/results/component-lint/ > eval.diffstat
@@ -147,12 +149,19 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           [ ! -s eval.diff ]
-      # Also when the comparison fails: that is when the results are downloaded to be recorded again.
+      # Also when the comparison fails: that is when the results are downloaded to be recorded again. Never when an
+      # attempt failed, which would leave the committed result of that attempt beside new ones (its logs go up instead).
       - uses: actions/upload-artifact@v4
-        if: success() || failure()
+        if: (success() || failure()) && steps.attempts.outcome == 'success'
         with:
           name: component-lint-eval
           path: |
             evals/results/component-lint/
             eval.diff
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.attempts.outcome == 'failure'
+        with:
+          name: component-lint-eval-logs
+          path: eval-*.log
           retention-days: 14

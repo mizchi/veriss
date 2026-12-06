@@ -88,7 +88,7 @@ tools/gate.sh                                     # push の前に毎回。単�
   main にあるものしか起動できない(新しい workflow を branch で試すときは、一時的に `push: branches: [<branch>]` を足す)
 - Linux の job は `tools/ci/install-fonts.sh` で、文字幅の記録(`models/text/linux-widths.json`)を取ったマシンのフォントをそろえる
 - 結果の見方: `gh run list --workflow ci.yml --branch <branch>`、`gh run watch <id> --exit-status`、落ちた job のログは `gh run view <id> --log-failed`、
-  Playwright の report と trace・fuzz の縮めたケース・eval の結果は `gh run download <id>`(e2e の artifact は失敗したときに上がる。fuzz と eval は失敗した job でも毎回。eval は比較が落ちても上がる `component-lint-eval`)
+  Playwright の report と trace・fuzz の縮めたケース・eval の結果は `gh run download <id>`(e2e の artifact は失敗したときに上がる。fuzz と eval は失敗した job でも毎回。eval は 4 本とも終わったとき比較が落ちても上がる `component-lint-eval`。attempt が落ちたときはログの `component-lint-eval-logs` だけ)
 - 各 job の summary(run のページ)に、eval の差分と fuzz の決まった割合の表が出る
 - `tools/gate.sh --remote` は branch を push し、その commit の ci.yml を `gh run watch` で待つ(PR がないと ci.yml は走らない)。`--print` でコマンドだけ出す
 - e2e の config は `fullyParallel`(テストごとに別の worker・別の shard に行ける)。テストどうしが状態を共有する spec は
