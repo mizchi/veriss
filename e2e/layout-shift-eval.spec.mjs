@@ -30,3 +30,22 @@ test('shift-eval: a box that moves from under the pointer loses the hover, and t
   expect(row.measurement.held).toBe(false);
   expect(row.verdict).toBe('unstable');
 });
+
+test('shift-eval: the measurement takes any markup, a selector list and a delayed transition', async ({page, browserName}) => {
+  test.skip(browserName !== 'chromium', 'layout-shift entries are Chromium only');
+  // Uppercase tags (the stylesheet still applies), a target named by a selector list whose second part matches nothing,
+  // and a transition that starts 300 ms after the hover: .b moves 20px once it has run.
+  const upper = '<HTML lang="en"><BODY><MAIN class="m"><DIV class="a"></DIV><DIV class="t"></DIV><DIV class="b"></DIV></MAIN></BODY></HTML>';
+  const [row] = await evaluate([{html: upper, css: base + '.t{transition:height .1s linear .3s}.t:hover{height:60px}', width: 390, height: 700, target: '.t, .missing'}], {page});
+  expect(row.measurement.held).toBe(true);
+  expect(row.measurement.moved).toEqual(['P/0/0/2']);
+  expect(row.measurement.score).toBeGreaterThan(0);
+});
+
+test('shift-eval: a target under the resting pointer is measured from its unhovered layout', async ({page, browserName}) => {
+  test.skip(browserName !== 'chromium', 'layout-shift entries are Chromium only');
+  // The target fills the bottom-right corner, where the pointer rests before the page loads.
+  const css = '*{margin:0;box-sizing:border-box}html,body,.m{display:block}.m>div{height:40px}.t{height:660px}.t:hover{height:680px}';
+  const [row] = await evaluate([{html: '<html lang="en"><body><main class="m"><div class="a"></div><div class="t"></div><div class="b"></div></main></body></html>', css, width: 390, height: 700, target: '.t'}], {page});
+  expect(row.measurement.moved).toEqual(['P/0/0/2']);
+});

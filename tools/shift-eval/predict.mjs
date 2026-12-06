@@ -7,7 +7,9 @@ export function predictShift(c, targetPath) {
   const shifts = report.diagnostics.filter(d => d.code === 'E_LAYOUT_HOVER_SHIFT' && d.hoveredPath === targetPath);
   const bounds = shifts.map(d => d.scoreBound).filter(b => typeof b === 'number');
   return {
-    status: report.status,
+    // A decided violation of a declaration rule (an unsized image) makes a report violated with its Unknowns kept: the
+    // comparison needs to know that something was left undecided.
+    status: report.diagnostics.some(d => d.severity === 'unknown') ? 'unknown' : report.status,
     moved: [...new Set(shifts.map(d => d.path))],
     scoreBound: bounds.length ? Math.max(...bounds) : null,
     unknown: report.diagnostics.filter(d => d.severity === 'unknown').map(d => `${d.code} ${d.message}`.slice(0, 200)).slice(0, 3),

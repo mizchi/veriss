@@ -45,3 +45,12 @@ test('a hover the pointer lost (the box moved from under it) is unstable, not co
   const r = compareShift(predicted(['P/0/1'], 0.001), {moved: [], score: 0.004, held: false});
   assert.equal(r.verdict, 'unstable');
 });
+
+test('a report violated by an unsized image but with Unknowns left is an unknown prediction', async () => {
+  const {predictShift} = await import('../tools/shift-eval/predict.mjs');
+  const c = {html: '<html lang="en"><body><main class="m"><img src="x.png" alt="x"><div class="t"></div><div class="b"></div></main></body></html>',
+    css: '*{margin:0}html,body,.m{display:block}.m>div{height:40px}.t:hover{height:60px}', width: 390, height: 700};
+  const p = predictShift(c, 'P/0/0/1');
+  assert.ok(p.unknown.length, 'the case leaves an Unknown');
+  assert.equal(p.status, 'unknown');
+});
