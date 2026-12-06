@@ -1,4 +1,4 @@
-import {accessibilityFacts,normalizeTree} from './tree.mjs';
+import {accessibilityFacts,normalizeTree,phrasingTags} from './tree.mjs';
 import {styleDeclarations} from './layout/style-attribute.mjs';
 import {restructuredDetail,paragraphContent,flowOnly} from './rules/html-structure.mjs';
 // The tags whose elements inside a text-bearing element are its inline content (no boxes of their own).
@@ -107,6 +107,28 @@ function shapeStyle(shape) {
 // reads "dynamic" is not the box tree's marker for a value only known at run time: it is the declaration list
 // "dynamic;" (one that is not a declaration, which the browser drops).
 const staticFacts=(tag,attrs)=>{ const facts=accessibilityFacts(tag,attrs); if(facts.inlineStyle==='dynamic') facts.inlineStyle='dynamic;'; return facts; };
+// The runs of an element (see runs below). Past the box tree's 4096 runs (white space between many elements), the
+// runs without white space, as before they kept it, and a final 'dynamic' (the rendered text is then not known exactly).
+// Runs are not the DOM's text nodes: adjacent text nodes (split by comments) are merged into one string, so nothing
+// about the text nodes themselves (how many there are, a single text node) may be derived from runs; read childNodes.
+function htmlRuns(node) {
+  // White space is kept in an element with text of its own and in a phrasing element (which may be inline content
+  // of a text leaf, where the white space between its elements is a space of the text).
+  const own=node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) || phrasingTags.has(node.tagName);
+  const runs=[]; let i=0;
+  for(const n of node.childNodes) {
+    // (Two elements with no text between them get an empty string between their indices: no white space there, as
+    // opposed to runs that do not record white space.)
+    if(n.tagName) { if(own && typeof runs.at(-1)==='number') runs.push(''); runs.push(i++); continue; }
+    if(n.nodeName!=='#text' || !n.value || !(own || /[^\t\n\r ]/.test(n.value))) continue;
+    const text=n.value.replace(/[\t\n\r ]+/g,' ');
+    if(typeof runs.at(-1)==='string') runs[runs.length-1]=(runs.at(-1)+text).replace(/ {2,}/g,' '); else runs.push(text);
+  }
+  if(runs.length<=4096) return runs;
+  i=0;
+  const bare=node.childNodes.flatMap(n=>n.tagName ? [i++] : n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value) ? [n.value.replace(/[\t\n\r ]+/g,' ').replace(/^ | $/g,'')] : []);
+  return bare.length<4096 ? [...bare,'dynamic'] : bare;
+}
 export function htmlBoxTree(html) {
   if(typeof html!=='string' || html.length>1_000_000) throw new TypeError('Invalid HTML input');
   const diagnostics=[], tags=[];
@@ -287,8 +309,11 @@ export function htmlBoxTree(html) {
       text:node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:node.childNodes.filter(n=>n.nodeName==='#text').map(n=>n.value).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true} : {}),
-      // DOM order of text and child elements: text strings and child indices.
-      runs:(()=>{ let i=0; return node.childNodes.flatMap(n=>n.tagName ? [i++] : n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value) ? [n.value.replace(/[\t\n\r ]+/g,' ').trim()] : []); })(),
+      // DOM order of text and child elements: text strings and child indices. In an element with text of its own, a
+      // string keeps the white space at its edges (collapsed to one space, as HTML collapses only [\t\n\r ]), a
+      // white-space-only text between elements is ' ', and text split by comments is one string (no comment is
+      // read from the runs). Elsewhere white-space-only text is left out (it renders nothing there).
+      runs:htmlRuns(node),
       // Component boundaries an adapter marks (<!--isle-boundary:component Item-->, slot, children, html): content
       // rendered here comes from another component or the caller.
       ...(node.childNodes.some(n=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)) ? {boundaries:node.childNodes.filter(n=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)).map(n=>{ const m=/^isle-boundary:(\w+)(?: ([^\s=]+))?/.exec(n.data), roots=/ root-class=([\w.%-]+)/.exec(n.data)?.[1].split('.').filter(Boolean).map(c=>{ try { return decodeURIComponent(c); } catch { return c; } }); return {kind:m?.[1] ?? 'component',...(m?.[2] ? {name:m[2]} : {}),...(roots?.length ? {rootClasses:roots} : {})}; })} : {}),

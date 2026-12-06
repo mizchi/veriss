@@ -103,6 +103,8 @@ export function accessibilityFacts(tag, attributes) {
   return {...media, ...(detailsOpen !== undefined ? {detailsOpen} : {}), ...(dialogOpen !== undefined ? {dialogOpen} : {}), ...(svgSize ? {svgSize} : {}),...(canvasSize ? {canvasSize} : {}), ...(imageSize && Object.keys(imageSize).length ? {imageSize} : {}), ...(frameBorder !== undefined ? {frameBorder} : {}), ...(Object.keys(nativeStates).length ? {nativeStates} : {}), ...(disabledAttr !== undefined ? {disabledAttr} : {}), ...(buttonType !== undefined ? {buttonType} : {}), ...(target !== undefined ? {target} : {}), ...(hiddenAttr !== undefined ? {hiddenAttr} : {}), ...(inert !== undefined ? {inert} : {}), ...(autofocus !== undefined ? {autofocus} : {}), ...(popover !== undefined ? {popover} : {}), ...(inlineStyle !== undefined ? {inlineStyle} : {}), ...(dirAttr !== undefined ? {dirAttr} : {}), ...(colSpan !== undefined ? {colSpan} : {}), ...(rowSpan !== undefined ? {rowSpan} : {}), ...(accessKey ? {accessKey} : {}), ...(ismap ? {ismap} : {}), ...(trackKind ? {trackKind} : {}), ...(aria ? {aria} : {}), ...(nameSource ? {nameSource} : {}), ...(formValue !== undefined ? {value: formValue} : {}), ...(autocomplete !== undefined ? {autocomplete} : {}), ...(scope !== undefined ? {scope} : {}), ...(ariaLabel !== undefined ? {ariaLabel} : {}), ...(href !== undefined ? {href} : {}), ...(headers ? {headers} : {}), ...(role ? {role} : {}), ...(inputName !== undefined ? {inputName} : {}), ...(alt !== undefined ? {alt} : {}), ...(inputType ? {inputType} : {}), ...(labelFor !== undefined ? {labelFor} : {}), ...(placeholder ? {placeholder} : {}),...(placeholderAttr ? {placeholderAttr} : {}), ...(equivalent ? {equivalent} : {}), ...(essential ? {essential} : {}), ...(labelledBy === 'dynamic' || labelledBy?.length ? {labelledBy} : {}), ...(references === 'dynamic' || references.length ? {references} : {}), ...(tabIndex !== undefined ? {tabIndex} : {}), ...(named ? {named} : {}), ...(ariaHidden ? {ariaHidden} : {}), ...(focusable !== undefined ? {focusable} : {})};
 }
 
+// HTML white space is [\t\n\r ] only (a no-break or ideographic space is text): String.prototype.trim strips more.
+const htmlTrim=text=>text.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g,'');
 export const phrasingTags = new Set(['a', 'span', 'strong', 'em', 'b', 'i', 'small', 'img', 'output']);
 const phrasing = box => phrasingTags.has(box.tag) && (box.children ?? []).every(phrasing) && !(box.inline ?? []).length;
 
@@ -178,9 +180,11 @@ export function normalizeTree(tree,name) {
     if(box.text && box.children.length && box.children.every(phrasing)) { box.inline=box.children; box.children=[]; }
     // A table cell's text runs between block children are anonymous block boxes in DOM order (CSS 2 §9.2.1.1);
     // selectors never match them and their sizes come from the cell contract's textRuns.
-    if(box.text && box.children.length && ['td','th'].includes(box.tag) && input.runs && !box.children.some(phrasing) && !input.runs.includes('dynamic')) {
+    if(box.text && box.children.length && ['td','th'].includes(box.tag) && input.runs && !box.children.some(phrasing) && !input.runs.some(run=>typeof run==='string' && htmlTrim(run)==='dynamic')) {
       let k=0;
-      box.children=input.runs.map(run=>typeof run==='number' ? box.children[run] : {tag:'#anonymous',classes:[],anonymous:true,text:true,textContent:run,children:[],path:`${path}/t${k}`,label:`${box.label}::text(${k++})`,owner:box.owner});
+      // (Runs keep the white space at their edges, and a white-space-only run between elements: the anonymous blocks
+      // hold the text without it.)
+      box.children=input.runs.filter(run=>typeof run==='number' || /[^\t\n\r ]/.test(run)).map(run=>typeof run==='number' ? box.children[run] : {tag:'#anonymous',classes:[],anonymous:true,text:true,textContent:htmlTrim(run),children:[],path:`${path}/t${k}`,label:`${box.label}::text(${k++})`,owner:box.owner});
       box.anonymousRuns=k; box.text=false;
     }
     // A select's options are not laid out as boxes, but its size depends on them: what is not modeled in them is
@@ -199,7 +203,7 @@ export function normalizeTree(tree,name) {
     if(!top && box.dirAttr!==undefined) return null;
     const elements=[...(box.children ?? []),...(box.inline ?? [])];
     // With the DOM order (runs) the first strong character is exact; without it own text and children may not mix.
-    if(box.runs) { for(const run of box.runs) { const found=typeof run==='number' ? first(elements[run],false) : run==='dynamic' ? 'ambiguous' : strong(run); if(found) return found; } return null; }
+    if(box.runs) { for(const run of box.runs) { const found=typeof run==='number' ? first(elements[run],false) : htmlTrim(run)==='dynamic' ? 'ambiguous' : strong(run); if(found) return found; } return null; }
     const own=strong(box.textContent), kids=elements.map(child=>first(child,false)).filter(Boolean);
     if(kids.includes('ambiguous') || (own && kids.length)) return 'ambiguous';
     return own ?? kids[0] ?? null;

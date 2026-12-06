@@ -91,3 +91,26 @@ test('word-break: break-all text is measured with break-all; without font files 
     assert.equal(result.status, 'verified', `${css}: ${JSON.stringify(result.states.map(s => s.report.diagnostics.map(d => d.message)))}`);
   }
 });
+
+test('a text box the font files do not measure (inline children, or a font that varies with the width) is counted as assumed', async () => {
+  const textMetrics = await loadTextMetrics({fonts});
+  const base = '.t{width:60px;font-family:Roboto;font-size:16px;line-height:24px;font-weight:400;color:#000}';
+  // (This file's pageCSS makes spans blocks: here they stay inline.)
+  const page = '*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}';
+  const run = (html, css = '') => analyzeStates({states: [{html, choices: {}}], css: base + css}, {pageCSS: page, viewport, assumeText: true, textMetrics, fonts});
+  // The same text alone is measured: it does not fit (four lines in 60px, and a word wider than the box).
+  const plain = run('<p class="t">ab cd efghijklm no pq</p>');
+  assert.equal(plain.status, 'violated');
+  for (const [html, css] of [
+    ['<p class="t">ab <span>cd efghijklm</span> no pq</p>', ''],
+    ['<p class="t">ab <span class="s">cd efghijklm</span> no pq</p>', '.s{font-size:30px}'],
+    ['<p class="t">ab <span style="font-size:30px">cd efghijklm</span> no pq</p>', ''],
+    ['<p class="t">ab <a href="/x">cd efghijklm</a> no pq</p>', ''],
+    ['<p class="t">ab cd efghijklm no pq</p>', '@media (min-width:500px){.t{font-size:20px}}'],
+  ]) {
+    const r = run(html, css);
+    // Not measured, so one assumed line: said in the assumptions, never verified as if it were measured.
+    assert.ok(r.status !== 'verified' || r.coverage.assumptions.some(a => /1 text box\(es\) sized by assumption/.test(a)), `${html} ${css}: ${r.status} ${JSON.stringify(r.coverage.assumptions)}`);
+    assert.ok(!r.coverage.assumptions.some(a => /measured with the given font files/.test(a)), `${html} ${css}: ${JSON.stringify(r.coverage.assumptions)}`);
+  }
+});

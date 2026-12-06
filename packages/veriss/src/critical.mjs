@@ -110,7 +110,7 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, e
   const empty = {minInlineSize: 0, intrinsicBlockSize: 0};
   if (leaves.length) {
     const first = analyzeHTML(html, {...options, name, css, viewport: profiles[0].viewport, scrollbars: profiles[0].scrollbars, boxes: {...Object.fromEntries(leaves.map(l => [`.${l.marker}`, empty])), ...boxes}, reportTextFonts: true});
-    const factsOf = new Map((first.textFonts ?? []).filter(f => f && f !== 'varied').flatMap(f => (f.classes ?? []).filter(c => /^__vtext\d+$/.test(c)).map(c => [c, f])));
+    const factsOf = new Map((first.textFonts ?? []).filter(f => f && !f.varied).flatMap(f => (f.classes ?? []).filter(c => /^__vtext\d+$/.test(c)).map(c => [c, f])));
     for (const leaf of leaves) {
       const key = `.${leaf.marker}`;
       if (boxes[key]) continue;
