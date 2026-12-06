@@ -1,10 +1,10 @@
 {
   "run": "before",
-  "browser": "chromium 156.0.8078.80",
+  "browser": "chromium 156.0.8078.4",
   "cases": 72,
   "breaks": 101,
-  "caught": 98,
-  "missed": 3,
+  "caught": 89,
+  "missed": 12,
   "silentMisses": 0,
   "analysisFailures": [],
   "unconfirmedErrors": 0,
@@ -25,6 +25,26 @@
       "count": 72
     },
     {
+      "reason": "U_LAYOUT_INTRINSIC: The line count is not known at this width: it depends on how Chromium sets the line ends (a line may fit or not within the rounding of its measured width; text-",
+      "count": 6
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (E_LAYOUT_TRACKS) differ at the least",
+      "count": 2
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: body@Component/0 is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block) differs at the least (a line count",
+      "count": 2
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block) differs at the least (a line count or a width st",
+      "count": 2
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_REGION), its box differ at th",
+      "count": 2
+    },
+    {
       "reason": "U_A11Y_ARIA_VALUE: .X: a dynamic aria-pressed may be invalid",
       "count": 2
     },
@@ -33,11 +53,27 @@
       "count": 2
     },
     {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), its place, which depends on where a wrapping fl",
+      "count": 2
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_REGION), its place, which dep",
+      "count": 2
+    },
+    {
       "reason": "U_A11Y_CONTRAST: .X is positioned without an opaque background of its own; the boxes behind it are not its ancestors",
       "count": 1
     },
     {
       "reason": "U_A11Y_SCROLLED_COVER: .X paints over part of .X, a scroll container (overflow: auto): whether it covers the text inside is not checked (positions there depend on the scroll offset). ",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and a finding (E_LAYOUT_CONTENT) differs at the least (a line count ",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its place in or beside the container of .X, whose width differs ",
       "count": 1
     },
     {
@@ -61,6 +97,14 @@
       "count": 1
     },
     {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_LAYOUT_INPUT_ZOOM) differ at the l",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: html@Component is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_PAGE_H1), a findi",
+      "count": 1
+    },
+    {
       "reason": "U_LAYOUT_IMAGE: .X: its size depends on the ratio of its width/height attributes (320/180), which holds only until the file loads, and its file's size is not known; pass the fi",
       "count": 1
     },
@@ -73,11 +117,43 @@
       "count": 1
     },
     {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_LIST_STYLE) differ at the lea",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_REGION) differ at the least (",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (E_LAYOUT_PAGE_OVERFLOW), a finding (",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: html@Component is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block) differs at the least (a line count o",
+      "count": 1
+    },
+    {
       "reason": "U_LAYOUT_IMAGE: .X: its size depends on the ratio of its width/height attributes (400/250), which holds only until the file loads, and its file's size is not known; pass the fi",
       "count": 1
     },
     {
       "reason": "U_LAYOUT_TABLE: .X in a table cell must be a static block-level box (block flow of inline content is not modeled)",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (E_LAYOUT_TARGET_SIZE), a finding (E_",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: .X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (E_A11Y_FIELD_BOUNDARY), a finding (W",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: body@Component/0 is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), its place, which depends on where",
+      "count": 1
+    },
+    {
+      "reason": "U_LAYOUT_INTRINSIC: html@Component is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), its place, which depends on where a",
       "count": 1
     }
   ],
@@ -87,11 +163,11 @@
       "file": "before.jsx",
       "framework": "stylex",
       "intent": "FAQ accordion with an open panel.",
-      "status": "violated",
+      "status": "unknown",
       "expected": [
         {
           "code": "E_A11Y_CONTRAST",
-          "found": true
+          "found": false
         },
         {
           "code": "E_LAYOUT_CONTENT",
@@ -109,6 +185,10 @@
       "environment": [],
       "notChecked": [
         {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "The line count is not known at this width: it depends on how Chromium sets the line ends (a line may fit or not within the rounding of its measured width; text-"
+        },
+        {
           "code": "ASSUMPTION",
           "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
         },
@@ -117,8 +197,8 @@
           "reason": "rem (and a root font-size in %, em or medium) resolved at a Npx browser default font size; other user settings are not checked"
         }
       ],
-      "errors": 2,
-      "warnings": 0,
+      "errors": 1,
+      "warnings": 1,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
         "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
@@ -538,23 +618,31 @@
       "file": "before.jsx",
       "framework": "stylex",
       "intent": "Chat bubbles, the user's own aligned to the right.",
-      "status": "violated",
+      "status": "unknown",
       "expected": [
         {
           "code": "E_LAYOUT_CONTENT",
-          "found": true
+          "found": false
         }
       ],
-      "caught": [
-        "page-overflow html [1x@320 1x@375 1x@768 1x@1280 1x@800 2x@320 2x@375 2x@768 2x@1280 2x@800 dark@320 dark@375 dark@768 dark@1280 dark@800] via E_LAYOUT_CONTENT",
-        "text-overflow .sx-1ardoqd [1x@320 1x@375 1x@768 1x@1280 1x@800 2x@320 2x@375 2x@768 2x@1280 2x@800 dark@320 dark@375 dark@768 dark@1280 dark@800]"
+      "caught": [],
+      "missed": [
+        "page-overflow html [1x@320 1x@375 1x@768 1x@1280 2x@320 2x@375 2x@768 2x@1280 dark@320 dark@375 dark@768 dark@1280]",
+        "text-overflow .sx-1ardoqd [1x@320 1x@375 1x@768 1x@1280 2x@320 2x@375 2x@768 2x@1280 dark@320 dark@375 dark@768 dark@1280]"
       ],
-      "missed": [],
       "silentMissed": [],
       "crashed": false,
       "unconfirmed": [],
       "environment": [],
       "notChecked": [
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and a finding (E_LAYOUT_CONTENT) differs at the least (a line count "
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its place in or beside the container of .X, whose width differs "
+        },
         {
           "code": "ASSUMPTION",
           "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
@@ -564,8 +652,8 @@
           "reason": "rem (and a root font-size in %, em or medium) resolved at a Npx browser default font size; other user settings are not checked"
         }
       ],
-      "errors": 1,
-      "warnings": 1,
+      "errors": 0,
+      "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
         "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
@@ -705,7 +793,7 @@
       "file": "before.jsx",
       "framework": "stylex",
       "intent": "A comment thread with replies indented by depth.",
-      "status": "violated",
+      "status": "unknown",
       "expected": [
         {
           "code": "E_LAYOUT_CONTENT",
@@ -722,6 +810,10 @@
       "unconfirmed": [],
       "environment": [],
       "notChecked": [
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "The line count is not known at this width: it depends on how Chromium sets the line ends (a line may fit or not within the rounding of its measured width; text-"
+        },
         {
           "code": "ASSUMPTION",
           "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
@@ -1025,11 +1117,11 @@
       "file": "before.svelte",
       "framework": "svelte",
       "intent": "Email field with an error message under it.",
-      "status": "violated",
+      "status": "unknown",
       "expected": [
         {
           "code": "E_A11Y_CONTRAST",
-          "found": true
+          "found": false
         }
       ],
       "caught": [
@@ -1044,6 +1136,11 @@
       "environment": [],
       "notChecked": [
         {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "The line count is not known at this width: it depends on how Chromium sets the line ends (a line may fit or not within the rounding of its measured width; text-",
+          "line": 9
+        },
+        {
           "code": "ASSUMPTION",
           "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
         },
@@ -1052,8 +1149,8 @@
           "reason": "rem (and a root font-size in %, em or medium) resolved at a Npx browser default font size; other user settings are not checked"
         }
       ],
-      "errors": 2,
-      "warnings": 0,
+      "errors": 1,
+      "warnings": 1,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
         "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
@@ -1074,7 +1171,7 @@
         }
       ],
       "caught": [
-        "page-overflow html [1x@320 1x@357 2x@320 2x@357 dark@320 dark@357]"
+        "page-overflow html [1x@320 1x@375 1x@357 2x@320 2x@375 2x@357 dark@320 dark@375 dark@357]"
       ],
       "missed": [],
       "silentMissed": [],
@@ -1144,19 +1241,19 @@
       "file": "before.vue",
       "framework": "vue",
       "intent": "Docs layout: a fixed sidebar on the left and the article and footer beside it.",
-      "status": "violated",
+      "status": "unknown",
       "expected": [
         {
           "code": "E_A11Y_FIXED_HIDES_PART",
-          "found": true
+          "found": false
         }
       ],
-      "caught": [
+      "caught": [],
+      "missed": [
         "text-covered .heading [1x@320 1x@375 1x@768 1x@1280 2x@320 2x@375 2x@768 2x@1280 dark@320 dark@375 dark@768 dark@1280]",
         "text-covered .lead [1x@320 1x@375 1x@768 1x@1280 2x@320 2x@375 2x@768 2x@1280 dark@320 dark@375 dark@768 dark@1280]",
         "text-covered .copy [1x@320 1x@375 1x@768 1x@1280 2x@320 2x@375 2x@768 2x@1280 dark@320 dark@375 dark@768 dark@1280]"
       ],
-      "missed": [],
       "silentMissed": [],
       "crashed": false,
       "unconfirmed": [],
@@ -1167,6 +1264,11 @@
       ],
       "notChecked": [
         {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "The line count is not known at this width: it depends on how Chromium sets the line ends (a line may fit or not within the rounding of its measured width; text-",
+          "line": 6
+        },
+        {
           "code": "ASSUMPTION",
           "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
         },
@@ -1175,7 +1277,7 @@
           "reason": "rem (and a root font-size in %, em or medium) resolved at a Npx browser default font size; other user settings are not checked"
         }
       ],
-      "errors": 3,
+      "errors": 0,
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
@@ -1276,22 +1378,42 @@
       "file": "before.jsx",
       "framework": "linaria",
       "intent": "A coupon row: a label text and a fixed-width input in one flex row.",
-      "status": "violated",
+      "status": "unknown",
       "expected": [
         {
           "code": "E_LAYOUT_TRACKS",
-          "found": true
+          "found": false
         }
       ],
-      "caught": [
-        "text-overflow .lx-row [1x@320 1x@324 2x@320 2x@324 dark@320 dark@324]"
+      "caught": [],
+      "missed": [
+        "text-overflow .lx-row [1x@320 2x@320 dark@320]"
       ],
-      "missed": [],
       "silentMissed": [],
       "crashed": false,
       "unconfirmed": [],
       "environment": [],
       "notChecked": [
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "The line count is not known at this width: it depends on how Chromium sets the line ends (a line may fit or not within the rounding of its measured width; text-"
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_LAYOUT_INPUT_ZOOM) differ at the l"
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (E_LAYOUT_TRACKS) differ at the least"
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "body@Component/0 is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block) differs at the least (a line count"
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "html@Component is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_PAGE_H1), a findi"
+        },
         {
           "code": "ASSUMPTION",
           "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
@@ -1301,7 +1423,7 @@
           "reason": "rem (and a root font-size in %, em or medium) resolved at a Npx browser default font size; other user settings are not checked"
         }
       ],
-      "errors": 1,
+      "errors": 0,
       "warnings": 0,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
@@ -1699,22 +1821,70 @@
       "file": "before.vue",
       "framework": "vue",
       "intent": "A notification list: avatar, one-line title and a timestamp per row.",
-      "status": "violated",
+      "status": "unknown",
       "expected": [
         {
           "code": "E_LAYOUT_TRACKS",
-          "found": true
+          "found": false
         }
       ],
-      "caught": [
-        "page-overflow html [1x@320 1x@375 1x@423 2x@320 2x@375 2x@423 dark@320 dark@375 dark@423]"
+      "caught": [],
+      "missed": [
+        "page-overflow html [1x@320 1x@375 2x@320 2x@375 dark@320 dark@375]"
       ],
-      "missed": [],
       "silentMissed": [],
       "crashed": false,
       "unconfirmed": [],
       "environment": [],
       "notChecked": [
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_LIST_STYLE) differ at the lea",
+          "line": 2
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (E_LAYOUT_TRACKS) differ at the least",
+          "line": 3
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block) differs at the least (a line count or a width st",
+          "line": 3
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block) differs at the least (a line count or a width st",
+          "line": 4
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_REGION) differ at the least (",
+          "line": 5
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_REGION), its box differ at th",
+          "line": 5
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (E_LAYOUT_PAGE_OVERFLOW), a finding (",
+          "line": 6
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_REGION), its box differ at th",
+          "line": 6
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "body@Component/0 is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block) differs at the least (a line count"
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "html@Component is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block) differs at the least (a line count o"
+        },
         {
           "code": "ASSUMPTION",
           "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
@@ -1724,7 +1894,7 @@
           "reason": "rem (and a root font-size in %, em or medium) resolved at a Npx browser default font size; other user settings are not checked"
         }
       ],
-      "errors": 1,
+      "errors": 0,
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
@@ -2689,7 +2859,7 @@
       "file": "before.vue",
       "framework": "vue",
       "intent": "Page with a sticky header above the article.",
-      "status": "violated",
+      "status": "unknown",
       "expected": [
         {
           "code": "W_LAYOUT_STICKY_NO_INSET",
@@ -2701,16 +2871,21 @@
         }
       ],
       "caught": [
-        "clipped .top [1x@320 1x@375 1x@384 2x@320 2x@375 2x@384 dark@320 dark@375 dark@384]"
+        "clipped .top [1x@320 1x@375 1x@383 2x@320 2x@375 2x@383 dark@320 dark@375 dark@383]"
       ],
       "missed": [],
       "silentMissed": [],
       "crashed": false,
       "unconfirmed": [],
       "environment": [
-        "env-dark-canvas-contrast .text [dark@320 dark@375 dark@768 dark@1280 dark@384]"
+        "env-dark-canvas-contrast .text [dark@320 dark@375 dark@768 dark@1280 dark@383]"
       ],
       "notChecked": [
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "The line count is not known at this width: it depends on how Chromium sets the line ends (a line may fit or not within the rounding of its measured width; text-",
+          "line": 3
+        },
         {
           "code": "ASSUMPTION",
           "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
@@ -2812,27 +2987,63 @@
       "file": "before.svelte",
       "framework": "svelte",
       "intent": "A tag input: removable tag chips followed by a text entry.",
-      "status": "violated",
+      "status": "unknown",
       "expected": [
         {
           "code": "E_A11Y_NAME",
-          "found": true
+          "found": false
         },
         {
           "code": "W_A11Y_PLACEHOLDER_LABEL",
-          "found": true
+          "found": false
         }
       ],
-      "caught": [
+      "caught": [],
+      "missed": [
         "no-name .remove [1x@320 1x@375 1x@768 1x@1280 2x@320 2x@375 2x@768 2x@1280 dark@320 dark@375 dark@768 dark@1280]",
         "placeholder-name .entry [1x@320 1x@375 1x@768 1x@1280 2x@320 2x@375 2x@768 2x@1280 dark@320 dark@375 dark@768 dark@1280]"
       ],
-      "missed": [],
       "silentMissed": [],
       "crashed": false,
       "unconfirmed": [],
       "environment": [],
       "notChecked": [
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), its place, which depends on where a wrapping fl",
+          "line": 1
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (E_LAYOUT_TARGET_SIZE), a finding (E_",
+          "line": 2
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), its place, which depends on where a wrapping fl",
+          "line": 2
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (E_A11Y_FIELD_BOUNDARY), a finding (W",
+          "line": 4
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_REGION), its place, which dep"
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": ".X is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), a finding (W_A11Y_REGION), its place, which dep"
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "body@Component/0 is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), its place, which depends on where"
+        },
+        {
+          "code": "U_LAYOUT_INTRINSIC",
+          "reason": "html@Component is laid out from a text's intrinsic size that a browser may take less of (intrinsicLow), and its box (block), its place, which depends on where a"
+        },
         {
           "code": "ASSUMPTION",
           "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
@@ -2842,8 +3053,8 @@
           "reason": "rem (and a root font-size in %, em or medium) resolved at a Npx browser default font size; other user settings are not checked"
         }
       ],
-      "errors": 1,
-      "warnings": 3,
+      "errors": 0,
+      "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
         "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
