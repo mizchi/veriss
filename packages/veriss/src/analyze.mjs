@@ -20,7 +20,7 @@ const keyOf=d=>JSON.stringify([d.code,d.path ?? d.box ?? null,d.severity ?? null
 const lists=r=>({diagnostics:r?.diagnostics ?? [],layoutWarnings:r?.layoutWarnings ?? [],integrity:r?.integrity?.warnings ?? [],accessibility:[...(r?.accessibility?.warnings ?? []),...(r?.accessibility?.notes ?? [])]});
 // Marks every path whose geometry or findings differ between a report and its re-analysis at least sizes (low: null when
 // that failed, and then everything the report decides).
-function compared(report,low,mark,widths,keys,seen) {
+function compared(report,low,mark,widths,keys) {
   for(const row of low?.sizes ?? []) if(row.rect && row.contentInlineSize) { if(!widths.has(row.path)) widths.set(row.path,[]); widths.get(row.path).push({range:JSON.stringify(row.range),width:row.contentInlineSize,keys}); }
   const group=(rows,key)=>{ const m=new Map(); for(const row of rows ?? []) { const k=key(row); m.set(k,[...(m.get(k) ?? []),row]); } return m; };
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -36,10 +36,13 @@ function compared(report,low,mark,widths,keys,seen) {
   for(const [path,rows] of group(report.inlineBounds,row=>row.path)) if(!low || !same(boundOf(rows),boundOf(lowBounds.get(path) ?? []))) mark(path,rows[0].box,'its inline bounds');
   // Findings, warnings and notes (layout, integrity, accessibility): any that only one of the two has.
   const ours=lists(report),theirs=lists(low);
-  seen.push(low ? new Map(Object.values(theirs).flat().map(d=>[keyOf(d),d])) : new Map());
   for(const kind of Object.keys(ours)) {
     const mine=new Set(ours[kind].map(keyOf)),other=new Set(theirs[kind].map(keyOf));
-    for(const d of ours[kind]) if(d.severity!=='unknown' && (!low || !other.has(keyOf(d)))) mark(d.path ?? d.box ?? 'document',d.box ?? null,`a finding (${d.code})`);
+    // (A finding on both sides must agree in everything but its message: its region and its amount, a hover shift of
+    // 38.484375px at the most that is 38.171875px in Chromium, found in review.)
+    const whole=d=>{ const {message,...rest}=d; return JSON.stringify(rest); };
+    const otherWhole=new Set(theirs[kind].map(whole));
+    for(const d of ours[kind]) if(d.severity!=='unknown' && (!low || !other.has(keyOf(d)) || !otherWhole.has(whole(d)))) mark(d.path ?? d.box ?? 'document',d.box ?? null,`a finding (${d.code})`);
     if(low) for(const d of theirs[kind]) if(!mine.has(keyOf(d))) mark(d.path ?? d.box ?? 'document',d.box ?? null,`a finding (${d.code})`);
   }
   for(const key of ['transitionSizes','pageScroll']) if(!low || !same(report[key] ?? null,low[key] ?? null)) if(report[key] || low?.[key]) mark('document',null,key);
@@ -58,14 +61,13 @@ function intrinsicChecked(root,options,profile,budget,inputDiagnostics) {
   const lowerOnly=keys=>Object.fromEntries(Object.entries(options.boxes ?? {}).map(([k,c])=>[k,!keys || keys.includes(k) ? lowered(c) : c]));
   const corners=taken.length>1 && taken.length<=CORNERS ? Array.from({length:2**taken.length-1},(_,i)=>taken.filter((_,k)=>(i+1)&(1<<k))) : [null];
   const unsure=new Map(); // path -> {box, what, row}
-  const mark=(path,box,what,row,via='own')=>{ if(!unsure.has(path)) unsure.set(path,{box,what:new Set(),row,via:new Set()}); unsure.get(path).what.add(what); unsure.get(path).via.add(via); };
+  const mark=(path,box,what,row)=>{ if(!unsure.has(path)) unsure.set(path,{box,what:new Set(),row}); unsure.get(path).what.add(what); };
   if(taken.length>CORNERS) for(const row of report.sizes) if(row.rect) mark(row.path,row.box,`its box (more than ${CORNERS} texts' ranges, not laid out at every corner)`,row);
   const widths=new Map(); // path -> its content width at each corner
-  const seen=[]; // the findings' keys at each corner
   for(const keys of corners) {
     let low=null;
     try { low=analyzeBoxTree(structuredClone(root),{...options,boxes:lowerOnly(keys)},profile,{remaining:Math.max(0,budget.remaining)},[],inputDiagnostics); } catch { low=null; }
-    compared(report,low,mark,widths,keys,seen);
+    compared(report,low,mark,widths,keys);
   }
   // Between the corners: each box's width and its own text's line count are monotone in each text's size (a track, a
   // share, a clamp: up with some, down with others), so they are the same inside the ranges when they are the same at
@@ -110,40 +112,18 @@ function intrinsicChecked(root,options,profile,budget,inputDiagnostics) {
   // next line at some size inside the ranges moves the others both ways (found in review: an item clamped at 30.125px
   // wide here, 30px or 30.03125px in Chromium), and the container's height moves what follows. Every box is Unknown.
   const wrapped=report.$intrinsicWrapped ?? [];
-  const everyCornerOf=()=>taken.length<=CORNERS && !wrapped.length && seen.length===corners.length;
-  if(wrapped.length) for(const row of report.sizes) if(row.rect) mark(row.path,row.box,`its place, which depends on where a wrapping flex container (${report.sizes.find(r=>r.path===wrapped[0])?.box ?? wrapped[0]}) breaks its lines inside the ranges`,row,'all');
+  if(wrapped.length) for(const row of report.sizes) if(row.rect) mark(row.path,row.box,`its place, which depends on where a wrapping flex container (${report.sizes.find(r=>r.path===wrapped[0])?.box ?? wrapped[0]}) breaks its lines inside the ranges`,row);
   const varying=report.sizes.filter(row=>row.rect && unsure.has(row.path));
   const blockVarying=varying.find(row=>unsure.get(row.path).what.has('its box (block)') || stepsInside(row.path));
-  if(blockVarying) for(const other of report.sizes) if(other.rect && !unsure.has(other.path)) mark(other.path,other.box,`its block place, which ${blockVarying.box}'s differing height can move (a sum or a maximum of sizes can step between the corners, and alignment moves the boxes around it)`,other,'block');
+  if(blockVarying) for(const other of report.sizes) if(other.rect && !unsure.has(other.path)) mark(other.path,other.box,`its block place, which ${blockVarying.box}'s differing height can move (a sum or a maximum of sizes can step between the corners, and alignment moves the boxes around it)`,other);
   for(const row of varying) {
     const parent=row.path.slice(0,row.path.lastIndexOf('/'));
     for(const other of report.sizes) if(other.rect && !unsure.has(other.path) && !row.path.startsWith(other.path+'/')) {
-      if(other.path.startsWith(parent+'/')) mark(other.path,other.box,`its place in or beside the container of ${row.box}, whose width differs (a sum of widths can step between the corners)`,other,'inline');
+      if(other.path.startsWith(parent+'/')) mark(other.path,other.box,`its place in or beside the container of ${row.box}, whose width differs (a sum of widths can step between the corners)`,other);
     }
   }
-  // A finding kept at every corner whose amount differs between them says so: its amount is at the texts' most
-  // (found in review: a hover shift of 38.484375px, 38.171875px in Chromium).
-  if(everyCornerOf()) for(const d of Object.values(lists(report)).flat()) {
-    const others=seen.map(keys=>keys.get(keyOf(d))).filter(Boolean);
-    if(d.severity==='unknown' || others.length!==seen.length) continue;
-    const varied=Object.entries(d).filter(([field,v])=>!['message','scoreBound'].includes(field) && (typeof v==='number' || (typeof v==='string' && /^-?\d+(?:\/\d+)?$/.test(v))) && others.some(o=>String(o[field])!==String(v)));
-    if(!varied.length) continue;
-    d.intrinsicRanges=Object.fromEntries(varied.map(([field,v])=>{ const all=[v,...others.map(o=>o[field])].map(value); return [field,[Math.min(...all),Math.max(...all)]]; }));
-    d.message+=` (with the texts' intrinsic sizes anywhere in their ranges (intrinsicLow), ${Object.entries(d.intrinsicRanges).map(([field,[a,b]])=>`${field} is from ${a} to ${b}`).join(', ')}; the amount above is at their most)`;
-  }
   if(!unsure.size) return report;
-  // A finding at every corner holds inside the ranges where what it compares is monotone in each text's size: a box's
-  // own text against its own size (E_LAYOUT_CONTENT, found in review: a 10px-tall box under AT&T at every corner), or
-  // an inline-axis finding where only heights may move the box (block places do not change widths). Elsewhere it is
-  // replaced by the Unknown. (Every corner was laid out: up to CORNERS texts, and no wrapping flex container.)
-  const everyCorner=everyCornerOf();
-  const holds=d=>{
-    if(!everyCorner || !seen.every(keys=>keys.has(keyOf(d)))) return false;
-    const via=unsure.get(d.path ?? d.box ?? 'document')?.via ?? new Set();
-    if(d.axis==='inline') return !via.has('inline') && !via.has('all');
-    return [...via].every(v=>v==='own') && ['E_LAYOUT_CONTENT'].includes(d.code);
-  };
-  const differs=(d)=>unsure.has(d.path ?? d.box ?? 'document') && !holds(d);
+  const differs=(d)=>unsure.has(d.path ?? d.box ?? 'document');
   // Whatever differs is not decided: rects and bounds dropped, findings and warnings replaced by an Unknown.
   for(const row of report.sizes) if(unsure.has(row.path)) delete row.rect;
   if(report.inlineBounds) report.inlineBounds=report.inlineBounds.filter(row=>!unsure.has(row.path));

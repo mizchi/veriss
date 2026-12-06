@@ -385,15 +385,22 @@ test('letter-spacing off the layout-unit grid keeps the intrinsic sizes a range'
   assert.ok((pw.intrinsicLow?.minInlineSize ?? pw.minInlineSize) <= 59.078125 && pw.minInlineSize >= 59.078125, JSON.stringify([pw.minInlineSize, pw.intrinsicLow]));
   assert.notEqual(sized('#a{width:50.421875px;letter-spacing:-0.3px}', '<div id="a">Wawwt o</div>', {'#a': ['Wawwt o', 16, -0.3]}).status, 'verified');
 });
-test('a violation at every corner of the ranges is kept, and an amount that differs between them is given as a range', () => {
-  // A 10px-tall box under AT&T (22.2px) in a min-content column overflows at every corner.
+test('a finding on a box that differs between the corners is Unknown, not decided from the most', () => {
+  // A 10px-tall box under AT&T (22.2px) in a min-content column: Unknown with the column (its overflow is not decided).
   const r = sized('.g{display:grid;grid-template-columns:min-content 1fr;width:200px}#a{font-size:22.2px;height:10px}', '<div class="g"><div id="a">AT&amp;T</div><div id="b">x</div></div>', {'#a': ['AT&T', 22.2], '#b': ['x']});
-  assert.ok(r.diagnostics.some(d => d.code === 'E_LAYOUT_CONTENT' && d.box === '#a' && d.axis === 'block'), JSON.stringify(r.diagnostics.map(d => d.code)));
-  // An absolute box past the viewport, unrelated to the ranges, stays an error.
-  const abs = sized('.g{display:grid;grid-template-columns:min-content 1fr;width:200px;position:relative}#a{font-size:22.2px}#z{position:absolute;left:0;top:0;width:500px;height:5px}', '<div class="g"><div id="a">AT&amp;T</div><div id="b">x</div></div><div id="z"></div>', {'#a': ['AT&T', 22.2], '#b': ['x']}, 400, {integrity: {}});
-  assert.ok(abs.diagnostics.some(d => d.code === 'E_LAYOUT_ABSOLUTE_END' && d.box === '#z'), JSON.stringify(abs.diagnostics.map(d => d.code)));
-  // A hover shift by AT&T id's min-content (16px): 38.171875px in Chromium, 38.484375px at the most.
+  assert.ok(!r.diagnostics.some(d => d.severity === 'error') && r.status === 'unknown', JSON.stringify(r.diagnostics.map(d => d.code)));
+  // Found in review: .x (flex: 1 in a 92px column under a grid row that is 48px at both corners, 24px between them, and
+  // moved sideways by an outer AT&T) has no overflow in Chromium; at the most it was 20px for 24px of text.
+  const x = sized('.a{font-size:22.2px}.o{display:flex;align-items:flex-start}.F{flex:none;display:flex;flex-direction:column;width:88.265625px;height:92px}.G{display:grid;grid-template-columns:min-content 1fr;align-items:start;flex:none}.c{padding-right:14.03125px}.x{flex:1 1 0;min-height:0}',
+    '<div class="o"><div class="a">AT&amp;T</div><div class="F"><div class="G"><div class="c">ab ab</div><div class="d">b b b</div><div class="a">AT&amp;T</div></div><div class="x">x</div></div></div>', {'.a': ['AT&T', 22.2], '.c': ['ab ab'], '.d': ['b b b'], '.x': ['x']});
+  assert.ok(!x.diagnostics.some(d => d.severity === 'error'), JSON.stringify(x.diagnostics.filter(d => d.severity === 'error').map(d => [d.code, d.box, d.axis])));
+  // Found in review: a flex row calc(100vw - 346.609375px) wide with AT&T in it, over viewports 390..410px: the region
+  // where it overflows moves with AT&T's width (no overflow at 400px in Chromium), so no region of it is decided.
+  const f = analyzeHTML('<html lang="en"><body><div class="f"><div class="a">AT&amp;T</div></div></body></html>', metrics.resolveOptions({name: 'P', viewport: {min: 390, max: 410, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+    css: '*{margin:0;padding:0;box-sizing:border-box}body{font-family:Roboto;font-weight:400;font-size:16px;line-height:24px}.f{display:flex;width:calc(100vw - 346.609375px)}.a{flex:none;font-size:22.2px}',
+    boxes: {'.a': {text: {font: {...roboto, size: 22.2}, content: 'AT&T', lang: 'en'}, wrap: 'normal'}}}));
+  assert.ok(!f.diagnostics.some(d => d.severity === 'error'), JSON.stringify(f.diagnostics.filter(d => d.severity === 'error').map(d => [d.code, d.range])));
+  // A hover shift by AT&T id's min-content (38.171875px in Chromium, 38.484375px at the most) is Unknown.
   const hover = sized('.c{display:grid;grid-template-columns:100%;width:62.109375px}.c:hover{grid-template-columns:min-content 1fr}#t{font-size:22px}', '<div class="c"><div id="a">AT&amp;T id</div><div id="t">cd cd</div></div>', {'#a': ['AT&T id'], '#t': ['cd cd', 22]});
-  const shift = hover.diagnostics.find(d => d.code === 'E_LAYOUT_HOVER_SHIFT');
-  assert.ok(shift.intrinsicRanges.delta[0] <= 38.171875 && shift.intrinsicRanges.delta[1] >= 38.171875 && /from 38\.171875 to 38\.484375/.test(shift.message), shift.message);
+  assert.ok(!hover.diagnostics.some(d => d.code === 'E_LAYOUT_HOVER_SHIFT') && hover.status === 'unknown', JSON.stringify(hover.diagnostics.map(d => d.code)));
 });
