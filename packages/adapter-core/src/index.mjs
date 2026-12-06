@@ -316,7 +316,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
         // The markers that became text boxes (a marked inline run laid out as a grid or flex container is not one).
         // Dynamic text ('…', the adapters' rendering of {expression}) kept on one line (nowrap or data-text-one-line) with no
         // length bound (data-text-max-length) and no truncation (ellipsis): a long value runs past its box.
-        for (const facts of first.textFonts ?? []) if (facts && facts !== 'varied' && !facts.placeholder && String(facts.text).includes('…') && facts.maxLength === undefined
+        for (const facts of first.textFonts ?? []) if (facts && !facts.varied && !facts.placeholder && String(facts.text).includes('…') && facts.maxLength === undefined
           && (['nowrap', 'pre'].includes(facts.whiteSpace) || facts.oneLine) && !(facts.textOverflow === 'ellipsis' && ['hidden', 'clip'].includes(facts.overflowX)))
           unbounded.set(facts.path, { code: 'W_TEXT_DYNAMIC_UNBOUNDED', box: facts.label, path: facts.path, severity: 'warning', message: `${facts.label} shows dynamic text on one line (white-space: ${facts.whiteSpace}${facts.oneLine ? ', data-text-one-line' : ''}) with no length bound: a long value runs past the box, and its width is not checked. Bound it (data-text-max-length), truncate it (overflow: hidden; text-overflow: ellipsis) or let it wrap`, states: [state.choices], html: state.html });
         var textLeaves = new Set((first.textFonts ?? []).filter(facts => !facts.placeholder).flatMap(facts => (facts.classes ?? []).filter(c => /^__text\d+$/.test(c))));

@@ -117,6 +117,28 @@
   前後を改行の機会にし、幅は追加の advance、shaping からは除く)。Chromium・WebKit で行数と矩形が一致。
   意図して Unknown のまま残すもの: 行を高くする画像(行の高さがブラウザーごとに違う)、bidi の混ざった rtl の文字列(並べ替えを
   測らない)、大きさや family の違う inline。
+  **誤りの修正(文字の中の要素の style 属性)**: style 属性を規則にするとき、箱(`boxes`)だけを見ていて、文字の中の inline の
+  要素(段落の中の span、リンク)の属性を読んでいなかった。`<span style="padding-left:2px">` も `font-size:30px` も
+  `font-family` も `display:block` も無かったことになり、同じ宣言をクラスで書けば U_LAYOUT_INLINE になるのに、属性で書くと
+  飾りのない文字の高さで Verified にしていた(NotoJP 16px/24px、33px 幅で 72px と出し、Chromium は 96px)。文字の中の要素も
+  要素として集め、style 属性・動的な属性を試す selector・`:disabled` の動的な状態などの検査に入れる。React の `style={{}}`、
+  Vue・Svelte の静的な `style="…"` もこの経路を通る(`:style` と `style:` は今までどおり adapter の Unknown)。
+  **誤りの修正(改行と shaping を変える inline)**: inline の要素の `white-space`(nowrap・pre・pre-wrap・break-spaces)・
+  `text-wrap-mode`・`word-break`・`overflow-wrap`・`hyphens`・`writing-mode`・`font-variant`・`font-stretch`・`font-kerning`・
+  `text-rendering`・`tab-size` が段落と違うと、行の切れ目が変わる(段落の高さが 48px → 72px など、3 つのブラウザーで測った)のに、
+  段落の値で一続きに測った文字の大きさのまま Verified にしていた(クラスでも属性でも)。段落と違えば U_LAYOUT_INLINE にする
+  (`line-break: strict` は今までどおり文字で判定)。e2e `layout-inline-style-attribute.spec.mjs` で、各宣言がブラウザーで段落の
+  高さを変えること(対照との比較)と、解析が属性でもクラスでも Unknown になること、行に効かない宣言と契約で測った端は Verified で
+  ブラウザーの高さと一致することを確かめる。
+  **誤りの修正(adapter の測らない文字)**: フォントファイルを渡した adapter は、文字の中に inline の要素がある段落や、幅でフォントが
+  変わる文字を測らず(測れない)、1 行と仮定するのに、その数を「仮定した文字」に数えていなかった(仮定を書かずに Verified にした)。
+  engine の `reportTextFonts` がそれらを `{varied: true, classes}` として返し、adapter が仮定した文字に数える。
+  **誤りの修正(文字の中の隠れた要素)**: `display: none` の inline の要素(`hidden` 属性、クラス、style 属性)は文字を行から外すのに、
+  text 契約の文字に隠れた文字が入っていても、その文字の高さで Verified にしていた(81px 幅に 6 文字、1 文字が隠れる: 48px と出し、
+  3 つのブラウザーは 1 行の 24px)。隠れた要素があるときは、契約の文字が描かれる文字(DOM の順の文字から隠れた要素を除き、空白を
+  行と同じに詰めたもの)と同じときだけ受け入れ、違えば・分からなければ(動的な文字、置換要素)・幅によって隠れたり出たりすれば
+  U_LAYOUT_INLINE にする(HTML の runs は端の空白と要素の間の空白を保つようにした)。`visibility: hidden` は場所を残すので全体の
+  文字で Verified(ブラウザーと一致)、`display: contents` の span は今までどおり Unknown。
 
 - [x] **D4. px と数だけの `calc()`(#60)**: `calc(8px * -1)` のような、px と数の四則の calc は、margin・padding・gap・border の幅・
   min-width・`left`/`top`・`translate()`・letter-spacing・text-indent・scroll-margin で Unknown だった(px の値しか読まなかった)。
@@ -898,6 +920,41 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   単体 `packages/veriss/test/text-autospace.test.mjs`、e2e `e2e/layout-text-autospace.spec.mjs`(BMP と面 1 の全文字と 4 文字の
   組で空いた組がすべて Unknown(BMP は lang `zh` でも)、中国語の lang、見えない文字、受けたランダムな文字列が全値で
   `no-autospace` と同じ幅、`normal` の body のページの配置)。
+- [x] **I33. ボタンの中身の縦の中央寄せ**(偽の Verified): flex・grid でない button(と input type=button・submit・reset)は、
+  中身を匿名の箱に入れて内容箱の縦の中央に置き、中身があふれるときは上端に置く(HTML rendering の button layout)。解析は中身を
+  上端に置いて Verified にしていた(grid の項目の button の子が 6〜8px ずれる)。3 つのブラウザーで、display が block・inline-block・
+  flow-root・table・list-item、高さが height・min-height・grid の area・flex の行の stretch・flex-grow、padding・border の偏り、
+  子 2 つ、あふれ(上端)、button の align-content(start・end・unsafe center とも効かない)を測り、すべて一致した。flex・grid の
+  button は div と同じ(中央に寄せない。grid の align-content は効く)。block flow の中身は、内容箱の高さ(宣言・stretch・min-height)
+  と行の高さの差の半分(負なら 0)だけ下げる。文字だけの button は、文字の高さ(intrinsicBlockSize)との差の半分を `contentLead` に
+  持ち、inline の箱の矩形・文字の範囲(integrity)・文字の始まりを覆う検査がそこから測る。inline-level の箱を 1 行に並べた中身
+  (I30)は、高さが中身より高くなりうるとき(宣言・0 でない min-height・aspect-ratio・grid / flex の stretch)Unknown。文字の高さの
+  契約がない文字だけの button は、中央寄せの量がわからないので `contentLeadUnknown` を持ち、文字は内容箱のどこかとして扱う
+  (integrity は内容箱、文字の始まりを覆う検査は覆う箱があれば `U_A11Y_TEXT_UNPLACED`)。行に並ぶ inline-block の button は、
+  高さが決まっていれば文字の行を中央に置いた位置が baseline になる(40px と 60px の button を並べると 40px の方が 10px 下がる)。
+  button は中身を独立した整形文脈に置くので(flow-root と同じ)、子の margin は button を突き抜けて相殺しない(子の
+  margin-top: 10px は button の中に残り、その高さごと中央に寄る)。button と input の button は UA の text-align: center を
+  持ち、中身が継承する(inline-block の行は中央に並ぶ)。中央寄せの文字も、1 行が内容箱より広いところでは始まりに置かれる
+  (CSS Text 3 §6.1)ので、測った幅があればそこで文字の始まりを覆う検査をする。幅を測っていない button の文字は、内容箱の
+  始まりを覆う箱があれば `U_A11Y_TEXT_UNPLACED`(maxInlineSize より 4px 以上広いところは除く)。中身のない button は、
+  Chromium と Firefox では margin を隔てるが、WebKit では自分と隣の margin が突き抜けて相殺する(10px と 15px の margin で
+  次の箱が 30 と 20)。Chromium・Firefox の ua では解き、WebKit の ua と ua なしでは Unknown。
+  幅: width が auto の button は、block flow では display(block・flow-root・list-item・table・flex・grid)によらず
+  shrink-to-fit で、行の幅に広がらない(3 つのブラウザーで測った。min-width・max-width は効く)。block の button は
+  width: fit-content として解き(中身の幅がわからなければ Unknown。auto の margin はその幅の残りを取る: margin: 0 auto で中央、
+  margin-left: auto で右端。min-width・max-width・rtl との組み合わせは Unknown)、ほかの display と、left・right の両方を持つ absolute の
+  button は Unknown。grid の項目(justify-self: normal)と flex の縦の項目は div と同じく stretch する。
+  あわせて、WebKit(macOS)は作者の background・border(border-radius も)のない、appearance が none でない button を
+  ネイティブの見た目で描き、高さ・display・font によらず border box を 15px 以上にする(height: 10px でも 15px)。Chromium・
+  Firefox にはない。WebKit の ua(webkit・webkit-macos・webkit-linux)では、高さが 15px を下回りうるところで Unknown にする
+  (Linux の WebKit は測っていないので macOS の下限を仮定する)。ネイティブの見た目をやめさせる宣言は、測って確かめた
+  background(none も)・background-color・background-image・border とその辺・色の longhand に限って読む。border-spacing・
+  border-collapse・background-repeat・background-blend-mode・outline・box-shadow は見た目を変えない(測定)。border-radius・
+  border-image・background-position なども見た目をやめさせるが、読まないので Unknown のまま。grid の行などで 15px 以上に
+  stretch される button は下限が効かないので解く。Unknown にした button について、その前に記録した中身の矩形と、その button
+  とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
+  単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
+  300〜600px の矩形を照合。WebKit のネイティブの高さも)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

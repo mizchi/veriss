@@ -231,6 +231,18 @@ test('a Linaria template whose CSS cannot be read is Unknown (U_LINARIA_CSS), as
   assert.equal(result.states.length, 1);
 });
 
+test('a static style={{}} on an inline element inside text is checked like a class: edges or a display there are Unknown', () => {
+  const run = jsx => analyzeReact(`export default function C() { return <p className="t">ab ${jsx} ef</p>; }`, {pageCSS, viewport, assumeText: true, css: '.t{width:60px}'});
+  const codes = r => r.states.flatMap(s => s.report.diagnostics.filter(d => d.severity === 'unknown').map(d => d.code));
+  for (const jsx of ['<span style={{paddingLeft: 10}}>cd</span>', '<span style={{marginRight: "4px"}}>cd</span>', '<a href="/x" style={{display: "inline-block"}}>cd</a>', '<b style={{whiteSpace: "nowrap"}}>cd</b>']) {
+    const r = run(jsx);
+    assert.equal(r.status, 'unknown', jsx);
+    assert.ok(codes(r).includes('U_LAYOUT_INLINE'), `${jsx}: ${codes(r)}`);
+  }
+  // A style that leaves the line alone.
+  assert.equal(run('<span style={{color: "red"}}>cd</span>').status, 'verified');
+});
+
 test('an img sized only by a value bound at run time is Unknown for E_LAYOUT_IMAGE_SIZE_UNDECLARED, neither verified nor an error', () => {
   const css = '*{margin:0;box-sizing:border-box}.v{display:block;overflow:hidden;width:300px;height:170px}img{display:block}';
   const options = {css, viewport: {min: 800, max: 800, height: {min: 600, max: 600}}, images: {'/a.png': {width: 200, height: 100}}};
