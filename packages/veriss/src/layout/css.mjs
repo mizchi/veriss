@@ -574,6 +574,10 @@ function expand(property, value) {
     // Every part but the keyframes name is a keyword or a number: matched lowercased; the name keeps its case.
     const original = postcss.list.space(item), value = item.toLowerCase();
     const parts = postcss.list.space(value), times = parts.filter(p => /^-?(?:\d+(?:\.\d+)?|\.\d+)m?s$/.test(p));
+    // A math function may be a time (duration or delay) or a count: which longhand it sets is not decided here, and
+    // dropping it would leave a running animation at 0s.
+    const math = parts.find(p => /^(?:calc|min|max|clamp|round|mod|rem|abs|sign)\(/.test(p));
+    if (math) throw new Error(`Unsupported animation value: ${math} (a math function in the shorthand)`);
     const count = parts.find(p => p === 'infinite' || /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(p)), state = parts.find(p => ['running', 'paused'].includes(p));
     const keyword = /^(?:infinite|running|paused|normal|reverse|alternate|alternate-reverse|none|forwards|backwards|both|linear|ease|ease-in|ease-out|ease-in-out|step-start|step-end|(?:cubic-bezier|steps|linear)\(.*)$/;
     const at = parts.findIndex(p => !times.includes(p) && p !== count && !keyword.test(p)), name = at >= 0 ? original[at] : 'none';

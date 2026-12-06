@@ -49,3 +49,28 @@ test('shift-eval: a target under the resting pointer is measured from its unhove
   const [row] = await evaluate([{html: '<html lang="en"><body><main class="m"><div class="a"></div><div class="t"></div><div class="b"></div></main></body></html>', css, width: 390, height: 700, target: '.t'}], {page});
   expect(row.measurement.moved).toEqual(['P/0/0/2']);
 });
+
+test('shift-eval: an animation that steps twice per iteration stays within the window bound; a transform moves nothing', async ({page, browserName}) => {
+  test.skip(browserName !== 'chromium', 'layout-shift entries are Chromium only');
+  test.setTimeout(60_000);
+  const html = '<html lang="en"><body><main class="m"><div class="t"></div><div class="b"></div></main></body></html>';
+  const css = keyframes => '*{margin:0;box-sizing:border-box}html,body,.m{display:block}.m>div{width:300px;height:40px;background:#99a}'
+    + `@keyframes k{${keyframes}}.t{animation:k 1s steps(2,jump-none) 0s infinite normal none}`;
+  const one = keyframes => ({kind: 'animation', html, css: css(keyframes), width: 390, height: 700, target: '.t', duration: 1, count: 'infinite', delay: 0});
+  const [steps, transform] = await evaluate([one('from{height:40px}to{height:80px}'), one('from{transform:none}to{transform:translateY(40px)}')], {page});
+  // .b jumps 40px twice per iteration and a session window holds about 10 jumps (the bound used to count 9).
+  expect(steps.measurement.moved).toEqual(['P/0/0/1']);
+  expect(steps.measurement.score).toBeGreaterThan(0.04);
+  expect(steps.verdict).toBe('ok');
+  expect(transform.measurement.score).toBe(0);
+  expect(transform.verdict).toBe('ok');
+});
+
+test('shift-eval: an animation case in uppercase markup is measured with its stylesheet', async ({page, browserName}) => {
+  test.skip(browserName !== 'chromium', 'layout-shift entries are Chromium only');
+  const html = '<!DOCTYPE html><HTML lang="en"><BODY><MAIN class="m"><DIV class="t"></DIV><DIV class="b"></DIV></MAIN></BODY></HTML>';
+  const css = '*{margin:0;box-sizing:border-box}html,body,.m{display:block}.m>div{width:300px;height:40px;background:#99a}@keyframes k{from{height:40px}to{height:80px}}.t{animation:k .5s steps(2,jump-none) 0s 2 normal none}';
+  const [row] = await evaluate([{kind: 'animation', html, css, width: 390, height: 700, target: '.t', duration: 0.5, count: '2', delay: 0}], {page});
+  expect(row.measurement.moved).toEqual(['P/0/0/1']);
+  expect(row.verdict).toBe('ok');
+});

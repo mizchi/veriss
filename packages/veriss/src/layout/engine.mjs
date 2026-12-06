@@ -5505,15 +5505,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (eased.unknown) { diagnostics.push({ code: 'U_LAYOUT_ANIMATION_SHIFT', severity: 'unknown', message: `${entry.box.label}: animation ${entry.name}: ${eased.unknown}`, box: entry.box.label, path: entry.box.path }); continue; }
       for (const frame of eased.frames) {
         const label = frame.extreme ? `${entry.name} between ${frame.extreme.from} and ${frame.extreme.to} (the easing ${frame.extreme.easing} ${frame.extreme.y > 1 || frame.extreme.y < 0 ? 'overshoots' : 'turns'} to ${frame.extreme.value})` : `${entry.name} at ${number(q(String(Math.round(frame.offset * 1e4) / 100)))}%`;
-        // A nonzero px margin-top/left (the checked layout has zero margins) moves an in-flow box's own start: a shift
-        // without a re-layout (margins are outside the layout subset).
-        const starts = Object.fromEntries(frame.layout.split(';').flatMap(decl => {
-          const [prop, ...rest] = decl.split(':'), value = rest.join(':').trim(), parts = value.split(/\s+/), name = prop.trim().toLowerCase();
-          if (name === 'margin') return [['blockStart', parts[0]], ['inlineStart', parts[3] ?? parts[1] ?? parts[0]]];
-          if (name === 'margin-block' || name === 'margin-top' || name === 'margin-block-start') return [['blockStart', parts[0]]];
-          if (name === 'margin-inline' || name === 'margin-left' || name === 'margin-inline-start') return [['inlineStart', parts[0]]];
-          return [];
-        }));
+        // Margins are laid out again like any other layout property (the boxes after the animated one move too, and the
+        // frame enters the score bound). Only a relative box's offsets move it alone, without a re-layout.
+        const starts = {};
         // A position: relative box's offsets move it alone, by the change from its own offset (CSS 2 §9.4.3: top wins
         // over bottom, left over right in ltr). An rtl box is laid out again instead.
         let offsetsOnly = false;
@@ -5537,7 +5531,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (shifted && !reported.has(entry.box.path) && !['absolute', 'fixed'].includes(entry.position)) {
           reported.add(entry.box.path);
           diagnostics.push({ code: 'E_LAYOUT_ANIMATION_SHIFT', severity: 'error', box: entry.box.label, path: entry.box.path, animated: entry.box.label, animatedPath: entry.box.path, animation: entry.name, offset: frame.offset, field: shifted[0], delta: exact(q(shifted[1].replace(/px$/, ''))),
-            message: `Animation ${label} on ${entry.box.label} ${entry.position === 'relative' && /(?:^|;)\s*(?:top|bottom|left|right)\s*:/i.test(frame.layout) ? `moves its relative offset by ${shifted[1]}` : `sets a ${shifted[1]} start margin`}, which moves it (${shifted[0]}): a layout shift while it runs. Animate transform (translate) instead`, ...ranges(entry.region) });
+            message: `Animation ${label} on ${entry.box.label} moves its relative offset by ${shifted[1]}, which moves it (${shifted[0]}): a layout shift while it runs. Animate transform (translate) instead`, ...ranges(entry.region) });
           complete = false;
           continue;
         }
@@ -5593,18 +5587,26 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const duration = seconds[2] === 'ms' ? Number(seconds[1]) / 1000 : Number(seconds[1]);
         const count = entry.count === 'infinite' ? Infinity : Number(entry.count);
         if (ok && duration > 0 && count > 0) {
-          const iterations = Math.min(count, Math.ceil(5 / duration));
-          const wraps = ['normal', 'reverse'].includes(entry.direction) ? Math.max(0, iterations - 1) : 0;
+          // A session window is shorter than 5 s but can start anywhere in an iteration, and frames land a little after
+          // the times they show: each part of an iteration (a keyframe interval, the wrap back to the first keyframe) can
+          // fall in one window up to floor(5 / duration) + 2 times (premise: a frame is less than one iteration late;
+          // measured with tools/shift-eval: 10 jumps of two-per-iteration steps at 1 s, 9 at 1.25 s). A fractional count
+          // can end anywhere in its last iteration, so it counts whole.
+          const repeats = Math.floor(5 / duration) + 2, whole = Math.ceil(count);
+          const iterations = Math.min(whole, repeats);
+          const wraps = ['normal', 'reverse'].includes(entry.direction) ? Math.min(Math.max(0, whole - 1), repeats) : 0;
           // The start: with no delay (or a negative one) the first frame drawn is already inside the animation, and a
           // backwards fill shows the first keyframe during the delay; only a positive delay without it draws the box's own
           // layout first and then jumps to the first keyframe.
-          const delayed = Number.parseFloat(entry.delay ?? '0') > 0 && !['backwards', 'both'].includes(entry.fill);
+          // A delay that is not a plain time (calc(), var()) may be positive: count it as one, which only adds the jump.
+          const delayTime = /^\s*(-?(?:\d+(?:\.\d+)?|\.\d+))(m?s)\s*$/.exec(String(entry.delay ?? '0s'));
+          const delayed = (delayTime ? Number(delayTime[1]) > 0 : String(entry.delay ?? '0').trim() !== '0') && !['backwards', 'both'].includes(entry.fill);
           const startJump = delayed ? (jump(sizes, frames[0].sizes) ?? 0) : 0, wrapJump = wraps ? (jump(frames.at(-1).sizes, frames[0].sizes) ?? 0) : 0;
           // A finite animation ends by jumping back to the box's own layout, unless a forwards fill keeps the last frame. Where it ends depends on the direction and a fractional
           // count, so the largest jump back from any frame bounds it.
           const endJump = count === Infinity || ['forwards', 'both'].includes(entry.fill) ? 0 : Math.max(0, ...frames.map(f => jump(f.sizes, sizes) ?? 0));
           const windowBound = perIteration * iterations + wraps * wrapJump + startJump + endJump;
-          for (const d of found) d.scoreBound = { window: windowBound, perIteration, iterations, ...(startJump ? { startJump } : {}), ...(endJump ? { endJump } : {}), viewport: { width: number(p.x), height: number(p.y) }, assumes: 'boxes move monotonically between keyframes and the easing extremes' };
+          for (const d of found) d.scoreBound = { window: windowBound, perIteration, iterations, ...(startJump ? { startJump } : {}), ...(endJump ? { endJump } : {}), viewport: { width: number(p.x), height: number(p.y) }, assumes: 'boxes move monotonically between keyframes and the easing extremes; a frame is less than one iteration late' };
         }
       }
     }
