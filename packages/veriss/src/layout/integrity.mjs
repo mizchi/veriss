@@ -15,7 +15,7 @@
 // or where positions are not modeled) are outside the positional rules, as in
 // the browser, where clipped content cannot reach the page edge.
 import { q, exact, number } from './linear.mjs';
-import { scalar, width, sum, diff, times, evaluate, sample, clip, partition } from './region.mjs';
+import { scalar, width, sum, diff, times, evaluate, sample, clip, partition, span, spansApart } from './region.mjs';
 import { paintOrder, opaqueBackground, isAncestor } from './paint-order.mjs';
 
 export function intersect(a, b) {
@@ -147,10 +147,16 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
     return { out, rest };
   };
   const texts = placed.filter(row => row.box.text);
+  // Each extent's first interval per axis, as spans over its region: an overlap of two extents lies in both, so two whose
+  // spans leave a gap overlap nowhere and the exact clipping is skipped. (Not the border boxes: nowrap text runs past its box.)
+  const spans = piece => ({ inline: span(piece.region, ...piece.extent.inline[0]), block: span(piece.region, ...piece.extent.block[0]) });
+  const extentsOf = new Map(texts.map(row => [row, textExtents(row).map(piece => ({ ...piece, spans: spans(piece) }))]));
   for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
     const a = texts[i], b = texts[j];
+    const pairs = extentsOf.get(a).flatMap(pa => extentsOf.get(b).filter(pb => !spansApart(pa.spans.inline, pb.spans.inline) && !spansApart(pa.spans.block, pb.spans.block)).map(pb => [pa, pb]));
+    if (!pairs.length) continue;
     const aAbove = paintsAbove(a, layer(a), b, layer(b));
-    for (const pa of textExtents(a)) for (const pb of textExtents(b)) {
+    for (const [pa, pb] of pairs) {
       let overlap = intersect(pa.region, pb.region);
       for (const axis of ['inline', 'block']) {
         const intervals = [...pa.extent[axis], ...pb.extent[axis]];

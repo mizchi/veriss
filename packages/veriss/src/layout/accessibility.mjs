@@ -111,7 +111,7 @@ import { parseColor, over, luminance, contrastRatio, opaqueValue, backdrop as ba
 export { parseColor, contrastRatio } from '../color/index.mjs';
 import { animationsOf, transitionsOf } from './css.mjs';
 import { exact, number } from './linear.mjs';
-import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height } from './region.mjs';
+import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height, span, spansApart } from './region.mjs';
 import { languageTag } from './text-font.mjs';
 import { matches } from './selectors.mjs';
 import { q, add, mul, cmp, div } from './linear.mjs';
@@ -177,16 +177,9 @@ const boundsOf = row => {
   let b = boundsCache.get(row);
   if (b === undefined) {
     b = null;
-    const vertices = row.region?.vertices;
-    if (vertices?.length && row.origin && row.inline && row.block) {
-      const at = (e, v) => number(e.x) * number(v.x) + number(e.y) * number(v.y) + number(e.b);
-      const extent = (start, size) => {
-        let lo = Infinity, hi = -Infinity;
-        for (const v of vertices) { const s = at(start, v); lo = Math.min(lo, s); hi = Math.max(hi, s + at(size, v)); }
-        return [lo, hi];
-      };
-      b = { inline: extent(row.origin.inline, row.inline), block: extent(row.origin.block, row.block) };
-      if (![...b.inline, ...b.block].every(Number.isFinite)) b = null;
+    if (row.origin && row.inline && row.block) {
+      const inline = span(row.region, row.origin.inline, right(row)), block = span(row.region, row.origin.block, bottom(row));
+      if (inline && block) b = { inline, block };
     }
     boundsCache.set(row, b);
   }
@@ -194,10 +187,11 @@ const boundsOf = row => {
 };
 const apart = (a, b) => {
   const x = boundsOf(a), y = boundsOf(b);
-  if (!x || !y) return false;
-  const gap = (s, t) => s[1] + 1e-6 * (1 + Math.abs(s[1])) < t[0];
-  return gap(x.inline, y.inline) || gap(y.inline, x.inline) || gap(x.block, y.block) || gap(y.block, x.block);
+  return !!x && !!y && (spansApart(x.inline, y.inline) || spansApart(x.block, y.block));
 };
+// A cover whose border box leaves a gap to a probe (what a text rule needs covered, given as spans) covers none of it.
+// The probe may lie outside the text's own box (a text start below a box shorter than its line), so it has its own spans.
+const missesProbe = (cover, inline, block) => { const c = boundsOf(cover); return !!c && (spansApart(c.inline, inline) || spansApart(c.block, block)); };
 /** Where the two border boxes overlap (open intervals: touching is not overlapping). */
 function overlap(a, b) {
   if (apart(a, b)) return null;
@@ -1130,8 +1124,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     const own = layer(target);
     for (const cover of placed) {
       if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
-      // (Its text, not its box: a later in-flow block's background paints under it.)
-      if (!paintsOverText(cover, target)) continue;
+      // (Its text, not its box: a later in-flow block's background paints under it.) It must hold the text's border box.
+      if (apart(cover, target) || !paintsOverText(cover, target)) continue;
       let region = intersect(target.region, cover.region);
       region = below(below(region, scalar(0), target.inline), scalar(0), target.block);
       region = atMost(region, cover.origin.inline, target.origin.inline); region = atMost(region, cover.origin.block, target.origin.block);
@@ -1149,9 +1143,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
     // Where a cover was already reported: the next covers are looked at only in the rest (another cover may hide the text
     // start at other widths).
     const done = [];
+    const probe = [span(target.region, x, sum(x, scalar(2))), span(target.region, diff(y, scalar(1)), sum(y, scalar(1)))];
     for (const cover of placed) {
       if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
-      if (!paintsOverText(cover, target)) continue;
+      if (missesProbe(cover, ...probe) || !paintsOverText(cover, target)) continue;
       let region = intersect(target.region, cover.region);
       region = below(below(region, scalar(0), target.inline), scalar(0), target.block);
       // The cover holds [x, x + 2] × [y − 1, y + 1].
@@ -1189,9 +1184,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
       const x = sum(target.origin.inline, scalar(target.content.left)), y = sum(target.origin.block, scalar(target.content.top));
       const oneLine = target.box.contract.maxInlineSize !== undefined ? q(String(target.box.contract.maxInlineSize)) : null;
       const word = metrics.minContent !== undefined ? q(String(Math.ceil(metrics.minContent * 1e6) / 1e6)) : null;
+      const start = span(target.region, x), probe = [start && [start[0], Infinity], span(target.region, y, sum(y, scalar(lineHeight)))];
       for (const cover of placed) {
         if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
-        if (!paintsOverText(cover, target)) continue;
+        if (missesProbe(cover, ...probe) || !paintsOverText(cover, target)) continue;
         let base = intersect(target.region, cover.region);
         // The first line band [y, y + lineHeight] and the cover overlap by at least 1px.
         base = atMost(base, sum(cover.origin.block, scalar(onePx)), sum(y, scalar(lineHeight))); base = atMost(base, sum(y, scalar(onePx)), bottom(cover));
