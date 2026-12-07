@@ -22,17 +22,20 @@ const examples = {
   // The title is dynamic text the analysis renders (and assumes the size of) as '…'.
   MediaCard: {host: 'fill', widths: [300, 470, 640], props: {title: '…'}},
   SidebarLayout: {host: 'fill', widths: [320, 767, 768, 1280]},
+  // From 320px (the lint's default): narrower, the nav overflows from a width that moves with the text (Unknown). The
+  // scrollbars are overlay ones, as the lint takes them; in this range the nav does not overflow.
+  AppHeader: {host: 'fill', widths: [320, 480, 800, 1280], min: 320},
 };
 const value = ({coefficient, constant}, w) => { const n = t => t.includes('/') ? Number(t.split('/')[0]) / Number(t.split('/')[1]) : Number(t); return n(coefficient) * w + n(constant); };
 const propsOf = (choices, {each = 'item', ...props} = {}) => ({...props, ...Object.fromEntries(Object.entries(choices).map(([k, v]) => k.startsWith('#each ') ? [k.slice(6), Array.from({length: v}, () => each)] : [k, v]))});
 // A size row holds over its width range (and height range): the rows that hold at w.
 const within = (range, w) => !range || ((range.minInclusive ? w >= range.min : w > range.min) && (range.maxInclusive ? w <= range.max : w < range.max));
 
-for (const [name, {host, widths, props, bounds = {}}] of Object.entries(examples)) {
+for (const [name, {host, widths, props, bounds = {}, min = 240}] of Object.entries(examples)) {
   test(`${name}: the boxes the analysis decides, placed as its host (${host}) says, agree with the browser`, async ({page}) => {
     const source = readFileSync(new URL(`../examples/safe-subset/svelte/${name}.svelte`, import.meta.url), 'utf8');
     const textMetrics = await loadTextMetrics({fonts});
-    const report = analyzeSvelte(source, {pageCSS, viewport: {min: 240, max: 1280, height: {min: 600, max: 900}}, assumeText: true, textMetrics, fonts, eachCounts: [0, 2]});
+    const report = analyzeSvelte(source, {pageCSS, viewport: {min, max: 1280, height: {min: 600, max: 900}}, assumeText: true, textMetrics, fonts, eachCounts: [0, 2], scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});
     let compared = 0, worst = 0;
     for (const state of report.states) {
       const {html, css} = await renderSSR(source, propsOf(state.choices, props));
