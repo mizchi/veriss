@@ -10,8 +10,6 @@ const names = ['AppHeader', 'Button', 'Field', 'MediaCard', 'SidebarLayout', 'Ta
 const gaps = {
   // A grid auto column sized by its text: a browser may set the text narrower than the bound (intrinsicLow).
   AppHeader: {unknown: ['U_LAYOUT_INTRINSIC']},
-  // A wrapping dynamic title: its line count is not bounded (lines: N is not modeled yet).
-  MediaCard: {assumed: true},
 };
 
 test('the safe-subset examples lint clean; what is left Unknown is only the named gaps', () => {

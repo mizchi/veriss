@@ -409,7 +409,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         else if (report) diagnostics.push({ code: 'E_CONTRACT_SYNTAX', severity: 'error', box: box.label, path: box.path, source: box.source, message: `${box.label}: host says how the page places the component root, and ${box.label} is not a root (its parent is ${parent.label})` });
       }
       // lines above 1 (a text that may take that many lines) is not modeled yet: its box is Unknown, not checked as one line.
-      if (contract.lines > 1) unknown('U_LAYOUT_TEXT_LINES', `${box.label}: lines: ${contract.lines} (at most that many lines) is not modeled yet`, undefined, box);
+      if (contract.lines > 1 && box.contract?.textMetrics?.linesBound?.lines !== contract.lines) unknown('U_LAYOUT_TEXT_LINES', `${box.label}: lines: ${contract.lines} is modeled for dynamic text with a max-length that wraps anywhere (overflow-wrap: anywhere, greedy lines: no text-wrap: balance or pretty, no hyphens: auto), measured with its font file`, undefined, box);
       if (report) for (const p of problems) diagnostics.push({ code: p.code, severity: 'error', box: box.label, path: box.path, source: box.source, message: `${box.label}: ${p.message}` });
     }
     if (report) for (const rule of read.filter(rule => !used.has(rule))) layoutWarnings.push({ code: 'W_CONTRACT_UNMATCHED', severity: 'warning', box: `@veriss ${rule.source}`, selector: rule.source, message: `@veriss ${rule.source} selects no element, so its constraints check nothing`, css: [{ property: '@veriss', file: rule.file, line: rule.line, selector: rule.source }] });
@@ -896,7 +896,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // classes, so that the caller counts it as a text it did not measure (rather than not as a text at all).
       if (options.reportTextFonts && !state && box.text && !box.pseudo && (box.inline ?? []).length && !box.anonymous) textFonts.set(box.path, { varied: true, inline: true, classes: box.classes });
       if (options.reportTextFonts && !state && box.text && !box.pseudo && !(box.inline ?? []).length && !box.anonymous) {
-        const facts = { classes: box.classes, text: box.textContent ?? '', ...(box.authored?.lines === 1 ? { oneLine: true } : {}), ...(box.authored?.maxLength !== undefined ? { maxLength: String(box.authored.maxLength) } : {}), ...(box.authored?.characters !== undefined ? { characters: box.authored.characters } : {}), family: style['font-family'], size: style['font-size'], lineHeight: style['line-height'], weight: style['font-weight'], style: style['font-style'], whiteSpace: style['white-space'], overflowWrap: style['overflow-wrap'], wordBreak: style['word-break'] ?? 'normal', letterSpacing: style['letter-spacing'], lang: style.$lang, textOverflow: style['text-overflow'], overflowX: style['overflow-x'], label: box.label };
+        const facts = { classes: box.classes, text: box.textContent ?? '', ...(box.authored?.lines === 1 ? { oneLine: true } : {}), ...(box.authored?.maxLength !== undefined ? { maxLength: String(box.authored.maxLength) } : {}), ...(box.authored?.characters !== undefined ? { characters: box.authored.characters } : {}), ...(box.authored?.lines > 1 ? { lines: box.authored.lines } : {}), textWrapStyle: style['text-wrap-style'] ?? 'auto', hyphens: style.hyphens ?? 'manual', family: style['font-family'], size: style['font-size'], lineHeight: style['line-height'], weight: style['font-weight'], style: style['font-style'], whiteSpace: style['white-space'], overflowWrap: style['overflow-wrap'], wordBreak: style['word-break'] ?? 'normal', letterSpacing: style['letter-spacing'], lang: style.$lang, textOverflow: style['text-overflow'], overflowX: style['overflow-x'], label: box.label };
         const seen = textFonts.get(box.path);
         // Where it differs across the domain: varied, with its classes (the caller counts it as a text not measured).
         textFonts.set(box.path, seen && (seen.varied || JSON.stringify(seen) !== JSON.stringify(facts)) ? { varied: true, classes: box.classes } : facts);
@@ -1281,13 +1281,18 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       let states = [{ region, value: null }];
       for (const entry of value) states = states.flatMap(state => {
         const p = partition(state.region, diff(content, scalar(entry.atLeastInlineSize)), '>=');
-        return [...p.yes.map(region => ({ region, value: entry.blockSize === null ? 'undetermined' : scalar(entry.blockSize) })), ...p.no.map(region => ({ ...state, region }))];
+        return [...p.yes.map(region => ({ region, value: entry.blockSize === null ? (entry.exceeds ? { exceeds: entry.exceeds } : 'undetermined') : scalar(entry.blockSize) })), ...p.no.map(region => ({ ...state, region }))];
       });
       for (const state of states) {
+        const bound = box.contract.textMetrics?.linesBound;
         if (!state.value) unknown('U_LAYOUT_INTRINSIC', 'Intrinsic block profile does not cover the available inline size', undefined, box);
+        // lines: N (adapter-core/src/lines-bound.mjs): a string of the domain takes more lines here (decided), or the
+        // bound is not tight here (Unknown).
+        else if (state.value.exceeds) { const r = ranges(state.region); if (!diagnostics.some(d => d.code === 'E_LAYOUT_TEXT_LINES' && d.path === box.path && JSON.stringify(d.range) === JSON.stringify(r.range))) diagnostics.push({ code: 'E_LAYOUT_TEXT_LINES', severity: 'error', box: box.label, path: box.path, source: box.source, ...r, lines: bound.lines, witness: state.value.exceeds.text, message: `${box.label} takes ${state.value.exceeds.lines} lines at viewport ${r.range.min}px to ${r.range.max}px with ${JSON.stringify(state.value.exceeds.text)}, more than the ${bound.lines} its lines: ${bound.lines} allows (any string of its max-length may be shown)` }); }
+        else if (state.value === 'undetermined' && bound) { const r = ranges(state.region).range; unknown('U_LAYOUT_TEXT_LINES', `${box.label}: whether every string of its max-length fits ${bound.lines} lines is not decided at viewport ${r.min}px to ${r.max}px (the bound is not tight there; every one fits from a content width of ${bound.provenFrom}px)`, undefined, box); }
         else if (state.value === 'undetermined') { const r = ranges(state.region).range; unknown('U_LAYOUT_INTRINSIC', `The line count is not known at this width: it depends on how Chromium sets the line ends (a line may fit or not within the rounding of its measured width; text-spacing-trim may set a closing bracket half-width; kerning across a break or an element edge may or may not count; content languages may disagree)${r ? ` for viewport width ${r.minExact}..${r.maxExact}` : ''}`, undefined, box); }
       }
-      return states.filter(state => state.value && state.value !== 'undetermined');
+      return states.filter(state => state.value && state.value !== 'undetermined' && !state.value.exceeds);
     }
     if (box.text) throw new Error('Automatic text height needs an intrinsicBlockSize contract');
     return [{ region, value: scalar(0) }];
@@ -2975,6 +2980,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           // Wrapped text reports the lines it needs at this width and how many the box holds.
           const needed = contract.textMetrics?.kind === 'lines' ? Math.round(number(evaluate(required.value, { x: zero, y: zero })) / contract.font.lineHeight) : 0;
           const annotate = needed ? offered => ({ text: { lines: needed, fitsLines: fittingLines(contract.font.lineHeight, offered, needed) } }) : undefined;
+          if (contract.intrinsicBlockUpperBound) { if (clip(required.region, diff(required.value, contentBlock), true)) unknown('U_LAYOUT_TEXT_LINES', `${box.label}'s text may take up to ${contract.textMetrics?.linesBound?.lines} lines, which its height does not hold everywhere; whether the shown text does is not decided (give it the height of those lines)`, undefined, box); continue; }
           if (emit && !visuallyHiddenStyle(style)) (box.tableCell ? cellGrows : obligation)(contentBlock, required.value, box, required.region, 'E_LAYOUT_CONTENT', 'block', true, undefined, annotate);
         }
         else if (contract.minBlockSize === undefined) unknown('U_LAYOUT_INTRINSIC', 'Text needs a block-height contract or an explicit overflowBlock policy', undefined, box);
@@ -4718,6 +4724,13 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   if (c.value !== h.value && emit) obligation(c.value, h.value, box, c.region, 'E_LAYOUT_CONTENT', 'block', (box.contract?.overflowBlock ?? 'fit') === 'fit');
                   return c;
                 }) : [h]);
+                // An upper bound of the text's height (lines: N) decides the box only where a min-height holds it: the height is
+                // then the min-height's whatever the lines are; elsewhere it lies somewhere between one line and the bound.
+                if (box.contract?.intrinsicBlockUpperBound && !knownBlock) {
+                  const short = `${box.label}'s text may take from one line to ${box.contract.textMetrics?.linesBound?.lines} lines (lines: N), so its height is not decided: give it a min-height that holds them (or a height)`;
+                  if (!minBlock || style.$lineClamp) { if (heights.some(h => h.value)) unknown('U_LAYOUT_TEXT_LINES', short, undefined, box); heights = heights.map(h => ({ ...h, value: null })); }
+                  else heights = heights.flatMap(h => h.value ? minBlock(h.region).flatMap(m => { if (clip(m.region, diff(h.value, m.value), true)) unknown('U_LAYOUT_TEXT_LINES', short, undefined, box); return [{ region: m.region, value: m.value }]; }) : [h]);
+                }
                 if (minBlock && !knownBlock) heights = heights.flatMap(h => h.value ? minBlock(h.region).flatMap(m => maximum(m.region, h.value, m.value)) : [h]);
                 // A button's text (and its inline boxes) is centred in a content height that may exceed the text's: half
                 // the free space below the text's own height (its intrinsic block size), or 0 where it overflows. The

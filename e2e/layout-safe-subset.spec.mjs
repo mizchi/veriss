@@ -20,7 +20,7 @@ const examples = {
   TagList: {host: 'fit', widths: [320, 800], props: {each: '@'.repeat(16)}, bounds: {'.tag': 8, '.text': 8, '.tags': 16}},
   Field: {host: 'fill', widths: [240, 360, 480]},
   // The title is dynamic text the analysis renders (and assumes the size of) as '…'.
-  MediaCard: {host: 'fill', widths: [280, 457, 640], props: {title: '…'}},
+  MediaCard: {host: 'fill', widths: [300, 470, 640], props: {title: '…'}},
   SidebarLayout: {host: 'fill', widths: [320, 767, 768, 1280]},
 };
 const value = ({coefficient, constant}, w) => { const n = t => t.includes('/') ? Number(t.split('/')[0]) / Number(t.split('/')[1]) : Number(t); return n(coefficient) * w + n(constant); };

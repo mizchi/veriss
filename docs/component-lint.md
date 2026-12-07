@@ -147,7 +147,7 @@ CSS の `@veriss` ルールにセレクターと同じ宣言を書く。
 |---|---|---|
 | `max-length` | 1〜1024 の整数 | 動的なテキストの最大文字数(下の `data-text-max-length`) |
 | `chars` | 引用符で囲んだ文字列 | その文字集合(`data-text-chars`。既定は印字可能な ASCII) |
-| `lines` | 正の整数 | `1` は 1 行に収まるはず(`data-text-one-line`)。2 以上はまだ扱えないので、その箱は Unknown(`U_LAYOUT_TEXT_LINES`) |
+| `lines` | 正の整数 | `1` は 1 行に収まるはず(`data-text-one-line`)。2 以上は下の「行数(`lines: N`)」 |
 | `host` | `fill`、`fit`、`fill <min>px <max>px` | コンポーネントの根に書く。ページがその根をどう置くか(下の「置かれ方」) |
 
 - 制約はどの幅でもどの状態でも成り立つものなので、`@veriss` を `@media` などの条件付きのルールや `@layer`、`@scope` の中に書くこと、
@@ -158,6 +158,33 @@ CSS の `@veriss` ルールにセレクターと同じ宣言を書く。
 - どの状態でもどの要素も選ばない `@veriss` は `W_CONTRACT_UNMATCHED`。
 - ブラウザーは知らない at-rule をブロックごと無視するが、Svelte は `@veriss` を scope せずにそのまま出力の CSS に出す。ビルドでは
   `veriss-svelte` の `verissPreprocess()` を preprocess に加えると取り除ける。CSS の文字列からは `stripVerissRules`(`veriss`)。
+
+### 行数(`lines: N`)
+
+`max-length` の付いた動的なテキストが折り返すとき、`lines: N` は、その長さ以下のどの文字列も N 行以内に収まることを約束する。
+フォントファイル(`--font`)で測り、`overflow-wrap: anywhere` で行を前から詰めるテキスト(`text-wrap: balance` / `pretty`、
+`hyphens: auto`、`word-break` がないもの)だけを扱う。それ以外は Unknown(`U_LAYOUT_TEXT_LINES`)。幅ごとに次のどれかになる。
+
+- **成り立つ**: 行を前から詰めるので、各行は、次に続くものが入らなかったところで終わる。c 文字の文字列ならどれでも入る幅では、
+  続く 2 行は切れ目と合わせて c + 1 文字以上を持ち、k 行には ⌊k/2⌋(c + 1) + (k mod 2) 文字以上が要る。k = N + 1 のときにこれが
+  `max-length` を超える幅では、どの文字列も N + 1 行にならない。
+- **違反**(`E_LAYOUT_TEXT_LINES`): その長さの文字列で、実際に N 行を超えるものがある(フォントファイルで行を数える)。試す文字列は、
+  いちばん幅のある文字を並べたものと、その文字で作った 1 文字の語と c − 1 文字の語を空白で交互に並べたもの(行を前から詰めると
+  いちばん無駄の出る形)。メッセージにその文字列を出す。
+- **Unknown**: 上の上界が締まっていない幅。
+
+テキストの高さは 1 行から N 行のどれかなので、決まるのは `min-height`(か `height`)が N 行分あるときだけ。後ろの箱が行数で
+動かない書き方でもある。足りなければ Unknown。
+
+```svelte
+<h3 class="title" data-veriss="max-length: 32; lines: 3">{title}</h3>
+<style>.title { min-height: 75.6px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }</style>
+```
+
+Roboto の 18px で 32 文字なら、内容の幅 242.4px 未満は違反、265.2px 以上で 3 行以内が成り立つ。Chromium で、違反の区間で例の文字列が
+N 行を超えることと、成り立つ幅で 1800 の文字列(乱数の文字、乱数の語、その幅の c に合わせた敵対的な形)が N 行を超えないことを
+確かめた(`e2e/layout-text-lines-bound.spec.mjs`。対照として、同じ作り方の文字列が違反の区間では N 行を超える)。Firefox と WebKit は
+まだ測っていない。`ua` で Firefox を選ぶと、行数は全幅で Unknown。
 
 ### 置かれ方(`host`)
 

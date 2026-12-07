@@ -64,7 +64,9 @@ export interface LayoutBoxContract {
   placeholderInlineSize?: number;
   minBlockSize?: number;
   /** Trusted exact auto content height, or an ascending inline-width profile. */
-  intrinsicBlockSize?: number | readonly { atLeastInlineSize: number; blockSize: number }[];
+  intrinsicBlockSize?: number | readonly { atLeastInlineSize: number; blockSize: number | null; exceeds?: { lines: number; text: string } }[];
+  /** The profile bounds the text's height from above (lines: N): decided only where a min-height or height holds it. */
+  intrinsicBlockUpperBound?: true;
   /** `'one-line'`: CSS may wrap, but the text is expected on one line; narrower widths are E_LAYOUT_CONTENT. */
   wrap?: 'normal' | 'anywhere' | 'nowrap' | 'one-line';
   overflow?: 'fit' | 'scroll' | 'clip' | 'visible';
@@ -74,7 +76,7 @@ export interface LayoutBoxContract {
   font?: { family: string; size: number; lineHeight: number; weight?: number; style?: 'normal'; ascent?: number; descent?: number };
   /** Provenance of font-derived bounds. A domain bound table indexed by character count. */
   textMetrics?: { kind: 'content'; text: string; width: number; font?: object; allowance?: string }
-    | { kind: 'domain'; characters: string; maxLength: number; perCharacter: number; pairAdjustment: number; widest: string; bounds: number[]; font?: object; allowance?: string }
+    | { kind: 'domain'; characters: string; maxLength: number; perCharacter: number; pairAdjustment: number; widest: string; bounds: number[]; font?: object; allowance?: string; linesBound?: { lines: number; provenFrom: number } }
     | { kind: 'lines'; text: string; width: number; minContent: number; overflowWrap: 'normal' | 'anywhere' | 'break-word'; profile: { atLeastInlineSize: number; lines: number | null }[]; lang?: string; font?: object; allowance?: string; kerning?: boolean };
   /** A table cell's anonymous text blocks, in DOM order: one contract per text run. */
   textRuns?: readonly Omit<LayoutBoxContract, 'textRuns'>[];
