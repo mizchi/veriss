@@ -15,9 +15,16 @@
 // the rules from a stylesheet for a production build.
 import postcss from 'postcss';
 
-/** @typedef {{ maxLength?: number, characters?: string, lines?: number }} AuthoredContract */
+/** @typedef {{ mode: 'fill' | 'fit', min?: number, max?: number }} AuthoredHost */
+/** @typedef {{ maxLength?: number, characters?: string, lines?: number, host?: AuthoredHost }} AuthoredContract */
 
 const integer = (min, max) => text => /^\d+$/.test(text) && Number(text) >= min && Number(text) <= max ? Number(text) : undefined;
+// host: fill | fit | fill <min>px <max>px (min ≤ max).
+const host = text => {
+  const m = /^(fill|fit)(?:\s+(\d+(?:\.\d+)?)px\s+(\d+(?:\.\d+)?)px)?$/i.exec(text.trim());
+  if (!m || (m[2] !== undefined && (m[1].toLowerCase() === 'fit' || Number(m[2]) > Number(m[3])))) return undefined;
+  return { mode: m[1].toLowerCase(), ...(m[2] !== undefined ? { min: Number(m[2]), max: Number(m[3]) } : {}) };
+};
 const string = text => { const m = /^(["'])((?:\\.|(?!\1).)*)\1$/s.exec(text); return m ? m[2].replace(/\\(.)/gs, '$1') : undefined; };
 
 /** Each name an author may write: the AuthoredContract key it sets, its parser, and what it takes (for messages). */
@@ -25,6 +32,8 @@ export const authoredNames = {
   'max-length': { key: 'maxLength', parse: integer(1, 1024), takes: 'an integer from 1 to 1024' },
   chars: { key: 'characters', parse: string, takes: 'a quoted string' },
   lines: { key: 'lines', parse: integer(1, 1024), takes: 'a positive integer' },
+  // How the page places the component root (adapter-core analyses it so): on a root element only.
+  host: { key: 'host', parse: host, takes: 'fill, fit, or fill <min>px <max>px' },
 };
 
 const legacy = [
@@ -41,7 +50,7 @@ export function readDeclarations(declarations) {
     if (!name) { problems.push(`${prop} is not a veriss constraint (known: ${Object.keys(authoredNames).join(', ')})`); continue; }
     const parsed = name.parse(String(value).trim());
     if (parsed === undefined) { problems.push(`${prop}: ${value} is not ${name.takes}`); continue; }
-    if (Object.hasOwn(values, name.key) && values[name.key] !== parsed) problems.push(`${prop} is given twice with different values`);
+    if (Object.hasOwn(values, name.key) && !same(values[name.key], parsed)) problems.push(`${prop} is given twice with different values`);
     values[name.key] = parsed;
   }
   return { values, problems };
@@ -77,12 +86,13 @@ export function authoredContract(attributes, rules = []) {
   for (const rule of rules) sources.push({ where: `@veriss ${rule.source}${rule.line ? ` (${rule.file ?? ''}:${rule.line})` : ''}`, values: rule.values });
   const contract = {}, from = {};
   for (const { where, values } of sources) for (const [key, value] of Object.entries(values)) {
-    if (Object.hasOwn(contract, key) && contract[key] !== value) { problems.push({ code: 'E_CONTRACT_CONFLICT', message: `${nameOf(key)} is ${JSON.stringify(contract[key])} in ${from[key]} but ${JSON.stringify(value)} in ${where}` }); continue; }
+    if (Object.hasOwn(contract, key) && !same(contract[key], value)) { problems.push({ code: 'E_CONTRACT_CONFLICT', message: `${nameOf(key)} is ${JSON.stringify(contract[key])} in ${from[key]} but ${JSON.stringify(value)} in ${where}` }); continue; }
     contract[key] = value; from[key] ??= where;
   }
   return { contract, problems };
 }
 
+export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const nameOf = key => Object.entries(authoredNames).find(([, n]) => n.key === key)?.[0] ?? key;
 
 /** The stylesheet without its @veriss rules (what a production build ships). */

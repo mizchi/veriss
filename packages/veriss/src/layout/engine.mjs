@@ -294,6 +294,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const intrinsicRead = box => { if (box?.contract?.intrinsicLow) { intrinsicDepends = true; intrinsicReads++; if (box.contractSelector) intrinsicTaken.add(box.contractSelector.replace(/ text \d+$/, '')); } };
   // A re-layout of this tree (a state, a frame, a scroll offset, a slide) that took one makes this layout depend on it too.
   const relayoutTree = (...args) => { const report = analyzeBoxTree(...args); if (report.$intrinsicDepends) { intrinsicDepends = true; intrinsicReads++; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); for (const p of report.$intrinsicWrapped ?? []) intrinsicWrapped.add(p); } return report; };
+  // The component roots' host constraints (authored), reported for the adapter that places the component.
+  let authoredHosts;
   const layoutWarnings = [], generatedTexts = [], textFonts = new Map(), transitionSizes = [], trustedImageAttributes = new Set();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
   const deferredAligns = new Map();
@@ -391,6 +393,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // a warning (an adapter keeps it only where no state has an element it selects).
   {
     const read = authoredRules.filter(rule => !rule.problem), report = !relayout;
+    authoredHosts = [];
     if (report) for (const rule of authoredRules.filter(rule => rule.problem)) diagnostics.push({ code: 'E_CONTRACT_SYNTAX', severity: 'error', box: '@veriss', message: rule.problem, css: [{ property: '@veriss', file: rule.file, line: rule.line }] });
     const used = new Set();
     for (const box of elements) {
@@ -399,6 +402,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       selecting.forEach(rule => used.add(rule));
       const { contract, problems } = authoredContract(box.attributes, selecting);
       if (Object.keys(contract).length) box.authored = contract;
+      // host: how the page places the component root; on any other element it says nothing, so it is an error.
+      if (contract.host) {
+        const parent = box[PARENT];
+        if (!parent || parent.tag === 'body') authoredHosts.push({ path: box.path, box: box.label, host: contract.host });
+        else if (report) diagnostics.push({ code: 'E_CONTRACT_SYNTAX', severity: 'error', box: box.label, path: box.path, source: box.source, message: `${box.label}: host says how the page places the component root, and ${box.label} is not a root (its parent is ${parent.label})` });
+      }
       // lines above 1 (a text that may take that many lines) is not modeled yet: its box is Unknown, not checked as one line.
       if (contract.lines > 1) unknown('U_LAYOUT_TEXT_LINES', `${box.label}: lines: ${contract.lines} (at most that many lines) is not modeled yet`, undefined, box);
       if (report) for (const p of problems) diagnostics.push({ code: p.code, severity: 'error', box: box.label, path: box.path, source: box.source, message: `${box.label}: ${p.message}` });
@@ -6149,7 +6158,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     }
   }
   const status = reportStatus(diagnostics);
-  const report = { version: 1, ok: status === 'verified', status, component,
+  const report = { version: 1, ok: status === 'verified', status, component, ...(authoredHosts ? { hosts: authoredHosts } : {}),
     scope: { axis: block ? 'both' : 'inline', viewport: { ...projection(initial, 'x'), ...(block ? { height: options.viewport.height ? projection(initial, 'y') : null } : {}) }, hostInset: options.hostInset ?? 0, ...(block ? { hostBlockInset: options.hostBlockInset ?? 0 } : {}), closedCSS: true, browserRounding: false, blockSizing: block },
     assumptions: ['The supplied CSS is the complete author cascade and the selected root has no external query-container ancestors; host provides the declared containing sizes without unmodeled scrollbar gutters.',
       'Each minInlineSize/minBlockSize is a trusted sufficient content-size bound; intrinsicBlockSize is a trusted exact auto-height profile for the permitted content/fonts.',

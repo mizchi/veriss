@@ -256,8 +256,38 @@ export function analyzeStates(component, allOptions = {}) {
     coverage: { ...base.coverage, assumptions: [...base.coverage.assumptions, `form controls checked with the UA profiles of ${uas.join(', ')}`] } };
 }
 
+// host (an authored constraint on the component root, veriss/src/authored.mjs): how the page places the component.
+// fill puts it in a block body (it fills the allocated width), fit in a flex row (content-sized); fill <min> <max>
+// makes that range the allocated width in place of the viewport's. The roots' hosts come from a first analysis; a
+// component that declares one is analysed again so placed. A range is a slot, not the viewport: where the CSS depends
+// on the viewport (@media, viewport units, position: fixed) the two differ, which is not modeled (Unknown).
+const viewportDependent = css => /@media\b|(?:^|[^\w-])\d*\.?\d+[sld]?v(?:w|h|i|b|min|max)\b|position\s*:\s*fixed/i.test(css);
+const placementCSS = { fill: 'body{display:block}', fit: 'body{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start}' };
+function placed(component, first, options) {
+  const reported = first.states.filter(s => Array.isArray(s.report?.hosts));
+  const values = new Map();
+  for (const s of reported) for (const h of s.report.hosts.length ? s.report.hosts : [{ host: null }]) {
+    const key = JSON.stringify(h.host);
+    if (!values.has(key)) values.set(key, { host: h.host, states: [] });
+    if (!values.get(key).states.includes(s.choices)) values.get(key).states.push(s.choices);
+  }
+  if (values.size > 1) return { conflict: { code: 'E_CONTRACT_CONFLICT', severity: 'error', box: 'host', rule: 'authored-contract', states: [...values.values()].flatMap(v => v.states),
+    message: `the component roots give different hosts across states (${[...values.values()].map(v => v.host ? `${v.host.mode}${v.host.min !== undefined ? ` ${v.host.min}px ${v.host.max}px` : ''}` : 'none').join(', ')}): the page places a component one way, so write the same host on every root` } };
+  const host = [...values.values()][0]?.host;
+  if (!host) return {};
+  if (host.min !== undefined && viewportDependent(`${options.pageCSS ?? ''}\n${component.css}`)) return { unknown: { code: 'U_LAYOUT_HOST', message: `host: fill ${host.min}px ${host.max}px allocates a width apart from the viewport's, and the CSS depends on the viewport (@media, viewport units or position: fixed), which is not modeled with a slot` } };
+  const viewport = host.min !== undefined ? { ...options.viewport, min: host.min, max: host.max } : options.viewport;
+  return { options: { ...options, viewport, pageCSS: `${options.pageCSS ?? ''}\n${placementCSS[host.mode]}` }, host };
+}
+
 function analyzeOneProfile(component, allOptions = {}) {
-  const result = analyzeStatesOnce(component, allOptions);
+  const first = analyzeStatesOnce(component, allOptions);
+  const placement = placed(component, first, allOptions);
+  if (placement.conflict) return { ...first, status: 'violated', findings: [...first.findings, placement.conflict] };
+  if (placement.unknown) return { ...first, status: 'unknown', unknowns: [...first.unknowns, placement.unknown], findings: first.findings.filter(f => /^[EW]_CONTRACT_/.test(f.code)) };
+  if (placement.options) allOptions = placement.options;
+  const result = placement.options ? analyzeStatesOnce(component, allOptions) : first;
+  if (placement.host) result.coverage.assumptions = [...result.coverage.assumptions, `the component is placed as its host says: ${placement.host.mode === 'fit' ? 'content-sized in a flex row' : 'filling a block'}${placement.host.min !== undefined ? ` ${placement.host.min}px to ${placement.host.max}px wide (in place of the viewport)` : ''}`];
   // textResize (with defaultFontSize and measured fonts): the component analysed again with the default font size
   // doubled (rem, em, % and keyword font sizes follow it); what breaks only then is E_A11Y_TEXT_RESIZE.
   if (allOptions.textResize && allOptions.defaultFontSize && allOptions.textMetrics) {
