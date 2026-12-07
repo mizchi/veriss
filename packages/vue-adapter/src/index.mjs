@@ -8,7 +8,7 @@
 // :slotted(x) become x, and a selector holding :global(x) becomes x, as Vue compiles it): analysed alone, a component's scoped selectors match its own elements.
 import { parse } from 'vue/compiler-sfc';
 import { parseExpression, parse as parseScript } from '@babel/parser';
-import { product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree } from 'veriss-adapter-core';
+import { product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree, authoredItems, listItems, itemsMisplaced } from 'veriss-adapter-core';
 
 const ELEMENT = 1, TEXT = 2, COMMENT = 3, INTERPOLATION = 5, ATTRIBUTE = 6, DIRECTIVE = 7;
 const COMPONENT = 1, SLOT = 2, TEMPLATE = 3;
@@ -47,7 +47,7 @@ export const unscopeVueCSS = css => css.replace(/(^|[{};])([^{};]*:global\([^{};
 
 export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false } = {}) {
   const { descriptor, errors } = parse(source);
-  const unknowns = [], assumptions = new Set();
+  const unknowns = [], assumptions = new Set(), templateErrors = [], forItems = new Map();
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
   // The SFC parser's errors (a missing end tag) mean it does not build: compile errors (E_ADAPTER_COMPILE in lint). The
   // parser recovers, and the template it recovered is still analysed.
@@ -136,6 +136,13 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   }
 
   function element(node) {
+    // items: <min>..<max> in its data-veriss attribute bounds the v-for element that is its whole content.
+    const items = authoredItems(node.props.find(p => p.type === ATTRIBUTE && p.name === 'data-veriss')?.value?.content);
+    if (items) {
+      const content = (node.children ?? []).filter(c => !(c.type === TEXT && !c.content.trim()) && c.type !== COMMENT);
+      if (content.length === 1 && content[0].type === ELEMENT && content[0].props.some(p => p.type === DIRECTIVE && p.name === 'for')) forItems.set(content[0], items);
+      else templateErrors.push(itemsMisplaced(node.tag, items, 'v-for', node.loc.start.line));
+    }
     // A class written on a child component's tag falls through to the child's root element, and that root carries this
     // component's scope attribute too: a scoped rule here for that class styles it (the boundary keeps the classes).
     if (node.tagType === COMPONENT) { unknown('U_VUE_COMPONENT', `child component <${node.tag}>: its markup is analysed with that component, not here`); let rootClasses = node.props.filter(p => p.type === ATTRIBUTE && p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
@@ -192,9 +199,10 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     const dir = node.props.find(p => p.type === DIRECTIVE && p.name === 'for');
     if (!dir) return render();
     const key = `#for ${dir.exp?.content ?? ''}`;
-    assumptions.add(`v-for is checked at ${eachCounts.join(', ')} items, all items taking the same branch choices`);
+    const items = forItems.get(node), { counts, assumption } = listItems(items, eachCounts, items ? `v-for="${dir.exp?.content ?? ''}"` : 'v-for');
+    assumptions.add(assumption);
     const body = render();
-    return eachCounts.flatMap(n => body.map(v => ({ html: v.html.repeat(n), choices: merge(v.choices, choose(key, n)) }))).filter(v => v.choices);
+    return counts.flatMap(n => body.map(v => ({ html: v.html.repeat(n), choices: merge(v.choices, choose(key, n)) }))).filter(v => v.choices);
   }
 
   function children(nodes) {
@@ -240,7 +248,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   let line = 1;
   const ranges = sheets.map(s => { const lines = unscopeVueCSS(s.content).split('\n').length, range = { mode: s.scoped ? 'scoped' : 'global', from: line, to: line + lines - 1 }; line += lines; return range; });
   const scope = { mode: sheets.every(s => s.scoped) ? 'scoped' : 'global', owned: [], escapes: sheets.flatMap(s => scopeEscapes(s.content, ['deep', 'slotted', 'global'])), ...(new Set(ranges.map(r => r.mode)).size > 1 ? { sheets: ranges } : {}) };
-  return { states, css, unknowns, assumptions: [...assumptions], scope, compileErrors };
+  return { states, css, unknowns, assumptions: [...assumptions], scope, compileErrors, templateErrors };
 }
 
 /** Analyse every template state of a Vue SFC (options: veriss options, pageCSS, page, maxStates, eachCounts). */

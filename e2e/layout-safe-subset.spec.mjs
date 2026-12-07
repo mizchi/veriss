@@ -31,6 +31,8 @@ const propsOf = (choices, {each = 'item', ...props} = {}) => ({...props, ...Obje
 // A size row holds over its width range (and height range): the rows that hold at w.
 const within = (range, w) => !range || ((range.minInclusive ? w >= range.min : w > range.min) && (range.maxInclusive ? w <= range.max : w < range.max));
 
+// TagList renders every count its items allow (0 to 8): nine states analysed and compared, past the default 30s in CI.
+test.setTimeout(180_000);
 for (const [name, {host, widths, props, bounds = {}, min = 240}] of Object.entries(examples)) {
   test(`${name}: the boxes the analysis decides, placed as its host (${host}) says, agree with the browser`, async ({page}) => {
     const source = readFileSync(new URL(`../examples/safe-subset/svelte/${name}.svelte`, import.meta.url), 'utf8');

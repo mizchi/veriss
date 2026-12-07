@@ -149,6 +149,7 @@ CSS の `@veriss` ルールにセレクターと同じ宣言を書く。
 | `chars` | 引用符で囲んだ文字列 | その文字集合(`data-text-chars`。既定は印字可能な ASCII) |
 | `lines` | 正の整数 | `1` は 1 行に収まるはず(`data-text-one-line`)。2 以上は下の「行数(`lines: N`)」 |
 | `host` | `fill`、`fit`、`fill <min>px <max>px` | コンポーネントの根に書く。ページがその根をどう置くか(下の「置かれ方」) |
+| `items` | 件数 `N` か範囲 `<min>..<max>`(0〜1024) | 一覧を包む要素の `data-veriss` にだけ書く。中身が 1 つの `{#each}`(Vue は `v-for` の要素、React は `.map()`)のとき、その範囲のすべての件数を展開して調べる(書かなければ `eachCounts` の件数だけを調べ、残りは前提)。template の制約で CSS からは見えないので、`@veriss` に書くと `E_CONTRACT_SYNTAX`。中身が 1 つの一覧でない要素に書いても `E_CONTRACT_SYNTAX` |
 
 - 制約はどの幅でもどの状態でも成り立つものなので、`@veriss` を `@media` などの条件付きのルールや `@layer`、`@scope` の中に書くこと、
   セレクターに状態(`:hover`)や擬似要素を書くことは、`E_CONTRACT_SYNTAX`(error)になる。知らない名前、受け付けない値も同じ。

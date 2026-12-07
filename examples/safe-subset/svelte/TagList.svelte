@@ -2,10 +2,10 @@
   let { tags = [] }: { tags?: string[] } = $props();
 </script>
 
-<ul class="tags" role="list" data-veriss="host: fit">
+<ul class="tags" role="list" data-veriss="host: fit; items: 0..8">
   {#each tags as tag}
     <li class="tag">
-      <span class="text" data-text-max-length="16" data-text-one-line>{tag}</span>
+      <span class="text" data-veriss="max-length: 16; lines: 1">{tag}</span>
       <button class="remove" type="button" aria-label="Remove">
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor"/></svg>
       </button>

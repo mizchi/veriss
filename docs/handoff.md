@@ -1,4 +1,4 @@
-# 引き継ぎ(2026-11-25)
+# 引き継ぎ(2026-11-25、2026-12-07 に追記)
 
 isle から切り出した CSS 検証器(veriss)を、別のマシンで続けて開発するための文書。今どこにいて、何をどう続けるか。
 
@@ -54,6 +54,16 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
   - 実例は `tools/rule-catalog/examples.mjs`。`run.mjs all` で判定、`shoot.mjs` で画像、`build-page.mjs <出力先>` で Web 版
   - main に push すると `.github/workflows/pages.yml` が Pages に出す(画像は CI では作らない。例を変えたら手元で作り直して commit)
   - 新しい検査を足したら、一覧の役割の表にも行を足す
+- **作者が書く制約と安全なサブセットの例(2026-12、PR #174〜#178)**: [component-lint.md](component-lint.md) の「作者が書く制約」
+  - 1 つの文法を 2 か所に書く: 属性 `data-veriss="max-length: 40; lines: 2"` と CSS の `@veriss .sel { ... }`(svelte は `verissPreprocess()` で剥がす)。
+    `src/authored.mjs` が `box.authored` に正規化する。旧属性(`data-text-*`)も読む。誤りは `E_CONTRACT_SYNTAX` / `E_CONTRACT_CONFLICT`
+  - `host: fill | fit | fill <min>px <max>px`: コンポーネントの根の置かれ方。adapter-core が置き方の CSS を足して解析し直す
+  - `items: <min>..<max>`: 一覧を包む要素の属性にだけ書く。svelte / vue / react の adapter が範囲のすべての件数を展開する
+  - `lines: N`: `max-length` の動的なテキストの行数。証明・違反(`E_LAYOUT_TEXT_LINES`)・Unknown の 3 区間(`adapter-core/src/lines-bound.mjs`)。
+    高さは `min-height` で N 行分を確保したときだけ決まる。**Firefox・WebKit は未実測**(ユーザーの指示で Chromium だけ。`ua` が Firefox なら Unknown)
+  - [examples/safe-subset/svelte](../examples/safe-subset/svelte) の 6 つのコンポーネントは lint で Unknown なし(`tests/safe-subset-examples.test.mjs`、
+    3 ブラウザーの照合は `e2e/layout-safe-subset.spec.mjs`)。書き方は [safe-subset.md](safe-subset.md) の 9 章
+  - テキストのない inline-flex(アイコンボタン)の単独の行: baseline を svg / img の下端から合成(チェックリスト I22 の追記)
 - **実験**: [experiments/style-language/](../experiments/style-language/README.md)(ADR-0014・0015 の構文案 A〜E と、今の veriss での扱い)
 
 ## 始め方
@@ -161,6 +171,8 @@ https://mizchi.github.io/veriss/fuzz/ (`tools/fuzz-dashboard/build.mjs` が `fuz
   - `width: fit-content; margin: 0 auto` の中央寄せ(#39)は判定できるようにした(I19)。残りの各 issue に 3 ブラウザーの実測値と止まる文言を書いてある
   - 自分で書く側の規約は [安全なサブセット](safe-subset.md)。Unknown の原因を潰すたびに、サブセットの「書いてよい形」へ移す
 
+- **作者が書く制約の続き**: `lines: N` の Firefox・WebKit の実測。テキストの幅で決まる箱(`U_LAYOUT_INTRINSIC`)を変数で解く
+  3 次元の領域(TODO.md の保留)。`host: fill` で body に置いた根の strut は、ページのフォントが分からないので Unknown(ページ側の CSS で決まる)
 - **eval の基準**: `evals/results/component-lint/` は Chromium 156(Playwright 1.64.1)で記録した。結果の `browser` が記録した版。別の版では文字の組み方の差で狭い幅の判定が動くので、gate で eval が変わったら、まず `browser` の行(gate が並べて出す)を見る
 - **M6 の残り**: layout が style を書き換えて報告する inert(% の高さ → auto、block flow の auto の上下 margin → 0、block flow の grid 配置)と inline の box の効かない寸法は engine に残る。`solve` の正規化(`$blockFlow`・`$inertMain`・`$anonymousGridText`)を style の段に出せれば、規則に移せる
 - **M7 の残り**: 状態・placeholder・欄の境界・文中リンク・フォーカスの輪郭の色の規則は、状態の幾何を読むので `accessibility.mjs` に残る。アイコンのコントラストは、制御の名前を幾何の行から読むので、レイアウトが Unknown のときは走らない

@@ -13,7 +13,8 @@
 // Unknown (never verified): child components, {@html}, {@render}, <slot>, dynamic class={…} that is not a literal
 // conditional, style: directives and style={…}, <svelte:element>, and more states than `maxStates`.
 import { parse } from 'svelte/compiler';
-import { stripVerissRules } from 'veriss';
+import { stripVerissRules, authoredItems } from 'veriss';
+import { listItems, itemsMisplaced } from 'veriss-adapter-core';
 import { analyzeStates, notCompiled, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree } from 'veriss-adapter-core';
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -34,7 +35,7 @@ function condition(source, node) {
  */
 export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false } = {}) {
   const ast = parse(source, { modern: true });
-  const unknowns = [], assumptions = new Set();
+  const unknowns = [], assumptions = new Set(), templateErrors = [];
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
   const css = ast.css ? source.slice(ast.css.content.start, ast.css.content.end) : '';
   // Props typed as literal unions (let { status }: { status: 'Active' | 'Pending' } = $props()): their text is each value.
@@ -130,7 +131,12 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
         if (node.expression.type === 'Identifier' && literalProps.has(node.expression.name)) return literalProps.get(node.expression.name).map(value => ({ html: escapeText(String(value)), choices: { [node.expression.name]: value } }));
         assumptions.add('{expression} text is rendered as placeholder text; its size comes from the box contracts'); return [{ html: '…', choices: {} }];
       case 'RegularElement': {
-        const own = attributes(node), inner = voidTags.has(node.name) ? [{ html: '', choices: {} }] : renderNodes(node.fragment.nodes, context);
+        // items: <min>..<max> in its data-veriss attribute bounds the {#each} that is its whole content (whitespace aside).
+        const veriss = node.attributes.find(a => a.type === 'Attribute' && a.name === 'data-veriss' && Array.isArray(a.value) && a.value.every(p => p.type === 'Text'));
+        const items = authoredItems(veriss?.value.map(p => p.data).join(''));
+        const content = (node.fragment?.nodes ?? []).filter(n => !(n.type === 'Text' && !n.data.trim()) && n.type !== 'Comment');
+        if (items && !(content.length === 1 && content[0].type === 'EachBlock')) templateErrors.push(itemsMisplaced(node.name, items, '{#each}', source.slice(0, node.start).split('\n').length));
+        const own = attributes(node), inner = voidTags.has(node.name) ? [{ html: '', choices: {} }] : renderNodes(node.fragment.nodes, { ...context, items });
         const out = [];
         for (const a of own) for (const b of inner) {
           const choices = merge(a.choices, b.choices); if (!choices) continue;
@@ -147,9 +153,11 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
       }
       case 'EachBlock': {
         const key = `#each ${source.slice(node.expression.start, node.expression.end)}`;
-        assumptions.add(`{#each} is checked at ${eachCounts.join(', ')} items, all items taking the same branch choices`);
-        const body = renderNodes(node.body.nodes, context);
-        return eachCounts.flatMap(count => count === 0
+        // The element around it may bound its count (items: min..max): then every count in the range is checked.
+        const { counts, assumption } = listItems(context.items, eachCounts, context.items ? `{#each ${source.slice(node.expression.start, node.expression.end)}}` : '{#each}');
+        assumptions.add(assumption);
+        const body = renderNodes(node.body.nodes, { ...context, items: undefined });
+        return counts.flatMap(count => count === 0
           ? (node.fallback ? renderNodes(node.fallback.nodes, context) : [{ html: '', choices: {} }]).map(v => ({ html: v.html, choices: merge(v.choices, choose(key, 0)) }))
           : body.map(v => ({ html: v.html.repeat(count), choices: merge(v.choices, choose(key, count)) }))).filter(v => v.choices);
       }
@@ -170,7 +178,7 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
   }
 
   const states = renderNodes(ast.fragment.nodes, {}).filter(v => literalChoicesAgree(v.choices, literalProps)).map(v => ({ html: v.html.trim(), choices: v.choices }));
-  return { states, css, unknowns, assumptions: [...assumptions] };
+  return { states, css, unknowns, assumptions: [...assumptions], templateErrors };
 }
 
 // Svelte scopes component selectors to the component's own elements; :global(…) opts out. Analysing the component
@@ -193,10 +201,10 @@ export function analyzeSvelte(source, { maxStates, eachCounts, sourceLines, ...o
     if (error?.name !== 'CompileError' || !error.start) throw error;
     return notCompiled([{ code: error.code, message: error.message.replace(/\nhttps:\/\/svelte\.dev\/\S+$/, ''), line: error.start.line, column: error.start.column + 1 }]);
   }
-  const { states, css, unknowns, assumptions } = expanded;
+  const { states, css, unknowns, assumptions, templateErrors } = expanded;
   // Svelte scopes every compound of a selector to the component (an ancestor outside it never matches: an unused
   // selector, which the Svelte compiler and W_CSS_SELECTOR_* report); :global(…) reaches past it (E_SCOPE_ESCAPE).
-  return analyzeStates({ states, css: unscopeCSS(css), unknowns, assumptions, scope: { mode: 'scoped', ancestors: 'scoped', escapes: scopeEscapes(css, ['global']).map(e => ({ ...e, unscoped: unscopeCSS(e.selector) })) } }, options);
+  return analyzeStates({ states, css: unscopeCSS(css), unknowns, assumptions, templateErrors, scope: { mode: 'scoped', ancestors: 'scoped', escapes: scopeEscapes(css, ['global']).map(e => ({ ...e, unscoped: unscopeCSS(e.selector) })) } }, options);
 }
 
 /**

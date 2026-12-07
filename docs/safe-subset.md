@@ -179,6 +179,8 @@ veriss が判定できる形で書くための規約である。エンジンが�
 - 根に置かれ方を書く([component-lint.md](component-lint.md) の `host`)。幅を埋めるもの(ヘッダー、カード、フォームの項目、レイアウト)は
   `fill`(列に置くなら `fill 280px 640px`)、中身の幅になるもの(ボタン、タグ)は `fit`。同じコンポーネントでも、置かれ方を取り違えると
   Unknown になる(中身の幅になった `width: 100%` の img は、大きさが確保されない error にもなる)。
+- 一覧には件数の範囲を書く(`<ul data-veriss="items: 0..8">{#each …}`)。書かないと 0〜2 件しか調べず、3 件目から折り返す・はみ出す形を
+  見逃す(TagList は 0〜8 件で 3 ブラウザーと照合)。
 - flex / inline-flex の箱にテキストを直接入れない(`<a class="action"><span>Sign in</span></a>`)。
 - 狭い列(畳んだサイドバー)のテキストは、はみ出す(`E_LAYOUT_CONTENT`)。省略するなら `overflow: hidden; text-overflow: ellipsis` と書く。
 - コンポーネントの中の `<button>` には `font: inherit`(UA のフォントのままになる)。
