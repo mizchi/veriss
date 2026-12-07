@@ -170,7 +170,27 @@ veriss が判定できる形で書くための規約である。エンジンが�
 
 当たる要素がページにない場合、これらのルールは何もしないので、Unknown にはならない。
 
-## 9. 書き換えられない CSS(コンポーネントライブラリ)
+## 9. コンポーネントの書き方
+
+[examples/safe-subset/svelte](../examples/safe-subset/svelte) に、この規約で書いた Svelte のコンポーネントがある
+(`tests/safe-subset-examples.test.mjs` が lint の結果を、`e2e/layout-safe-subset.spec.mjs` が 3 ブラウザーでの箱を確かめる)。
+書いていて Unknown や違反になったものと、その直し方:
+
+- 根に置かれ方を書く([component-lint.md](component-lint.md) の `host`)。幅を埋めるもの(ヘッダー、カード、フォームの項目、レイアウト)は
+  `fill`(列に置くなら `fill 280px 640px`)、中身の幅になるもの(ボタン、タグ)は `fit`。同じコンポーネントでも、置かれ方を取り違えると
+  Unknown になる(中身の幅になった `width: 100%` の img は、大きさが確保されない error にもなる)。
+- flex / inline-flex の箱にテキストを直接入れない(`<a class="action"><span>Sign in</span></a>`)。
+- 狭い列(畳んだサイドバー)のテキストは、はみ出す(`E_LAYOUT_CONTENT`)。省略するなら `overflow: hidden; text-overflow: ellipsis` と書く。
+- コンポーネントの中の `<button>` には `font: inherit`(UA のフォントのままになる)。
+- svg のアイコンの path には `fill`(`fill="none"` と `stroke="currentColor"`)を書く。色が決まらないとコントラストが Unknown。
+- `aria-*` に真偽値を直接渡さない(`aria-busy={busy ? "true" : "false"}`)。値が不正かもしれず Unknown。
+- 入力欄の枠は背景と 3:1(`#a1a1aa` は白の上で 2.56:1、`#71717a` なら足りる)。
+- `list-style: none` の一覧には `role="list"`(Safari / VoiceOver が一覧として読まなくなる)。
+
+まだ書き方では直らないもの: grid の `auto` の列の幅をテキストが決める形(`U_LAYOUT_INTRINSIC`)、折り返す動的なテキストの行数
+(`lines: 2` 以上)。
+
+## 10. 書き換えられない CSS(コンポーネントライブラリ)
 
 - ライブラリの CSS がサブセットの外にあっても、Unknown になるのは、そのルールが当たりうる箱だけである。
   - 宣言を読めないルールは、当たる箱だけが Unknown になる。

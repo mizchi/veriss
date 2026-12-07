@@ -148,6 +148,7 @@ CSS の `@veriss` ルールにセレクターと同じ宣言を書く。
 | `max-length` | 1〜1024 の整数 | 動的なテキストの最大文字数(下の `data-text-max-length`) |
 | `chars` | 引用符で囲んだ文字列 | その文字集合(`data-text-chars`。既定は印字可能な ASCII) |
 | `lines` | 正の整数 | `1` は 1 行に収まるはず(`data-text-one-line`)。2 以上はまだ扱えないので、その箱は Unknown(`U_LAYOUT_TEXT_LINES`) |
+| `host` | `fill`、`fit`、`fill <min>px <max>px` | コンポーネントの根に書く。ページがその根をどう置くか(下の「置かれ方」) |
 
 - 制約はどの幅でもどの状態でも成り立つものなので、`@veriss` を `@media` などの条件付きのルールや `@layer`、`@scope` の中に書くこと、
   セレクターに状態(`:hover`)や擬似要素を書くことは、`E_CONTRACT_SYNTAX`(error)になる。知らない名前、受け付けない値も同じ。
@@ -157,6 +158,22 @@ CSS の `@veriss` ルールにセレクターと同じ宣言を書く。
 - どの状態でもどの要素も選ばない `@veriss` は `W_CONTRACT_UNMATCHED`。
 - ブラウザーは知らない at-rule をブロックごと無視するが、Svelte は `@veriss` を scope せずにそのまま出力の CSS に出す。ビルドでは
   `veriss-svelte` の `verissPreprocess()` を preprocess に加えると取り除ける。CSS の文字列からは `stripVerissRules`(`veriss`)。
+
+### 置かれ方(`host`)
+
+コンポーネントは、どこに置かれるかで判定できるかが変わる。既定では block の body に置き、viewport の幅を埋めるものとして解析する。
+
+- `host: fill`: 割り当てられた幅を埋める(既定と同じ。ページの CSS が body を flex などにしていても block に戻す)。
+- `host: fill 280px 640px`: 割り当てられる幅が 280px〜640px。viewport の範囲の代わりに、この範囲を解析する。grid の列やカードの枠に
+  置くコンポーネント向け。CSS が viewport に依存する(`@media`、`vw` などの単位、`position: fixed`)と、置き場所の幅と viewport の幅が
+  別のものになり、扱えないので Unknown(`U_LAYOUT_HOST`)。
+- `host: fit`: flex の行に置き、中身の幅になる(ボタン、タグ)。inline-level の根(`inline-flex` のボタン)を block の中に単独で置く形は
+  判定できない(`U_LAYOUT_INLINE`)が、置かれ方を `fit` と書けば判定できる。
+
+`host` は根の要素にだけ書ける(ほかの要素では `E_CONTRACT_SYNTAX`)。状態によって根の `host` が違うと `E_CONTRACT_CONFLICT`。
+解析は、各状態の根の `host` を読んでから、その置かれ方で解析し直す。置かれ方は仮定として info に出す。
+`examples/safe-subset/svelte/` の例を、宣言した置かれ方で 3 ブラウザーに描き、解析が決めた箱の幅と高さが一致することを確かめた
+(`e2e/layout-safe-subset.spec.mjs`)。
 
 ## テキストの期待を書く属性(`--font` と組み合わせる)
 
