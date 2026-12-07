@@ -7,6 +7,8 @@ export interface LayoutOptions {
   name?: string;
   /** Trusted exact native gutter geometries of the target environments. */
   scrollbars?: readonly LayoutScrollbarProfile[];
+  /** Exact device pixel ratios to analyze, including resolution media queries. */
+  devicePixelRatios?: readonly number[];
   /** Static counterparts of vlmkit's box-model integrity rules (ADR-0012). */
   integrity?: boolean | LayoutIntegrityOptions;
   /** Accessibility rules (WCAG); the report's `accessibility` member. */
@@ -110,8 +112,7 @@ export interface LayoutRange {
   /** Rational values are authoritative; numeric endpoints are display approximations. */
   minExact: string; maxExact: string;
 }
-export interface LayoutDiagnostic {
-  variant?: number; scrollbarProfile?: string;
+export interface LayoutDiagnostic extends LayoutScenarioIdentity {
   code: string; severity: 'error' | 'unknown'; message: string;
   box?: string; path?: string; range?: LayoutRange;
   axis?: 'inline' | 'block'; heightRange?: LayoutRange; region?: LayoutRegion;
@@ -161,8 +162,8 @@ export interface LayoutAccessibilityWarning extends Omit<LayoutDiagnostic, 'seve
   [detail: string]: unknown;
 }
 /** A finding a rule would report but does not, with the reason (user agent control, essential, equivalent). */
-export interface LayoutAccessibilityExemption { code: string; rule: string; box: string; path: string; range: LayoutRange; heightRange?: LayoutRange; region?: LayoutRegion; reason: string; equivalent?: string }
-export interface LayoutIntegrityRow { code: string; severity: 'error' | 'warning'; rule: string; message: string; box: string; path: string; range: LayoutRange; heightRange?: LayoutRange; other?: string; parent?: string; axis?: 'inline' | 'block'; reason?: string }
+export interface LayoutAccessibilityExemption extends LayoutScenarioIdentity { code: string; rule: string; box: string; path: string; range: LayoutRange; heightRange?: LayoutRange; region?: LayoutRegion; reason: string; equivalent?: string }
+export interface LayoutIntegrityRow extends LayoutScenarioIdentity { code: string; severity: 'error' | 'warning'; rule: string; message: string; box: string; path: string; range: LayoutRange; heightRange?: LayoutRange; other?: string; parent?: string; axis?: 'inline' | 'block'; reason?: string }
 export interface LayoutCSSCondition { kind:'media'|'container'; name?:string; params:string; css:{file:string;line:number} }
 export interface LayoutCSSOrigin { file:string; line:number; selector:string; layer?:string; specified:string; conditions?:LayoutCSSCondition[] }
 export type LayoutExplanationFact =
@@ -177,7 +178,7 @@ export interface LayoutExplanation {
   /** Facts that determine the box's own requirement. */
   required:{facts:LayoutExplanationFact[]};
 }
-export interface LayoutScenarioIdentity { variant?:number; scrollbarProfile?:string }
+export interface LayoutScenarioIdentity { variant?:number; scrollbarProfile?:string; devicePixelRatio?:number }
 export interface LayoutElement extends LayoutScenarioIdentity {
   path:string;tag:string;id?:string;classes:string[];owner:string;
   targets?:string[];targetIdentity?:'stable'|'unknown';
@@ -199,6 +200,7 @@ export interface LayoutSummary {
   structure?: LayoutStructure;
   scrollbars?: {box:string;path:string;inlineSize:number;blockSize:number;viewport:boolean;variant?:number;scrollbarProfile?:string;range:LayoutRange;heightRange?:LayoutRange;region?:LayoutRegion}[];
   invalidSubstitutions?: LayoutInvalidSubstitution[];
+  layoutWarnings?: (LayoutScenarioIdentity & { code: string; severity: 'warning'; message: string; [detail: string]: unknown })[];
   integrity?: { rules: string[]; targetSize: number; protrusion: 'all' | 'painted'; warnings: LayoutIntegrityRow[]; exempted: LayoutIntegrityRow[] };
   /** Present when options.accessibility is set. */
   accessibility?: { rules: string[]; profile: 'all' | 'core'; contrast: 'AA' | 'AAA'; targetLevel: 'AA' | 'AAA'; targetSize: number; warnings: LayoutAccessibilityWarning[]; exempted: LayoutAccessibilityExemption[]; notes: string[] };
