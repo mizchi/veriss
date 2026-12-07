@@ -4198,6 +4198,35 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           if (h && ks.$buttonCentre) { const lead = div(sub(sub(sub(h, top), edge(ks, 'bottom', kid.box.label)), L), q(2)); if (cmp(lead, zero) > 0) top = add(top, lead); }
           bottom = h ? sub(sub(h, top), L) : edge(ks, 'bottom', kid.box.label);
         }
+      } else if (!kid.box.text && (kid.box.children ?? []).length === 1 && ['svg', 'img'].includes(kid.box.children[0].tag)) {
+        // An inline-flex box whose only item is an svg or img has no text: its baseline is synthesized from that item's
+        // bottom border edge (CSS Flexbox §8.5, CSS Align §9.1), and the strut comes from the font file through any text
+        // measured in the parent's family (e2e/layout-inline-align.spec.mjs, lone-inline-level-replaced.test.mjs).
+        if (detail) reject('its baseline is synthesized from an item without text: next to other boxes on its line that is not modeled');
+        if (String(ks['flex-direction']) !== 'row' || String(ks['flex-wrap']) !== 'nowrap') reject(`flex-direction: ${ks['flex-direction']}, flex-wrap: ${ks['flex-wrap']} is not modeled for its baseline`);
+        const item = kid.box.children[0];
+        const list = styles(item, region, [...ancestors, { box: kid.box, style: ks, names: [] }], ks, false, true);
+        if (new Set(list.map(x => JSON.stringify(x.style))).size !== 1) reject(`${item.label}'s styles change across the viewport range`);
+        const ts = list[0].style;
+        if (ts.display === 'none' || !['static', 'relative'].includes(ts.position) || ts.float !== 'none') reject(`${item.label} is not an item in flow`);
+        if (['top', 'right', 'bottom', 'left'].some(side => !['0', '0px'].includes(String(ts[`margin-${side}`])))) reject(`${item.label} has margins, which are not modeled for the baseline`);
+        const itemHeight = autoHeight(ts) ? null : fixedHeight(ts, item.label);
+        if (!itemHeight) reject(`${item.label}'s height is not a px length, so where its bottom edge (the box's baseline) lies is not known`);
+        const align = crossAlignment(ks['align-items'], ts['align-self']), cTop = edge(ks, 'top', kid.box.label), cBottom = edge(ks, 'bottom', kid.box.label);
+        const h = fixedHeight(ks, kid.box.label) ?? add(add(cTop, itemHeight), cBottom);
+        // (An item of a definite height is not stretched: stretch places it at the start.)
+        const offset = align === 'stretch' ? zero : mul(align, sub(sub(sub(h, cTop), cBottom), itemHeight));
+        const above = add(add(cTop, offset), itemHeight), below = sub(h, above);
+        let strut = null;
+        const look = b => { if (strut?.ascent !== undefined) return; for (const c of [b.contract, ...(b.contract?.textRuns ?? [])]) if (c?.textMetrics?.baseline && c.font && strut?.ascent === undefined) { const found = strutFromText(style, c, options.defaultFontSize); if (!found.reason) strut = found; else strut ??= found; } for (const child of b.children ?? []) look(child); };
+        look(root);
+        if (!strut || strut.reason) reject(`its line's strut (the font of ${box.label}) is not known: ${strut?.reason ?? 'no text in the document is measured with a font file'}`);
+        const half = (L, A, D) => div(add(q(String(L)), q(String(A - D))), q(2));
+        const strutAbove = half(strut.lineHeight, strut.ascent, strut.descent), strutBelow = sub(q(String(strut.lineHeight)), strutAbove);
+        const spare = q(strut.exact ? 1 : 2), roomAbove = sub(above, strutAbove), roomBelow = sub(below, strutBelow);
+        if (cmp(roomAbove, spare) < 0 || cmp(roomBelow, spare) < 0)
+          reject(`the strut of ${box.label} (its font at line-height ${strut.lineHeight}px) reaches within ${number(spare)}px of ${kid.box.label}'s edges around its baseline, the bottom of ${item.label} (${number(roomAbove)}px to spare above, ${number(roomBelow)}px below): the line may be taller than the box, by amounts browsers round differently`);
+        return null;
       } else {
         // An inline-flex box's baseline is its first item's (no item is baseline-aligned): one text item, in a row.
         if (kid.box.text || (kid.box.children ?? []).length !== 1) reject('its baseline is not that of one text item (an inline-flex box with one child box holding text is modeled)');
