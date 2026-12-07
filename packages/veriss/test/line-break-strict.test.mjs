@@ -60,9 +60,9 @@ test('strict on an inline element inside an auto text: the whole text is checked
 
 const fixture = fileURLToPath(new URL('../text-metrics/fixtures/japanese-variable.ttf', import.meta.url));
 const font = {family: 'NotoJP', size: 16, lineHeight: 24, weight: 400};
-const measuredRun = async (css, html, content, extra = {}) => {
+const measuredRun = async (css, html, content, extra = {}, viewport = {min: 56, max: 300}) => {
   const metrics = await loadTextMetrics({fonts: {NotoJP: {file: fixture}}});
-  const options = {name: 'P', css: `*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}body{font-family:NotoJP;font-weight:400;font-size:16px;line-height:24px}${css}`, viewport: {min: 56, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], boxes: {'.t': {text: {font, content, ...extra}, wrap: 'normal'}}};
+  const options = {name: 'P', css: `*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}body{font-family:NotoJP;font-weight:400;font-size:16px;line-height:24px}${css}`, viewport: {...viewport, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], boxes: {'.t': {text: {font, content, ...extra}, wrap: 'normal'}}};
   return metrics.withGeneratedText(o => analyzeHTML(`<html lang="ja"><body>${html}</body></html>`, o), options);
 };
 
@@ -72,7 +72,9 @@ test('strict: generated text (::before / ::after) is checked', async () => {
     assert.equal(r.status, 'unknown', css);
     assert.ok(reasons(r).some(m => /line-break/.test(m)), reasons(r).join('\n'));
   }
-  const ok = await measuredRun('body{line-break:strict}.t::after{content:"ちち"}', '<p class="t">ちちちちち</p>', 'ちちちちち');
+  // (From 120px: the seven kana are exactly 112px, which fit from 112px on Linux and from 111.984375px on macOS (1000
+  // units per em: text.mjs exactFit), so a range across that unit is Unknown.)
+  const ok = await measuredRun('body{line-break:strict}.t::after{content:"ちち"}', '<p class="t">ちちちちち</p>', 'ちちちちち', {}, {min: 120, max: 300});
   assert.equal(ok.status, 'verified', reasons(ok).join('\n'));
 });
 

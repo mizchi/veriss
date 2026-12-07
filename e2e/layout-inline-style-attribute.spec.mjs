@@ -22,7 +22,10 @@ test.beforeAll(async () => { metrics = await loadTextMetrics({fonts: {NotoJP: {f
 const ja = {lang: 'ja', family: 'NotoJP', width: 50, html: span => `日日${span('日日')}日日`, content: '日日日日日日'};
 const en = {lang: 'en', family: 'Roboto', width: 80, html: span => `ab ${span('cd ef gh ij')} kl mn op`, content: 'ab cd ef gh ij kl mn op'};
 const enLong = {lang: 'en', family: 'Roboto', width: 80, html: span => `ab ${span('cdefghijklmnop')} qr`, content: 'ab cdefghijklmnop qr'};
-const enBold = {lang: 'en', family: 'Roboto', width: 70, html: span => `abc ${span('defghi jklm')} nopq`, content: 'abc defghi jklm nopq'};
+// (70.5px: the text alone is decided there, three lines, and the bolder run takes four in every browser. At 70px a
+// line of the text alone ends within the rounding of its width and its count is Unknown without the span too; from
+// 71px the bolder run fits.)
+const enBold = {lang: 'en', family: 'Roboto', width: 70.5, html: span => `abc ${span('defghi jklm')} nopq`, content: 'abc defghi jklm nopq'};
 const page = (text, inner, css) => ({html: `<html lang="${text.lang}"><body><p class="t">${inner}</p></body></html>`, css: `${reset}body{font-family:${text.family}}.t{width:${text.width}px}${css}`});
 const analyze = (text, {html, css}, inline) => analyzeHTML(html, metrics.resolveOptions({name: 'Case', css, viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
   boxes: {'.t': {text: {font: {family: text.family, size: 16, lineHeight: 24, weight: 400}, content: text.content, ...(inline ? {inline} : {})}, wrap: 'normal'}}}));

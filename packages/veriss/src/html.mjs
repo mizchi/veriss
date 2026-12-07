@@ -10,8 +10,15 @@ import {flattenShadowRoots} from './shadow-tree.mjs';
 export {analyzeInlineSVG};
 
 /** A deliberately small static-HTML adapter, with no DOM or browser dependency. */
+// A node's text, one string per group of adjacent text nodes (comments do not separate them; elements do).
+const textGroups=node=>{ const out=[]; let open=false; for(const n of node.childNodes){ if(n.tagName) open=false; else if(n.nodeName==='#text'){ if(open) out[out.length-1]+=n.value; else { out.push(n.value); open=true; } } } return out; };
+// expandedMarkup: the markup is an adapter's expansion of a component (or other markup that is not the page's DOM as
+// written), whose text nodes may be split in the browser where they are not in it: no text is known to be one text node.
 export function analyzeHTML(html,options) {
-  const {tree,diagnostics}=htmlBoxTree(html);
+  if (options && Object.hasOwn(options,'expandedMarkup')) { const {expandedMarkup,...rest}=options; if (typeof expandedMarkup!=='boolean') throw new TypeError('Invalid expandedMarkup option'); return analyzeParsed(htmlBoxTree(html,{expandedMarkup}),html,rest); }
+  return analyzeParsed(htmlBoxTree(html),html,options);
+}
+function analyzeParsed({tree,diagnostics},html,options) {
   if (options && Object.hasOwn(options,'inlineSVG')) {
     const {inlineSVG,...layout}=options;
     if (inlineSVG !== false && inlineSVG !== undefined) {
@@ -129,7 +136,7 @@ function htmlRuns(node) {
   const bare=node.childNodes.flatMap(n=>n.tagName ? [i++] : n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value) ? [n.value.replace(/[\t\n\r ]+/g,' ').replace(/^ | $/g,'')] : []);
   return bare.length<4096 ? [...bare,'dynamic'] : bare;
 }
-export function htmlBoxTree(html) {
+export function htmlBoxTree(html,{expandedMarkup=false}={}) {
   if(typeof html!=='string' || html.length>1_000_000) throw new TypeError('Invalid HTML input');
   const diagnostics=[], tags=[];
   const unknown=message=>diagnostics.push({code:'U_LAYOUT_HTML',severity:'unknown',message});
@@ -307,7 +314,13 @@ export function htmlBoxTree(html) {
     const restructured=node.fostered ? 'fostered' : node.nestedForm ? 'nested-form' : node.writtenIn ? 'auto-closed' : node.droppedTags ? 'dropped' : !html5 || !node.sourceCodeLocation && ['tbody','tr','colgroup','html','head','body'].includes(node.tagName) ? undefined : !node.sourceCodeLocation ? 'implied' : node.sourceCodeLocation.startTag && !node.sourceCodeLocation.endTag && !optionalEnd.has(node.tagName) && !voidTags.has(node.tagName) ? 'unclosed' : undefined;
     return {...(node.$scope ? {treeScope:node.$scope} : {}),...(node.$shadowScope ? {shadowScope:node.$shadowScope,lightElements:node.$lightElements} : {}),...(node.$slotIndex!==undefined ? {slotIndex:node.$slotIndex} : {}),...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map(u=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:unmodeledName ? 'veriss-unmodeled-element' : node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...staticFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
       text:node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)),
-      ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:node.childNodes.filter(n=>n.nodeName==='#text').map(n=>n.value).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
+      // Text nodes next to each other (split by a comment, as React renders adjacent text children) are one run of text.
+      ...(node.childNodes.some(n=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:textGroups(node).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
+      // Its text is one text node, the only child, in the page's markup as written (not an adapter's expansion): one text
+      // item in Chromium. Any other text (split by a comment, an element, a framework's anchors, or of unknown origin) may
+      // be several items, where Chromium may break a line next to kerned characters elsewhere than in one item (the
+      // text contract's edgeContract).
+      ...(!expandedMarkup && node.childNodes.length===1 && node.childNodes[0].nodeName==='#text' ? {oneTextNode:true} : {}),
       ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true} : {}),
       // DOM order of text and child elements: text strings and child indices. In an element with text of its own, a
       // string keeps the white space at its edges (collapsed to one space, as HTML collapses only [\t\n\r ]), a

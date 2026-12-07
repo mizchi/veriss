@@ -8,7 +8,7 @@ import {fontShorthand} from './css.mjs';
 // ascent / descent: the font's ascent and descent in px as Chromium rounds them (what /text derives as baseline), for
 // the strut of a line box that holds no text (an inline iframe alone in its block).
 const fontKeys = new Set(['family', 'size', 'lineHeight', 'weight', 'style', 'letterSpacing', 'ascent', 'descent']);
-const metricKeys = new Set(['kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics', 'engines']);
+const metricKeys = new Set(['kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics', 'engines', 'kerning']);
 export const languageTag = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 // Languages whose break opportunities were compared with Chromium (e2e). Chinese differs (e.g. !〜).
 // he: Hebrew letters break at spaces only (measured against Chromium with right-to-left text).
@@ -30,12 +30,14 @@ export function validateTextMetrics(metrics) {
   if (metrics.lang !== undefined && (typeof metrics.lang !== 'string' || !languageTag.test(metrics.lang))) throw new Error('Invalid text metrics lang');
   // wordBreak: the lines were broken under word-break: break-all (only wrapping lines are measured with it).
   if (metrics.wordBreak !== undefined && !(metrics.kind === 'lines' && metrics.wordBreak === 'break-all')) throw new Error('Invalid text metrics wordBreak');
+  // kerning: whether any pair of wrapping text kerns (then its contract has an edgeContract for element edges).
+  if (metrics.kerning !== undefined && !(metrics.kind === 'lines' && typeof metrics.kerning === 'boolean')) throw new Error('Invalid text metrics kerning');
   if (metrics.kind === 'lines') {
     const {profile} = metrics;
     if (!['normal', 'anywhere', 'break-word'].includes(metrics.overflowWrap) || !Array.isArray(profile) || !profile.length || profile.length > 256) throw new Error('Invalid text line profile');
     for (let i = 0; i < profile.length; i++) {
       const entry = profile[i];
-      // lines: null marks widths where the count depends on text-spacing-trim (Unknown).
+      // lines: null marks widths where the count depends on text-spacing-trim, kerning at a line end or the language (Unknown).
       if (!entry || Object.keys(entry).some(key => !['atLeastInlineSize', 'lines'].includes(key)) || !finite(entry.atLeastInlineSize, 0, 1_000_000) || (entry.lines !== null && (!Number.isSafeInteger(entry.lines) || entry.lines < 1))
         || (i && entry.atLeastInlineSize <= profile[i - 1].atLeastInlineSize)) throw new Error('A text line profile must have increasing widths');
     }

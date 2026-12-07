@@ -74,10 +74,10 @@ test('wrapping CSS disagrees with a single-line measurement', () => {
   assert.ok(report.diagnostics.some(d => d.code === 'E_LAYOUT_WRAP'));
 });
 
-// Wrapping text: a hand-written line profile (3 lines below 100px, 2 below 160px, 1 from 160px).
+// Wrapping text (a box of a tree given as input, not known to be one text node): a hand-written line profile (3 lines below 100px, 2 below 160px, 1 from 160px).
 const profile = [{atLeastInlineSize: 0, lines: 3}, {atLeastInlineSize: 100, lines: 2}, {atLeastInlineSize: 160, lines: 1}];
 const lines = (overflowWrap = 'normal') => ({minInlineSize: 40, wrap: 'normal', font, intrinsicBlockSize: profile.map(e => ({atLeastInlineSize: e.atLeastInlineSize, blockSize: e.lines * 24})),
-  textMetrics: {kind: 'lines', text: 'あいう', width: 159.5, minContent: 40, overflowWrap, profile}});
+  textMetrics: {kind: 'lines', text: 'あいう', width: 159.5, minContent: 40, overflowWrap, profile, kerning: false}}); // no kerned pairs: the same for any text items
 const wrapCSS = (extra = '') => `* { box-sizing: border-box; margin: 0; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px; padding: 0 8px; }
 .name { font-family: "Noto Sans JP"; font-size: 16px; line-height: 24px; }

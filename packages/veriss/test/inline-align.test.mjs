@@ -44,8 +44,9 @@ test('aligned wrapping text has no bounds within the allowance below a line brea
     assert.ok(!c || s, `${W}: centred bounds where start-aligned text has none`);
     if (s && !c) band++; if (s && c) both++;
   }
-  // Narrow bands below each break, and bounds everywhere else.
-  assert.ok(band > 0 && both > 10 * band, `${band} ${both}`);
+  // Narrow bands below each break (none where the line count itself is not known there, as with the unit per item of
+  // element edges), and bounds everywhere else.
+  assert.ok(both > 10 * band, `${band} ${both}`);
   // justify: the last line (here the only one) is start-aligned, so its bounds are the start-aligned ones.
   assert.deepEqual(bounds('justify', 'Read the guide first.', 'guide'), bounds('start', 'Read the guide first.', 'guide'));
   // Wrapping: only where the piece is on the last line (the earlier lines are stretched).
@@ -85,15 +86,16 @@ test('horizontal edges of inline boxes: measured with the contract, else Unknown
   // Wrapping text counts the edges in its line layout: the widest word with its left padding, and the whole line.
   const plainWrap = metrics.resolveBoxes({'.p': {text: {content: 'Read the installation guide first.', font, inline: {'.u': 'installation guide'}}, wrap: 'normal'}})['.p'];
   const padWrap = metrics.resolveBoxes({'.p': {text: {content: 'Read the installation guide first.', font, inline: {'.u': {text: 'installation guide', edges: [0, 8, 8, 0]}}}, wrap: 'normal'}})['.p'];
-  assert.equal(padWrap.minInlineSize, plainWrap.minInlineSize + 8);
-  assert.equal(padWrap.maxInlineSize, plainWrap.maxInlineSize + 16);
+  // (Plain text's intrinsic sizes are exact, its shaped widths rounded up to a layout unit; with edges they are the
+  // bounds, a unit or two more.)
+  for (const [grown, edge] of [[padWrap.minInlineSize - plainWrap.minInlineSize, 8], [padWrap.maxInlineSize - plainWrap.maxInlineSize, 16]]) assert.ok(grown >= edge && grown <= edge + 2 / 64, String(grown));
   // A weight in wrapping text: its own shaping run in the line layout (bold is wider).
   const boldWrap = metrics.resolveBoxes({'.p': {text: {content: 'Read the installation guide first.', font, inline: {'.u': {text: 'installation guide', weight: 700}}}, wrap: 'normal'}})['.p'];
   assert.ok(boldWrap.minInlineSize > plainWrap.minInlineSize && boldWrap.maxInlineSize > plainWrap.maxInlineSize);
   // An icon in wrapping text: its width in the line layout, a break opportunity on both sides (so it never widens the
   // widest unbreakable run beyond itself), and too tall an icon refused.
   const iconWrap = metrics.resolveBoxes({'.p': {text: {content: 'Read the installation guide first.', font, inline: {'.i': {atomic: [16, 16], at: 9}}}, wrap: 'normal'}})['.p'];
-  assert.equal(iconWrap.minInlineSize, plainWrap.minInlineSize);
+  assert.ok(iconWrap.minInlineSize - plainWrap.minInlineSize >= 0 && iconWrap.minInlineSize - plainWrap.minInlineSize <= 2 / 64);
   assert.ok(Math.abs(iconWrap.maxInlineSize - plainWrap.maxInlineSize - 16) < 0.1);
   assert.throws(() => metrics.resolveBoxes({'.p': {text: {content: 'Read the guide first.', font, inline: {'.i': {atomic: [30, 30], at: 9}}}, wrap: 'normal'}}), /taller than the line's ascent/);
 });

@@ -54,6 +54,12 @@ export interface LayoutBoxContract {
    * Sizes boxes that shrink-wrap their content (automatic table columns, flex items with an auto basis or width).
    */
   maxInlineSize?: number;
+  /**
+   * The least min-content and max-content widths a browser may take, where they may be less than `minInlineSize` and
+   * `maxInlineSize` (`/text` sets it where the exact fit rule does not decide them). A layout that takes them is also
+   * laid out at these, and a box whose block position or size differs there is Unknown.
+   */
+  intrinsicLow?: { minInlineSize: number; maxInlineSize?: number };
   /** Width of a text field's placeholder measured with its font; wider than the field's content box is W_A11Y_PLACEHOLDER_CLIPPED. */
   placeholderInlineSize?: number;
   minBlockSize?: number;
@@ -69,9 +75,11 @@ export interface LayoutBoxContract {
   /** Provenance of font-derived bounds. A domain bound table indexed by character count. */
   textMetrics?: { kind: 'content'; text: string; width: number; font?: object; allowance?: string }
     | { kind: 'domain'; characters: string; maxLength: number; perCharacter: number; pairAdjustment: number; widest: string; bounds: number[]; font?: object; allowance?: string }
-    | { kind: 'lines'; text: string; width: number; minContent: number; overflowWrap: 'normal' | 'anywhere' | 'break-word'; profile: { atLeastInlineSize: number; lines: number | null }[]; lang?: string; font?: object; allowance?: string };
+    | { kind: 'lines'; text: string; width: number; minContent: number; overflowWrap: 'normal' | 'anywhere' | 'break-word'; profile: { atLeastInlineSize: number; lines: number | null }[]; lang?: string; font?: object; allowance?: string; kerning?: boolean };
   /** A table cell's anonymous text blocks, in DOM order: one contract per text run. */
   textRuns?: readonly Omit<LayoutBoxContract, 'textRuns'>[];
+  /** Wrapping text whose pairs kern (textMetrics.kerning), measured for element edges inside it (inline elements, generated text): used for a box with inline elements. */
+  edgeContract?: Omit<LayoutBoxContract, 'textRuns' | 'edgeContract'>;
 }
 export interface CheckedLayoutBoxContract extends Omit<LayoutBoxContract, 'overflow' | 'overflowBlock'> {
   overflow?: 'fit' | 'clip' | 'scroll';

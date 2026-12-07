@@ -70,8 +70,11 @@ const headerBoxes = wrap => {
   return {'.logo': t('Campaign Manager', 15, 40, 'nowrap'), '.acct': t('Sample Advertising Holdings International | Taro Yamada', 14, 39.2, wrap),
     '.ln': t('Notice', 14, 39.2, 'normal'), '.lg': t('Gallery', 14, 39.2, 'nowrap'), '.lh': t('Help', 14, 39.2, 'nowrap')};
 };
-test('admin dashboard header: a long account name wraps past the header (violated)', async ({page}) => {
-  await compare(page, {html: headerHtml, css: headerCss, boxes: headerBoxes('normal'), widths: [640, 800, 1024, 1280], expected: 'violated'});
+// (From 660px: at 655.625-655.65625px the account name's line count is Unknown, within the unit either side of a line
+// that starts off the layout-unit grid.)
+// (Firefox and WebKit set the 55-glyph account name up to 0.27px wider than the text model, as the strut case above.)
+test('admin dashboard header: a long account name wraps past the header (violated)', async ({page, browserName}) => {
+  await compare(page, {html: headerHtml, css: headerCss, boxes: headerBoxes('normal'), widths: [660, 800, 1024, 1280], expected: 'violated', ...(browserName !== 'chromium' ? {slack: 0.5} : {})});
 });
 test('admin dashboard header fixed with nowrap and an ellipsis: verified', async ({page}) => {
   await compare(page, {html: headerHtml, css: headerCss + headerFix, boxes: headerBoxes('nowrap'), widths: [760, 800, 1024, 1280], expected: 'verified'});
