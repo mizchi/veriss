@@ -24,3 +24,5 @@ export interface BoxTree {
   readonly targetIdentity?:'stable'|'unknown';
 }
 export function analyzeLayout(tree:BoxTree,options:LayoutOptions):LayoutSummary;
+/** The stylesheet without its @veriss rules (the author's constraints), for a production build. */
+export function stripVerissRules(css:string):string;

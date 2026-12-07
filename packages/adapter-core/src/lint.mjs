@@ -37,7 +37,11 @@ export const recommended = {
   E_A11Y_ROLE_FOCUS: ['error', 'make the element focusable (tabindex="0") or use the native element (button, input type="checkbox")'],
   W_A11Y_PLACEHOLDER_LABEL: ['warning', 'give the field a visible label (label for=, or aria-labelledby): the placeholder disappears as soon as the user types'],
   E_A11Y_TEXT_LINE_OBSCURED: ['error', 'give the text room beside the covering box (padding on that side, or a grid column for the button)'],
-  W_TEXT_DYNAMIC_UNBOUNDED: ['warning', 'bound the text (data-text-max-length), truncate it (overflow: hidden; text-overflow: ellipsis) or let it wrap'],
+  // The constraints the author writes (data-veriss, @veriss): one that does not parse, or two sources that disagree.
+  E_CONTRACT_SYNTAX: ['error', 'write a known constraint (max-length, chars, lines) with a value it takes, outside @media and without states'],
+  E_CONTRACT_CONFLICT: ['error', 'give the constraint in one place (data-veriss or @veriss), or the same value in both'],
+  W_CONTRACT_UNMATCHED: ['warning', 'fix the selector so it selects an element of the template, or remove the rule'],
+  W_TEXT_DYNAMIC_UNBOUNDED: ['warning', 'bound the text (max-length in data-veriss or @veriss), truncate it (overflow: hidden; text-overflow: ellipsis) or let it wrap'],
   W_A11Y_COLOR_ONLY_STATE: ['warning', 'add a cue besides color (font weight, an underline, an icon or a border), or make the two colors contrast 3:1'],
   E_A11Y_FOCUS_OFFSCREEN: ['error', 'take the off-screen element out of the focus order while it is hidden (visibility: hidden, display: none or inert), or bring it into view when it is focused'],
   E_LAYOUT_IMAGE_UNRESERVED: ['error', 'add width and height attributes (or aspect-ratio) so the image reserves its box'],

@@ -130,7 +130,37 @@ node tools/css-lint.mjs --resets none,modern-normalize,tailwind-preflight --ua f
 - コンポーネントの根の要素の親は呼び出し側の要素なので、根の `<li>`、行のコンポーネントの根の `<tr>` などは警告にせず、
   「not checked」の info にする(`page: true` では報告する)。
 
+## 作者が書く制約(`data-veriss` と `@veriss`)
+
+要素についての制約は、1 つの文法で書き、`style` と同じく 2 か所のどちらにも書ける。要素の属性 `data-veriss` に宣言の並びを書くか、
+CSS の `@veriss` ルールにセレクターと同じ宣言を書く。
+
+```svelte
+<h3 class="title" data-veriss="max-length: 40; lines: 1">{title}</h3>
+
+<style>
+  @veriss .title { max-length: 40; chars: "0123456789"; lines: 1 }
+</style>
+```
+
+| 名前 | 値 | 意味 |
+|---|---|---|
+| `max-length` | 1〜1024 の整数 | 動的なテキストの最大文字数(下の `data-text-max-length`) |
+| `chars` | 引用符で囲んだ文字列 | その文字集合(`data-text-chars`。既定は印字可能な ASCII) |
+| `lines` | 正の整数 | `1` は 1 行に収まるはず(`data-text-one-line`)。2 以上はまだ扱えないので、その箱は Unknown(`U_LAYOUT_TEXT_LINES`) |
+
+- 制約はどの幅でもどの状態でも成り立つものなので、`@veriss` を `@media` などの条件付きのルールや `@layer`、`@scope` の中に書くこと、
+  セレクターに状態(`:hover`)や擬似要素を書くことは、`E_CONTRACT_SYNTAX`(error)になる。知らない名前、受け付けない値も同じ。
+  読めない制約を捨てると、検査していないテキストが検査したように見えるため。
+- 1 つの要素に複数の場所(`data-veriss`、`@veriss`、下の `data-text-*`)が違う値を与えると `E_CONTRACT_CONFLICT`(error)。
+  カスケードはしない。同じ値なら問題ない。
+- どの状態でもどの要素も選ばない `@veriss` は `W_CONTRACT_UNMATCHED`。
+- ブラウザーは知らない at-rule をブロックごと無視するが、Svelte は `@veriss` を scope せずにそのまま出力の CSS に出す。ビルドでは
+  `veriss-svelte` の `verissPreprocess()` を preprocess に加えると取り除ける。CSS の文字列からは `stripVerissRules`(`veriss`)。
+
 ## テキストの期待を書く属性(`--font` と組み合わせる)
+
+以前からの属性で、上の `data-veriss` と同じ意味を持つ。
 
 - `data-text-one-line`: その要素のテキストは 1 行に収まるはず(CSS が折り返しを許していても)。収まらない幅で `E_LAYOUT_CONTENT` を出す。
 - `data-text-max-length="12"`: 動的なテキスト(`{name}` など、adapter は「…」として描画する)の最大文字数。その長さ以下のどの文字列でも収まるかを、最悪の幅で検査する。文字集合は `data-text-chars="…"` で指定する(既定は印字可能な ASCII)。折り返し位置は決まらないので、`white-space: nowrap` か `data-text-one-line` が要る(なければ仮定のまま)。

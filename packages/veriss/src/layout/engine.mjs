@@ -4,6 +4,7 @@ import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.mjs
 const lengthText = v => { const text = decimal(v); if (text === null) throw Object.assign(new Error(`A computed length of ${exact(v)}px has no finite decimal form; laying it out exactly is not modeled`), { code: 'U_LAYOUT_GEOMETRY' }); return text; };
 import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.mjs';
 import { validateOptions } from './input.mjs';
+import { authoredContract } from '../authored.mjs';
 import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
@@ -258,7 +259,8 @@ function length(value, parent, style) {
 // A report's status: Unknown where anything is Unknown, except that a decided violation of a declaration rule (an
 // image whose size is not declared, which holds whatever the layout around it is) makes it violated with its Unknowns
 // kept. So whether the geometry is complete is read from the Unknown diagnostics (hasUnknown), not from the status.
-const DECLARATION_VIOLATIONS = new Set(['E_LAYOUT_IMAGE_SIZE_UNDECLARED', 'E_LAYOUT_IMAGE_UNRESERVED']);
+// A constraint the author wrote that does not parse, or that two sources state differently, is decided from the source.
+const DECLARATION_VIOLATIONS = new Set(['E_LAYOUT_IMAGE_SIZE_UNDECLARED', 'E_LAYOUT_IMAGE_UNRESERVED', 'E_CONTRACT_SYNTAX', 'E_CONTRACT_CONFLICT']);
 export const hasUnknown = diagnostics => diagnostics.some(d => d.severity === 'unknown');
 export const reportStatus = diagnostics => diagnostics.some(d => d.severity === 'error' && DECLARATION_VIOLATIONS.has(d.code)) ? 'violated' : hasUnknown(diagnostics) ? 'unknown' : diagnostics.length ? 'violated' : 'verified';
 
@@ -380,10 +382,29 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // shadow root's sheet in its own.
   const documentScope = root.treeScopes ? { treeScope: 0 } : {};
   const styleSources = [...(options.reset ?? []).map((sheet, index) => ({ ...sheet, kind: 'reset', file: sheet.file ?? `<reset:${index}>`, ...documentScope })), { css: options.css, kind: 'app', file: options.cssFile ?? '<css>', ...documentScope },...inlineSheets,...(root.shadowSheets ?? []).map(sheet => ({ ...sheet, kind: 'app' }))];
-  const { rules, layers, notes = [], keyframes: keyframeNames = new Set(), dependentDeclarations = [], markerSizing = [], firstPseudo = [], radiusRules = [], contentRules = [], userSelectNone = [], keyframeFrames, fontFaces, registered = new Map(), defaultNamespace = [], startingRules = [], unreadContainers = [] } = parseLayoutCSS(styleSources, (code, message, line, file, detail) => {
+  const { rules, layers, notes = [], keyframes: keyframeNames = new Set(), dependentDeclarations = [], markerSizing = [], firstPseudo = [], radiusRules = [], contentRules = [], userSelectNone = [], keyframeFrames, fontFaces, registered = new Map(), defaultNamespace = [], startingRules = [], unreadContainers = [], authoredRules = [] } = parseLayoutCSS(styleSources, (code, message, line, file, detail) => {
     if(detail) diagnostics.push({code,message,...detail});
     else unknown(code,message,line,undefined,file);
   }, { shorthandConflicts: options.shorthandConflicts });
+  // The constraints the author wrote on each element (data-veriss, @veriss, data-text-*): box.authored (../authored.mjs).
+  // A rule that does not parse, or two sources that disagree, is an error; a rule that selects nothing in this tree is
+  // a warning (an adapter keeps it only where no state has an element it selects).
+  {
+    const read = authoredRules.filter(rule => !rule.problem), report = !relayout;
+    if (report) for (const rule of authoredRules.filter(rule => rule.problem)) diagnostics.push({ code: 'E_CONTRACT_SYNTAX', severity: 'error', box: '@veriss', message: rule.problem, css: [{ property: '@veriss', file: rule.file, line: rule.line }] });
+    const used = new Set();
+    for (const box of elements) {
+      if (box.pseudo) continue;
+      const selecting = read.filter(rule => rule.selectors.some(sel => matches(sel, box)));
+      selecting.forEach(rule => used.add(rule));
+      const { contract, problems } = authoredContract(box.attributes, selecting);
+      if (Object.keys(contract).length) box.authored = contract;
+      // lines above 1 (a text that may take that many lines) is not modeled yet: its box is Unknown, not checked as one line.
+      if (contract.lines > 1) unknown('U_LAYOUT_TEXT_LINES', `${box.label}: lines: ${contract.lines} (at most that many lines) is not modeled yet`, undefined, box);
+      if (report) for (const p of problems) diagnostics.push({ code: p.code, severity: 'error', box: box.label, path: box.path, source: box.source, message: `${box.label}: ${p.message}` });
+    }
+    if (report) for (const rule of read.filter(rule => !used.has(rule))) layoutWarnings.push({ code: 'W_CONTRACT_UNMATCHED', severity: 'warning', box: `@veriss ${rule.source}`, selector: rule.source, message: `@veriss ${rule.source} selects no element, so its constraints check nothing`, css: [{ property: '@veriss', file: rule.file, line: rule.line, selector: rule.source }] });
+  }
   // A selector testing the value of an attribute that is dynamic on an element (an adapter's placeholder): whether
   // the rule applies there is not known.
   // Likewise a structural pseudo-class on the root of a component: its siblings in the page are not known.
@@ -866,8 +887,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // classes, so that the caller counts it as a text it did not measure (rather than not as a text at all).
       if (options.reportTextFonts && !state && box.text && !box.pseudo && (box.inline ?? []).length && !box.anonymous) textFonts.set(box.path, { varied: true, inline: true, classes: box.classes });
       if (options.reportTextFonts && !state && box.text && !box.pseudo && !(box.inline ?? []).length && !box.anonymous) {
-        const hint = name => box.attributes && Object.hasOwn(box.attributes, name) ? box.attributes[name] : undefined;
-        const facts = { classes: box.classes, text: box.textContent ?? '', ...(hint('data-text-one-line') !== undefined ? { oneLine: true } : {}), ...(hint('data-text-max-length') !== undefined ? { maxLength: hint('data-text-max-length') } : {}), ...(hint('data-text-chars') !== undefined ? { characters: hint('data-text-chars') } : {}), family: style['font-family'], size: style['font-size'], lineHeight: style['line-height'], weight: style['font-weight'], style: style['font-style'], whiteSpace: style['white-space'], overflowWrap: style['overflow-wrap'], wordBreak: style['word-break'] ?? 'normal', letterSpacing: style['letter-spacing'], lang: style.$lang, textOverflow: style['text-overflow'], overflowX: style['overflow-x'], label: box.label };
+        const facts = { classes: box.classes, text: box.textContent ?? '', ...(box.authored?.lines === 1 ? { oneLine: true } : {}), ...(box.authored?.maxLength !== undefined ? { maxLength: String(box.authored.maxLength) } : {}), ...(box.authored?.characters !== undefined ? { characters: box.authored.characters } : {}), family: style['font-family'], size: style['font-size'], lineHeight: style['line-height'], weight: style['font-weight'], style: style['font-style'], whiteSpace: style['white-space'], overflowWrap: style['overflow-wrap'], wordBreak: style['word-break'] ?? 'normal', letterSpacing: style['letter-spacing'], lang: style.$lang, textOverflow: style['text-overflow'], overflowX: style['overflow-x'], label: box.label };
         const seen = textFonts.get(box.path);
         // Where it differs across the domain: varied, with its classes (the caller counts it as a text not measured).
         textFonts.set(box.path, seen && (seen.varied || JSON.stringify(seen) !== JSON.stringify(facts)) ? { varied: true, classes: box.classes } : facts);
@@ -1460,7 +1480,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // text-wrap: balance / pretty re-break wrapping text; the measured line profile assumes greedy breaking.
     // Checklist E3: balance only balances short text (measured: Chromium and Firefox up to 6 lines, WebKit longer). Dynamic text (the adapters'
     // … for an expression) with no length bound can grow past that and stop balancing.
-    if (style['text-wrap-style'] === 'balance' && !['nowrap', 'pre'].includes(style['white-space']) && String(box.textContent ?? box.text ?? '').includes('…') && box.attributes?.['data-text-max-length'] === undefined && !layoutWarnings.some(w => w.code === 'W_LAYOUT_BALANCE_LINES' && w.path === box.path))
+    if (style['text-wrap-style'] === 'balance' && !['nowrap', 'pre'].includes(style['white-space']) && String(box.textContent ?? box.text ?? '').includes('…') && box.authored?.maxLength === undefined && !layoutWarnings.some(w => w.code === 'W_LAYOUT_BALANCE_LINES' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_BALANCE_LINES', severity: 'warning', box: box.label, path: box.path, css: style.$sources?.['text-wrap-style'] ? [{ property: 'text-wrap', file: style.$sources['text-wrap-style'].file, line: style.$sources['text-wrap-style'].line, selector: style.$sources['text-wrap-style'].selector }] : undefined,
         message: `${box.label} balances dynamic text (text-wrap: balance) with no length bound: Chromium and Firefox balance only up to 6 lines (WebKit longer), so a long value stops being balanced there. Bound its length (data-text-max-length), or use text-wrap: pretty` });
     if (['balance', 'pretty'].includes(style['text-wrap-style']) && (box.text || box.inline?.length) && !['nowrap', 'pre'].includes(style['white-space'])) throw Object.assign(new Error(`${box.label} has text-wrap: ${style['text-wrap-style']}, which changes where its text wraps (the line profile assumes greedy breaking); keep it on one line or drop it`), { code: 'U_LAYOUT_CSS' });
@@ -2396,7 +2416,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     walk(box);
     const metrics = box.contract?.textMetrics;
     if (measured) for (const key of ['text', 'characters']) if (typeof metrics?.[key] === 'string') segments.push(metrics[key]);
-    return [segments, box.attributes?.['data-text-chars'] ?? (box.attributes?.['data-text-max-length'] !== undefined ? printableASCII : undefined)];
+    return [segments, box.authored?.characters ?? (box.authored?.maxLength !== undefined ? printableASCII : undefined)];
   }
   function inlineContent(leaf, leafStyle, region, parents, chain, leafRow, hiddenStates = null) {
     const top = !hiddenStates;
