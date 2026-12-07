@@ -187,8 +187,10 @@ veriss が判定できる形で書くための規約である。エンジンが�
 - 入力欄の枠は背景と 3:1(`#a1a1aa` は白の上で 2.56:1、`#71717a` なら足りる)。
 - `list-style: none` の一覧には `role="list"`(Safari / VoiceOver が一覧として読まなくなる)。
 
-まだ書き方では直らないもの: grid の `auto` の列の幅をテキストが決める形(`U_LAYOUT_INTRINSIC`)、折り返す動的なテキストの行数
-(`lines: 2` 以上)。
+- 折り返す動的なテキストには、`max-length` と `lines: N` を書き、`min-height` で N 行分を確保する(`overflow-wrap: anywhere`)。
+  最悪の文字列が N 行に収まらない幅は違反になるので、列の最小幅か `max-length` を合わせる(MediaCard)。
+
+まだ書き方では直らないもの: grid の `auto` の列の幅をテキストが決める形(`U_LAYOUT_INTRINSIC`)。
 
 ## 10. 書き換えられない CSS(コンポーネントライブラリ)
 

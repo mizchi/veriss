@@ -2,6 +2,7 @@
 // component into its template states — { html, choices } with the conditions each takes — plus its CSS; this module
 // analyses every state with the generic core and reports what holds per state. The core knows nothing of components.
 import { analyzeHTML, htmlRestructurings, phrasingTags } from 'veriss/html';
+import { linesBoundContract } from './lines-bound.mjs';
 import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 
@@ -221,6 +222,12 @@ function measuredContract(facts, textMetrics, fonts, defaultFontSize) {
   if (!family || !size || !lineHeight || !weight || facts.style !== 'normal' || facts.letterSpacing !== 'normal') return null;
   // data-text-one-line: expected to fit on one line whatever white-space allows. A length domain has no fixed line
   // breaks, so it needs one line (nowrap CSS or the attribute).
+  // lines: N (above 1) on dynamic text with a length bound that wraps anywhere, greedily: a bound on its lines
+  // (lines-bound.mjs). Any other text with lines: N is left to the engine's Unknown.
+  if (domain && facts.lines > 1 && !facts.oneLine) {
+    if (facts.whiteSpace !== 'normal' || facts.overflowWrap !== 'anywhere' || facts.wordBreak !== 'normal' || !['auto', 'stable'].includes(facts.textWrapStyle) || facts.hyphens === 'auto') return null;
+    try { return linesBoundContract({ font: { family, size, lineHeight, weight }, ...domain, lines: facts.lines, ...(facts.lang ? { lang: facts.lang } : {}) }, textMetrics); } catch (error) { return { unmeasurable: error.message }; }
+  }
   const nowrap = ['nowrap', 'pre'].includes(facts.whiteSpace);
   const wrap = nowrap ? 'nowrap' : facts.oneLine ? 'one-line' : domain ? null : ['normal', 'pre-line', 'pre-wrap'].includes(facts.whiteSpace) ? (facts.overflowWrap === 'anywhere' ? 'anywhere' : 'normal') : null;
   if (!wrap) return null;

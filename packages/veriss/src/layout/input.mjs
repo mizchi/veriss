@@ -6,7 +6,7 @@ export const boxTags = new Set('canvas template datalist dialog details summary 
 export const controlTags = new Set(['button', 'input', 'select', 'textarea']), replacedTags = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
 const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners']);
-export const supportedContract = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow']);
+export const supportedContract = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow', 'intrinsicBlockUpperBound']);
 function finiteSize(value, name) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
   return q(value);
@@ -110,17 +110,22 @@ export function validateOptions(options) {
       if (contract.intrinsicBlockSize !== undefined) {
         if (Array.isArray(contract.intrinsicBlockSize)) {
           const profile = contract.intrinsicBlockSize;
-          if (!profile.length || profile.length > (contract.textMetrics?.kind === 'lines' ? 256 : 32)) throw new Error('Invalid intrinsic block profile');
+          const bound = Boolean(contract.textMetrics?.linesBound);
+          if (!profile.length || profile.length > (contract.textMetrics?.kind === 'lines' || bound ? 256 : 32)) throw new Error('Invalid intrinsic block profile');
           let previous = -1;
           for (const entry of profile) {
             finiteSize(entry.atLeastInlineSize, 'profile width');
             // null: a derived line profile with no determined count at these widths.
-            if (!(entry.blockSize === null && contract.textMetrics?.kind === 'lines')) finiteSize(entry.blockSize, 'profile blockSize');
-            if (entry.atLeastInlineSize <= previous || Object.keys(entry).some(k => !['atLeastInlineSize', 'blockSize'].includes(k))) throw new Error('Invalid intrinsic block profile order');
+            // (and for a lines: N bound, where it is not decided, or exceeds: where a string takes more lines.)
+            if (!(entry.blockSize === null && (contract.textMetrics?.kind === 'lines' || bound))) finiteSize(entry.blockSize, 'profile blockSize');
+            if (entry.exceeds !== undefined && !(bound && entry.blockSize === null && Number.isSafeInteger(entry.exceeds?.lines) && typeof entry.exceeds.text === 'string' && Object.keys(entry.exceeds).length === 2)) throw new Error('Invalid intrinsic block profile exceeds');
+            if (entry.atLeastInlineSize <= previous || Object.keys(entry).some(k => !['atLeastInlineSize', 'blockSize', 'exceeds'].includes(k))) throw new Error('Invalid intrinsic block profile order');
             previous = entry.atLeastInlineSize;
           }
         } else finiteSize(contract.intrinsicBlockSize, 'intrinsicBlockSize');
       }
+      // intrinsicBlockUpperBound: the profile bounds the text's height from above (lines: N); only with a lines bound.
+      if (contract.intrinsicBlockUpperBound !== undefined && !(contract.intrinsicBlockUpperBound === true && contract.textMetrics?.linesBound && Array.isArray(contract.intrinsicBlockSize))) throw new Error('Invalid intrinsicBlockUpperBound');
       if (contract.wrap !== undefined && !['normal', 'anywhere', 'nowrap', 'one-line'].includes(contract.wrap)) throw new Error('Invalid wrap contract');
       if (contract.font !== undefined) validateFontContract(contract.font);
       if (contract.textMetrics !== undefined) {

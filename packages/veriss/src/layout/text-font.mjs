@@ -8,7 +8,7 @@ import {fontShorthand} from './css.mjs';
 // ascent / descent: the font's ascent and descent in px as Chromium rounds them (what /text derives as baseline), for
 // the strut of a line box that holds no text (an inline iframe alone in its block).
 const fontKeys = new Set(['family', 'size', 'lineHeight', 'weight', 'style', 'letterSpacing', 'ascent', 'descent']);
-const metricKeys = new Set(['kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics', 'engines', 'kerning']);
+const metricKeys = new Set(['linesBound', 'kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics', 'engines', 'kerning']);
 export const languageTag = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 // Languages whose break opportunities were compared with Chromium (e2e). Chinese differs (e.g. !〜).
 // he: Hebrew letters break at spaces only (measured against Chromium with right-to-left text).
@@ -32,6 +32,8 @@ export function validateTextMetrics(metrics) {
   if (metrics.wordBreak !== undefined && !(metrics.kind === 'lines' && metrics.wordBreak === 'break-all')) throw new Error('Invalid text metrics wordBreak');
   // kerning: whether any pair of wrapping text kerns (then its contract has an edgeContract for element edges).
   if (metrics.kerning !== undefined && !(metrics.kind === 'lines' && typeof metrics.kerning === 'boolean')) throw new Error('Invalid text metrics kerning');
+  // linesBound: lines: N measured over a character domain (adapter-core/src/lines-bound.mjs), proven from a width.
+  if (metrics.linesBound !== undefined && !(metrics.kind === 'domain' && metrics.linesBound && Object.keys(metrics.linesBound).every(k => ['lines', 'provenFrom'].includes(k)) && Number.isSafeInteger(metrics.linesBound.lines) && metrics.linesBound.lines >= 2 && finite(metrics.linesBound.provenFrom, 0, 1_000_000))) throw new Error('Invalid text metrics linesBound');
   if (metrics.kind === 'lines') {
     const {profile} = metrics;
     if (!['normal', 'anywhere', 'break-word'].includes(metrics.overflowWrap) || !Array.isArray(profile) || !profile.length || profile.length > 256) throw new Error('Invalid text line profile');
@@ -214,6 +216,8 @@ export function contractForEngine(contract, engine) {
   if (!contract || typeof contract !== 'object' || engine !== 'firefox') return contract;
   if (Array.isArray(contract.textRuns)) return {...contract, textRuns: contract.textRuns.map(run => contractForEngine(run, engine))};
   const metrics = contract.textMetrics, firefox = metrics?.engines?.firefox;
+  // A lines: N bound counts Chromium's lines: under another engine its lines are not known (Unknown at every width).
+  if (metrics?.linesBound) return {...contract, intrinsicBlockSize: [{atLeastInlineSize: 0, blockSize: null}]};
   if (!firefox) return contract;
   // (engines stays: textBrowserMismatch reads it.)
   if (metrics.kind === 'domain') {

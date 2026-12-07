@@ -38,6 +38,8 @@ export const recommended = {
   W_A11Y_PLACEHOLDER_LABEL: ['warning', 'give the field a visible label (label for=, or aria-labelledby): the placeholder disappears as soon as the user types'],
   E_A11Y_TEXT_LINE_OBSCURED: ['error', 'give the text room beside the covering box (padding on that side, or a grid column for the button)'],
   // The constraints the author writes (data-veriss, @veriss): one that does not parse, or two sources that disagree.
+  // lines: N: a string the max-length allows takes more lines than N at some width.
+  E_LAYOUT_TEXT_LINES: ['error', 'give the text more room, allow more lines, or lower its max-length'],
   E_CONTRACT_SYNTAX: ['error', 'write a known constraint (max-length, chars, lines) with a value it takes, outside @media and without states'],
   E_CONTRACT_CONFLICT: ['error', 'give the constraint in one place (data-veriss or @veriss), or the same value in both'],
   W_CONTRACT_UNMATCHED: ['warning', 'fix the selector so it selects an element of the template, or remove the rule'],
