@@ -7,10 +7,7 @@ import {fileURLToPath} from 'node:url';
 // and leaves nothing Unknown, except the gaps named here (each to be removed when the analysis covers it).
 const root = fileURLToPath(new URL('..', import.meta.url));
 const names = ['AppHeader', 'Button', 'Field', 'MediaCard', 'SidebarLayout', 'TagList'];
-const gaps = {
-  // A grid auto column sized by its text: a browser may set the text narrower than the bound (intrinsicLow).
-  AppHeader: {unknown: ['U_LAYOUT_INTRINSIC']},
-};
+const gaps = {};
 
 test('the safe-subset examples lint clean; what is left Unknown is only the named gaps', () => {
   const out = execFileSync(process.execPath, ['tools/css-lint.mjs', '--format', 'json', '--font', 'Roboto=packages/veriss/text-metrics/fixtures/roboto-variable.ttf', ...names.map(n => `examples/safe-subset/svelte/${n}.svelte`)], {cwd: root, encoding: 'utf8', maxBuffer: 1 << 26});

@@ -190,7 +190,15 @@ veriss が判定できる形で書くための規約である。エンジンが�
 - 折り返す動的なテキストには、`max-length` と `lines: N` を書き、`min-height` で N 行分を確保する(`overflow-wrap: anywhere`)。
   最悪の文字列が N 行に収まらない幅は違反になるので、列の最小幅か `max-length` を合わせる(MediaCard)。
 
-まだ書き方では直らないもの: grid の `auto` の列の幅をテキストが決める形(`U_LAYOUT_INTRINSIC`)。
+- 箱の幅をテキストに決めさせない(AppHeader)。ブラウザーはテキストの幅を解析の上界より狭く取ることがあり(intrinsicLow)、
+  その幅で決まる箱と、その後ろの箱は Unknown(`U_LAYOUT_INTRINSIC`)になる。
+  - grid の列は `auto` ではなく px か `minmax(0, 1fr)`。ロゴは px 幅の svg か img。
+  - 右に寄せる操作は、`justify-content: flex-end` で中身の幅の箱を寄せるのではなく、ラベルを伸ばして(`flex: 1 1 0`)
+    `text-align: end` で寄せる。
+  - 中身の幅の項目(`flex: none` のリンク)は、範囲の最小幅でも列に収める。`overflow-x: auto` の列で、はみ出しの始まる幅が範囲の
+    中にあると、その幅がテキストとともに動いて、区間の境目ごと決まらない。
+
+テキストの幅で決まる箱を健全に解析するには、テキストの幅を viewport と並ぶ変数として領域に入れる必要がある(`TODO.md` の保留)。
 
 ## 10. 書き換えられない CSS(コンポーネントライブラリ)
 
