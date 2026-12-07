@@ -755,6 +755,16 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
     余りが 0 でも行は箱の高さになる(14 通りの line-height と 6 つの大きさ、inline-block 自身のテキスト・包んだ段落・inline-flex の item の
     126 通りで 3 ブラウザーとも一致)。照合は `e2e/layout-inline-align.spec.mjs`(管理画面のヘッダーのアカウント名: flex のメニューの中の
     右寄せの inline-block。長い名前が折り返してヘッダーより高くなるのを violated で、ブラウザーと同じ矩形で出す)。
+  - 追記(テキストのないアイコンボタン): 唯一の item が px の高さの svg か img の inline-flex(`flex-direction: row`、`nowrap`、item に
+    margin なし)は、baseline を item の border box の下端から合成する(CSS Flexbox §8.5、CSS Align §9.1)。親の strut は、文書の中で
+    フォントファイルで測った同じ family のテキストの契約から求め(どこにもなければ Unknown)、合成した baseline の上下に 1px(丸めが別なら
+    2px)の余りで収まれば、行は箱の高さ、箱は行の上端。3 ブラウザーで、standards mode、Roboto 16px の親の line-height 16 / 24 / 40px、
+    箱の高さ 16 / 24 / 44px、item の高さ 8 / 20 / 30px、`align-items` center / start / end、padding 0 / 3px の 162 通りを測った。
+    strut が箱の中に収まる組はすべて 3 ブラウザーで一致し(余り 0.5px でも)、spec どおりの計算と同じ。はみ出す組は Chromium が整数、
+    WebKit が 1/64px に丸めて 142 通り中 131 通りで違う。(doctype のない quirks mode では、テキストのない行に strut がなく、親は常に
+    箱の高さになる。最初の計測はこれで誤った。)照合は `e2e/layout-inline-align.spec.mjs` の icon button の 6 通り(svg と img、
+    text-align right / center、auto の高さ、別の大きさの親)、単体は `lone-inline-level-replaced.test.mjs`。同じ行に他の箱があるもの
+    (行の baseline の揃え)は Unknown のまま。
 - [x] **I23. overflow の箱の中の操作部品とテキストを覆うもの**(見逃し): `html, body { overflow: hidden }`(スクロールの止め方)の body の中のボタンに、
   body を抜け出る fixed のシートが重なっても `E_A11Y_OCCLUDED` が出ず、何も報告しなかった。body が html に overflow を渡さずスクロールコンテナになり、
   中の箱の位置が決まらない(スクロール位置による)ので、覆いの判定が位置のない箱を飛ばしていた。fixed が抜け出る変更の前からある穴で、

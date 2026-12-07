@@ -52,6 +52,18 @@ const cases = [
   // (Firefox sets this 32-glyph name 0.26px wider than the text model: the right-aligned box starts that much earlier.)
   {name: 'strut in the text font, line-height 2.8, text-align right', slack: 0.5, css: '.p{font-size:14px;line-height:2.8;text-align:right}.c{display:inline-block}', html: lone('<div class="c"><p class="t">Sample Advertising | Taro Yamada</p></div>'), boxes: {'.t': {text: {font: font(14, 39.2), content: 'Sample Advertising | Taro Yamada'}, wrap: 'normal'}}, expected: 'verified'},
 ];
+// An icon button with no text (inline-flex, its only item an svg or img of a px height): its baseline is the item's
+// bottom edge, and the strut comes from the text below, measured in the same family (lone-inline-level-replaced.test.mjs).
+const icon = '.p{font-size:16px;line-height:24px}.i{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;background:#eee;color:#000;font-family:Roboto;font-size:16px;line-height:24px}svg,img{display:block}.t{font-size:16px;line-height:24px}';
+const iconHtml = (item = '<svg width="20" height="20" aria-hidden="true"></svg>') => `${lone(`<button class="i" type="button" aria-label="Close">${item}</button>`)}<p class="t">Close</p>`;
+const closeText = {'.t': {text: {font: font(16, 24), content: 'Close'}, wrap: 'one-line'}};
+cases.push(
+  {name: 'an icon button (svg), 44px', css: icon, html: iconHtml(), boxes: closeText, expected: 'verified'},
+  ...['right', 'center'].map(align => ({name: `an icon button (svg), text-align ${align}`, css: `${icon}.p{text-align:${align}}`, html: iconHtml(), boxes: closeText, expected: 'verified'})),
+  {name: 'an icon button (svg) of auto height with padding', css: `${icon}.i{height:auto;padding:12px}`, html: iconHtml(), boxes: closeText, expected: 'verified'},
+  {name: 'an icon button (svg) at the start, a parent font of another size', css: `${icon}.p{font-size:20px;line-height:28px}.i{align-items:flex-start;padding:4px 0}`, html: iconHtml(), boxes: closeText, expected: 'verified'},
+  {name: 'an icon button (img), 44px', css: icon, html: iconHtml('<img width="20" height="20" alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2220%22 height=%2220%22/%3E">'), boxes: closeText, expected: 'verified'},
+);
 for (const c of cases) test(`${c.name}: rectangles match the browser`, async ({page}) => { await compare(page, {...c, widths: [320, 360, 500, 800]}); });
 
 // An admin dashboard's header: a logo, and a flex row of menu items on the right; the first item is the account name,
