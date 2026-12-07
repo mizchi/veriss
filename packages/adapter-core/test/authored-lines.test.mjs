@@ -57,3 +57,18 @@ test('lines: N is modeled only for greedy wrapping anywhere', () => {
     assert.ok(codes(r).includes('U_LAYOUT_TEXT_LINES'), `${why}: ${codes(r)}`);
   }
 });
+
+// Under the Firefox ua the proof is made again with Firefox's width bounds (textMetrics.engines.firefox): every string
+// of the c characters it needs fits from there. Firefox's line breaks of the witness strings are not modeled, so the
+// errors are Unknown there (measured: a witness at the edge of Chromium's error widths takes N lines in Firefox).
+test('under the Firefox ua, lines: N is proven from Firefox\'s bounds and the errors are Unknown', () => {
+  const firefox = (width, opts) => analyzeStates({
+    states: [{html: `<div class="c"><span class="t" data-veriss="max-length: 20; lines: 2">Hello …</span><p class="after"></p></div>`, choices: {}}],
+    css: `.c{display:grid;grid-template-columns:${width}px}.t{font-family:Roboto;font-size:16px;line-height:24px;font-weight:400;color:#000;overflow-wrap:anywhere;min-height:48px}.after{height:10px}`,
+  }, {pageCSS, viewport, assumeText: true, textMetrics, fonts, ua: 'firefox', ...opts});
+  const wide = firefox(300);
+  assert.equal(wide.status, 'verified', codes(wide).join());
+  const narrow = firefox(200);
+  assert.equal(narrow.status, 'unknown', codes(narrow).join());
+  assert.ok(!codes(narrow).includes('E_LAYOUT_TEXT_LINES'), codes(narrow).join());
+});
