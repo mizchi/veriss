@@ -48,5 +48,5 @@ export function linesBoundContract({ font, characters, maxLength, lines, lang },
     entries.push(entry);
   }
   return { minInlineSize: bounds[1], maxInlineSize: bounds[maxLength], font: domain.font, intrinsicBlockSize: entries, intrinsicBlockUpperBound: true,
-    textMetrics: { ...domain.textMetrics, linesBound: { lines, provenFrom } } };
+    textMetrics: { ...domain.textMetrics, linesBound: { lines, provenFrom, fits: Math.min(c, bounds.length - 1) } } };
 }

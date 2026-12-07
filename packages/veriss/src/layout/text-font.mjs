@@ -33,7 +33,7 @@ export function validateTextMetrics(metrics) {
   // kerning: whether any pair of wrapping text kerns (then its contract has an edgeContract for element edges).
   if (metrics.kerning !== undefined && !(metrics.kind === 'lines' && typeof metrics.kerning === 'boolean')) throw new Error('Invalid text metrics kerning');
   // linesBound: lines: N measured over a character domain (adapter-core/src/lines-bound.mjs), proven from a width.
-  if (metrics.linesBound !== undefined && !(metrics.kind === 'domain' && metrics.linesBound && Object.keys(metrics.linesBound).every(k => ['lines', 'provenFrom'].includes(k)) && Number.isSafeInteger(metrics.linesBound.lines) && metrics.linesBound.lines >= 2 && finite(metrics.linesBound.provenFrom, 0, 1_000_000))) throw new Error('Invalid text metrics linesBound');
+  if (metrics.linesBound !== undefined && !(metrics.kind === 'domain' && metrics.linesBound && Object.keys(metrics.linesBound).every(k => ['lines', 'provenFrom', 'fits'].includes(k)) && (metrics.linesBound.fits === undefined || (Number.isSafeInteger(metrics.linesBound.fits) && metrics.linesBound.fits >= 1 && metrics.linesBound.fits < (metrics.bounds?.length ?? 0))) && Number.isSafeInteger(metrics.linesBound.lines) && metrics.linesBound.lines >= 2 && finite(metrics.linesBound.provenFrom, 0, 1_000_000))) throw new Error('Invalid text metrics linesBound');
   if (metrics.kind === 'lines') {
     const {profile} = metrics;
     if (!['normal', 'anywhere', 'break-word'].includes(metrics.overflowWrap) || !Array.isArray(profile) || !profile.length || profile.length > 256) throw new Error('Invalid text line profile');
@@ -216,8 +216,16 @@ export function contractForEngine(contract, engine) {
   if (!contract || typeof contract !== 'object' || engine !== 'firefox') return contract;
   if (Array.isArray(contract.textRuns)) return {...contract, textRuns: contract.textRuns.map(run => contractForEngine(run, engine))};
   const metrics = contract.textMetrics, firefox = metrics?.engines?.firefox;
-  // A lines: N bound counts Chromium's lines: under another engine its lines are not known (Unknown at every width).
-  if (metrics?.linesBound) return {...contract, intrinsicBlockSize: [{atLeastInlineSize: 0, blockSize: null}]};
+  // A lines: N bound: its proof needs only the c characters any string of c fits in (linesBound.fits), so under Firefox
+  // it holds from Firefox's bound of c characters (measured: 1800 strings per case within N lines there). Its errors
+  // count Chromium's line breaks of the witness strings, which Firefox may set on fewer lines near the edge (measured):
+  // Unknown below. Without Firefox bounds, Unknown at every width.
+  if (metrics?.linesBound) {
+    const {lines, fits} = metrics.linesBound, lineHeight = contract.font?.lineHeight;
+    if (!firefox?.bounds || fits === undefined || !lineHeight) return {...contract, intrinsicBlockSize: [{atLeastInlineSize: 0, blockSize: null}]};
+    return {...contract, minInlineSize: firefox.bounds[1], maxInlineSize: firefox.bounds.at(-1), textMetrics: {...metrics, bounds: firefox.bounds, linesBound: {...metrics.linesBound, provenFrom: firefox.bounds[fits]}},
+      intrinsicBlockSize: [{atLeastInlineSize: 0, blockSize: null}, {atLeastInlineSize: firefox.bounds[fits], blockSize: lines * lineHeight}]};
+  }
   if (!firefox) return contract;
   // (engines stays: textBrowserMismatch reads it.)
   if (metrics.kind === 'domain') {

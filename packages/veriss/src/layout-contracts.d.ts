@@ -76,7 +76,7 @@ export interface LayoutBoxContract {
   font?: { family: string; size: number; lineHeight: number; weight?: number; style?: 'normal'; ascent?: number; descent?: number };
   /** Provenance of font-derived bounds. A domain bound table indexed by character count. */
   textMetrics?: { kind: 'content'; text: string; width: number; font?: object; allowance?: string }
-    | { kind: 'domain'; characters: string; maxLength: number; perCharacter: number; pairAdjustment: number; widest: string; bounds: number[]; font?: object; allowance?: string; linesBound?: { lines: number; provenFrom: number } }
+    | { kind: 'domain'; characters: string; maxLength: number; perCharacter: number; pairAdjustment: number; widest: string; bounds: number[]; font?: object; allowance?: string; linesBound?: { lines: number; provenFrom: number; fits?: number } }
     | { kind: 'lines'; text: string; width: number; minContent: number; overflowWrap: 'normal' | 'anywhere' | 'break-word'; profile: { atLeastInlineSize: number; lines: number | null }[]; lang?: string; font?: object; allowance?: string; kerning?: boolean };
   /** A table cell's anonymous text blocks, in DOM order: one contract per text run. */
   textRuns?: readonly Omit<LayoutBoxContract, 'textRuns'>[];
