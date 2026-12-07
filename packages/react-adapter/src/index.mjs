@@ -13,7 +13,7 @@
 // spreads other than stylex.props, and more states than maxStates.
 import { parse } from '@babel/parser';
 import postcss from 'postcss';
-import { product, merge, choose, conditionKey, analyzeStates, notCompiled, scopeEscapes, boundary, literalChoicesAgree, lowerNested, relocateSelectorWarnings, relocateFindings } from 'veriss-adapter-core';
+import { product, merge, choose, conditionKey, analyzeStates, notCompiled, scopeEscapes, boundary, literalChoicesAgree, lowerNested, relocateSelectorWarnings, relocateFindings, authoredItems, listItems, itemsMisplaced } from 'veriss-adapter-core';
 import { loadModule, binding, styledTag, evaluateStyled, evaluateExpression, isUnknownValue, symbolOf, symbolInfo, styledClass, stableClass, TooManyVariants } from './styled-components.mjs';
 import { typeMembers, literalValues, isTextType } from './types.mjs';
 import { propLeak } from './dom-props.mjs';
@@ -89,7 +89,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   // the StyleX and Linaria CSS of components rendered by styled wrappers (styled(Base)), one entry per module / class
   const baseCSS = inject?.baseCSS ?? new Map();
   let restName = null, destructuredNames = new Set();
-  const unknowns = [], assumptions = new Set();
+  const unknowns = [], assumptions = new Set(), templateErrors = [], mapItems = new Map();
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
   const limit = { maxStates, onLimit: max => unknown('U_REACT_STATES', `more than ${max} component states; raise maxStates or split the component`) };
   const empty = [{ html: '', choices: {} }];
@@ -360,6 +360,15 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
 
   function element(node) {
     const name = node.openingElement.name;
+    // items: <min>..<max> in its data-veriss attribute bounds the .map() that is its whole content.
+    const verissAttr = node.openingElement.attributes.find(a => a.type === 'JSXAttribute' && a.name?.name === 'data-veriss' && a.value?.type === 'StringLiteral');
+    const items = authoredItems(verissAttr?.value.value);
+    if (items) {
+      const content = node.children.filter(c => !(c.type === 'JSXText' && !c.value.trim()));
+      const call = content.length === 1 && content[0].type === 'JSXExpressionContainer' ? content[0].expression : null;
+      if (call?.type === 'CallExpression' && call.callee.type === 'MemberExpression' && call.callee.property.name === 'map') mapItems.set(call, items);
+      else templateErrors.push(itemsMisplaced(name.type === 'JSXIdentifier' ? name.name : text(name), items, '.map()', node.loc?.start.line));
+    }
     let tag = name.type === 'JSXIdentifier' ? name.name : text(name), baseClasses = [], scLists = null, scExcluded = null;
     const written = tag;
     const scTag = /^[A-Z]/.test(tag) ? styledTag(sc, tag) : null;
@@ -472,9 +481,10 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       const cb = node.arguments[0], body = cb?.body?.type === 'BlockStatement' ? cb.body.body.find(s => s.type === 'ReturnStatement')?.argument : cb?.body;
       if (!body) { unknown('U_REACT_MAP', `${text(node)}: the map callback does not return JSX directly`); return empty; }
       const key = `#map ${text(node.callee.object)}`;
-      assumptions.add(`.map() is checked at ${eachCounts.join(', ')} items, all items taking the same branch choices`);
+      const items = mapItems.get(node), { counts, assumption } = listItems(items, eachCounts, items ? `${text(node.callee.object)}.map()` : '.map()');
+      assumptions.add(assumption);
       const item = expression(body);
-      return eachCounts.flatMap(n => item.map(v => ({ html: v.html.repeat(n), choices: merge(v.choices, choose(key, n)) }))).filter(v => v.choices);
+      return counts.flatMap(n => item.map(v => ({ html: v.html.repeat(n), choices: merge(v.choices, choose(key, n)) }))).filter(v => v.choices);
     }
     // {children} / {props.children}: what the caller passes, assumed to be text but marked as the caller's content.
     const literalName = node.type === 'Identifier' ? node.name : node.type === 'MemberExpression' && !node.computed && propsName && node.object.type === 'Identifier' && node.object.name === propsName ? node.property.name : null;
@@ -624,7 +634,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   if (ignoredDynamics.size && !inject) assumptions.add(`dynamic values ignored by options.dynamicValues (${[...ignoredDynamics].sort().join(', ')}): their declarations are left out and not checked`);
   const used = new Set([...css.matchAll(/-veriss-dynamic\((\d+)\)/g)].map(m => Number(m[1])));
   for (const [selector, line] of [...linariaLines]) { const plain = selector.replace(/:global\(([^()]*)\)/g, '$1'); if (!linariaLines.has(plain)) linariaLines.set(plain, line); }
-  return { states, css, unknowns, assumptions: [...assumptions], propLeaks: [...propLeaks.values()], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}) };
+  return { states, css, unknowns, assumptions: [...assumptions], templateErrors, propLeaks: [...propLeaks.values()], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}) };
 }
 
 /**

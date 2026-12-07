@@ -58,6 +58,7 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
   - 1 つの文法を 2 か所に書く: 属性 `data-veriss="max-length: 40; lines: 2"` と CSS の `@veriss .sel { ... }`(svelte は `verissPreprocess()` で剥がす)。
     `src/authored.mjs` が `box.authored` に正規化する。旧属性(`data-text-*`)も読む。誤りは `E_CONTRACT_SYNTAX` / `E_CONTRACT_CONFLICT`
   - `host: fill | fit | fill <min>px <max>px`: コンポーネントの根の置かれ方。adapter-core が置き方の CSS を足して解析し直す
+  - `items: <min>..<max>`: 一覧を包む要素の属性にだけ書く。svelte / vue / react の adapter が範囲のすべての件数を展開する
   - `lines: N`: `max-length` の動的なテキストの行数。証明・違反(`E_LAYOUT_TEXT_LINES`)・Unknown の 3 区間(`adapter-core/src/lines-bound.mjs`)。
     高さは `min-height` で N 行分を確保したときだけ決まる。**Firefox・WebKit は未実測**(ユーザーの指示で Chromium だけ。`ua` が Firefox なら Unknown)
   - [examples/safe-subset/svelte](../examples/safe-subset/svelte) の 6 つのコンポーネントは lint で Unknown なし(`tests/safe-subset-examples.test.mjs`、

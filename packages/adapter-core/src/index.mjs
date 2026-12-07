@@ -5,6 +5,16 @@ import { analyzeHTML, htmlRestructurings, phrasingTags } from 'veriss/html';
 import { linesBoundContract } from './lines-bound.mjs';
 import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
+export { authoredItems } from 'veriss';
+
+// items: <min>..<max> on the element around a list (an {#each}, v-for, .map()): the counts the adapter renders, every
+// one in the range, in place of eachCounts. listItems gives the counts and the assumption to record; itemsMisplaced
+// the error for an element whose content is not one list.
+export const listItems = (items, eachCounts, list) => items
+  ? { counts: Array.from({ length: items.max - items.min + 1 }, (_, i) => items.min + i), assumption: `${list} is checked at every count from ${items.min} to ${items.max} (items), all items taking the same branch choices` }
+  : { counts: eachCounts, assumption: `${list} is checked at ${eachCounts.join(', ')} items, all items taking the same branch choices` };
+export const itemsMisplaced = (tag, items, list, line) => ({ code: 'E_CONTRACT_SYNTAX', ...(line ? { line } : {}),
+  message: `<${tag}> has items: ${items.min}..${items.max}, but its content is not one ${list}: items bounds the ${list} directly inside the element it is written on` });
 
 /** Choices of two variants merge unless they take one condition both ways (that combination cannot happen). */
 export const merge = (a, b) => { const out = { ...a }; for (const [k, v] of Object.entries(b)) { if (k in out && out[k] !== v) return null; out[k] = v; } return out; };
@@ -287,7 +297,16 @@ function placed(component, first, options) {
   return { options: { ...options, viewport, pageCSS: `${options.pageCSS ?? ''}\n${placementCSS[host.mode]}` }, host };
 }
 
+// Errors an adapter finds in the template itself (an authored constraint it cannot read, E_CONTRACT_SYNTAX): findings
+// of every state, so the result is violated whatever the analysis says.
 function analyzeOneProfile(component, allOptions = {}) {
+  const result = analyzeOneProfileOnce(component, allOptions), errors = component.templateErrors ?? [];
+  if (!errors.length) return result;
+  const states = result.states.map(s => s.choices);
+  return { ...result, status: 'violated', findings: [...result.findings, ...errors.map(e => ({ code: e.code, severity: 'error', box: 'template', rule: 'authored-contract', message: e.message, states, ...(e.line ? { line: e.line } : {}) }))] };
+}
+
+function analyzeOneProfileOnce(component, allOptions = {}) {
   const first = analyzeStatesOnce(component, allOptions);
   const placement = placed(component, first, allOptions);
   if (placement.conflict) return { ...first, status: 'violated', findings: [...first.findings, placement.conflict] };

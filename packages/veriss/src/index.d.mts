@@ -26,3 +26,4 @@ export interface BoxTree {
 export function analyzeLayout(tree:BoxTree,options:LayoutOptions):LayoutSummary;
 /** The stylesheet without its @veriss rules (the author's constraints), for a production build. */
 export function stripVerissRules(css:string):string;
+export function authoredItems(text:string|undefined):{min:number,max:number}|undefined;
