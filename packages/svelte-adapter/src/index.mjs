@@ -13,6 +13,7 @@
 // Unknown (never verified): child components, {@html}, {@render}, <slot>, dynamic class={…} that is not a literal
 // conditional, style: directives and style={…}, <svelte:element>, and more states than `maxStates`.
 import { parse } from 'svelte/compiler';
+import { stripVerissRules } from 'veriss';
 import { analyzeStates, notCompiled, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree } from 'veriss-adapter-core';
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -197,3 +198,10 @@ export function analyzeSvelte(source, { maxStates, eachCounts, sourceLines, ...o
   // selector, which the Svelte compiler and W_CSS_SELECTOR_* report); :global(…) reaches past it (E_SCOPE_ESCAPE).
   return analyzeStates({ states, css: unscopeCSS(css), unknowns, assumptions, scope: { mode: 'scoped', ancestors: 'scoped', escapes: scopeEscapes(css, ['global']).map(e => ({ ...e, unscoped: unscopeCSS(e.selector) })) } }, options);
 }
+
+/**
+ * A Svelte preprocessor that removes the @veriss rules from each <style> for a build (browsers ignore them, but
+ * Svelte passes an unknown at-rule through unscoped). The analysis reads them from the source.
+ * @returns {import('svelte/compiler').PreprocessorGroup}
+ */
+export const verissPreprocess = () => ({ name: 'veriss', style: ({ content }) => /@veriss\b/i.test(content) ? { code: stripVerissRules(content) } : undefined });

@@ -368,6 +368,8 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     const entry = grouped.get(key);
     if (!entry.states.includes(r.choices)) entry.states.push(r.choices);
   }
+  // An @veriss rule is unmatched only where no state has an element it selects.
+  for (const [key, entry] of grouped) if (entry.code === 'W_CONTRACT_UNMATCHED' && entry.states.length < results.length) grouped.delete(key);
   for (const u of unbounded.values()) if (!grouped.has(`${u.code}\u0000${u.box}`)) grouped.set(`${u.code}\u0000${u.box}`, u);
   // The HTML parser's restructurings of each state's markup as written (checklist F27, J1, J2): the analysis reads the
   // markup after it was parsed and serialized again (the text markers), which no longer shows them. A DOM built by

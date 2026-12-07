@@ -17,6 +17,7 @@ import { supportsCondition, supportsFunctionToken } from './supports.mjs';
 import { flattenNesting } from './nesting.mjs';
 import {customName,variableValue,variableEnvironment,substituteDeclaration} from './variables.mjs';
 
+import { readDeclarations } from '../authored.mjs';
 import { compileSelector, matches, greaterRank, scopeProximity, inTreeScope, currentTreeScope, hostSubject } from './selectors.mjs';
 export { matches, simpleSelector } from './selectors.mjs';
 const pointSize = /^(?:\d+(?:\.\d{1,20})?px|0)$/;
@@ -969,7 +970,7 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
   const resetFiles = new Set(sheets.filter(sheet => sheet.kind === 'reset').map(sheet => sheet.file));
   // Findings of the syntax stage, one shape: { code, ...data } (ADR-0016 M3). The rules/syntax-notes.mjs catalog words them.
   const notes = [], note = (code, data) => { notes.push({ code, ...data }); }, notesOf = code => notes.filter(n => n.code === code);
-  const dependentDeclarations = [], markerSizing = [], firstPseudo = [], radiusRules = [], contentRules = [], userSelectNone = [], rules = [], layers = [], keyframes = new Set(), keyframeRules = new Map(), declaredProperties = new Set(), transitionedCustom = [], keyframeFrames = new Map(), fontFaces = [], registered = new Map(), defaultNamespace = [], startingRules = [], unreadContainers = [];
+  const dependentDeclarations = [], markerSizing = [], firstPseudo = [], radiusRules = [], contentRules = [], userSelectNone = [], rules = [], layers = [], keyframes = new Set(), keyframeRules = new Map(), declaredProperties = new Set(), transitionedCustom = [], keyframeFrames = new Map(), fontFaces = [], registered = new Map(), defaultNamespace = [], startingRules = [], unreadContainers = [], authoredRules = [];
   const topLevelLayers = new Set();
   const layerIndex = name => { if (!layers.includes(name)) layers.push(name); return layers.indexOf(name); };
   let count = 0, scope = null;
@@ -1094,6 +1095,21 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
         const xhtml = /^(?:url\(\s*["']?http:\/\/www\.w3\.org\/1999\/xhtml["']?\s*\)|["']http:\/\/www\.w3\.org\/1999\/xhtml["'])$/i.test(node.params.trim());
         if (xhtml) defaultNamespace.push({ file: filename, line: node.source.start.line });
         else if (!/^[a-z_][\w-]*\s+(?:url\(|["'])/i.test(node.params.trim())) problem('U_LAYOUT_CSS', `@namespace ${node.params.trim()} sets the default namespace, which is not modeled`, node.source.start.line);
+        continue;
+      }
+      // @veriss selector { … }: constraints the author states about the elements it selects (../authored.mjs). They hold
+      // at every width and in every state, so a conditional rule around one, a state or a pseudo-element is an error.
+      if (node.type === 'atrule' && node.name.toLowerCase() === 'veriss') {
+        const line = node.source.start.line, fail = message => authoredRules.push({ problem: `@veriss ${node.params.trim()}: ${message}`, file: filename, line });
+        if (depth > 0 || scope || layer !== null) { fail('a constraint holds at every width and in every state; write it outside @media, @supports, @container, @layer and @scope'); continue; }
+        if (!node.nodes || node.nodes.some(n => n.type !== 'decl' && n.type !== 'comment')) { fail('takes a block of declarations only'); continue; }
+        let selectors;
+        try { selectors = postcss.list.comma(node.params).map(text => { const sel = compileSelector(text.trim()); if (sel.state || sel.pseudoElement) throw new Error(`${text.trim()} has a state or a pseudo-element; a constraint is about the element in every state`); return sel; }); }
+        catch (error) { fail(error.message); continue; }
+        if (!selectors.length) { fail('needs a selector'); continue; }
+        const { values, problems } = readDeclarations(node.nodes.filter(n => n.type === 'decl'));
+        for (const p of problems) fail(p);
+        authoredRules.push({ source: node.params.trim(), selectors, values, file: filename, line });
         continue;
       }
       // @property registers a custom property (CSS Properties and Values API 1 §2): its inherits and initial-value change
@@ -1666,7 +1682,7 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
     if (!notesOf('W_CSS_KEYFRAMES_MISSING').some(m => m.name === name && m.line === declaration.line && m.file === declaration.file)) note('W_CSS_KEYFRAMES_MISSING', { name, file: declaration.file, line: declaration.line, selector: rule.selectors?.[0]?.source });
     return 'none';
   }).join(', ');
-  return { rules, layers, notes, keyframes, dependentDeclarations, markerSizing, firstPseudo, radiusRules, contentRules, userSelectNone, keyframeFrames, fontFaces, registered, defaultNamespace, startingRules, unreadContainers };
+  return { rules, layers, notes, keyframes, dependentDeclarations, markerSizing, firstPseudo, radiusRules, contentRules, userSelectNone, keyframeFrames, fontFaces, registered, defaultNamespace, startingRules, unreadContainers, authoredRules };
 }
 
 // The UA default family and the user's default font size are not author
