@@ -465,3 +465,9 @@ test('text-wrap: balance on dynamic text without a length bound is warned', () =
   assert.equal(run('<h2>A fixed headline</h2>').length, 0);
   assert.equal(run('<h2>Welcome back, …</h2>', 'h2{text-wrap:pretty}').length, 0);
 });
+
+test('vertical-align on a table cell aligns its content: not inert (the table is laid out as a grid inside)', () => {
+  const table = css => analyzeHTML('<html lang="en"><body><table class="t"><tbody><tr><td class="c"><div class="k"></div></td><td class="c"><div class="k"></div></td></tr></tbody></table></body></html>',
+    {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{${g}}.t{table-layout:fixed;width:300px}.k{display:block;height:10px}${css}`, viewport: {min: 400, max: 800, height: {min: 300, max: 600}}});
+  for (const css of ['.c{vertical-align:top}', '.c{width:100px;vertical-align:middle}']) assert.deepEqual(inert(table(css)), [], css);
+});

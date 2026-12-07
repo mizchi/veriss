@@ -965,6 +965,23 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
   単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
   300〜600px の矩形を照合。WebKit のネイティブの高さも)。
+- [x] **I34. `table-layout: fixed` の % の列幅**(examples/safe-subset の DataTable): 1 行目のセルの % の幅を Unknown にしていた
+  (`Fixed table column widths must be px or auto`)。3 ブラウザーで 112 の表を測った(表の幅 300px と 100%、border-spacing 0 と
+  4px、表の padding 0 と 6px、セルの padding 0 と 8px、列 60/40%・30%/auto・50/50%/auto・70/50%・20/20%・25%/100px/auto・
+  33.3/33.3/33.4%。セルは border-box)。% の列は、表の中身の幅から border-spacing をすべて引いた幅のその割合。auto の列は残りを
+  等分する。auto の列がなければ、% の合計が 100% を超えても下回っても、その比で分ける。ブラウザーの違いは丸めだけ(Chromium と
+  WebKit は 1/64px、Firefox は 1/60px。正確な値から最大 0.031px)。内部の grid では fr の重みにする。% と px が混ざる列、
+  合計 100% 以上の % の横の auto の列、content-box のセル、1 行目で複数の列にまたがる % のセルは Unknown のまま。
+  単体 `packages/veriss/test/table-fixed-percent.test.mjs`、e2e は DataTable(70/30%)を `e2e/layout-safe-subset.spec.mjs` で照合。
+- [x] **I35. 表のセルの `vertical-align`**(誤報): 表を grid に置き換えて解くため、セルの `vertical-align: top` を「grid の
+  item には効かない」と `W_LAYOUT_DECLARATION_INERT` で報告していた。セルの中身の縦の位置を決めるので、セルでは報告しない。
+  単体 `packages/veriss/test/inert-declarations.test.mjs`。
+- [x] **I36. `lines: N` で高さが決まらない箱の後**(解析器の例外): min-height のない `lines: N` のテキストは、高さを決めずに
+  `U_LAYOUT_TEXT_LINES` を出すが、その後で行数の比較と、flex の行・grid の行の高さが決まらない高さを足して例外になり
+  (`Cannot read properties of null`)、そこから先の検査が止まっていた。行数の比較は飛ばし、flex の行と grid の行は、高さが
+  決まらないことを明示した Unknown にする。単体 `packages/adapter-core/test/authored-lines.test.mjs`。
+- [x] **I37. `{#if open}` で何も描かない状態の host**(誤報): 根のない状態を「host のない根」と数えて、host の食い違い
+  (`E_CONTRACT_CONFLICT`)にしていた。要素を描かない状態は数えない。単体 `packages/adapter-core/test/authored-host.test.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

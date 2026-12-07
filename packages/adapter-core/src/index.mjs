@@ -281,7 +281,8 @@ export function analyzeStates(component, allOptions = {}) {
 const viewportDependent = css => /@media\b|(?:^|[^\w-])\d*\.?\d+[sld]?v(?:w|h|i|b|min|max)\b|position\s*:\s*fixed/i.test(css);
 const placementCSS = { fill: 'body{display:block}', fit: 'body{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start}' };
 function placed(component, first, options) {
-  const reported = first.states.filter(s => Array.isArray(s.report?.hosts));
+  // (A state that renders no element, as {#if open} closed, has no root to place: it does not count.)
+  const reported = first.states.filter(s => Array.isArray(s.report?.hosts) && /<[a-z]/i.test(s.html ?? '<x'));
   const values = new Map();
   for (const s of reported) for (const h of s.report.hosts.length ? s.report.hosts : [{ host: null }]) {
     const key = JSON.stringify(h.host);

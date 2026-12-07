@@ -61,7 +61,7 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
   - `items: <min>..<max>`: 一覧を包む要素の属性にだけ書く。svelte / vue / react の adapter が範囲のすべての件数を展開する
   - `lines: N`: `max-length` の動的なテキストの行数。証明・違反(`E_LAYOUT_TEXT_LINES`)・Unknown の 3 区間(`adapter-core/src/lines-bound.mjs`)。
     高さは `min-height` で N 行分を確保したときだけ決まる。**Firefox・WebKit は未実測**(ユーザーの指示で Chromium だけ。`ua` が Firefox なら Unknown)
-  - [examples/safe-subset/svelte](../examples/safe-subset/svelte) の 6 つのコンポーネントは lint で Unknown なし(`tests/safe-subset-examples.test.mjs`、
+  - [examples/safe-subset/svelte](../examples/safe-subset/svelte) の 12 のコンポーネントは lint で Unknown なし(`examples/safe-subset/page.css` のページで。`tests/safe-subset-examples.test.mjs`、
     3 ブラウザーの照合は `e2e/layout-safe-subset.spec.mjs`)。書き方は [safe-subset.md](safe-subset.md) の 9 章
   - テキストのない inline-flex(アイコンボタン)の単独の行: baseline を svg / img の下端から合成(チェックリスト I22 の追記)
 - **実験**: [experiments/style-language/](../experiments/style-language/README.md)(ADR-0014・0015 の構文案 A〜E と、今の veriss での扱い)

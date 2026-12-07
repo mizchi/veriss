@@ -25,6 +25,14 @@ const examples = {
   // From 320px (the lint's default): narrower, the nav overflows from a width that moves with the text (Unknown). The
   // scrollbars are overlay ones, as the lint takes them; in this range the nav does not overflow.
   AppHeader: {host: 'fill', widths: [320, 480, 800, 1280], min: 320},
+  // Dynamic text bounded by max-length, rendered as the widest such string; where a box takes its width from it, the
+  // analysis bounds that width from above (bounds, as for TagList).
+  Breadcrumbs: {host: 'fill', widths: [320, 480, 800], min: 320, props: {each: '@'.repeat(16)}, bounds: {'.step': 8, '.link': 8, span: 8}},
+  Tabs: {host: 'fill', widths: [320, 480, 800], min: 320},
+  Pagination: {host: 'fit', widths: [320, 800], min: 320, props: {each: 888}, bounds: {span: 2}},
+  DataTable: {host: 'fill', widths: [320, 480, 800, 1280], min: 320, props: {each: {name: '@'.repeat(16), role: 'Viewer'}}},
+  Dialog: {host: 'fill', widths: [288, 344, 400]},
+  CardGrid: {host: 'fill', widths: [320, 480, 800, 1280], min: 320, props: {each: '@'.repeat(20)}},
 };
 const value = ({coefficient, constant}, w) => { const n = t => t.includes('/') ? Number(t.split('/')[0]) / Number(t.split('/')[1]) : Number(t); return n(coefficient) * w + n(constant); };
 const propsOf = (choices, {each = 'item', ...props} = {}) => ({...props, ...Object.fromEntries(Object.entries(choices).map(([k, v]) => k.startsWith('#each ') ? [k.slice(6), Array.from({length: v}, () => each)] : [k, v]))});
