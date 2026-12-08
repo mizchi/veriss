@@ -32,6 +32,9 @@ export function tracks(value, automatic = false, tokensOnly = false) {
     if (column) return { autoTable: { min: q(column[1]), max: q(column[2]) } };
     const fixedColumn = token.match(/^-isle-auto-table-fixed\((\d+(?:\.\d+)?),(\d+(?:\.\d+)?)\)$/);
     if (fixedColumn) return { autoTable: { min: q(fixedColumn[1]), max: q(fixedColumn[2]), fixed: true } };
+    // A percentage column (min, max, percentage of the assignable width).
+    const percentColumn = token.match(/^-isle-auto-table-percent\((\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)\)$/);
+    if (percentColumn) return { autoTable: { min: q(percentColumn[1]), max: q(percentColumn[2]), percent: q(percentColumn[3]) } };
     // minmax(Lpx, Nfr): at least L, else its share of the free space; minmax(min(Lpx, 100%), Nfr) caps L at the
     // container's width (the responsive-grid idiom).
     const floored = token.match(/^minmax\(\s*(?:(\d+(?:\.\d+)?)px|min\(\s*(\d+(?:\.\d+)?)px\s*,\s*100%\s*\))\s*,\s*(\d+(?:\.\d+)?)fr\s*\)$/);

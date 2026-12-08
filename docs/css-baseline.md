@@ -176,7 +176,7 @@ UA の profile と、作者が先に読み込む reset(7 つ)の組ごとに解�
 1. (対応済み)**UA スタイルの値をブラウザーごとに持つ**: `ua` オプションの profile。
 2. **既定の色をブラウザーごとに持つ**: canvas と canvastext(dark の preference)、ButtonFace / ButtonText。
 3. (対応済み)**表と改行は Unknown にする**: `ua` の profile が Chromium 以外(`firefox`、`webkit`、それらを `base` にした上書き)のとき、次の解析は `U_LAYOUT_BROWSER` の Unknown になる(Chromium の判定を流用して成功にしない)。
-   - 表(`<table>`): rowspan の行の伸ばし方、自動レイアウトの列幅、WebKit の固定レイアウトの表の幅が違う。
+   - 表(`<table>`): rowspan の行の伸ばし方、自動レイアウトの列幅、WebKit の固定レイアウトの表の幅が違う。自動レイアウトの % の列は、Firefox は Chromium と一致する。WebKit は、auto の列が min-content と max-content の間で幅を分ける区間と、content-box で border-spacing のある表の幅だけ違う(列の組 7 通り × 表の幅 3 通り × spacing 2 通り × box-sizing 2 通り × viewport 6 通りで計測)。WebKit(Playwright 27.2)は、横の border を持つ表(`display: table` の箱も)が行の flex item のとき、最初のレイアウト(読み込み直後)では flex の大きさより border の分(`border-left + border-right`、collapse なら半分)だけ広く置き、その後のレイアウト(幅の変更など)では flex の大きさに戻す。結果がページの履歴で変わるので、`ua: 'webkit'` では理由を付けて Unknown にする。Chromium と Firefox は常に flex の大きさで置く。li を `display: block` にするか、border を `outline` や inset の `box-shadow` で描けば 3 つとも一致する(`min-width: 0` では一致しない)。
    - 折り返すテキスト(行のプロファイル): 改行の位置(UAX #14、日本語の約物)が違う。
    - 行の中の inline 要素の位置(`textMetrics.inline`)。
    - letter-spacing / word-spacing のあるテキスト、右から左に書くテキスト(`direction: rtl`、ヘブライ文字・アラビア文字)。

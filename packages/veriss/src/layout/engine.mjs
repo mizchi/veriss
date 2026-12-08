@@ -23,6 +23,7 @@ const dynamicStates = /:(?:hover|focus-visible|focus-within|focus|active|target-
 import { selectorScope } from './selector-scope.mjs';
 import { viewportFont, zoomShortfall } from './zoom-font.mjs';
 import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.mjs';
+import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.mjs';
 import { scrollbarFrames } from './scrollbars.mjs';
 import {absoluteOrigin, absoluteMarginText, insetLength} from './positioned.mjs';
 import {easedFrames} from './animation-extremes.mjs';
@@ -1664,6 +1665,22 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // With px columns (measured): (1) below every minimum all stay at their minimum; (2) the px columns grow from
     // their content minimum toward px in proportion to (px − min); (3) then the auto columns from min toward max in
     // proportion to (max − min); (4) beyond, the auto columns share the rest in proportion to their max.
+    if (definitions.some(t => t.autoTable?.percent)) {
+      if (!definitions.every(t => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
+      // Percentage columns: the width distribution of auto-table.mjs, piece by piece of the assignable width S.
+      const S = diff(available, scalar(gap));
+      const columns = definitions.map(t => ({ min: t.autoTable.min, max: t.autoTable.max, ...(t.autoTable.fixed ? { fixed: t.autoTable.max } : {}), ...(t.autoTable.percent ? { percent: t.autoTable.percent } : {}) }));
+      const required = scalar(add(columns.map(c => c.min).reduce(add, zero), gap)), out = [];
+      for (const piece of autoTableColumns(columns)) {
+        let r = region;
+        if (r && piece.from) r = clip(r, diff(S, scalar(piece.from)));
+        if (r && piece.to) r = clip(r, diff(scalar(piece.to), S), true);
+        if (!r) continue;
+        if (piece.unknown) out.push({ region: r, values: columns.map(c => scalar(c.min)), required, unknown: `Automatic table with percentage columns: ${piece.unknown}` });
+        else out.push({ region: r, values: piece.values.map(v => sum(times(S, v.a), scalar(v.b))), required });
+      }
+      return out;
+    }
     if (definitions.some(t => t.autoTable)) {
       if (!definitions.every(t => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
       const mins = definitions.map(t => t.autoTable.min), tops = definitions.map(t => t.autoTable.max), fixed = definitions.map(t => Boolean(t.autoTable.fixed));
@@ -3117,7 +3134,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const fail = message => { throw Object.assign(new Error(message), { code: 'U_LAYOUT_TABLE' }); };
     // Table layout is modeled as Chromium lays tables out (measured); Firefox and WebKit share rowspan heights and
     // automatic column widths differently, and WebKit sizes fixed tables differently (docs/css-baseline.md).
-    if (uaEngine && uaEngine !== 'chromium') throw Object.assign(new Error(`${table.label}: table layout is modeled as Chromium lays tables out; ${uaEngine} shares rowspan heights and column widths differently`), { code: 'U_LAYOUT_BROWSER' });
+    if (uaEngine && uaEngine !== 'chromium') {
+      // WebKit (Playwright 27.2, measured): a table that is an item of a row flex container comes out wider than its
+      // flex size by its own horizontal border on its first layout (a fresh load), and at the flex size after any
+      // later relayout (a resize): which one a page shows depends on its history, so it is not modeled.
+      const parent = parents.at(-1)?.style, bordered = ['left', 'right'].some(side => cmp(px(style[`border-${side}`] ?? '0'), zero) > 0);
+      if (uaEngine === 'webkit' && bordered && ['flex', 'inline-flex'].includes(parent?.display) && !String(parent?.['flex-direction'] ?? 'row').startsWith('column'))
+        throw Object.assign(new Error(`${table.label}: WebKit lays out a table that is a flex item with a horizontal border wider than its flex size by that border on its first layout (and at the flex size after a relayout); not modeled`), { code: 'U_LAYOUT_BROWSER' });
+      throw Object.assign(new Error(`${table.label}: table layout is modeled as Chromium lays tables out; ${uaEngine} shares rowspan heights and column widths differently`), { code: 'U_LAYOUT_BROWSER' });
+    }
     // Automatic layout equals the fixed one (measured) when content cannot widen a column: every cell
     // is empty or its content's min-content bound fits its px column, no spans or caption, and
     // at most one (empty) auto column, which needs an explicit table width; an auto width is the sum.
@@ -3376,7 +3401,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const widths = rows[0].children.flatMap(cell => {
       const cs = one(styles(cell, region, parents, rowStyle, false, false)), n = spanOf(cell);
       if (cs['inline-size'] === 'auto') return Array(n).fill(null);
-      if (!/^\d+(?:\.\d+)?px$/.test(cs['inline-size'])) fail('Fixed table column widths must be px or auto');
+      // A percentage (automatic layout only): the column's share of the table, collected below.
+      if (automatic && /^\d+(?:\.\d+)?%$/.test(cs['inline-size'])) return Array(n).fill(null);
+      if (!/^\d+(?:\.\d+)?px$/.test(cs['inline-size'])) fail(automatic ? 'Automatic table column widths must be px, a percentage or auto' : 'Fixed table column widths must be px or auto');
       const edges = ['left', 'right'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero);
       const w = cs['box-sizing'] === 'content-box' ? add(px(cs['inline-size']), edges) : px(cs['inline-size']);
       const each = div(sub(w, mul(h, q(n - 1))), q(n));
@@ -3494,6 +3521,22 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (automatic) {
       if (caption || rows.some(row => row.children.some(cell => (cell.colSpan ?? 1) > 1 || cell.tableRowSpan))) fail('Automatic table layout is modeled without captions, colspan or rowspan');
       const rowStyles = rows.map(row => one(styles(row, region, parents, one(styles(sections.find(sec => sec.children.includes(row)), region, parents, style, false, false)), false, false)));
+      // Percentage columns (CSS Tables 3 §3.10, as Chromium distributes them; measured equal in Firefox): a column's
+      // percentage is its cells' largest, of the assignable width, for the column's border box whatever the box-sizing.
+      const percentOf = cs => /^\d+(?:\.\d+)?%$/.test(String(cs['inline-size'])) ? q(String(cs['inline-size']).slice(0, -1)) : null;
+      const rawPercents = Array(columns).fill(null);
+      rows.forEach((row, r) => row.children.forEach((cell, c) => {
+        const p = percentOf(one(styles(cell, region, parents, rowStyles[r], false, false)));
+        if (p && (!rawPercents[c] || cmp(p, rawPercents[c]) > 0)) rawPercents[c] = p;
+      }));
+      const columnPercents = clampPercents(rawPercents), percented = rawPercents.some(Boolean);
+      rows.forEach((row, r) => row.children.forEach((cell, c) => {
+        const cs = one(styles(cell, region, parents, rowStyles[r], false, false));
+        if (rawPercents[c] && (widths[c] || /px$/.test(String(cs['inline-size'])))) fail(`${cell.label}: a column with both a percentage and a px width is not modeled in automatic table layout`);
+      }));
+      // An auto-width table needs every column's max-content (its percentage-implied maximum); a sized one only
+      // needs it for the auto columns.
+      const needsMax = c => !widths[c] && (!rawPercents[c] || style['inline-size'] === 'auto');
       // Content-sized columns: no px widths at all, and every non-empty cell a leaf with trusted min- and max-content
       // widths (minInlineSize, maxInlineSize). Each column's range is its cells' widest (plus the cell edges).
       // Px columns may join (Chromium's auto table layout, measured): their range is [content minimum, px].
@@ -3509,18 +3552,20 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       };
       const leafWith = (cell, auto) => sizedChild(cell) !== null || (!(cell.children ?? []).length && cell.contract?.minInlineSize !== undefined && (!auto || cell.contract?.maxInlineSize !== undefined));
       const emptyCell = cell => !cell.text && !cell.contract && !(cell.children ?? []).length;
-      const contentColumns = widths.some(w => !w) && rows.every(row => row.children.every((cell, c) => emptyCell(cell) || leafWith(cell, !widths[c]))) && (widths.every(w => !w) || rows.some(row => row.children.some((cell, c) => !widths[c] && !emptyCell(cell))));
+      const contentColumns = widths.some(w => !w) && rows.every(row => row.children.every((cell, c) => emptyCell(cell) || leafWith(cell, needsMax(c)))) && (percented || widths.every(w => !w) || rows.some(row => row.children.some((cell, c) => !widths[c] && !emptyCell(cell))));
+      if (percented && !contentColumns) fail(`Percent columns in an automatic table are modeled when every cell is empty or a leaf with a min-content contract (minInlineSize${style['inline-size'] === 'auto' ? ' and maxInlineSize: the table\'s auto width depends on them' : ', and maxInlineSize in the auto columns'})`);
       const ranges = contentColumns ? Array.from({ length: columns }, () => ({ min: zero, max: zero })) : null;
       rows.forEach((row, r) => row.children.forEach((cell, c) => {
         const cs = one(styles(cell, region, parents, rowStyles[r], false, false));
         if (contentColumns) {
           const cellEdges = ['left', 'right'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero);
-          if (cs['inline-size'] !== 'auto') {
-            if (!/^\d+(?:\.\d+)?px$/.test(cs['inline-size'])) fail('Automatic table column widths must be px or auto');
+          if (cs['inline-size'] !== 'auto' && !percentOf(cs)) {
+            if (!/^\d+(?:\.\d+)?px$/.test(cs['inline-size'])) fail('Automatic table column widths must be px, a percentage or auto');
             const w = cs['box-sizing'] === 'content-box' ? add(px(cs['inline-size']), cellEdges) : px(cs['inline-size']);
             if (!widths[c] || cmp(w, widths[c]) !== 0) fail('In automatic table layout every px width of a column must be the first row\'s');
           }
           if (widths[c]) ranges[c].fixed = widths[c];
+          if (columnPercents[c]) ranges[c].percent = columnPercents[c];
           const sized = sizedChild(cell);
           if (sized === null) intrinsicRead(cell);
           const lo = add(sized ?? q(String(cell.contract?.minInlineSize ?? 0)), cellEdges), hi = add(sized ?? q(String(cell.contract?.maxInlineSize ?? 0)), cellEdges);
@@ -3553,8 +3598,13 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (style['inline-size'] === 'auto' && parentDisplay === 'flex') fail('An automatic table with an auto width in a flex container is sized by content');
         // An auto width outside a grid area shrinks to fit: as wide as the available width, at most its columns'
         // max-content widths plus its edges (a max-inline-size on the equivalent grid).
-        if (style['inline-size'] === 'auto' && parentDisplay !== 'grid') contentShrink = add(ranges.map(range => range.fixed ?? range.max).reduce(add, zero), edges);
-        contentTracks = ranges.map(range => range.fixed ? `-isle-auto-table-fixed(${lengthText(range.min)},${lengthText(range.fixed)})` : `-isle-auto-table(${lengthText(range.min)},${lengthText(range.max)})`).join(' ');
+        if (style['inline-size'] === 'auto' && parentDisplay !== 'grid') {
+          // With percentages the maximum grows so each percent column can take its share (Chromium's
+          // ComputeGridInlineMinMax); at 100% beside other columns it is unbounded: the table takes the available width.
+          const maximum = percented ? autoTableMaxContent(ranges) : ranges.map(range => range.fixed ?? range.max).reduce(add, zero);
+          if (maximum) contentShrink = add(maximum, edges);
+        }
+        contentTracks = ranges.map(range => range.percent ? `-isle-auto-table-percent(${lengthText(range.min)},${lengthText(range.max)},${lengthText(range.percent)})` : range.fixed ? `-isle-auto-table-fixed(${lengthText(range.min)},${lengthText(range.fixed)})` : `-isle-auto-table(${lengthText(range.min)},${lengthText(range.max)})`).join(' ');
       } else if (style['inline-size'] === 'auto' && parentDisplay === 'grid') autoMinimum = widths.filter(Boolean).reduce(add, zero);
       else if (style['inline-size'] === 'auto') {
         if (autos) fail('An automatic table with an auto column needs an explicit inline-size');
@@ -4952,6 +5002,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   ...split.no.map(region => ({ ...cs, region, shift: d.negative === 'start' ? { lead: scalar(0), extra: scalar(0) } : null }))];
               });
               for (const cs of justified) {
+                // A piece of the column distribution with no affine form (automatic tables with percentage columns):
+                // Unknown there, and nothing below is laid out in it.
+                // Reported from any pass: a measuring pass that drops the region leaves no emitting pass to report it.
+                if (cs.unknown) {
+                  const d = { code: 'U_LAYOUT_TABLE', severity: 'unknown', message: `${box.label}: ${cs.unknown}`, box: box.label, path: box.path, source: box.source, ...ranges(cs.region) };
+                  if (!diagnostics.some(x => x.code === d.code && x.path === d.path && x.message === d.message && JSON.stringify(x.range) === JSON.stringify(d.range))) diagnostics.push(d);
+                  continue;
+                }
                 if (emit) obligation(contentInline, cs.required, box, cs.region, 'E_LAYOUT_TRACKS', 'inline', (box.contract?.overflow ?? 'fit') === 'fit' && !scrolls(style, 'x'), () => explanation(sizeChain([...parents, { box, style }], 'inline', { hostInset: options.hostInset }), trackProperties('inline').map(property => fact(box, style, property))));
                 const childStates = collect(cs.region);
                 for (const children of childStates) {
