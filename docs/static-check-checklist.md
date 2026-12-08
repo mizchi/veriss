@@ -965,6 +965,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
   単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
   300〜600px の矩形を照合。WebKit のネイティブの高さも)。
+- [x] **I34. 高さの決まったスクロールコンテナの溢れ**(誤報の `E_LAYOUT_TRACKS`): 管理画面の実例で、`height` を持つ
+  `overflow-y: auto | scroll` の箱の中身が長いと、契約(`overflowBlock: 'scroll'`)を書かない限り block 方向の `E_LAYOUT_TRACKS`
+  になっていた。中身はスクロールで届くので、コアの既定を `scrollIntent: 'css'` にした([ADR-0021](adr/0021-scroll-intent-from-css.md))。
+  hidden / clip は切り取りなので報告したまま。明示した `fit` 契約は CSS より優先する。`overflow-y: auto` だけでも overflow-x は auto に
+  計算され、横も同じになる。入れ子は `W_LAYOUT_NESTED_SCROLL`(integrity)が引き続き出す。3 ブラウザーで、block・grid・flex 列・
+  横の flex 行の箱をホイールで末尾までスクロールし、最後の子が elementFromPoint で見えること、hidden では見えないことを照合した。
+  単体 `packages/veriss/test/scroll-intent.test.mjs`、e2e `e2e/layout-scroll-intent.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

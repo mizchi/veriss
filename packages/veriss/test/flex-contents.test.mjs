@@ -233,14 +233,18 @@ test('flex line overflow follows the container overflow policy', () => {
   const scrollbars = [{name: 'overlay', inlineSize: 0, blockSize: 0}];
   const scroll = line(css, children, {boxes: {'.row': {overflow: 'scroll'}}, scrollbars});
   status(scroll, 'verified');
-  const fit = line(css, children, {scrollbars});
+  // Only a contract states the scroll intent under scrollIntent: 'contract' (the default before ADR-0021), and an
+  // explicit fit contract keeps the obligation whatever the CSS.
+  const fit = line(css, children, {scrollbars, scrollIntent: 'contract'});
   status(fit, 'violated');
+  assert.equal(line(css, children, {boxes: {'.row': {overflow: 'fit'}}, scrollbars}).diagnostics.find(d => d.code === 'E_LAYOUT_TRACKS').range.maxExact, '600');
   assert.equal(fit.diagnostics.find(d => d.code === 'E_LAYOUT_TRACKS').range.maxExact, '600');
   // overflow-x: visible with overflow-y: hidden computes to auto, so it still scrolls.
   status(line(css.replace('overflow-x: auto', 'overflow-x: visible'), children, {boxes: {'.row': {overflow: 'scroll'}}, scrollbars}), 'verified');
   const policy = line(css.replace('overflow-x: auto; overflow-y: hidden;', ''), children, {boxes: {'.row': {overflow: 'scroll'}}, scrollbars});
   assert.ok(policy.diagnostics.some(d => d.code === 'E_LAYOUT_OVERFLOW_POLICY'));
-  // scrollIntent: 'css' takes overflow-x: auto as the scroll intent; overflow-x: hidden still cuts the items off.
+  // By default (scrollIntent: 'css') overflow-x: auto is the scroll intent; overflow-x: hidden still cuts the items off.
+  status(line(css, children, {scrollbars}), 'verified');
   status(line(css, children, {scrollbars, scrollIntent: 'css'}), 'verified');
   status(line(css.replace('overflow-x: auto; overflow-y: hidden;', 'overflow: hidden;'), children, {scrollbars, scrollIntent: 'css'}), 'violated');
 });
