@@ -147,7 +147,8 @@ export function validateOptions(options) {
   return { min, max, minInclusive: true, maxInclusive: true };
 }
 
-const customElementName = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
+// (Only the names the box tree carries — [a-z][a-z0-9-]* — though . and _ are valid in a custom element name.)
+const customElementName = /^[a-z][a-z0-9]*-[a-z0-9-]*$/;
 // The plugins of experimental_plugin, validated (unstable API).
 export function experimentalPlugins(plugins) {
   if (plugins === undefined) return [];

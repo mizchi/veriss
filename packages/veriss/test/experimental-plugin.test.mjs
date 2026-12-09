@@ -31,7 +31,9 @@ test('a custom element the plugin does not name stays Unknown', () => {
 });
 
 test('experimental_plugin is validated', () => {
-  for (const bad of [{}, [{customElements: {'x-a': 'light'}}], [{name: 'p', customElements: {div: 'light'}}], [{name: 'p', customElements: {'x-a': 'shadow'}}], [{name: 'p', other: 1}]])
+  // (A custom element name with . or _ is valid HTML, but the box tree carries only [a-z0-9-]: declaring one could never
+  // take effect, so it is refused.)
+  for (const bad of [{}, [{customElements: {'x-a': 'light'}}], [{name: 'p', customElements: {'x.foo-widget': 'light'}}], [{name: 'p', customElements: {'x_widget-a': 'light'}}], [{name: 'p', customElements: {div: 'light'}}], [{name: 'p', customElements: {'x-a': 'shadow'}}], [{name: 'p', other: 1}]])
     assert.throws(() => run('', '', {experimental_plugin: bad}), /experimental_plugin/);
 });
 
