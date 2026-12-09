@@ -989,6 +989,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   host に収まることを要求する(root の `pageContent: true` で同じ扱い)。単体 `packages/veriss/test/fragment-page.test.mjs`、
   e2e `e2e/layout-fragment-page.spec.mjs`。
 
+- [x] **I43. block の先頭の、inset のない absolute の箱の静的位置**(検知用。安全なサブセットには入れない): 両方の inset が auto の
+  軸は、親が containing block のとき(grid、block)と、始点に揃える flex の中でしか静的位置を求めず、ほかは Unknown にしていた。
+  そのメッセージが「inset はちょうど 1 つ」だったので、両方の inset を書いた形と区別できなかった(両方の inset は I 系の別項目で
+  判定済み)。メッセージを、inset がない軸(静的位置が要る)と両方ある軸に分けた。
+  3 ブラウザーで測った: block の container の中で、どの in-flow の箱よりも前にある absolute の箱は、container の content edge に
+  置かれる。containing block がさらに上の祖先や初期 containing block でも同じ(既定の margin 8px の static な body の先頭 → (8, 8)、
+  margin 5px 0 0 7px・padding 10px 3px・border 2px の static な親 → (12, 17)、padding 4px の static な親を margin-left 40px・
+  padding 6px の relative な箱が包む → (50, 10))。親の `align-content` で動く(center で 45)、元が inline-level の箱は `text-align`
+  で動く、in-flow の箱の後ろの箱は上の流れで決まる: どれも Unknown のまま。rtl も Unknown のまま。
+  広告や古いページの `position: absolute` だけを書いた包み(inset を書かない)を判定するためのもので、書く側に勧める形ではない
+  (安全なサブセットは「両方の軸に inset を書く」のまま)。単体 `packages/veriss/test/absolute-static-block-start.test.mjs`。
+
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
 一覧と、検査しないものは [content-model.md](content-model.md)。e2e は `e2e/layout-content-model.spec.mjs`(3 ブラウザー)、単体テストは
