@@ -8,7 +8,9 @@ export interface InlineSVGReport {
 }
 /** Analyze the outer inline SVG images in closed HTML and CSS; defaults to each SVG's viewBox. */
 export function analyzeInlineSVG(html:string,options?:{bounds?:SVGRange;css?:string}):InlineSVGReport;
-export function analyzeHTML(html:string,options:LayoutOptions & {inlineSVG?:boolean|{bounds?:SVGRange}}):LayoutSummary & {inlineSVG?:InlineSVGReport};
+/** checkDoctype: the HTML is the document as it is served; no doctype, or one other than <!doctype html>, is reported as
+ *  E_HTML_QUIRKS_MODE (browsers render it in quirks mode, which is not modeled). */
+export function analyzeHTML(html:string,options:LayoutOptions & {inlineSVG?:boolean|{bounds?:SVGRange};checkDoctype?:boolean}):LayoutSummary & {inlineSVG?:InlineSVGReport};
 /** A W_HTML_RESTRUCTURED warning: where the HTML parser builds another tree than the markup writes. */
 export interface HTMLRestructuring {
   code:'W_HTML_RESTRUCTURED'; severity:'warning'; box:string; path:string; tag:string; rule:'html-structure';
