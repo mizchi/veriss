@@ -148,6 +148,9 @@ export interface LayoutAccessibilityOptions {
   targetSize?: number;
   /** 'all' rules (default) or the 'core' ones. */
   profile?: 'all' | 'core';
+  /** 'page' (default): the document is a page. 'embedded': it is the document of an iframe, whose page structure (h1,
+   * main, landmarks, skip link) belongs to the page that embeds it, so the page-level rules are not applied. */
+  document?: 'page' | 'embedded';
 }
 /** An accessibility warning: a diagnostic row reported beside `diagnostics`. */
 export interface LayoutAccessibilityWarning extends Omit<LayoutDiagnostic, 'severity' | 'witness'> {
