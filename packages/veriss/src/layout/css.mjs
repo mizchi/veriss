@@ -97,7 +97,7 @@ export function px(text) {
 }
 
 // -webkit-appearance is an alias of appearance in Chromium, Firefox and WebKit (CSS UI 4 §7.2). -webkit-box-sizing and
-// -webkit-border-radius are legacy aliases all three read as the standard property (checklist I41, measured).
+// -webkit-border-radius are legacy aliases all three read as the standard property (checklist I49, measured).
 const aliases = { '-webkit-appearance': 'appearance', '-webkit-box-sizing': 'box-sizing', '-webkit-border-radius': 'border-radius', width: 'inline-size', 'min-width': 'min-inline-size', 'max-width': 'max-inline-size', height: 'block-size', 'min-height': 'min-block-size', 'max-height': 'max-block-size' };
 const insets = { 'inset-inline-start':'left', 'inset-inline-end':'right', 'inset-block-start':'top', 'inset-block-end':'bottom' };
 // Why a grid-template-areas value is invalid, or null (a list of strings with equal cell counts, each name a rectangle).
@@ -297,7 +297,7 @@ function clipPathSyntax(value) {
   return parts.length > 0 && shapes.length + boxes.length === parts.length && shapes.length <= 1 && boxes.length <= 1;
 }
 // display: -webkit-flex and -webkit-inline-flex are legacy aliases of flex and inline-flex in Chromium, Firefox and WebKit
-// (checklist I41, measured). -webkit-box (the 2009 flexbox) is a different layout and stays as written.
+// (checklist I49, measured). -webkit-box (the 2009 flexbox) is a different layout and stays as written.
 const displayAliases = { '-webkit-flex': 'flex', '-webkit-inline-flex': 'inline-flex' };
 function expand(property, value) {
   property = aliases[property] ?? property;
