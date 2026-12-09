@@ -965,6 +965,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
   単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
   300〜600px の矩形を照合。WebKit のネイティブの高さも)。
+- [x] **I38. 自動レイアウトの表の % の列**(管理画面の請求書一覧の `th{width:20%}`): 自動レイアウトの表で列の幅が % だと
+  `U_LAYOUT_TABLE`(列の幅は px か auto)にしていた。CSS Tables 3 §3.10 の幅の分配を Chromium の実装(`table_layout_utils.cc`)
+  どおりに解く(`src/layout/auto-table.mjs`)。3 つのブラウザーで、列の組 7 通り(% だけで 100%・100% 未満・100% 超え、% と auto、
+  % が 1 列、長い nowrap の cell の下の小さい %、最後の列だけ %)× 表の幅(100%・auto・600px)× spacing と border の有無 × cell の
+  box-sizing × viewport 6 通りを測った。Chromium の分配を書き直した予測と、Chromium と Firefox は全て 1/64px 程度で一致した。
+  WebKit は、auto の列が min-content と max-content の間で幅を分ける区間(% のない表と同じ違い)と、content-box で spacing の
+  ある表の幅だけ違う。% は cell の box-sizing によらず列の border box の幅、auto の幅の表の最大幅は % から決まる(対照: % を
+  外すと max-content の和に戻る)。% の列が最小の幅に止まり、ほかの % の列が最小 / % の違う比で伸びる区間は列幅が幅の 1 次式に
+  ならないので、その幅の範囲だけ Unknown(1 列だけが伸びる、または比が揃う場合は解く)。px と % の混ざった列、cell が葉でない
+  表は Unknown。WebKit(Playwright 27.2)では、横の border を持つ表(`display: table` の箱も)が行の flex item のとき、最初の
+  レイアウトだけ border の分広く置き、幅を変えると flex の大きさに戻る(履歴で変わる)ので、`ua: 'webkit'` では理由を付けて
+  Unknown にする。単体: `test/auto-table-percent.test.mjs`。e2e: `e2e/layout-auto-table-percent.spec.mjs`(cell の矩形)。
 - [x] **I40. 高さの決まったスクロールコンテナの溢れ**(誤報の `E_LAYOUT_TRACKS`): 管理画面の実例で、`height` を持つ
   `overflow-y: auto | scroll` の箱の中身が長いと、契約(`overflowBlock: 'scroll'`)を書かない限り block 方向の `E_LAYOUT_TRACKS`
   になっていた。中身はスクロールで届くので、コアの既定を `scrollIntent: 'css'` にした([ADR-0021](adr/0021-scroll-intent-from-css.md))。
