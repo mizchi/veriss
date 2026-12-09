@@ -989,7 +989,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   host に収まることを要求する(root の `pageContent: true` で同じ扱い)。単体 `packages/veriss/test/fragment-page.test.mjs`、
   e2e `e2e/layout-fragment-page.spec.mjs`。
 
-- [x] **I39. 古いプレフィックス付きの別名**(`-webkit-box-sizing`・`-webkit-border-radius`・`display: -webkit-flex`・`-webkit-inline-flex`):
+- [x] **I41. 古いプレフィックス付きの別名**(`-webkit-box-sizing`・`-webkit-border-radius`・`display: -webkit-flex`・`-webkit-inline-flex`):
   未対応のプロパティ・値として Unknown にしていた(古い CSS を含むページでは、この 1 行で box の大きさ全体が Unknown になる)。
   `tools/browser-diff.cjs` で、プレフィックス付きと標準の宣言を 3 ブラウザーで比べた。
   - 一致したので標準として読む: どれも Chromium・Firefox・WebKit で、標準の宣言と box も画素も同じ。対照(宣言なし)と比べると

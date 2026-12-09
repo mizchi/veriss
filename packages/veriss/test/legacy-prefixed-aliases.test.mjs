@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 
 // Legacy prefixed spellings that Chromium, Firefox and WebKit all read as the standard property or value (checklist
-// I39): -webkit-box-sizing, -webkit-border-radius, display: -webkit-flex / -webkit-inline-flex. Measured with
+// I41): -webkit-box-sizing, -webkit-border-radius, display: -webkit-flex / -webkit-inline-flex. Measured with
 // tools/browser-diff.cjs: the prefixed and the standard declaration give the same boxes and pixels in all three, and
 // against no declaration they change geometry (box-sizing, display) or paint (border-radius), so the alias is live.
 // -webkit-user-drag changes neither boxes nor pixels in any of the three: it does not take part in layout.
