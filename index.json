@@ -450,6 +450,51 @@
      "decided": 0.8236
     }
    }
+  },
+  {
+   "date": "2026-12-09",
+   "file": "history/2026-12-09.json",
+   "commit": "ff9b1ec39cdda6de083a6c4333a1a8f1862ba7de",
+   "runUrl": "https://github.com/mizchi/veriss/actions/runs/48373202521",
+   "ok": false,
+   "totals": {
+    "chromium": {
+     "cases": 15000,
+     "planned": 15000,
+     "verified": 4774,
+     "violated": 7581,
+     "unknown": 2645,
+     "mismatches": 2,
+     "missingChunks": 0,
+     "failedChunks": 2,
+     "problems": 0,
+     "decided": 0.8236666666666667
+    },
+    "firefox": {
+     "cases": 15000,
+     "planned": 15000,
+     "verified": 4695,
+     "violated": 7657,
+     "unknown": 2648,
+     "mismatches": 3,
+     "missingChunks": 0,
+     "failedChunks": 3,
+     "problems": 0,
+     "decided": 0.8234666666666667
+    },
+    "webkit": {
+     "cases": 14000,
+     "planned": 15000,
+     "verified": 4405,
+     "violated": 7127,
+     "unknown": 2468,
+     "mismatches": 1,
+     "missingChunks": 2,
+     "failedChunks": 1,
+     "problems": 0,
+     "decided": 0.8237142857142857
+    }
+   }
   }
  ]
 }
