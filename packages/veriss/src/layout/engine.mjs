@@ -2629,7 +2629,13 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // The page also passes the viewport where the content of html or body passes it (pageFlow: their box keeps the
         // viewport's height, html, body { height: 100% }, and the rest is scrolled to): pagePasses, where a recorded
         // bottom passes it (an unknown one, anywhere it is recorded); pageHolds, whether each recorded bottom fits somewhere.
-        const pageRoot = box.documentRoot && available.root && available.block;
+        // A fragment root (pageContent: the HTML adapter's input without <html>) is the content of a default document's
+        // body, which grows with it under an html whose overflow is visible: the viewport scrolls past it the same way,
+        // whatever the root's own overflow (measured in three browsers, e2e/layout-fragment-page.spec.mjs). That is laid
+        // out where the scrollbars option declares the platform's scrollbar (overlay: the page scroll; classic: Unknown,
+        // the scrollbar narrows the page); without it the root is held to the host's height as before (a component's).
+        const fragmentPage = Boolean(box.pageContent) && !box.documentRoot && available.root && !parents.length && scrollbarProfile !== undefined;
+        const pageRoot = (box.documentRoot || fragmentPage) && available.root && available.block;
         const pieces = pageRoot ? pageExtents.map(p => ({ ...p, region: intersect(region, p.region) })).filter(p => p.region) : [];
         const pagePasses = pieces.some(p => !p.extent || clip(p.region, diff(p.extent, available.block), true));
         const pageHolds = pieces.every(p => p.extent && clip(p.region, diff(available.block, p.extent)));
@@ -2643,19 +2649,23 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           record.overflows.push(...over);
           record.fits.push(...minus([region], [...unknownEnd, ...over]));
         }
-        if (box.documentRoot && available.root && available.block && blockSize && relayout === undefined && !options.$animationFrame) {
+        if (pageRoot && blockSize && relayout === undefined && !options.$animationFrame) {
           const overflows = rootPasses, fits = Boolean(clip(region, diff(available.block, blockSize))) && pageHolds;
-          pageScroll = { fits: (pageScroll?.fits ?? false) || fits, overflows: (pageScroll?.overflows ?? false) || overflows, stable: String(style['scrollbar-gutter']).startsWith('stable') || ['scroll', 'hidden', 'clip'].includes(style['overflow-y']) };
+          pageScroll = { fits: (pageScroll?.fits ?? false) || fits, overflows: (pageScroll?.overflows ?? false) || overflows, stable: !fragmentPage && (String(style['scrollbar-gutter']).startsWith('stable') || ['scroll', 'hidden', 'clip'].includes(style['overflow-y'])) };
         }
-        const viewportScrolls = box.documentRoot && available.root && !['hidden', 'clip'].includes(style['overflow-y']) && (['auto', 'scroll'].includes(style['overflow-y']) || (scrollbarProfile !== undefined && !(scrollbarProfile.inlineSize > 0)));
+        // The html of a fragment is the UA's: overflow-y visible (the root's own overflow-y is not the viewport's).
+        const viewportOverflow = fragmentPage ? 'visible' : style['overflow-y'];
+        const viewportScrolls = (box.documentRoot || fragmentPage) && available.root && !['hidden', 'clip'].includes(viewportOverflow) && (['auto', 'scroll'].includes(viewportOverflow) || (scrollbarProfile !== undefined && !(scrollbarProfile.inlineSize > 0)));
         // Without a scrollbar profile, a root taller than the viewport scrolls with a platform scrollbar of unknown width.
-        if (rootPasses && !['hidden', 'clip', 'auto', 'scroll'].includes(style['overflow-y']) && scrollbarProfile === undefined)
+        if (rootPasses && !['hidden', 'clip', 'auto', 'scroll'].includes(viewportOverflow) && scrollbarProfile === undefined)
           throw Object.assign(new Error(`${box.label} is taller than the viewport, so the viewport scrolls: declare scrollbar profiles (the scrollbars option) for the platforms the page is checked on`), { code: 'U_LAYOUT_SCROLLBAR' });
         // With a classic scrollbar and overflow-y visible, a long page scrolls too (the root's visible is the viewport's
         // auto), and the scrollbar narrows it; that narrowing is laid out only for an explicit auto or scroll, so a
         // root taller than the viewport here is Unknown, not a violation (the page does scroll in a browser).
-        if (rootPasses && !['hidden', 'clip', 'auto', 'scroll'].includes(style['overflow-y']) && scrollbarProfile?.inlineSize > 0)
-          throw Object.assign(new Error(`${box.label} is taller than the viewport, so the viewport scrolls and its ${scrollbarProfile.name ?? 'classic'} scrollbar (${scrollbarProfile.inlineSize}px) narrows the page; that is laid out when html sets overflow-y: auto or scroll (the same in a browser)`), { code: 'U_LAYOUT_SCROLLBAR' });
+        if (rootPasses && !['hidden', 'clip', 'auto', 'scroll'].includes(viewportOverflow) && scrollbarProfile?.inlineSize > 0)
+          throw Object.assign(new Error(fragmentPage
+            ? `${box.label} is taller than the viewport, so the viewport scrolls and its ${scrollbarProfile.name ?? 'classic'} scrollbar (${scrollbarProfile.inlineSize}px) narrows the page; a fragment has no html to set overflow-y on: pass the whole document with html { overflow-y: auto } (or scroll) to lay that out`
+            : `${box.label} is taller than the viewport, so the viewport scrolls and its ${scrollbarProfile.name ?? 'classic'} scrollbar (${scrollbarProfile.inlineSize}px) narrows the page; that is laid out when html sets overflow-y: auto or scroll (the same in a browser)`), { code: 'U_LAYOUT_SCROLLBAR' });
         // An absolute box taller than its containing block (a dropdown under a short field) hangs out of it: that hides
         // nothing by itself (clipping and page overflow are checked on their own), so there is no block-size obligation
         // against a positioned ancestor or the initial containing block. A fixed box taller than the viewport keeps it.
@@ -6257,6 +6267,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         message: `@container ${condition.params} never matches: ${why}, so its rules never apply${targets.length ? '' : ` (give an ancestor container-type: inline-size${condition.name ? ` and container-name: ${condition.name}` : ''})`}` });
     }
   }
+  // A fragment (pageContent) has no html or body element (a body root has no html): the rules whose subject is one
+  // are not applied (inheritance from them comes only through options.ancestors).
+  const pageRuleSelectors = root.pageContent && !(options.ancestors ?? []).length ? [...new Set(rules.flatMap(rule => (rule.selectors ?? [])
+    .filter(selector => (selector.parts ?? []).some(part => (part.kind === 'tag' && (part.value === 'html' || (part.value === 'body' && root.tag !== 'body'))) || part.kind === 'root')).map(selector => String(selector.source).replace(/\s+/g, ' ').trim())))] : [];
   const status = reportStatus(diagnostics);
   const report = { version: 1, ok: status === 'verified', status, component, ...(authoredHosts ? { hosts: authoredHosts } : {}),
     scope: { axis: block ? 'both' : 'inline', viewport: { ...projection(initial, 'x'), ...(block ? { height: options.viewport.height ? projection(initial, 'y') : null } : {}) }, hostInset: options.hostInset ?? 0, ...(block ? { hostBlockInset: options.hostBlockInset ?? 0 } : {}), closedCSS: true, browserRounding: false, blockSizing: block },
@@ -6264,6 +6278,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       'Each minInlineSize/minBlockSize is a trusted sufficient content-size bound; intrinsicBlockSize is a trusted exact auto-height profile for the permitted content/fonts.',
       'Only horizontal-tb/ltr in-flow and explicitly sized local absolute geometry is checked; ink overflow and browser pixel rounding are outside the contract.',
       ...(trustedImageAttributes.size ? [`trustImageAttributes: the width/height attributes of ${[...trustedImageAttributes].slice(0, 3).join(', ')}${trustedImageAttributes.size > 3 ? ` and ${trustedImageAttributes.size - 3} more` : ''} are taken as their files' sizes (the layout before the files load); a file of another ratio changes the height when it loads.`] : []),
+      ...(pageRuleSelectors.length ? [`A fragment is checked as the content of a body with no margin under the UA's html (overflow visible: the viewport scrolls past the fragment); the stylesheet's html/body rules (${pageRuleSelectors.slice(0, 3).join(', ')}${pageRuleSelectors.length > 3 ? ` and ${pageRuleSelectors.length - 3} more` : ''}) are not applied to it: pass the whole document to apply them.`] : []),
       ...(rules.some(rule=>rule.declarations.some(d=>d.expression || d.pending)) ? ['Custom properties are unregistered; unknown external inheritance and cycles through fallback references prevent verification when used by geometry.'] : [])],
     styleSources: styleSources.map(({ kind, file }) => ({ kind, file })), diagnostics, policies, checks, sizes, queries, subgrids,
     ...(options.reportHiddenBoxes ? {hiddenBoxes} : {}),

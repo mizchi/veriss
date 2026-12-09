@@ -108,7 +108,7 @@ const htmlTrim=text=>text.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g,'');
 export const phrasingTags = new Set(['a', 'span', 'strong', 'em', 'b', 'i', 'small', 'img', 'output']);
 const phrasing = box => phrasingTags.has(box.tag) && (box.children ?? []).every(phrasing) && !(box.inline ?? []).length;
 
-const fields=new Set(['oneTextNode','treeScope','shadowScope','lightElements','slotIndex','treeScopes','shadowSheets','frameBorder','adapterUnknowns','canvasSize','notAttributes','placeholderAttr','inertAttributes','restructured','droppedTags','writtenIn','paragraphFlow','implied','disabledAttr','boundaries','svgHasContent','svgTree','autofocus','metaViewport','pragmaLang','tag','id','lang','named','ariaHidden','focusable','references','labelledBy','tabIndex','equivalent','essential','alt','inputType','labelFor','placeholder','role','inputName','headers','ariaLabel','href','textContent','aria','nameSource','value','autocomplete','scope','controls','autoplay','muted','trackKind','accessKey','ismap','colSpan','rowSpan','hiddenAttr','inert','popover','inlineStyle','dirAttr','runs','target','buttonType','nativeStates','imageSize','svgSize','detailsOpen','dialogOpen','attributes','classes','children','text','whitespace','path','source','owner','documentRoot','layoutContracts','targets','targetIdentity']);
+const fields=new Set(['oneTextNode','treeScope','shadowScope','lightElements','slotIndex','treeScopes','shadowSheets','frameBorder','adapterUnknowns','canvasSize','notAttributes','placeholderAttr','inertAttributes','restructured','droppedTags','writtenIn','paragraphFlow','implied','disabledAttr','boundaries','svgHasContent','svgTree','autofocus','metaViewport','pragmaLang','tag','id','lang','named','ariaHidden','focusable','references','labelledBy','tabIndex','equivalent','essential','alt','inputType','labelFor','placeholder','role','inputName','headers','ariaLabel','href','textContent','aria','nameSource','value','autocomplete','scope','controls','autoplay','muted','trackKind','accessKey','ismap','colSpan','rowSpan','hiddenAttr','inert','popover','inlineStyle','dirAttr','runs','target','buttonType','nativeStates','imageSize','svgSize','detailsOpen','dialogOpen','attributes','classes','children','text','whitespace','path','source','owner','documentRoot','pageContent','layoutContracts','targets','targetIdentity']);
 const object=value=>value!==null && typeof value==='object' && !Array.isArray(value);
 
 /** Clone the supplied model: analysis must never attach facts to caller state. */
@@ -121,7 +121,7 @@ export function normalizeTree(tree,name,{lightElements=new Set()}={}) {
     if(depth>64 || seen.size>=2048) throw new TypeError('Box tree limit exceeded');
     seen.add(input);
     for(const key of ['id','lang','owner','path','equivalent','essential','alt','inputType','labelFor','role','inputName','ariaLabel','href','nameSource','value','autocomplete','scope','trackKind','accessKey','inlineStyle','dirAttr','target','buttonType']) if(input[key]!==undefined && (typeof input[key]!=='string' || input[key].length>4096)) throw new TypeError(`Invalid box ${key}`);
-    for(const key of ['text','oneTextNode','whitespace','svgHasContent','documentRoot','controls','autoplay','muted','ismap']) if(input[key]!==undefined && typeof input[key]!=='boolean') throw new TypeError(`Invalid box ${key}`);
+    for(const key of ['text','oneTextNode','whitespace','svgHasContent','documentRoot','pageContent','controls','autoplay','muted','ismap']) if(input[key]!==undefined && typeof input[key]!=='boolean') throw new TypeError(`Invalid box ${key}`);
     if(input.references!==undefined && input.references!=='dynamic' && (!Array.isArray(input.references) || input.references.some(id=>typeof id!=='string' || !id))) throw new TypeError('Invalid box references');
     if(input.aria!==undefined && (!input.aria || typeof input.aria!=='object' || Array.isArray(input.aria) || Object.entries(input.aria).some(([k,v])=>!/^aria-[a-z]+$/.test(k) || typeof v!=='string'))) throw new TypeError('Invalid box aria');
     if(input.textContent!==undefined && (typeof input.textContent!=='string' || input.textContent.length>65536)) throw new TypeError('Invalid box textContent');
@@ -160,6 +160,7 @@ export function normalizeTree(tree,name,{lightElements=new Set()}={}) {
       ...(input.oneTextNode ? {oneTextNode:true} : {}),
       ...(input.targets?.length ? {targets:[...input.targets]} : {}),...(input.targetIdentity ? {targetIdentity:input.targetIdentity} : {}),
       documentRoot:input.documentRoot ?? (!parent && input.tag==='html'),
+      ...(!parent && input.pageContent && input.tag!=='html' ? {pageContent:true} : {}),
       ...(input.layoutContracts ? {layoutContracts:structuredClone(input.layoutContracts)} : {}),
       ...(input.boundaries ? {boundaries:input.boundaries.map(b=>({...b}))} : {}),
       ...(input.svgHasContent ? {svgHasContent:true} : {}),

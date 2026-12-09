@@ -18,6 +18,10 @@ export interface BoxTree {
   readonly owner?:string;
   readonly source?:SourceSpan;
   readonly documentRoot?:boolean;
+  /** On the root only: it is the content of a document's body (the HTML adapter's fragment input), so the viewport
+   * scrolls past it (where the scrollbars option declares a profile) instead of the root having to fit the host's
+   * height. Without it the root must fit the host. */
+  readonly pageContent?:boolean;
   readonly layoutContracts?:readonly LayoutDeclaration[];
   /** Build-only semantic target IDs supplied by the input adapter. */
   readonly targets?:readonly string[];
