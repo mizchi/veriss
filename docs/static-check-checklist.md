@@ -995,6 +995,15 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   計算され、横も同じになる。入れ子は `W_LAYOUT_NESTED_SCROLL`(integrity)が引き続き出す。3 ブラウザーで、block・grid・flex 列・
   横の flex 行の箱をホイールで末尾までスクロールし、最後の子が elementFromPoint で見えること、hidden では見えないことを照合した。
   単体 `packages/veriss/test/scroll-intent.test.mjs`、e2e `e2e/layout-scroll-intent.spec.mjs`。
+- [x] **I46. transform のある絶対配置の箱の切り取り**(誤報の `E_LAYOUT_ABSOLUTE_CLIPPED`): アクセシビリティか integrity の検査を
+  有効にすると transform を許すが、切り取る包含ブロックとの比較は transform の前のレイアウトの箱で行っていた。大きな箱を
+  `transform-origin: left top; transform: scale(…)` で枠にちょうど収めたものが、はみ出しとして報告された。切り取りが削るのは
+  描かれた箱なので、平行移動してから中心で拡大縮小した箱(アクセシビリティの検査と同じ `translated` と `scaled`)で比べるようにした。
+  切り取らない包含ブロックからのはみ出し(`judgeOverhangs`)も同じ箱で比べる。任意の角度の回転は軸に沿った箱が残らないので、
+  切り取る包含ブロックの中では Unknown(`U_LAYOUT_CSS`)、切り取らないものの中では従来どおりレイアウトの箱で比べる。transform の
+  ない箱は変わらない。200×100 の `overflow: hidden` の枠で、左上を起点に半分にした 400×200 の箱(収まる)、中心で半分にした箱
+  (両方向にはみ出す)、`translateX(150px)` の 100×50 の箱(横だけ)、`scale(1.5)` の 200×100 の箱(両方向の両端)を 3 ブラウザーの
+  `getBoundingClientRect` で測り、すべて一致した。単体 `packages/veriss/test/absolute-clipped-transform.test.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
