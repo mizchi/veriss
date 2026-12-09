@@ -989,6 +989,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   host に収まることを要求する(root の `pageContent: true` で同じ扱い)。単体 `packages/veriss/test/fragment-page.test.mjs`、
   e2e `e2e/layout-fragment-page.spec.mjs`。
 
+- [x] **I42. 埋め込まれる文書(iframe の中身)のページ単位の規則**(`accessibility: {document: 'embedded'}`): ルートが
+  html・body なら、h1(`W_A11Y_PAGE_H1`)・main(`W_A11Y_NO_MAIN`)・ランドマークの外の内容(`W_A11Y_REGION`)・スキップリンク
+  (`W_A11Y_BYPASS`)をページの構造として求めていた。ウィジェット・プレイヤー・広告枠のように別のページに iframe で
+  埋め込まれる文書では、見出しとランドマークは埋め込む側のページが持つので、呼び出し側が宣言したときはこの 4 つを出さない。
+  ブラウザーの挙動ではなく文書の役割の宣言なので、測定はない。`lang` を含むほかの規則はそのまま判定する(対照: 宣言なしでは
+  h1 と main の警告が出る)。単体 `packages/veriss/test/a11y-embedded-document.test.mjs`。
+
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
 一覧と、検査しないものは [content-model.md](content-model.md)。e2e は `e2e/layout-content-model.spec.mjs`(3 ブラウザー)、単体テストは

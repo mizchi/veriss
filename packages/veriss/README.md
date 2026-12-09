@@ -204,6 +204,11 @@ visual order, positive tabindex, multiple main landmarks and text below 12px
 are warnings (`report.accessibility.warnings`). Contrast follows ADR-0007: no
 implicit black-on-white, and images, opacity or undeclared colors are Unknown.
 
+`accessibility: {document: 'embedded'}` says the root is the document of an embedded frame (a widget, a player, an
+ad slot) rather than a page: the page-level structure rules — an h1 (`W_A11Y_PAGE_H1`), a main landmark
+(`W_A11Y_NO_MAIN`), content inside landmarks (`W_A11Y_REGION`) and a skip link (`W_A11Y_BYPASS`) — are left to the
+page that embeds it. Every other rule, `lang` (`E_A11Y_HTML_LANG`) included, is judged as for a page.
+
 ## Explain a counterexample
 
 Geometric findings carry `explanation: {version: 1, available, required}`.
