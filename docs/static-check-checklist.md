@@ -965,6 +965,27 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
   単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
   300〜600px の矩形を照合。WebKit のネイティブの高さも)。
+- [x] **I41. 画像だけの行の strut のはみ出しは結果で判定する**(誤報の `E_LAYOUT_TRACKS`): 本番の広告バナー(高さが画像と同じ
+  箱に、リンクで包んだ inline の img 1 つ。I28)が `requires 605px but receives 600px` になっていた。baseline に乗る画像の行は
+  strut の baseline より下(ディセンダーと half-leading)を画像の下に持つので、行が箱より数 px 高い。はみ出すのはその空いた行の
+  部分だけで、何も描かれない。絶対配置のはみ出し(#99)と同じく、結果で判定する: 箱が hidden / clip なら切れるのは空きだけで
+  エラーにしない。visible なら何も描かれないので箱のエラーにはしないが、行の終わりは囲むスクロールコンテナやページの
+  scrollHeight を伸ばす(3 ブラウザーで測定: 箱の外の 250px の auto の容器が 254 / 256 / 254、ページが 604 / 606 / 604)ので、
+  `overhang.mjs` の判定に行の終わりを渡し、収まっていた容器・ページをスクロールさせるところ、すでにスクロールする範囲を
+  24px より広げるところを、その箱の `E_LAYOUT_TRACKS` にする(容器の padding-bottom は空きを吸う: padding 10px の容器は
+  スクロールしない。3 ブラウザー)。hidden / clip の祖先が切る分は何も失わない。箱が auto / scroll なら、中身が収まるのに
+  空きのためにスクロールするので `E_LAYOUT_TRACKS`(`scrollIntent: 'css'` でも)。画像自身が箱より高いときは従来どおり
+  エラーで、CSS でスクロールする箱では空きがその範囲を 24px より広げるときだけエラー。`height: auto` は従来どおり。
+  どの場合も `W_LAYOUT_IMAGE_BASELINE_GAP` が隙間を知らせる(その警告が出る `<img>` に限る。iframe などは対象外)。
+  描かれるものがないことは 3 ブラウザーで、箱の overflow を visible にしたときの箱の下の帯の画素で確かめた: 何も描かれないのは
+  画像だけ、リンクの text-decoration(UA の下線、太い下線、overline・line-through。文字がないので描かれない)、箱の
+  text-decoration、text-shadow。描かれるのは、リンク(span も)の background(内容領域がディセンダーまで届く)、box-shadow、
+  outline、list-item の marker、`::first-line` の background、生成内容。前の 3 つと marker はエラーのまま(`::first-line` と
+  生成内容はもともと Unknown)。リンクのフォーカスリングは Chromium と Firefox で行の下まで描かれるが、画像と同じ大きさの
+  hidden の箱では strut がなくても(画像を display: block にしても)四辺とも切れるので、strut の問題ではない(対象外。WebKit は
+  既定で Tab がリンクに止まらず測っていない)。単体 `packages/veriss/test/strut-overflow.test.mjs`、e2e
+  `e2e/layout-strut-overflow.spec.mjs`(17 通り、帯の画素と、img を display: block にしたときと比べた scrollHeight で、
+  3 ブラウザーとも判定が一致)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
