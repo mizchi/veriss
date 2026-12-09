@@ -14,7 +14,7 @@ function finiteSize(value, name) {
 export function validateOptions(options) {
   // experimental_plugin (unstable: its shape may change in any release): caller-supplied knowledge the markup cannot
   // carry, as [{name, customElements?}]. customElements: {tag: 'light'} — the autonomous custom element renders its own
-  // children (no shadow root), so it is laid out as an element with no UA style (checklist I40).
+  // children (no shadow root), so it is laid out as an element with no UA style (checklist I48).
   if (options.experimental_plugin !== undefined) experimentalPlugins(options.experimental_plugin);
   if (!options || Object.keys(options).some(key => !supportedOptions.has(key))) throw new Error('Invalid layout options');
   if (typeof options.css !== 'string' || options.css.length > 1_000_000) throw new Error('Invalid layout CSS input');

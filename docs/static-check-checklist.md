@@ -989,7 +989,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   host に収まることを要求する(root の `pageContent: true` で同じ扱い)。単体 `packages/veriss/test/fragment-page.test.mjs`、
   e2e `e2e/layout-fragment-page.spec.mjs`。
 
-- [x] **I40. 呼び出し側が「shadow root を持たない」と宣言した独自要素**(`experimental_plugin` の `customElements: {tag: 'light'}`。
+- [x] **I48. 呼び出し側が「shadow root を持たない」と宣言した独自要素**(`experimental_plugin` の `customElements: {tag: 'light'}`。
   不安定な API): 独自要素は、何を描くかが markup から判らないので `U_LAYOUT_ELEMENT` にしている(既定はそのまま)。
   3 ブラウザーで、shadow root のない独自要素(未定義のもの、`customElements.define` で定義したもの)を span・div と比べた。
   display なしは span と、`display: block`・`display: flex` は div と、box がすべて同じ。宣言されたものだけ、UA の style
