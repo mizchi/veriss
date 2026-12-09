@@ -989,6 +989,14 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   host に収まることを要求する(root の `pageContent: true` で同じ扱い)。単体 `packages/veriss/test/fragment-page.test.mjs`、
   e2e `e2e/layout-fragment-page.spec.mjs`。
 
+- [x] **I44. doctype のない文書(quirks mode)**(`checkDoctype: true`、`E_HTML_QUIRKS_MODE`): 解析は文書全体を標準モードで
+  組むので、doctype のない文書(`<html>` で始まる)を渡すと、ブラウザーと違う形を判定していた。3 ブラウザーで測った: `body{height:100%}`
+  の下の 20px の子は、`<!doctype html>` があると body も 20px、ないと viewport の高さ(250px)になる。about:blank の iframe に
+  document.open/write/close で書いた文書でも同じ(doctype がなければ BackCompat)。doctype を省いた `<html>` を標準モードの
+  ページとして渡す使い方(テストの大半がそう)は変えず、配信される文書そのものを渡すときだけ選べるようにした。`<!doctype html>` 以外の
+  doctype(HTML 4.01 など。quirks か limited-quirks)も同じコードにする。quirks mode のレイアウトはモデル化しない。
+  単体 `packages/veriss/test/check-doctype.test.mjs`。
+
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
 一覧と、検査しないものは [content-model.md](content-model.md)。e2e は `e2e/layout-content-model.spec.mjs`(3 ブラウザー)、単体テストは

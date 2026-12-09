@@ -78,6 +78,12 @@ document to apply them. A box tree passed to `analyzeLayout` keeps the component
 root must fit the host (the viewport less `hostInset`/`hostBlockInset`), unless the root sets
 `pageContent: true`.
 
+A whole document is laid out in standards mode, with or without a doctype. When the HTML is the
+document as it is served (a crawled page, an iframe's source), pass `checkDoctype: true`: a document
+with no doctype, or a doctype other than `<!doctype html>`, is rendered in quirks (or limited-quirks)
+mode, which is not modeled, and is reported as `E_HTML_QUIRKS_MODE` (a declaration violation: the
+report is `violated`, its other findings kept). A body or fragment root is not checked.
+
 Unsupported rendering attributes,
 foreign/replaced elements, and parse recovery produce `unknown`. `style` attributes
 are part of the cascade: each one is parsed as a declaration list, the way the browser

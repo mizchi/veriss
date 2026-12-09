@@ -261,7 +261,7 @@ function length(value, parent, style) {
 // image whose size is not declared, which holds whatever the layout around it is) makes it violated with its Unknowns
 // kept. So whether the geometry is complete is read from the Unknown diagnostics (hasUnknown), not from the status.
 // A constraint the author wrote that does not parse, or that two sources state differently, is decided from the source.
-const DECLARATION_VIOLATIONS = new Set(['E_LAYOUT_IMAGE_SIZE_UNDECLARED', 'E_LAYOUT_IMAGE_UNRESERVED', 'E_CONTRACT_SYNTAX', 'E_CONTRACT_CONFLICT']);
+const DECLARATION_VIOLATIONS = new Set(['E_HTML_QUIRKS_MODE', 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', 'E_LAYOUT_IMAGE_UNRESERVED', 'E_CONTRACT_SYNTAX', 'E_CONTRACT_CONFLICT']);
 export const hasUnknown = diagnostics => diagnostics.some(d => d.severity === 'unknown');
 export const reportStatus = diagnostics => diagnostics.some(d => d.severity === 'error' && DECLARATION_VIOLATIONS.has(d.code)) ? 'violated' : hasUnknown(diagnostics) ? 'unknown' : diagnostics.length ? 'violated' : 'verified';
 
