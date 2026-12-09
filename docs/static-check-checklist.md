@@ -965,7 +965,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
   単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
   300〜600px の矩形を照合。WebKit のネイティブの高さも)。
-- [x] **I36. 自動レイアウトの表の % の列**(管理画面の請求書一覧の `th{width:20%}`): 自動レイアウトの表で列の幅が % だと
+- [x] **I38. 自動レイアウトの表の % の列**(管理画面の請求書一覧の `th{width:20%}`): 自動レイアウトの表で列の幅が % だと
   `U_LAYOUT_TABLE`(列の幅は px か auto)にしていた。CSS Tables 3 §3.10 の幅の分配を Chromium の実装(`table_layout_utils.cc`)
   どおりに解く(`src/layout/auto-table.mjs`)。3 つのブラウザーで、列の組 7 通り(% だけで 100%・100% 未満・100% 超え、% と auto、
   % が 1 列、長い nowrap の cell の下の小さい %、最後の列だけ %)× 表の幅(100%・auto・600px)× spacing と border の有無 × cell の
