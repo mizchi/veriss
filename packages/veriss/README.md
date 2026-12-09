@@ -86,7 +86,8 @@ report is `violated`, its other findings kept). Its layout findings (`E_LAYOUT_*
 `U_LAYOUT_*`, and `W_CSS_UNITLESS_LENGTH`) were computed in standards mode, so they are not
 reported as findings: they move to `quirksLayout`, and one Unknown, `U_HTML_QUIRKS_LAYOUT`, says how
 many moved. `E_LAYOUT_IMAGE_SIZE_UNDECLARED` is judged on the declarations and stays, unless the missing
-height is a percentage (quirks mode resolves it; the finding has `percentHeight: true`). A body or fragment root is not checked.
+height is a percentage and the width is declared or follows from a ratio (quirks mode resolves the
+height; the finding has `percentHeight: true`). A body or fragment root is not checked.
 
 Unsupported rendering attributes,
 foreign/replaced elements, and parse recovery produce `unknown`. `style` attributes

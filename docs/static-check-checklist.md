@@ -1004,7 +1004,9 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   `quirksLayout` に移し、件数を Unknown の `U_HTML_QUIRKS_LAYOUT` で知らせる。`E_HTML_QUIRKS_MODE` が残るので合格にはならない。
   `E_LAYOUT_IMAGE_SIZE_UNDECLARED` はレイアウトではなく宣言で判定するので残す。ただし足りない高さが百分率のもの(`percentHeight: true`)は移す:
   ファイルの応答を保留して 3 ブラウザーで測ると、auto の高さの div の中の `width: 100px` の img は両方のモードで高さ 0px、
-  `height: 100%` も付けると標準モードで 0px、quirks mode で 400px(viewport の高さ。高さを持つ祖先で解決する)になった。
+  `height: 100%` も付けると標準モードで 0px、quirks mode で 400px(viewport の高さ。高さを持つ祖先で解決する)になった。幅が決まらなければ
+  quirks mode でも大きさは決まらない(`height: 100%` だけの img は quirks mode で 0×400、`aspect-ratio: 2` を足すと 800×400)ので、
+  移すのは幅が宣言済みか比率から決まるものだけにした。
   quirks mode のレイアウトはモデル化しない。単体 `packages/veriss/test/quirks-layout-findings.test.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)

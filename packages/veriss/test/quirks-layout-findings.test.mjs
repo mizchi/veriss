@@ -72,3 +72,18 @@ test('an image whose missing height is a percentage moves: quirks mode resolves 
     assert.ok(codes(r.quirksLayout).includes('E_LAYOUT_IMAGE_SIZE_UNDECLARED'), img);
   }
 });
+
+// Quirks mode resolving the height declares the image only where the width follows: declared, or from a ratio.
+// Measured with the file pending (quirks mode): height: 100% alone is 0×400 (the width still waits for the file);
+// with aspect-ratio: 2 it is 800×400.
+test('a percentage height with no width and no ratio stays: quirks mode still leaves the width to the file', () => {
+  const r = imageRun('<img src="a.png" alt="" style="height:100%">', {checkDoctype: true});
+  assert.ok(codes(r.diagnostics).includes('E_LAYOUT_IMAGE_SIZE_UNDECLARED'), codes(r.diagnostics).join());
+});
+
+test('a percentage height with a ratio moves: quirks mode declares both axes', () => {
+  const img = '<img src="a.png" alt="" style="height:100%;aspect-ratio:2">';
+  assert.ok(codes(imageRun(img).diagnostics).includes('E_LAYOUT_IMAGE_SIZE_UNDECLARED'));
+  const r = imageRun(img, {checkDoctype: true});
+  assert.ok(codes(r.quirksLayout).includes('E_LAYOUT_IMAGE_SIZE_UNDECLARED'), codes(r.diagnostics).join());
+});
