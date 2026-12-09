@@ -96,8 +96,9 @@ export function px(text) {
   return q(text.replace(/px$/, ''));
 }
 
-// -webkit-appearance is an alias of appearance in Chromium, Firefox and WebKit (CSS UI 4 §7.2).
-const aliases = { '-webkit-appearance': 'appearance', width: 'inline-size', 'min-width': 'min-inline-size', 'max-width': 'max-inline-size', height: 'block-size', 'min-height': 'min-block-size', 'max-height': 'max-block-size' };
+// -webkit-appearance is an alias of appearance in Chromium, Firefox and WebKit (CSS UI 4 §7.2). -webkit-box-sizing and
+// -webkit-border-radius are legacy aliases all three read as the standard property (checklist I39, measured).
+const aliases = { '-webkit-appearance': 'appearance', '-webkit-box-sizing': 'box-sizing', '-webkit-border-radius': 'border-radius', width: 'inline-size', 'min-width': 'min-inline-size', 'max-width': 'max-inline-size', height: 'block-size', 'min-height': 'min-block-size', 'max-height': 'max-block-size' };
 const insets = { 'inset-inline-start':'left', 'inset-inline-end':'right', 'inset-block-start':'top', 'inset-block-end':'bottom' };
 // Why a grid-template-areas value is invalid, or null (a list of strings with equal cell counts, each name a rectangle).
 function invalidAreas(value) {
@@ -295,8 +296,12 @@ function clipPathSyntax(value) {
   const parts = postcss.list.space(value), shapes = parts.filter(p => clipShapes.test(p) && p.endsWith(')')), boxes = parts.filter(p => clipBoxes.test(p));
   return parts.length > 0 && shapes.length + boxes.length === parts.length && shapes.length <= 1 && boxes.length <= 1;
 }
+// display: -webkit-flex and -webkit-inline-flex are legacy aliases of flex and inline-flex in Chromium, Firefox and WebKit
+// (checklist I39, measured). -webkit-box (the 2009 flexbox) is a different layout and stays as written.
+const displayAliases = { '-webkit-flex': 'flex', '-webkit-inline-flex': 'inline-flex' };
 function expand(property, value) {
   property = aliases[property] ?? property;
+  if (property === 'display' && typeof value === 'string') value = displayAliases[value.trim().toLowerCase()] ?? value;
   property = insets[property] ?? property;
   // Area names and keyframes names are case-sensitive identifiers (their keywords are lowercased where they are read).
   if (!['container', 'container-name', 'content', 'grid-template-areas', 'grid-area', 'animation', 'animation-name'].includes(property) && !(['grid-row', 'grid-column'].includes(property) && /^-?[A-Za-z_][\w-]*$/.test(value.trim()))) value = value.toLowerCase();
@@ -713,7 +718,7 @@ function expand(property, value) {
   if (property === 'scroll-snap-type' || property === 'scroll-snap-align') return [[property, value.trim()]];
   // object-position is kept so the engine can tell an inert one (object-fit: fill, F39) apart.
   if (property === 'object-position') return [['object-position', wide.has(value.trim()) ? value.trim() : value.trim().toLowerCase()]];
-  if (/^(?:object-position|font-palette|user-select|-webkit-user-select|accent-color|-webkit-font-smoothing|-moz-osx-font-smoothing|-webkit-tap-highlight-color|print-color-adjust|-webkit-print-color-adjust|color-adjust|overflow-anchor|image-rendering|text-decoration-skip-ink|overscroll-behavior(?:-[xy]|-inline|-block)?|scroll-snap-(?:type|align|stop)|view-transition-name|view-transition-class|interpolate-size|anchor-name|anchor-scope|quotes|counter-(?:reset|increment|set)|-webkit-touch-callout|backface-visibility|-webkit-backface-visibility|text-underline-position|font-optical-sizing)$/.test(property)) return [];
+  if (/^(?:object-position|font-palette|user-select|-webkit-user-select|accent-color|-webkit-font-smoothing|-moz-osx-font-smoothing|-webkit-tap-highlight-color|print-color-adjust|-webkit-print-color-adjust|color-adjust|overflow-anchor|image-rendering|text-decoration-skip-ink|overscroll-behavior(?:-[xy]|-inline|-block)?|scroll-snap-(?:type|align|stop)|view-transition-name|view-transition-class|interpolate-size|anchor-name|anchor-scope|quotes|counter-(?:reset|increment|set)|-webkit-touch-callout|-webkit-user-drag|backface-visibility|-webkit-backface-visibility|text-underline-position|font-optical-sizing)$/.test(property)) return [];
   // contain (CSS Containment 2 §3): style changes nothing laid out here (counters and quotes are scoped); layout and
   // paint map onto modeled features (computeStyle, containsFixed: the containing block of absolute and fixed
   // descendants, a stacking context, an independent formatting context; paint also clips as overflow: clip does).
@@ -1323,7 +1328,7 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
       if (/:link(?![\w-])/i.test(node.selector) && (node.nodes ?? []).some(d => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase()))) { problem('U_LAYOUT_SELECTOR', `${node.selector}: :link holds only while the link is unvisited, and this rule changes the layout (use :any-link for every link)`, node.source.start.line); continue; }
       // F59: border-radius is paint (not cascaded here); the rules that round a box are kept for the engine, which tells
       // a collapsed table (whose border it does not round) apart. A rule that sets it to 0 for the box keeps it unreported.
-      if (selectors.length && selectors.every(sel => !sel.state && !sel.pseudoElement)) for (const d of node.nodes ?? []) if (d.type === 'decl' && /^border-(?:(?:top|bottom)-(?:left|right)-)?radius$/i.test(d.prop))
+      if (selectors.length && selectors.every(sel => !sel.state && !sel.pseudoElement)) for (const d of node.nodes ?? []) if (d.type === 'decl' && /^(?:-webkit-)?border-(?:(?:top|bottom)-(?:left|right)-)?radius$/i.test(d.prop))
         radiusRules.push({ selectors, selector: node.selector, file: filename, line: d.source.start.line, ...(/^\s*0(?:px)?\s*$/.test(d.value) ? { zero: true } : {}) });
       // F52: an invalid grid-template-areas (rows of different lengths, a name that does not make one rectangle) is
       // dropped by the browser (measured: CSS.supports is false in Chromium, Firefox and WebKit): dropped here too.
@@ -1598,7 +1603,7 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
   { let rootSizing = null, elsewhere = false, affected = null;
     for (const sheet of sheets) {
       let root; try { root = postcss.parse(sheet.css, { from: sheet.file }); } catch { continue; }
-      root.walkDecls(/^box-sizing$/i, d => {
+      root.walkDecls(/^(?:-webkit-)?box-sizing$/i, d => {
         const rule = d.parent; if (rule?.type !== 'rule') return;
         const sels = postcss.list.comma(rule.selector).map(sel => sel.trim());
         if (sels.every(sel => /^(?:html|:root|body)$/i.test(sel)) && d.value.trim().toLowerCase() === 'border-box') rootSizing ??= { selector: rule.selector, file: sheet.file, line: d.source.start.line };

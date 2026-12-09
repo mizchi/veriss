@@ -978,6 +978,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   レイアウトだけ border の分広く置き、幅を変えると flex の大きさに戻る(履歴で変わる)ので、`ua: 'webkit'` では理由を付けて
   Unknown にする。単体: `test/auto-table-percent.test.mjs`。e2e: `e2e/layout-auto-table-percent.spec.mjs`(cell の矩形)。
 
+- [x] **I39. 古いプレフィックス付きの別名**(`-webkit-box-sizing`・`-webkit-border-radius`・`display: -webkit-flex`・`-webkit-inline-flex`):
+  未対応のプロパティ・値として Unknown にしていた(古い CSS を含むページでは、この 1 行で box の大きさ全体が Unknown になる)。
+  `tools/browser-diff.cjs` で、プレフィックス付きと標準の宣言を 3 ブラウザーで比べた。
+  - 一致したので標準として読む: どれも Chromium・Firefox・WebKit で、標準の宣言と box も画素も同じ。対照(宣言なし)と比べると
+    box-sizing と display は box の大きさ・位置が、border-radius は画素が変わるので、別名は効いている。別名と標準は一つの
+    プロパティとしてカスケードする(`box-sizing: content-box; -webkit-box-sizing: border-box` は border-box、逆順は content-box。
+    3 ブラウザーで測定)。書かれたプロパティ名は残すので、`-webkit-border-radius` の後の `border-radius` は重複の宣言(F6)にならない。
+  - `-webkit-user-drag` は 3 ブラウザーで box も画素も変えないので、配置に関わらないプロパティとして読み飛ばす。
+  - `display: -webkit-box`(2009 年の flexbox)は別の配置なので、別名にしない(Unknown のまま)。
+  単体 `packages/veriss/test/legacy-prefixed-aliases.test.mjs`。
+
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
 一覧と、検査しないものは [content-model.md](content-model.md)。e2e は `e2e/layout-content-model.spec.mjs`(3 ブラウザー)、単体テストは
