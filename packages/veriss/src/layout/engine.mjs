@@ -4432,7 +4432,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // F56: a percentage height (or min / max height) refers to the containing block's height; in a block-flow parent
         // of auto height that is itself in block flow it is not definite, so height is auto, min-height 0, max-height none
         // (CSS 2.2 §10.5; measured in Chromium, Firefox and WebKit — under a grid the parent's height is definite).
-        if (inherited?.$blockFlow && parentInBlockFlow && !available.root && !['absolute', 'fixed'].includes(style.position) && !style.$fixed && String(inherited['block-size'] ?? 'auto') === 'auto') {
+        // The document root (html) in block flow with an auto height is as tall as its content as well, so body's
+        // percentage is not definite either (checklist I45; measured in the three browsers in standards mode — in quirks
+        // mode body fills the viewport instead, which checkDoctype reports).
+        const rootParent = parents.length === 1 && Boolean(parents[0].box?.documentRoot);
+        if (inherited?.$blockFlow && (parentInBlockFlow || rootParent) && !available.root && !['absolute', 'fixed'].includes(style.position) && !style.$fixed && String(inherited['block-size'] ?? 'auto') === 'auto') {
           const idle = { 'block-size': 'auto', 'min-block-size': 'auto', 'max-block-size': 'none' };
           const pct = Object.keys(idle).filter(key => /%$/.test(String(style[key] ?? '')));
           if (pct.length) {
