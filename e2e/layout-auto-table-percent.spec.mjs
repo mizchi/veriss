@@ -35,13 +35,16 @@ async function compare(page, sample, widths) {
   const report = analyzeHTML(sample.html, {name: 'Page', css: sample.css, viewport: {min: 320, max: 1600, height: {min: 600, max: 900}}, boxes});
   // Unknown only where the percent columns grow from unlike minima (not affine in the width).
   for (const d of report.diagnostics.filter(d => d.severity === 'unknown')) expect(d.message, JSON.stringify(d)).toMatch(/percentage columns: below the percentage guess/);
+  // Where the model gives no rectangle, an Unknown range must cover that width (the ranges differ by platform: they
+  // depend on the fonts' min-content widths). Everywhere else every cell is compared.
+  const unknownAt = width => report.diagnostics.some(d => d.severity === "unknown" && d.range && width >= d.range.min && width <= d.range.max);
   let compared = 0;
   for (const width of widths) {
     await page.setViewportSize({width, height: 700});
     await page.setContent(`<!doctype html><html lang="en"><head><style>${sample.css}</style></head><body>${sample.html}</body></html>`);
     for (const [c, cell] of sample.cells.entries()) {
       const row = report.sizes.find(r => r.box === `.${cell.cls}` && r.rect && r.range && width >= r.range.min && width <= r.range.max);
-      if (!row) continue; // inside an Unknown range
+      if (!row) { expect(unknownAt(width), `.${cell.cls} has no rectangle at ${width} outside an Unknown range`).toBe(true); continue; }
       const browser = await page.evaluate(cls => { const r = document.querySelector(`.${cls}`).getBoundingClientRect(); return {x: r.left, width: r.width}; }, cell.cls);
       const model = {x: value(row.rect.inlineStart.constant) + value(row.rect.inlineStart.coefficient) * width, width: value(row.rect.inlineSize.constant) + value(row.rect.inlineSize.coefficient) * width};
       // Browsers truncate each percentage to 1/64px and give the rounding to one column: 1/64 per column.
@@ -50,6 +53,8 @@ async function compare(page, sample, widths) {
       compared++;
     }
   }
+  // Decided at one viewport at least: every cell of the table compared there.
+  expect(compared).toBeGreaterThanOrEqual(sample.cells.length);
   return {report, compared};
 }
 
@@ -57,8 +62,9 @@ const widths = [320, 480, 700, 1024, 1280, 1600];
 
 test('percent columns summing to 100% (an invoice list): each takes its share, or holds its minimum', async ({page}) => {
   const {compared} = await compare(page, layout({percents: [25, 10, 16, 16, 13, 13, 7], nowrapLast: true}), widths);
-  // (Unknown between about 528px and 973px, where the 7% column holds its minimum and the others grow from unlike minima.)
-  expect(compared).toBeGreaterThanOrEqual(105);
+  // (Unknown in a band of widths, about 528–973px with macOS fonts, where the 7% column holds its minimum and the others
+  // grow from unlike minima; compare() checks that only Unknown widths are skipped.)
+  expect(compared).toBeGreaterThanOrEqual(21);
 });
 
 test('percent columns under 100% with no auto column share the rest by percentage; spacing, borders and content-box cells', async ({page}) => {
@@ -69,9 +75,9 @@ test('percent columns under 100% with no auto column share the rest by percentag
 });
 
 test('percentages over 100% are clamped in column order; a small percentage under a long nowrap cell holds its minimum', async ({page}) => {
-  // (Unknown below about 867px, where the 50% and 40% columns grow from unlike minima.)
+  // (Unknown below about 867px with macOS fonts, where the 50% and 40% columns grow from unlike minima.)
   const {compared} = await compare(page, layout({percents: [50, 40, 30]}), widths);
-  expect(compared).toBeGreaterThanOrEqual(27);
+  expect(compared).toBeGreaterThanOrEqual(9);
   const {compared: long} = await compare(page, layout({percents: [10, 10, null], nowrapLast: true}), widths);
   expect(long).toBeGreaterThanOrEqual(54);
 });
