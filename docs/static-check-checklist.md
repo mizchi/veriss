@@ -1002,6 +1002,9 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   (Firefox は 65.6px)、quirks mode で 60px(文字のない行に strut がない)になり、標準モードで出す `W_LAYOUT_IMAGE_BASELINE_GAP` は
   quirks mode では起きない。レイアウトの結果(`E_LAYOUT_*`・`W_LAYOUT_*`・`U_LAYOUT_*`)と `W_CSS_UNITLESS_LENGTH` は結果から外して
   `quirksLayout` に移し、件数を Unknown の `U_HTML_QUIRKS_LAYOUT` で知らせる。`E_HTML_QUIRKS_MODE` が残るので合格にはならない。
+  `E_LAYOUT_IMAGE_SIZE_UNDECLARED` はレイアウトではなく宣言で判定するので残す。ただし足りない高さが百分率のもの(`percentHeight: true`)は移す:
+  ファイルの応答を保留して 3 ブラウザーで測ると、auto の高さの div の中の `width: 100px` の img は両方のモードで高さ 0px、
+  `height: 100%` も付けると標準モードで 0px、quirks mode で 400px(viewport の高さ。高さを持つ祖先で解決する)になった。
   quirks mode のレイアウトはモデル化しない。単体 `packages/veriss/test/quirks-layout-findings.test.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)

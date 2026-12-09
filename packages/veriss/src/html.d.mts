@@ -10,7 +10,8 @@ export interface InlineSVGReport {
 export function analyzeInlineSVG(html:string,options?:{bounds?:SVGRange;css?:string}):InlineSVGReport;
 /** checkDoctype: the HTML is the document as it is served; no doctype, or one other than <!doctype html>, is reported as
  *  E_HTML_QUIRKS_MODE (browsers render it in quirks mode, which is not modeled). Its layout findings, computed in standards
- *  mode, then move to quirksLayout, with one U_HTML_QUIRKS_LAYOUT saying how many. */
+ *  mode, then move to quirksLayout, with one U_HTML_QUIRKS_LAYOUT saying how many (E_LAYOUT_IMAGE_SIZE_UNDECLARED stays
+ *  unless its missing height is a percentage: percentHeight). */
 export function analyzeHTML(html:string,options:LayoutOptions & {inlineSVG?:boolean|{bounds?:SVGRange};checkDoctype?:boolean}):LayoutSummary & {inlineSVG?:InlineSVGReport;quirksLayout?:LayoutSummary['diagnostics']};
 /** A W_HTML_RESTRUCTURED warning: where the HTML parser builds another tree than the markup writes. */
 export interface HTMLRestructuring {

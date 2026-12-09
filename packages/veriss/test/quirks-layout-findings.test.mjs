@@ -49,3 +49,26 @@ test('a quirks-mode document with no layout findings gets no Unknown', () => {
   assert.ok(!codes(r.diagnostics).includes('U_HTML_QUIRKS_LAYOUT'), codes(r.diagnostics).join());
   assert.equal(r.quirksLayout, undefined);
 });
+
+// E_LAYOUT_IMAGE_SIZE_UNDECLARED is judged on the declarations, not the layout, and holds in quirks mode, except a
+// percentage height: quirks mode resolves it against the nearest ancestor with a height (here the viewport). Measured
+// in Chromium, Firefox and WebKit with the file pending: an img with width: 100px in an auto-height div is 0px tall in
+// both modes; with height: 100% as well, 0px in standards mode and 400px (the viewport) in quirks mode.
+const imagePage = img => `<html lang="en"><body><div class="w">${img}</div></body></html>`;
+const imageRun = (img, extra = {}) => analyzeHTML(imagePage(img), {name: 'P', css: '*{margin:0}.w{width:200px}', viewport: {min: 320, max: 320, height: {min: 400, max: 400}}, ...extra});
+
+test('an undeclared image size stays a finding in quirks mode', () => {
+  const r = imageRun('<img src="a.png" alt="" style="width:100px">', {checkDoctype: true});
+  assert.ok(codes(r.diagnostics).includes('E_LAYOUT_IMAGE_SIZE_UNDECLARED'), codes(r.diagnostics).join());
+  assert.ok(!codes(r.quirksLayout).includes('E_LAYOUT_IMAGE_SIZE_UNDECLARED'));
+});
+
+test('an image whose missing height is a percentage moves: quirks mode resolves it', () => {
+  for (const img of ['<img src="a.png" alt="" style="width:100px;height:100%">', '<img src="a.png" alt="" width="100" height="100%">']) {
+    const plain = imageRun(img);
+    assert.ok(codes(plain.diagnostics).includes('E_LAYOUT_IMAGE_SIZE_UNDECLARED'), img);
+    const r = imageRun(img, {checkDoctype: true});
+    assert.ok(!codes(r.diagnostics).includes('E_LAYOUT_IMAGE_SIZE_UNDECLARED'), img);
+    assert.ok(codes(r.quirksLayout).includes('E_LAYOUT_IMAGE_SIZE_UNDECLARED'), img);
+  }
+});
