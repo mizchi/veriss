@@ -112,7 +112,8 @@ const fields=new Set(['oneTextNode','treeScope','shadowScope','lightElements','s
 const object=value=>value!==null && typeof value==='object' && !Array.isArray(value);
 
 /** Clone the supplied model: analysis must never attach facts to caller state. */
-export function normalizeTree(tree,name) {
+// lightElements: the custom elements a plugin says render their own children (experimental_plugin, unstable).
+export function normalizeTree(tree,name,{lightElements=new Set()}={}) {
   const seen=new Set(), paths=new Set(), diagnostics=[];
   function visit(input,parent,index,depth) {
     if(!object(input) || Object.keys(input).some(key=>!fields.has(key)) || typeof input.tag!=='string' || !/^[a-z][a-z0-9-]*$/.test(input.tag)) throw new TypeError('Invalid box tree node');
@@ -175,7 +176,7 @@ export function normalizeTree(tree,name) {
     // In a shadow tree, a slot (display: contents) and a style (its sheet applies to the tree); a custom element that hosts
     // a shadow root (what it renders is that tree).
     const shadowTag=(box.treeScope && ['slot','style'].includes(box.tag)) || (box.shadowScope && box.tag.includes('-'));
-    if(!boxTags.has(box.tag) && !shadowTag) unknown('U_LAYOUT_ELEMENT',`Native or foreign element needs a size adapter: ${box.tag}`);
+    if(!boxTags.has(box.tag) && !shadowTag && !lightElements.has(box.tag)) unknown('U_LAYOUT_ELEMENT',`Native or foreign element needs a size adapter: ${box.tag}`);
     box.children=(input.children ?? []).map((child,i)=>visit(child,path,i,depth+1));
     // Phrasing children of a text leaf are inline content of that leaf (not layout children).
     if(box.text && box.children.length && box.children.every(phrasing)) { box.inline=box.children; box.children=[]; }

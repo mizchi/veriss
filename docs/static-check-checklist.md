@@ -978,6 +978,12 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   レイアウトだけ border の分広く置き、幅を変えると flex の大きさに戻る(履歴で変わる)ので、`ua: 'webkit'` では理由を付けて
   Unknown にする。単体: `test/auto-table-percent.test.mjs`。e2e: `e2e/layout-auto-table-percent.spec.mjs`(cell の矩形)。
 
+- [x] **I40. 呼び出し側が「shadow root を持たない」と宣言した独自要素**(`experimental_plugin` の `customElements: {tag: 'light'}`。
+  不安定な API): 独自要素は、何を描くかが markup から判らないので `U_LAYOUT_ELEMENT` にしている(既定はそのまま)。
+  3 ブラウザーで、shadow root のない独自要素(未定義のもの、`customElements.define` で定義したもの)を span・div と比べた。
+  display なしは span と、`display: block`・`display: flex` は div と、box がすべて同じ。宣言されたものだけ、UA の style
+  のない要素として配置する。単体 `packages/veriss/test/experimental-plugin.test.mjs`。
+
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
 一覧と、検査しないものは [content-model.md](content-model.md)。e2e は `e2e/layout-content-model.spec.mjs`(3 ブラウザー)、単体テストは
