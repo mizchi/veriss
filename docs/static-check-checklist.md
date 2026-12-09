@@ -965,7 +965,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
   単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
   300〜600px の矩形を照合。WebKit のネイティブの高さも)。
-- [x] **I34. HTML の断片の root の高さ**(管理画面のプレビュー): `html, body { height: 100% }` の stylesheet と、
+- [x] **I39. HTML の断片の root の高さ**(管理画面のプレビュー): `html, body { height: 100% }` の stylesheet と、
   `min-height: 100vh` で端末の枠を中央に置く全幅の wrapper の断片を渡すと、wrapper が短い viewport で `E_LAYOUT_ITEM_SIZE`
   (block)になっていた。断片の root を viewport の高さの host に収まるべきもの(コンポーネントの契約)として検査していたため。
   ブラウザーでは、断片を margin のない body・UA の body(8px)・`html, body { height: 100% }` の文書のどれに置いても、root は
