@@ -1,6 +1,7 @@
 import {normalizeTree} from './tree.mjs';
 import {analyzeBoxTree,reportStatus} from './layout/engine.mjs';
 import {validateOptions} from './layout/input.mjs';
+import {experimentalRules,applyExperimentalRules} from './experimental-rules.mjs';
 
 // A text contract's intrinsic sizes (minInlineSize, maxInlineSize) are the most a browser may take; where it may take
 // less (intrinsicLow: a width the exact fit rule does not decide), a layout that took them (a grid track, a flex item, a
@@ -141,7 +142,12 @@ function intrinsicChecked(root,options,profile,budget,inputDiagnostics) {
 }
 
 // Shared with the HTML adapter; not part of the package export surface.
+// experimental_rules (unstable) is taken off before the layout options are validated, and applied to the finished report.
 export function analyzeInput(tree,options,adapterDiagnostics=[]) {
+  if(options && Object.hasOwn(options,'experimental_rules')) { const {experimental_rules,...rest}=options; const off=experimentalRules(experimental_rules); return applyExperimentalRules(analyzeCases(tree,rest,adapterDiagnostics),off); }
+  return analyzeCases(tree,options,adapterDiagnostics);
+}
+function analyzeCases(tree,options,adapterDiagnostics) {
   if(!options || Object.hasOwn(options,'component') || Object.hasOwn(options,'props')) throw new TypeError('Invalid CSS verifier options: use name and a finite box tree');
   const {name='Document',...configuration}=options;
   if(typeof name!=='string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(name)) throw new TypeError('Invalid CSS verification subject name');
