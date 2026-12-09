@@ -143,6 +143,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 | `W_HTML_CONTENT_MODEL` | button・span などの中の div、header の中の header、select の外の option ほか(J6、lint の `strict` だけ) | 仕様のみ(ブラウザーは書いたとおり描く) |
 | `E_HTML_PARAGRAPH_CONTENT` | DOM で組み立てた木の、`<p>` の中の div・ul・table・見出し(J7) | 仕様のみ(DOM の木では描画は変わらず、解析した HTML と食い違う) |
 | `E_HTML_QUIRKS_MODE` | `checkDoctype: true` のとき、doctype のない文書、または `<!doctype html>` 以外の doctype の文書(I44)。ブラウザーは quirks(または limited-quirks)モードで描くが、解析は標準モードを前提にする。宣言の規則(ほかの結果は残したまま violated) | 検査可(ソースの先頭から) |
+| `U_HTML_QUIRKS_LAYOUT` | `E_HTML_QUIRKS_MODE` の文書で、標準モードで計算したレイアウトの結果(`E_LAYOUT_*`・`W_LAYOUT_*`・`U_LAYOUT_*`・`W_CSS_UNITLESS_LENGTH`)を結果として出さず、`quirksLayout` に移したこと(件数)(I47) | Unknown |
 | `W_HTML_ATTRIBUTE_INERT` | div の `width`・`bgcolor` など当てはまらない見た目の属性(F28) | 検査可 |
 | `W_HTML_ATTRIBUTE_NOT_HTML` | HTML に書いた `indeterminate`、a の `disabled`、checkbox の `readonly`、number の `maxlength` など(F64〜F67) | 検査可 |
 | `W_REACT_PROP_LEAK` | React の部品で、HTML・SVG の属性でも React 自身の名前でもない prop が DOM の要素に届く(`<Fill percentage={40}>`、`<Thumb isDragging>`、`error={false}`、`tabindex`)。styled-components v6 は transient(`$x`)以外の prop をすべて渡す。React が何をするか(属性として書く、「does not recognize」「non-boolean attribute」「Did you mean」と警告する)を、JSX の属性の行に書く。`.withConfig({ shouldForwardProp })` で外した名前は報告しない(#26) | 検査可(React の振る舞いは react-dom/server で照合。値が動的なものは名前だけで判定) |

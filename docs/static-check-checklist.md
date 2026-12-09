@@ -996,6 +996,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   ページとして渡す使い方(テストの大半がそう)は変えず、配信される文書そのものを渡すときだけ選べるようにした。`<!doctype html>` 以外の
   doctype(HTML 4.01 など。quirks か limited-quirks)も同じコードにする。quirks mode のレイアウトはモデル化しない。
   単体 `packages/veriss/test/check-doctype.test.mjs`。
+- [x] **I47. quirks mode の文書のレイアウトの結果**(`U_HTML_QUIRKS_LAYOUT`、`quirksLayout`): I44 で quirks mode と判った文書でも、
+  標準モードで計算したレイアウトの結果をそのまま出していた。quirks mode では行の高さ・百分率の高さ・単位のない長さが違うので、
+  これらは誤報になりうる。3 ブラウザーで測った: 幅 100px の div の中に 100×60 の画像だけを置くと、div は標準モードで 64px
+  (Firefox は 65.6px)、quirks mode で 60px(文字のない行に strut がない)になり、標準モードで出す `W_LAYOUT_IMAGE_BASELINE_GAP` は
+  quirks mode では起きない。レイアウトの結果(`E_LAYOUT_*`・`W_LAYOUT_*`・`U_LAYOUT_*`)と `W_CSS_UNITLESS_LENGTH` は結果から外して
+  `quirksLayout` に移し、件数を Unknown の `U_HTML_QUIRKS_LAYOUT` で知らせる。`E_HTML_QUIRKS_MODE` が残るので合格にはならない。
+  quirks mode のレイアウトはモデル化しない。単体 `packages/veriss/test/quirks-layout-findings.test.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
