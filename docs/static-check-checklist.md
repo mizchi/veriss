@@ -965,6 +965,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   とその中身のエラー・警告(15px でない高さからのはみ出しなど)は報告から取り除く。
   単体 `packages/veriss/test/button-content-centre.test.mjs`、e2e `e2e/layout-button-centre.spec.mjs`(各ブラウザーの ua で
   300〜600px の矩形を照合。WebKit のネイティブの高さも)。
+- [x] **I34. HTML の断片の root の高さ**(管理画面のプレビュー): `html, body { height: 100% }` の stylesheet と、
+  `min-height: 100vh` で端末の枠を中央に置く全幅の wrapper の断片を渡すと、wrapper が短い viewport で `E_LAYOUT_ITEM_SIZE`
+  (block)になっていた。断片の root を viewport の高さの host に収まるべきもの(コンポーネントの契約)として検査していたため。
+  ブラウザーでは、断片を margin のない body・UA の body(8px)・`html, body { height: 100% }` の文書のどれに置いても、root は
+  中身の高さになり、viewport がスクロールする(3 ブラウザーで、viewport の高さ 500・1000、中央寄せの枠・長い列・自分で切る root を
+  測った)。`<html>` のない入力(断片と `<body>`)の root を body の中身(`pageContent`)とし、`scrollbars` を宣言したとき、viewport より高い root は文書の root と
+  同じく `pageScroll.overflows`(クラシックな profile なら `U_LAYOUT_SCROLLBAR`)にした。宣言しないときは従来どおり
+  viewport の高さに収める(Unknown にすると root から下の検査が止まり、アクセシビリティの e2e の 40 余りの例がそうなった)。root が自分で
+  中身を切る場合はエラーのまま。断片に当たらない html/body の規則は `assumptions` に selector を書く。box tree の入力は従来どおり
+  host に収まることを要求する(root の `pageContent: true` で同じ扱い)。単体 `packages/veriss/test/fragment-page.test.mjs`、
+  e2e `e2e/layout-fragment-page.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
