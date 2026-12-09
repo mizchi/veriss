@@ -66,7 +66,19 @@ const proof = await verifyLayoutReport(report);
 if (proof.status !== 'verified') throw new Error(JSON.stringify(proof));
 ```
 
-The HTML adapter accepts one fragment root. Unsupported rendering attributes,
+The HTML adapter accepts one fragment root, a `<body>`, or a whole document (`<html>`).
+A fragment is checked as the content of a document's body with no margin, under the UA's
+`html` (overflow visible): its root takes the viewport's width, and, where the `scrollbars`
+option declares the platform's scrollbar, a root taller than the viewport is the page scroll
+(`pageScroll.overflows`; a classic scrollbar, which narrows the page, makes it Unknown as for
+a long document), not an overflow of the root, as in a browser. Without `scrollbars` the root
+is still held to the viewport's height (`E_LAYOUT_ITEM_SIZE`), as before. The stylesheet's `html`/`body`
+rules are not applied to a fragment (the report's `assumptions` names them); pass the whole
+document to apply them. A box tree passed to `analyzeLayout` keeps the component contract: its
+root must fit the host (the viewport less `hostInset`/`hostBlockInset`), unless the root sets
+`pageContent: true`.
+
+Unsupported rendering attributes,
 foreign/replaced elements, and parse recovery produce `unknown`. `style` attributes
 are part of the cascade: each one is parsed as a declaration list, the way the browser
 parses it, and applies to its element only, above every selector and layer and below an
