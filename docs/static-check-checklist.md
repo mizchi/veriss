@@ -988,6 +988,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   中身を切る場合はエラーのまま。断片に当たらない html/body の規則は `assumptions` に selector を書く。box tree の入力は従来どおり
   host に収まることを要求する(root の `pageContent: true` で同じ扱い)。単体 `packages/veriss/test/fragment-page.test.mjs`、
   e2e `e2e/layout-fragment-page.spec.mjs`。
+- [x] **I40. 高さの決まったスクロールコンテナの溢れ**(誤報の `E_LAYOUT_TRACKS`): 管理画面の実例で、`height` を持つ
+  `overflow-y: auto | scroll` の箱の中身が長いと、契約(`overflowBlock: 'scroll'`)を書かない限り block 方向の `E_LAYOUT_TRACKS`
+  になっていた。中身はスクロールで届くので、コアの既定を `scrollIntent: 'css'` にした([ADR-0021](adr/0021-scroll-intent-from-css.md))。
+  hidden / clip は切り取りなので報告したまま。明示した `fit` 契約は CSS より優先する。`overflow-y: auto` だけでも overflow-x は auto に
+  計算され、横も同じになる。入れ子は `W_LAYOUT_NESTED_SCROLL`(integrity)が引き続き出す。3 ブラウザーで、block・grid・flex 列・
+  横の flex 行の箱をホイールで末尾までスクロールし、最後の子が elementFromPoint で見えること、hidden では見えないことを照合した。
+  単体 `packages/veriss/test/scroll-intent.test.mjs`、e2e `e2e/layout-scroll-intent.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

@@ -25,6 +25,11 @@ export interface LayoutOptions {
   hostInset?: number;
   hostBlockInset?: number;
   boxes?: Record<string, LayoutBoxContract>;
+  /**
+   * What states that a box's content may scroll on an axis (ADR-0021). 'css' (default): a computed overflow of auto or
+   * scroll does, unless the box's contract says `fit`. 'contract': only an `overflow`/`overflowBlock` contract does.
+   */
+  scrollIntent?: 'css' | 'contract';
   /** The device's safe-area insets in px, read by env(safe-area-inset-*) and the safe-area-target rule on a viewport-fit=cover page. */
   safeArea?: { top?: number; right?: number; bottom?: number; left?: number };
   /** The natural size of static image files by src, in px (read at build time): an img's loaded ratio. */

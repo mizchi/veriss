@@ -123,6 +123,13 @@ const report = analyzeLayout(
 line), `intrinsicBlockSize`, `wrap`, and the other keys in
 `src/layout-contracts.d.ts`.
 
+Overflow policy: a box whose computed `overflow-x`/`overflow-y` is `auto` or
+`scroll` lets its content scroll on that axis, so content larger than the box
+there is not a violation (`hidden`/`clip` still are). An explicit
+`overflow`/`overflowBlock: 'fit'` contract demands that the content fit anyway;
+`scrollIntent: 'contract'` restores the older rule where only a contract waives
+the obligation.
+
 Trees are cloned before analysis. Cycles, shared nodes, invalid fields and
 ambiguous paths are rejected. Adapters must faithfully describe the concrete
 structure, text presence, class/id values, ancestors, and stylesheet cascade.

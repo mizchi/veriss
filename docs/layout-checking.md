@@ -87,7 +87,8 @@ layout: {
     { name: 'overlay', inlineSize: 0, blockSize: 0 },
     { name: 'classic', inlineSize: 15, blockSize: 15 },
   ],
-  boxes: { '.scroller': { overflowBlock: 'scroll' } },
+  // overflow-y: auto / scroll の箱は契約なしでも縦にスクロールする(ADR-0021)。収まることを要求するなら fit を書く。
+  boxes: { '.must-fit': { overflowBlock: 'fit' } },
 }
 ```
 
@@ -405,7 +406,7 @@ Chromium の照合は 2 つある。`e2e/layout-flex.spec.mjs` は、本数が�
 
 ## Overflow の契約
 
-横方向は `overflow`、縦方向は `overflowBlock` を宣言し、それぞれ既定は `fit`。CSS の overflow 値だけを変えても、この要求は解除しない。以下の x を、縦方向では y として照合する。
+横方向は `overflow`、縦方向は `overflowBlock` を宣言する。契約がない軸では、computed overflow が auto / scroll なら `scroll`、それ以外なら `fit` として扱う(スクロールコンテナの内容はスクロールで届く。[ADR-0021](adr/0021-scroll-intent-from-css.md))。`overflow-y: auto` だけでも overflow-x は auto に計算されるので、横も scroll になる。明示した契約は CSS より優先し、`fit` を書けば auto / scroll の箱でも内容が収まることを要求する。オプション `scrollIntent: 'contract'` は、以前の既定(契約がなければ CSS によらず `fit`)に戻す。以下の x を、縦方向では y として照合する。
 
 | 契約 | 検査 |
 |---|---|
