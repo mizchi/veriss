@@ -977,6 +977,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   表は Unknown。WebKit(Playwright 27.2)では、横の border を持つ表(`display: table` の箱も)が行の flex item のとき、最初の
   レイアウトだけ border の分広く置き、幅を変えると flex の大きさに戻る(履歴で変わる)ので、`ua: 'webkit'` では理由を付けて
   Unknown にする。単体: `test/auto-table-percent.test.mjs`。e2e: `e2e/layout-auto-table-percent.spec.mjs`(cell の矩形)。
+- [x] **I40. 高さの決まったスクロールコンテナの溢れ**(誤報の `E_LAYOUT_TRACKS`): 管理画面の実例で、`height` を持つ
+  `overflow-y: auto | scroll` の箱の中身が長いと、契約(`overflowBlock: 'scroll'`)を書かない限り block 方向の `E_LAYOUT_TRACKS`
+  になっていた。中身はスクロールで届くので、コアの既定を `scrollIntent: 'css'` にした([ADR-0021](adr/0021-scroll-intent-from-css.md))。
+  hidden / clip は切り取りなので報告したまま。明示した `fit` 契約は CSS より優先する。`overflow-y: auto` だけでも overflow-x は auto に
+  計算され、横も同じになる。入れ子は `W_LAYOUT_NESTED_SCROLL`(integrity)が引き続き出す。3 ブラウザーで、block・grid・flex 列・
+  横の flex 行の箱をホイールで末尾までスクロールし、最後の子が elementFromPoint で見えること、hidden では見えないことを照合した。
+  単体 `packages/veriss/test/scroll-intent.test.mjs`、e2e `e2e/layout-scroll-intent.spec.mjs`。
 - [x] **I41. 画像だけの行の strut のはみ出しは結果で判定する**(誤報の `E_LAYOUT_TRACKS`): 本番の広告バナー(高さが画像と同じ
   箱に、リンクで包んだ inline の img 1 つ。I28)が `requires 605px but receives 600px` になっていた。baseline に乗る画像の行は
   strut の baseline より下(ディセンダーと half-leading)を画像の下に持つので、行が箱より数 px 高い。はみ出すのはその空いた行の

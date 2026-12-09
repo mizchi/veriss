@@ -302,7 +302,7 @@ flex や grid の容器で、テキストが button や div、文字のない sp
 - grid item のテキスト入力欄は、幅が auto でも列の幅まで伸びる(Chromium で測った)。block flow の auto の幅は固有の幅なので Unknown。
 - `minmax(Apx, Bpx)` の track(`minmax(0, 480px)` の最大幅の列など)。fr の track より先に B まで伸びる。
 - `border-width: 0`(StyleX の `borderWidth: 0`)。0 でない値は border-style しだいなので Unknown。
-- overflow が auto/scroll の container は、その軸で中身をスクロールさせる意図とみなす(コアのオプション `scrollIntent: 'css'`。lint が渡す)。hidden/clip で切れる中身は報告する。
+- overflow が auto/scroll の container は、その軸で中身をスクロールさせる意図とみなす(コアのオプション `scrollIntent: 'css'`。今はコアの既定でもある。[ADR-0021](adr/0021-scroll-intent-from-css.md))。hidden/clip で切れる中身は報告する。
 - StyleX の同じ entry の shorthand と longhand(`padding` と `paddingBottom`)。StyleX と同じく、順序によらず longhand が勝つ(実際の StyleX のビルドと Chromium で照合した)。
 - 自動の列幅の表で、px の幅の空の block が一つだけのセル(アイコンのボタン)。
 - レイアウトが Unknown でも、テキスト、画像のテキスト、名前の属性のどれもないボタンとリンクは、マークアップだけで `E_A11Y_NAME` を出す(CSS がそれを隠すことも、生成テキストを付けることもできない場合だけ。Chromium の accessibility tree と照合した)。

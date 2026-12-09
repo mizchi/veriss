@@ -564,11 +564,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const failed = clip(region, diff(required, available), true);
     if (failed) diagnostics.push({ code: 'U_LAYOUT_TABLE', severity: 'unknown', message: `${box.label}: the content is taller than the cell here; a table row grows with its content`, box: box.label, path: box.path, source: box.source, axis: 'block', ...ranges(failed) });
   }
-  // scrollIntent: 'css' (an option; the component lint sets it): a container that scrolls on an axis (overflow auto or
-  // scroll) states that its content may be scrolled to, as an overflow: 'scroll' contract does, so its tracks or items
-  // going past its content box on that axis are not reported (hidden or clip, which cut the content off, still are).
-  // By default the intent must be a contract (ADR: overflow policy), and CSS alone does not waive the obligation.
-  const scrolls = (style, axis) => options.scrollIntent === 'css' && ['auto', 'scroll'].includes(String(style[`overflow-${axis}`]));
+  // A scroll container (overflow auto or scroll on an axis) lets its content be scrolled to on that axis: tracks or
+  // items going past its content box there are reachable, so they are not reported (hidden or clip, which cut the
+  // content off, still are). The CSS value states that intent by default (scrollIntent: 'css', ADR-0021); an explicit
+  // overflow / overflowBlock contract on the box takes precedence (a 'fit' contract keeps the obligation), and
+  // scrollIntent: 'contract' takes only a contract as the intent.
+  const scrolls = (style, axis) => options.scrollIntent !== 'contract' && ['auto', 'scroll'].includes(String(style[`overflow-${axis}`]));
+  // Whether the box's content must fit on the axis: its contract's policy where stated, else not where its CSS scrolls.
+  const mustFit = (box, style, axis) => {
+    const policy = box.contract?.[axis === 'x' ? 'overflow' : 'overflowBlock'];
+    return policy !== undefined ? policy === 'fit' : !scrolls(style, axis);
+  };
   function obligation(available, required, box, region, code, axis, enabled = true, explain, annotate) {
     checks.push({ box: box.label, path: box.path, code, axis, ...ranges(region), available: affine(available), required: affine(required), enforced: enabled });
     if (!enabled) {
@@ -2162,7 +2168,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
               .map(m => ({ region: m.region, lines: [...c.lines, { indices, values: r.values, starts: m.starts }] })))));
           for (const combo of combos) {
             // The last item's end margin may stick out (it hides nothing; measured for grid and flex items).
-            for (const line of combo.lines) if (emit) obligation(contentInline, diff(sum(total(line.values), scalar(gaps(mainGap, line.indices.length))), scalar(line.indices.length ? model[line.indices.at(-1)].margins.right : zero)), box, combo.region, 'E_LAYOUT_TRACKS', 'inline', fitInline && !scrolls(style, 'x'), explainTracks('inline'), () => ({ layout: 'flex' }));
+            for (const line of combo.lines) if (emit) obligation(contentInline, diff(sum(total(line.values), scalar(gaps(mainGap, line.indices.length))), scalar(line.indices.length ? model[line.indices.at(-1)].margins.right : zero)), box, combo.region, 'E_LAYOUT_TRACKS', 'inline', mustFit(box, style, 'x'), explainTracks('inline'), () => ({ layout: 'flex' }));
             if (!block) {
               let endings = [combo.region];
               for (const line of combo.lines) line.indices.forEach((i, k) => { endings = bounded(endings.flatMap(r => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], fitInline }), r, ancestors, inheritedOf(model[i]), emit).map(result => result.region))); });
@@ -2186,7 +2192,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
               if (wrap && knownBlock && ['normal', 'stretch'].includes(style['align-content'])) stretched = clamp(m.region, diff(knownBlock, used)).map(({ region: r, value: extra }) => ({ region: r, sizes: m.sizes.map(v => sum(v, times(extra, div(one, q(combo.lines.length))))) }));
               for (const st of stretched) {
                 const contentBlock = knownBlock ?? used, blockSize = sum(contentBlock, blockEdges);
-                if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, used, st.region, fitBlock && !scrolls(style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
+                if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, used, st.region, mustFit(box, style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
                 let endings = [st.region], lineStart = scalar(0);
                 combo.lines.forEach((line, l) => {
                   const top = lineStart;
@@ -2241,7 +2247,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           const used = sum(total(line.values), scalar(gaps(mainGap, line.values.length)));
           const contentBlock = knownBlock ?? used, blockSize = sum(contentBlock, blockEdges);
           // The last item's bottom margin may stick out (it hides nothing).
-          if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, diff(used, scalar(model.length ? model.at(-1).margins.bottom : zero)), placed.region, fitBlock && !scrolls(style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
+          if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, diff(used, scalar(model.length ? model.at(-1).margins.bottom : zero)), placed.region, mustFit(box, style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
           let endings = [placed.region];
           model.forEach((entry, i) => {
             const origin = placed.starts ? offset(contentOrigin, scalar(0), placed.starts[i]) : null;
@@ -5037,7 +5043,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   if (!diagnostics.some(x => x.code === d.code && x.path === d.path && x.message === d.message && JSON.stringify(x.range) === JSON.stringify(d.range))) diagnostics.push(d);
                   continue;
                 }
-                if (emit) obligation(contentInline, cs.required, box, cs.region, 'E_LAYOUT_TRACKS', 'inline', (box.contract?.overflow ?? 'fit') === 'fit' && !scrolls(style, 'x'), () => explanation(sizeChain([...parents, { box, style }], 'inline', { hostInset: options.hostInset }), trackProperties('inline').map(property => fact(box, style, property))));
+                if (emit) obligation(contentInline, cs.required, box, cs.region, 'E_LAYOUT_TRACKS', 'inline', mustFit(box, style, 'x'), () => explanation(sizeChain([...parents, { box, style }], 'inline', { hostInset: options.hostInset }), trackProperties('inline').map(property => fact(box, style, property))));
                 const childStates = collect(cs.region);
                 for (const children of childStates) {
                   if (!block && children.children.some(child=>child.style.position==='absolute')) throw new Error('Absolute boxes require both-axis analysis');
@@ -5490,17 +5496,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       // An image alone on its line with the strut's empty descent under it (strutOverflow, checklist I41):
                       // where only that descent reaches past the box, its consequence decides.
                       const strutGap = emit && knownBlock && style.$blockFlow && !own?.pageFlow ? strutOverflow(box, style, placed) : null;
-                      if (emit && strutGap === null) pageFlowObligation(knownBlock ? own : { box }, contentOrigin, contentBlock, rs.required, rs.region, fitBlock && !scrolls(style, 'y'), explainBlock);
+                      if (emit && strutGap === null) pageFlowObligation(knownBlock ? own : { box }, contentOrigin, contentBlock, rs.required, rs.region, mustFit(box, style, 'y'), explainBlock);
                       if (strutGap !== null) {
                         const ink = diff(rs.required, scalar(strutGap)), overflowY = String(style['overflow-y']);
                         // The image itself past the box: as before. A box that scrolls for it anyway (the CSS scroll intent)
                         // scrolls strutGap further: an error only past SCROLL_GROWTH_TOLERANCE (as for an absolute box).
                         const inkOver = clip(rs.region, diff(ink, contentBlock), true);
-                        if (inkOver) pageFlowObligation(own, contentOrigin, contentBlock, rs.required, inkOver, fitBlock && (!scrolls(style, 'y') || cmp(strutGap, q(SCROLL_GROWTH_TOLERANCE)) > 0), explainBlock);
+                        if (inkOver) pageFlowObligation(own, contentOrigin, contentBlock, rs.required, inkOver, (mustFit(box, style, 'y') || (fitBlock && cmp(strutGap, q(SCROLL_GROWTH_TOLERANCE)) > 0)), explainBlock);
                         const inkFits = clip(rs.region, diff(contentBlock, ink));
                         const past = inkFits && clip(inkFits, diff(rs.required, contentBlock), true);
                         const fits = inkFits && clip(inkFits, diff(contentBlock, rs.required));
-                        if (fits) pageFlowObligation(own, contentOrigin, contentBlock, rs.required, fits, fitBlock && !scrolls(style, 'y'), explainBlock);
+                        if (fits) pageFlowObligation(own, contentOrigin, contentBlock, rs.required, fits, mustFit(box, style, 'y'), explainBlock);
                         if (past) {
                           const topEdge = ['border-top', 'padding-top'].map(key => ['0', '0px', 'ua', undefined].includes(style[key] === undefined ? undefined : String(style[key])) ? zero : /^\d+(?:\.\d+)?px$/.test(String(style[key])) ? px(style[key]) : null);
                           // The box scrolls: the descent alone makes it scroll, its content fits (an error whatever the

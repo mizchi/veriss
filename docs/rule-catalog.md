@@ -155,7 +155,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 
 | コード | 検出すること | 判定 |
 |---|---|---|
-| `E_LAYOUT_ITEM_SIZE` / `E_LAYOUT_TRACKS` / `E_LAYOUT_CONTENT` / `E_LAYOUT_FIT` | 項目・トラック・中身が割り当てより大きい(幅と高さ)。画像だけの行で strut の空いたディセンダーだけがはみ出すときは結果で判定し、箱そのもの・囲むスクロールコンテナ・ページを新たにスクロールさせるところ(すでにスクロールする範囲を 24px より広げるところ)だけ `E_LAYOUT_TRACKS`。hidden / clip で切れるだけ、visible で描かれないだけならエラーにしない(チェックリスト I41) | 検査可(grid・flex・block、測った文字) |
+| `E_LAYOUT_ITEM_SIZE` / `E_LAYOUT_TRACKS` / `E_LAYOUT_CONTENT` / `E_LAYOUT_FIT` | 項目・トラック・中身が割り当てより大きい(幅と高さ)。overflow が auto / scroll の軸の溢れは、契約で `fit` としない限りスクロールとして報告しない([ADR-0021](adr/0021-scroll-intent-from-css.md))。画像だけの行で strut の空いたディセンダーだけがはみ出すときは結果で判定し、箱そのもの・囲むスクロールコンテナ・ページを新たにスクロールさせるところ(すでにスクロールする範囲を 24px より広げるところ)だけ `E_LAYOUT_TRACKS`。hidden / clip で切れるだけ、visible で描かれないだけならエラーにしない(チェックリスト I41) | 検査可(grid・flex・block、測った文字) |
 | `E_LAYOUT_PAGE_OVERFLOW` | viewport の幅をはみ出す | 検査可 |
 | `E_LAYOUT_PROTRUSION` / `E_LAYOUT_OVERLAP` / `E_LAYOUT_TEXT_COLLISION` | 親からの突き出し、箱・文字の重なり(文字は両方が見える所だけ: 上に描かれる文字が不透明な背景の上にあり、その背景が下の文字を覆う所は遮蔽として免除に記録し `E_A11Y_TEXT_OBSCURED` に任せる。重なりは字形のある範囲で見る: content box、1 行(`white-space: nowrap`)なら行の高さだけ) | 検査可 |
 | `E_LAYOUT_ABSOLUTE_START` / `_END` / `_ALLOCATION` / `_CLIPPED` | 絶対配置の箱が包含ブロックからはみ出した結果の害: `overflow: hidden` / `clip` の包含ブロックかその祖先に切られる(`_CLIPPED`)、中身の収まる容器かページをスクロールさせる、またはスクロール範囲を 24px より広げる(`_END`、横スクロール・余分なスクロールバー)、ページかスクロールコンテナの始端より前に出て届かない(`_START`)。切る・スクロールする祖先(なければ viewport)を `container` に示す。切られず、スクロールも増やさないはみ出し(ドロップダウン、カーソル線)は報告しない(integrity では `exempted`) | 検査可 |
