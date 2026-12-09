@@ -1,7 +1,7 @@
+import {experimentalRules,applyExperimentalRules} from './experimental-rules.mjs';
 import {normalizeTree} from './tree.mjs';
 import {analyzeBoxTree,reportStatus} from './layout/engine.mjs';
 import {validateOptions} from './layout/input.mjs';
-import {experimentalRules,applyExperimentalRules} from './experimental-rules.mjs';
 
 // A text contract's intrinsic sizes (minInlineSize, maxInlineSize) are the most a browser may take; where it may take
 // less (intrinsicLow: a width the exact fit rule does not decide), a layout that took them (a grid track, a flex item, a

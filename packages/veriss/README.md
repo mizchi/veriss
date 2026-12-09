@@ -211,6 +211,18 @@ visual order, positive tabindex, multiple main landmarks and text below 12px
 are warnings (`report.accessibility.warnings`). Contrast follows ADR-0007: no
 implicit black-on-white, and images, opacity or undeclared colors are Unknown.
 
+## Explain a counterexample
+
+Geometric findings carry `explanation: {version: 1, available, required}`.
+Each side lists the cascade winners that produced it (file, line, selector,
+layer, specified value and enclosing `@media`/`@container` conditions), the
+declarations they overrode, and matching declarations whose conditions are
+false in the failing region (`dormant`). `available` follows the parent's
+tracks, gaps and the item's placement up to a definite length or the viewport;
+`required` cites the box's own sizing. Trusted caller bounds appear as
+`{kind: 'contract', trusted: true}`. Explanations are attached after the
+geometry is decided and never change the status, regions or proof.
+
 ## Turning rules off (experimental, unstable)
 
 > **Experimental.** `experimental_rules` and the CLI's `--rule` / `--config` may change shape or be removed in any
@@ -231,18 +243,6 @@ The component linters (`veriss-svelte`, `veriss-vue`, `veriss-linaria`) take `--
 `--config <file>`: `{experimental_rules: {CODE: 'off'}}` from a `.json` file or the default export of a module
 (`veriss.config.mjs`, or `veriss.config.ts` on Node 24 with type stripping). The text output counts what was
 suppressed; the JSON keeps those findings with `severity: 'suppressed'` and the severity they had in `suppressed`.
-
-## Explain a counterexample
-
-Geometric findings carry `explanation: {version: 1, available, required}`.
-Each side lists the cascade winners that produced it (file, line, selector,
-layer, specified value and enclosing `@media`/`@container` conditions), the
-declarations they overrode, and matching declarations whose conditions are
-false in the failing region (`dormant`). `available` follows the parent's
-tracks, gaps and the item's placement up to a definite length or the viewport;
-`required` cites the box's own sizing. Trusted caller bounds appear as
-`{kind: 'contract', trusted: true}`. Explanations are attached after the
-geometry is decided and never change the status, regions or proof.
 
 ## Derive text sizes from a font
 
