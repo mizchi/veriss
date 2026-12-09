@@ -337,5 +337,7 @@ export function htmlBoxTree(html,{expandedMarkup=false}={}) {
   if(shadow.scopes) { tree.treeScopes=shadow.scopes; if(shadow.sheets.length) tree.shadowSheets=shadow.sheets; }
   if(asHtml && metaViewport!==undefined) tree.metaViewport=metaViewport;
   if(asHtml && pragmaLang!==undefined && tree.lang===undefined) tree.pragmaLang=pragmaLang;
+  // A fragment (or a body) is the content of a document's body: the viewport scrolls past it (README, the HTML adapter).
+  if(!asHtml) tree.pageContent=true;
   return {tree,diagnostics};
 }
