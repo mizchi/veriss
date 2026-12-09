@@ -96,7 +96,7 @@ test('overflow auto with an image taller than the box: it scrolls for the image 
   assert.deepEqual(tracks(r), [], say(r));
   assert.ok(gap(r));
   // Without the CSS scroll intent the image's own overflow is reported, as before.
-  const strict = run('overflow-y:auto', {css: 'img{height:400px}', image: {width: 300, height: 400}});
+  const strict = run('overflow-y:auto', {scrollIntent: 'contract', css: 'img{height:400px}', image: {width: 300, height: 400}});
   assert.ok(tracks(strict).some(d => /405px but receives 250px/.test(d.message)), say(strict));
 });
 
