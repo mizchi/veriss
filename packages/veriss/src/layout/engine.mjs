@@ -35,7 +35,7 @@ import {strictLineBreakIssue, autospaceIssue} from '../text.mjs';
 const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
 import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
 import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
-import { judgeOverhangs } from './overhang.mjs';
+import { judgeOverhangs, SCROLL_GROWTH_TOLERANCE } from './overhang.mjs';
 import {judgeAccessibility, judgeContrastUnplaced, accessibilityRules, accessibilityProfiles, ruleTier, paintFacts} from './accessibility.mjs';
 import {fact, sizeChain, sizeProperties, trackProperties, contractFact, explanation} from './explain.mjs';
 import {phrasingTags} from '../tree.mjs';
@@ -4050,7 +4050,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     else if (size !== null && /^\d+(?:\.\d+)?px$/.test(lh)) lineHeight = px(lh);
     else if (size !== null && /^\d+(?:\.\d+)?$/.test(lh)) lineHeight = mul(q(lh), size);
     const max = (a, b) => cmp(a, b) >= 0 ? a : b;
-    const done = (offset, gap) => ({ margins: { ...horizontal, 'margin-top': `${lengthText(add(mt, offset))}px`, 'margin-bottom': `${lengthText(add(mb, gap))}px` } });
+    // ($strutGap: the strut's part below the baseline, empty line space under the box: judged by its consequence where it
+    // reaches past a box of definite height, strutOverflow.)
+    const done = (offset, gap) => ({ margins: { ...horizontal, 'margin-top': `${lengthText(add(mt, offset))}px`, 'margin-bottom': `${lengthText(add(mb, gap))}px`, ...(cmp(gap, zero) > 0 ? { $strutGap: `${lengthText(gap)}px` } : {}) } });
     if (strut && cmp(strut.above, zero) <= 0 && cmp(strut.below, zero) <= 0 && ['baseline', 'top', 'bottom', 'middle'].includes(va)) return done(zero, zero);
     if (va === 'baseline' && strut) {
       if (cmp(strut.above, zero) > 0 && known === null && least !== null && cmp(least, strut.above) >= 0) return done(zero, max(strut.below, zero));
@@ -4116,9 +4118,34 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (capped && !(flat && (percent || fixedWidth))) return why(`${image.label} has max-width: 100% (of ${container.label}'s width) with a width that is not a % or px length (or its file's), or with horizontal margins, padding or border; that is not modeled`);
     const m = placed.margins, centred = m['margin-left'] === 'auto';
     const link = { 'margin-left': centred ? 'auto' : '0px', 'margin-right': centred ? m['margin-right'] : '0px', 'margin-top': '0px', 'margin-bottom': '0px', 'inline-size': percent ? width : capped ? fixedWidth : 'fit-content',
-      'min-inline-size': 'auto', 'max-inline-size': capped ? '100%' : 'none', 'block-size': 'auto', 'min-block-size': 'auto', 'max-block-size': 'none', 'aspect-ratio': 'auto', $lineWrapper: image.path };
+      'min-inline-size': 'auto', 'max-inline-size': capped ? '100%' : 'none', 'block-size': 'auto', 'min-block-size': 'auto', 'max-block-size': 'none', 'aspect-ratio': 'auto', $lineWrapper: image.path, ...(m.$strutGap ? { $strutGap: m.$strutGap } : {}) };
     const inner = { 'margin-left': centred ? '0px' : m['margin-left'], 'margin-right': centred ? '0px' : m['margin-right'], 'margin-top': m['margin-top'], 'margin-bottom': m['margin-bottom'], ...height, ...(percent || capped ? { 'inline-size': '100%', 'max-inline-size': 'none' } : {}) };
     return { margins: link, inner: { path: image.path, style: inner } };
+  }
+  // An image alone on the line of a block container (lineBox, or in a link: lineWrapper), on the baseline: the line
+  // keeps the strut's descent under it ($strutGap), empty line space. Where nothing can paint there, the part of the
+  // line past a box of definite height is judged by its consequence, not as content that does not fit (checklist I41):
+  // nothing to see where the box hides it or shows it, but it still grows the scroll range of whichever scroller holds
+  // it (the box itself, or an ancestor or the page: judgeOverhangs). Measured in Chromium, Firefox and WebKit
+  // (e2e/layout-strut-overflow.spec.mjs): a background, box-shadow or outline on the link and a list marker paint
+  // there (they keep the error); text-decoration and text-shadow on a line without text paint nothing.
+  // Returns the gap (px), or null where this is not that case. W_LAYOUT_IMAGE_BASELINE_GAP names the gap in every case.
+  function strutOverflow(box, style, placed) {
+    if (placed.length !== 1) return null;
+    const item = placed[0], st = item.style;
+    if (!st.$lineBox || !st.$strutGap || item.box.pseudo) return null;
+    const image = st.$lineWrapper ? (item.box.children ?? [])[0] : item.box;
+    if (!image || image.tag !== 'img') return null;
+    if (!layoutWarnings.some(w => w.code === 'W_LAYOUT_IMAGE_BASELINE_GAP' && w.path === image.path)) return null;
+    // The link around it paints its content area, which reaches into the descent (measured): no background, shadow
+    // or outline on it, and no paint the analysis cannot read.
+    if (st.$lineWrapper) {
+      const none = v => ['none', undefined].includes(v === undefined ? undefined : String(v));
+      if (backgrounded(st) || !none(st['box-shadow']) || !(none(st['outline-style']) || ['0', '0px'].includes(String(st['outline-width']))) || st.$paintUnmodeled) return null;
+    }
+    // A list marker sits on that line.
+    if (style.$listItem && (String(style['list-style-type'] ?? 'disc') !== 'none' || !['none', undefined].includes(style['list-style-image']))) return null;
+    return px(st.$strutGap);
   }
   // The ancestors whose overflow can clip or scroll a box: those from its nearest position: fixed ancestor (or itself)
   // down. A fixed box's containing block is the viewport (an ancestor that would contain it is Unknown before this), so
@@ -5475,7 +5502,34 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         if (over) diagnostics.push({ code: 'U_LAYOUT_GRID_SHRINK', severity: 'unknown', box: box.label, path: box.path, source: box.source, items: shrinking.map(item => item.box.label),
                           message: `${box.label}'s auto rows need more than its height here, and ${shrinking.map(item => item.box.label).join(', ')} ${shrinking.length > 1 ? 'are scroll containers' : 'is a scroll container'} (overflow not visible), whose minimum size is 0: the browser shrinks those rows below their content, which is not modeled`, ...ranges(over) });
                       }
-                      if (emit) pageFlowObligation(knownBlock ? own : { box }, contentOrigin, contentBlock, rs.required, rs.region, mustFit(box, style, 'y'), () => explanation(sizeChain([...parents, { box, style }], 'block', { hostInset: options.hostBlockInset }), trackProperties('block').map(property => fact(box, style, property))));
+                      const fitBlock = (box.contract?.overflowBlock ?? 'fit') === 'fit', explainBlock = () => explanation(sizeChain([...parents, { box, style }], 'block', { hostInset: options.hostBlockInset }), trackProperties('block').map(property => fact(box, style, property)));
+                      // An image alone on its line with the strut's empty descent under it (strutOverflow, checklist I41):
+                      // where only that descent reaches past the box, its consequence decides.
+                      const strutGap = emit && knownBlock && style.$blockFlow && !own?.pageFlow ? strutOverflow(box, style, placed) : null;
+                      if (emit && strutGap === null) pageFlowObligation(knownBlock ? own : { box }, contentOrigin, contentBlock, rs.required, rs.region, mustFit(box, style, 'y'), explainBlock);
+                      if (strutGap !== null) {
+                        const ink = diff(rs.required, scalar(strutGap)), overflowY = String(style['overflow-y']);
+                        // The image itself past the box: as before. A box that scrolls for it anyway (the CSS scroll intent)
+                        // scrolls strutGap further: an error only past SCROLL_GROWTH_TOLERANCE (as for an absolute box).
+                        const inkOver = clip(rs.region, diff(ink, contentBlock), true);
+                        if (inkOver) pageFlowObligation(own, contentOrigin, contentBlock, rs.required, inkOver, (mustFit(box, style, 'y') || (fitBlock && cmp(strutGap, q(SCROLL_GROWTH_TOLERANCE)) > 0)), explainBlock);
+                        const inkFits = clip(rs.region, diff(contentBlock, ink));
+                        const past = inkFits && clip(inkFits, diff(rs.required, contentBlock), true);
+                        const fits = inkFits && clip(inkFits, diff(contentBlock, rs.required));
+                        if (fits) pageFlowObligation(own, contentOrigin, contentBlock, rs.required, fits, mustFit(box, style, 'y'), explainBlock);
+                        if (past) {
+                          const topEdge = ['border-top', 'padding-top'].map(key => ['0', '0px', 'ua', undefined].includes(style[key] === undefined ? undefined : String(style[key])) ? zero : /^\d+(?:\.\d+)?px$/.test(String(style[key])) ? px(style[key]) : null);
+                          // The box scrolls: the descent alone makes it scroll, its content fits (an error whatever the
+                          // scroll intent).
+                          if (!fitBlock || ['auto', 'scroll'].includes(overflowY) || (overflowY === 'visible' && topEdge.includes(null))) obligation(contentBlock, rs.required, box, past, 'E_LAYOUT_TRACKS', 'block', fitBlock, explainBlock);
+                          else {
+                            // hidden / clip: the descent is cut off, nothing is lost. visible: nothing is painted there; the
+                            // scroller around the box (or the page) is judged with the descent's end (judgeOverhangs).
+                            obligation(contentBlock, ink, box, past, 'E_LAYOUT_TRACKS', 'block', true, explainBlock);
+                            if (overflowY === 'visible') overhangs.push({ box, path: box.path, axis: 'block', side: 'end', region: past, containingPath: box.path, containingLabel: box.label, strut: strutGap, extent: sum(scalar(add(topEdge[0], topEdge[1])), rs.required) });
+                          }
+                        }
+                      }
                       // align-content center/end (unstretched rows in a known height): the rows move by part of the free space.
                       // The free space is what the resolved rows leave (fr rows take it all, so they do not move; measured), not the
                       // rows' required minimum.
@@ -5621,14 +5675,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // An overhang inside a scroll container (no position in this pass): judged in the layout at scroll offset 0, where
   // positions inside scroll containers are exact (and clipping does not depend on the scroll offset).
   if (overhang.deferred.length) {
-    const paths = new Set(overhang.deferred.map(entry => entry.path)), codes = new Set(['E_LAYOUT_ABSOLUTE_START', 'E_LAYOUT_ABSOLUTE_END', 'E_LAYOUT_ABSOLUTE_CLIPPED']);
+    const paths = new Set(overhang.deferred.map(entry => entry.path)), codes = new Set(['E_LAYOUT_ABSOLUTE_START', 'E_LAYOUT_ABSOLUTE_END', 'E_LAYOUT_ABSOLUTE_CLIPPED', 'E_LAYOUT_TRACKS']);
     let zero = null;
     if (pristine && !preferences.includes('scroll-zero')) try { zero = relayoutTree(structuredClone(pristine), { ...options, integrity: undefined, accessibility: undefined }, scrollbarProfile, budget, inlineSheets, [], [...preferences, 'scroll-zero']); } catch { zero = null; }
     const undecided = !zero || zero.diagnostics.some(d => d.code === 'U_LAYOUT_ABSOLUTE_OVERHANG' || (d.severity === 'unknown' && paths.has(d.path)));
     if (undecided) for (const path of paths) {
       const entry = overhang.deferred.find(e => e.path === path);
       if (!diagnostics.some(d => d.code === 'U_LAYOUT_ABSOLUTE_OVERHANG' && d.path === path)) diagnostics.push({ code: 'U_LAYOUT_ABSOLUTE_OVERHANG', severity: 'unknown', box: entry.box.label, path, source: entry.box.source, axis: entry.axis,
-        message: `${entry.box.label} hangs out of its containing block ${entry.containingLabel} inside a clipping or scrolling ancestor, and its position there is not known: whether that ancestor cuts it off or scrolls for it is not decided`, ...ranges(entry.region) });
+        message: entry.strut !== undefined ? `${entry.box.label}'s line keeps the font's descent under its image past the box's bottom edge, inside a clipping or scrolling ancestor, and its position there is not known: whether that ancestor cuts it off or scrolls for it is not decided`
+          : `${entry.box.label} hangs out of its containing block ${entry.containingLabel} inside a clipping or scrolling ancestor, and its position there is not known: whether that ancestor cuts it off or scrolls for it is not decided`, ...ranges(entry.region) });
     }
     else {
       diagnostics.push(...zero.diagnostics.filter(d => codes.has(d.code) && paths.has(d.path) && d.containingBlock !== undefined).map(d => ({ ...d, scrollOffset: 0 })));
