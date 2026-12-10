@@ -164,9 +164,18 @@ export function analyzeInput(tree,options,adapterDiagnostics=[]) {
   if(!configuration.scrollbars && !configuration.devicePixelRatios) return report;
   // Each device pixel ratio is a case like a scrollbar profile: rows carry it, and a finding in every case is kept per case.
   const tag=(row,i)=>({...row,...(profiles ? {scrollbarProfile:profiles[Math.floor(i/ratios.length)].name} : {}),...(configuration.devicePixelRatios ? {devicePixelRatio:ratios[i%ratios.length]} : {})});
-  for(const key of ['diagnostics','policies','checks','sizes','queries','subgrids','elements','hiddenBoxes','scrollbars','layoutBindings']) {
+  const mergeRows=rows=>reports.flatMap((r,i)=>(rows(r) ?? []).map(row=>tag(row,i)));
+  for(const key of ['diagnostics','policies','checks','sizes','queries','subgrids','elements','hiddenBoxes','scrollbars','layoutBindings','layoutWarnings']) {
     if(!reports.some(r=>r[key])) continue;
-    report[key]=reports.flatMap((r,i)=>(r[key] ?? []).map(row=>tag(row,i)));
+    report[key]=mergeRows(r=>r[key]);
+  }
+  for (const key of ['integrity','accessibility']) {
+    if (!report[key]) continue;
+    report[key].warnings=mergeRows(r=>r[key]?.warnings);
+    report[key].exempted=mergeRows(r=>r[key]?.exempted);
+  }
+  if (report.accessibility) {
+    report.accessibility.notes=[...new Set(reports.flatMap(r=>r.accessibility?.notes ?? []))];
   }
   // transitionSizes (checklist F8): the same in every case (computed values, not layout).
   if(reports.some(r=>r.transitionSizes)) report.transitionSizes=reports.find(r=>r.transitionSizes).transitionSizes;
