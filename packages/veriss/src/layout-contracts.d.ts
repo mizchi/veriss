@@ -52,6 +52,17 @@ export interface LayoutOptions {
   listeners?: { frame?: string; target: 'window' | 'document' | 'html' | 'body'; type: 'touchstart' | 'touchmove' | 'wheel'; passive: boolean; prevents?: boolean }[];
   /** A dual-screen device's hinge in viewport px: what lies under it is not shown (the hinge-target rule). */
   hinge?: { left: number; top: number; width: number; height: number };
+  /** EXPERIMENTAL, UNSTABLE: its shape may change or go away in any release. Facts the caller declares about its own
+   * markup (at most 16 plugins). customElements names autonomous custom elements that render their own children (no
+   * shadow root): they are laid out as block containers instead of Unknown (U_LAYOUT_ELEMENT). */
+  experimental_plugin?: LayoutPlugin[];
+}
+/** EXPERIMENTAL, UNSTABLE: one experimental_plugin entry. */
+export interface LayoutPlugin {
+  /** [A-Za-z][\w.-]{0,63} */
+  name: string;
+  /** At most 256 tags, each a custom element name the box tree carries: [a-z][a-z0-9]*-[a-z0-9-]* (64 characters at most). */
+  customElements?: Record<string, 'light'>;
 }
 export interface LayoutBoxContract {
   /** Trusted sufficient content-width bound for every allowed input/font (the min-content width). */

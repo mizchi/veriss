@@ -102,6 +102,20 @@ size does not follow its content (inside an inline-block, a float or an auto gri
 declared only by a value bound at run time is Unknown (`U_LAYOUT_IMAGE`): adapters name such attributes in the reserved
 `data-veriss-dynamic` attribute (`width="dynamic"` written in HTML is invalid, as in browsers).
 
+### Plugins (experimental, unstable)
+
+`experimental_plugin` passes what the markup cannot carry. **It is experimental: its name, shape and behavior may change
+or go away in any release, without a deprecation period.** Pin a commit if you depend on it.
+
+```js
+analyzeHTML(html, {css, viewport, experimental_plugin: [{name: 'widgets', customElements: {'x-widget': 'light'}}]});
+```
+
+- `customElements: {tag: 'light'}`: the autonomous custom element renders its own children (it has no shadow root), so it
+  is laid out as an element with no UA style: inline by default, otherwise what its CSS says (measured in Chromium,
+  Firefox and WebKit: the same boxes as a span or a div). Without it a custom element is `U_LAYOUT_ELEMENT`, because the
+  markup does not say what it renders. Saying `light` for an element whose script attaches a shadow root is wrong input.
+
 ## Supply a box tree from another tool
 
 ```js
