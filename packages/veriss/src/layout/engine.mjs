@@ -5544,7 +5544,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         origin:cs.shift ? offset(contentOrigin,sum(sum(sum(sum(trackStart(cs.values,columnGap,item.start),cs.shift.lead),times(cs.shift.extra,q(item.start))),scalar(marginOf(item, 'left'))),autoLead),sum(sum(trackStart(rs.values,rowGap,item.row),blockLead),scalar(marginOf(item, 'top')))) : null,
                         tracks: { inline: childColumns(item), block: trackSlice(rs.values, rowGap, box, item.row, item.rowSpan) },
                         fitInline: (box.contract?.overflow ?? 'fit') === 'fit', fitBlock: (box.contract?.overflowBlock ?? 'fit') === 'fit' }, r, finalAncestors, item.inherited ?? style, emit).map(result => result.region)));
-                      for (const item of children.children.filter(child=>child.style.position==='absolute')) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit))));
+                      // A block container places an absolute child with both insets of an axis auto at its static position: before
+                      // any in-flow box, the container's content edge (checklist I43; measured in Chromium, Firefox and WebKit, also
+                      // with the containing block further up or the initial one). Not for a child after an in-flow box, one that
+                      // was inline-level (text-align moves it), rtl, or a container whose align-content moves its content.
+                      const blockStart = item => {
+                        if (!style.$blockFlow || style.direction === 'rtl' || item.style.$inlineLevel || box.text || box.inline?.length) return undefined;
+                        if (!['normal', 'start', 'flex-start', 'baseline', undefined].includes(style['align-content'] === undefined ? undefined : String(style['align-content']))) return undefined;
+                        const before = children.children.slice(0, children.children.indexOf(item));
+                        return before.every(child => ['absolute', 'fixed'].includes(child.style.position) || child.style.display === 'none') ? contentOrigin : undefined;
+                      };
+                      for (const item of children.children.filter(child=>child.style.position==='absolute')) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors, style, emit, blockStart(item)))));
                       for (const r of endings) results.push(finish(box, style, r, inline, contentInline, blockSize, contentBlock, available, parents, emit));
                       }
                     }
