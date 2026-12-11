@@ -15,6 +15,7 @@ const base = '*{box-sizing:border-box;margin:0}html,body{display:grid;grid-templ
   + '.p{font-size:16px;line-height:24px}.c{display:inline-block;font-size:14px;line-height:20px;padding:6px 12px;border:1px solid #000}';
 const label = (content, f = font(14, 20)) => ({text: {font: f, content}, wrap: 'one-line'});
 const buttons = '<div class="c a">Save</div><div class="c b">Cancel</div>';
+const spacedButtons = '  ' + buttons.replace('</div><div', '</div> \n <!-- split --> \t <div') + '  ';
 const boxes = {'.a': label('Save'), '.b': label('Cancel')};
 const run = (css, inner = buttons, extra = boxes, viewport = {min: 320, max: 800, height: {min: 600, max: 900}}) =>
   analyzeHTML(`<html lang="en"><body><div class="p">${inner}</div><div class="n"></div></body></html>`, metrics.resolveOptions({name: 'P', css: base + css, viewport, boxes: extra}));
@@ -74,7 +75,9 @@ test('a line that may not wrap stays Unknown where it does not fit', () => {
 
 test('what the line model does not cover stays Unknown', () => {
   // Whitespace between the boxes is a space of the parent's font.
-  assert.equal(run('', '<div class="c a">Save</div> <div class="c b">Cancel</div>').status, 'unknown');
+  assert.equal(run('.p{font-family:serif}', spacedButtons, boxes).status, 'unknown');
+  assert.equal(run('.p{white-space:pre}', spacedButtons).status, 'unknown');
+  assert.equal(run('', buttons.replace('</div><div', '</div>&nbsp;<div')).status, 'unknown');
   // Baselines from texts in different fonts meet where the browsers' rounding puts them.
   const mixed = run('.b{font-size:18px;line-height:24px}', buttons, {'.a': label('Save'), '.b': label('Cancel', font(18, 24))});
   assert.equal(mixed.status, 'unknown');
@@ -137,4 +140,34 @@ test('a box wider than its line that can wrap inside shrinks to the line in the 
 
 test('a max-height on the line\'s block is not laid out as a row (the flex rewrite would skip its clamping)', () => {
   assert.equal(run('.p{max-height:20px}').status, 'unknown');
+});
+
+test('a collapsed space is measured in the parent font and is omitted at the edges', () => {
+  const css = '.c{width:80px}';
+  for (const mode of ['normal', 'nowrap']) {
+    const r = run(css + '.p{white-space:' + mode + '}', spacedButtons);
+    assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+    assert.deepEqual(rect(r, '.c.a', 500), [0, 0, 80, 34]);
+    assert.deepEqual(rect(r, '.c.b', 500), [83.96875, 0, 80, 34]);
+    assert.equal(rect(r, '.n', 500)[1], 34);
+  }
+});
+
+test('word and letter spacing affect only those pairs with intervening whitespace', () => {
+  const inner = spacedButtons.trimEnd() + '<div class="c d">Save</div>';
+  const r = run('.p{letter-spacing:1.5px;word-spacing:2.25px}.c{width:80px;letter-spacing:normal;word-spacing:normal}', inner,
+    {...boxes, '.d': label('Save')});
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  assert.equal(rect(r, '.c.b', 500)[0], 87.71875);
+  assert.equal(rect(r, '.c.d', 500)[0], 167.71875);
+});
+
+test('a wrapped inline row drops the space at the line break', () => {
+  const viewport = {min: 320, max: 400, height: {min: 600, max: 600}};
+  const r = run('.a,.b{width:165px}', spacedButtons, boxes, viewport);
+  assert.equal(r.status, 'unknown');
+  assert.ok(unknowns(r).some(m => /line break is not known/.test(m)), JSON.stringify(unknowns(r)));
+  const decided = width => run('.a,.b{width:165px}', spacedButtons, boxes, {...viewport, min: width, max: width});
+  assert.deepEqual(rect(decided(320), '.c.b', 320), [0, 34, 165, 34]);
+  assert.deepEqual(rect(decided(400), '.c.b', 400), [168.96875, 0, 165, 34]);
 });

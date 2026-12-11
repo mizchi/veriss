@@ -13,6 +13,19 @@ export {analyzeInlineSVG};
 /** A deliberately small static-HTML adapter, with no DOM or browser dependency. */
 // A node's text, one string per group of adjacent text nodes (comments do not separate them; elements do).
 const textGroups=node=>{ const out=[]; let open=false; for(const n of node.childNodes){ if(n.tagName) open=false; else if(n.nodeName==='#text'){ if(open) out[out.length-1]+=n.value; else { out.push(n.value); open=true; } } } return out; };
+// Element indices preceded by collapsible whitespace. Comments do not interrupt the text between two elements.
+function spacesBefore(node) {
+  const indices = [];
+  let index = 0, space = false;
+  for (const child of node.childNodes) {
+    if (child.tagName) {
+      if (index && space) indices.push(index);
+      index++;
+      space = false;
+    } else if (child.nodeName === '#text' && child.value && !/[^\t\n\r ]/.test(child.value)) space = true;
+  }
+  return indices;
+}
 // expandedMarkup: the markup is an adapter's expansion of a component (or other markup that is not the page's DOM as
 // written), whose text nodes may be split in the browser where they are not in it: no text is known to be one text node.
 // checkDoctype: the HTML is the document as it is served (checklist I44). A whole document (an html root) with no
@@ -349,7 +362,7 @@ export function htmlBoxTree(html,{expandedMarkup=false}={}) {
       // be several items, where Chromium may break a line next to kerned characters elsewhere than in one item (the
       // text contract's edgeContract).
       ...(!expandedMarkup && node.childNodes.length===1 && node.childNodes[0].nodeName==='#text' ? {oneTextNode:true} : {}),
-      ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true} : {}),
+      ...(node.childNodes.some(n=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true, ...(node.tagName==='datalist' ? {} : {spacesBefore:spacesBefore(node)})} : {}),
       // DOM order of text and child elements: text strings and child indices. In an element with text of its own, a
       // string keeps the white space at its edges (collapsed to one space, as HTML collapses only [\t\n\r ]), a
       // white-space-only text between elements is ' ', and text split by comments is one string (no comment is

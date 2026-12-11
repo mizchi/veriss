@@ -888,9 +888,15 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   最大 0.053px 狭い)なので、次の箱が入らないと判定した所から箱ごとに 1/16px の帯の中は、ブラウザーでは入りうる: Unknown
   (幅の範囲が改行の境目をまたぐと、その範囲は Unknown になる。px の幅の箱は帯を持たない)。行より広い箱は、中で折り返せると
   行の幅まで縮む(shrink-to-fit)ので、px の幅でない限り Unknown。max-height / min-height のある block は行として組まない。`white-space: nowrap` で行に収まらない範囲と、baseline の高さが箱ごとに
-  違う形の折り返し(どの箱が同じ行に入るかで下げる量が変わる)、フォントの違う baseline、`display: inline` の箱、箱の間の空白、生成内容、I22 が認めないものは Unknown
+  違う形の折り返し(どの箱が同じ行に入るかで下げる量が変わる)、フォントの違う baseline、`display: inline` の箱、生成内容、I22 が認めないものは Unknown
   のまま。単体 `packages/veriss/test/inline-row.test.mjs`、e2e `e2e/layout-inline-row.spec.mjs`(3 ブラウザーで 320〜800px の
   矩形を照合。異なる padding・border で baseline に揃う形、inline-flex の固定の高さ、inline-block と inline-flex の混在)。
+  - **箱の間の空白 (#164)**: 通常の空白・タブ・改行は、箱同士の間で親のフォントのスペース 1 個に畳まれる。行頭・行末と
+    折り返しの位置から空白を除く。親と基準の文字が同じファイル・ウェイトで、親の strut が I22 の条件で各箱に収まるときに判定する。
+    Chromium・Firefox・WebKit で Roboto 16px の空白が約 3.97px、`word-spacing: 2.25px; letter-spacing: 1.5px` を足すと
+    約 7.72px。空白のない隣接箱、`nowrap` の収まる幅、折り返し後の矩形を対照とともに e2e で照合した。折り返し幅の前後は
+    空白ごとに 1/16px の丸め幅を見込んで Unknown にする。親のフォントを測れない場合、`pre`、NBSP、行高を解析しない入力、
+    `nowrap` のはみ出しは Unknown のまま。
 - [x] **I31. `line-break: strict`**(日本語のサイトの `body { line-break: strict }`): どの値でも Unknown にしていた(継承するので、
   body で止まるとページ全体が決まらない)。strict と auto の改行を、lang ja と en で、改行モデルの文字(ASCII、かな、全角の約物、
   Latin-1・漢字・ヘブライ文字の代表)と `¥©®±×★☆／→※°`・NBSP の全組を幅 0 で描き、ランダムな文字列(各 20 万件)でも比べた。

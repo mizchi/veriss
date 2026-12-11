@@ -496,14 +496,13 @@ function expand(property, value) {
     return [['container-name', p[0].toLowerCase() === 'none' ? 'none' : p[0]], ['container-type', (p[1] ?? 'normal').toLowerCase()]];
   }
   if (textPropertySet.has(property)) {
-    // letter-spacing: normal, px, em or rem (made px at the declaring element, its computed value); word-spacing: normal.
+    // letter-spacing: normal, px, em or rem (made px at the declaring element); word-spacing: normal or px.
     // A number may start with its point (.02em) or a sign; it is written back as 0.02em, which the later steps read.
-    if (property === 'letter-spacing' && !wide.has(value) && !['normal', '0', '0px'].includes(value)) {
+    if (['letter-spacing', 'word-spacing'].includes(property) && !wide.has(value) && !['normal', '0', '0px'].includes(value)) {
       const m = /^([+-]?)(\d{0,12})(?:\.(\d{1,20}))?(px|em|rem)$/i.exec(value);
-      if (!m || (!m[2] && !m[3])) throw new Error(`Unsupported ${property}: ${value}`);
+      if (!m || (!m[2] && !m[3]) || (property === 'word-spacing' && m[4].toLowerCase() !== 'px')) throw new Error(`Unsupported ${property}: ${value}`);
       return [[property, `${m[1] === '-' ? '-' : ''}${m[2] || '0'}${m[3] ? `.${m[3]}` : ''}${m[4].toLowerCase()}`]];
     }
-    if (property === 'word-spacing' && !wide.has(value) && !['normal', '0', '0px'].includes(value)) throw new Error(`Unsupported ${property}: ${value}`);
     return [[property, value]];
   }
   if (property === 'font') {

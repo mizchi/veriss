@@ -1178,12 +1178,23 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
    * path (USE_TYPO_METRICS) an MVAR hasc or hdsc record moves them, and then only the default instance is covered.
    * (hhea's ascender and descender have no MVAR tags.) A static file covers its one weight.
    */
+  const spaceAdvances = new Map();
   function contractBaseline(font) {
-    const {info, entry} = lookup(font);
+    const {info, entry, handle, axes} = lookup(font);
     const typo = info.os2 && (info.os2.fsSelection & 128);
     const axis = info.axes.find(a => a.tag === 'wght'), weight = entry.weight ?? 400;
     const varies = typo && axis && mvarTags(entry.data).some(tag => tag === 'hasc' || tag === 'hdsc');
+    const key = JSON.stringify([handle, font.weight ?? 400]);
+    if (!spaceAdvances.has(key) && !info.axes.some(a => a.tag === 'opsz')) {
+      if (spaceAdvances.size >= 1024) spaceAdvances.clear();
+      const space = shaper.shape(handle, ' ', info.unitsPerEm, axes, 'und', true);
+      const advance = space.bounds?.advance_width;
+      // Whole font units keep this advance scalable without rounding by the resolver.
+      spaceAdvances.set(key, !space.error && !space.missing_codepoints?.length && Number.isSafeInteger(advance) && advance >= 0 && advance <= 65535 ? advance : undefined);
+    }
+    const spaceAdvance = spaceAdvances.get(key);
     return {...baselineMetrics(font), unitsPerEm: info.unitsPerEm, ascender: typo ? info.os2.typoAscender : info.ascent, descender: Math.abs(typo ? info.os2.typoDescender : info.descent),
+      ...(spaceAdvance !== undefined ? {spaceAdvance} : {}),
       weights: !axis ? [weight, weight] : varies ? [axis.default, axis.default] : [axis.min, axis.max]};
   }
 

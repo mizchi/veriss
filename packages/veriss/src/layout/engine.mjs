@@ -1336,6 +1336,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   function validate(style, box, region, emit, available = {}, parentStyle = null, parents = []) {
     if (style.display === 'none') { recordHidden(box, region, emit); return false; }
     if(box.whitespace && !['normal','nowrap'].includes(style['white-space'])) throw new Error('Preserved whitespace needs explicit text geometry from the input adapter');
+    if ((box.text || box.inline?.length) && !['normal', '0', '0px'].includes(style['word-spacing'] ?? 'normal'))
+      throw Object.assign(new Error(`${box.label}: word-spacing: ${style['word-spacing']} in a text run is not modeled`), {code: 'U_LAYOUT_CSS'});
     // A px height on text whose font-size follows the user's default font size: a larger default makes the text
     // taller than the box, which then overflows it or clips it (min-height grows, so it is fine).
     // Visually hidden text (clipped to nothing, or a 1px box that hides its overflow) is meant not to be seen.
@@ -1853,9 +1855,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // ---- flex layout (ADR-0011) ----------------------------------------------
   const constantItem = item => ({ ...item, base: scalar(item.base), minimum: scalar(item.minimum), maximum: item.maximum !== undefined ? scalar(item.maximum) : null, innerBase: sub(sub(item.base, item.edges), item.marginMain ?? zero) });
   // Greedy line breaking by outer hypothetical sizes (constants), split by width thresholds.
-  // band (an inline row's line breaking): the sizes may be up to band(count) wider than the browsers' (text widths are
-  // upper bounds), so where the next item does not fit by less than that, whether it does is not known: band.fail().
-  function breakLines(region, available, hypothetical, gap, band = null) {
+  // The fit may differ near the threshold: text widths are upper bounds, and spaces can round in either direction.
+  function breakLines(region, available, hypothetical, gapBetween, band = null) {
     const n = hypothetical.length, done = [];
     let states = [{ region, start: 0, lines: [] }];
     while (states.length) {
@@ -1868,11 +1869,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           const line = [...Array(p.end - state.start).keys()].map(k => state.start + k);
           if (p.end >= n) { next.push({ region: p.region, start: n, lines: [...state.lines, line] }); continue; }
           // Sizes may be affine in the viewport (a percentage flex-basis): the break is then a width threshold too.
-          const need = sum(hypothetical.slice(state.start, p.end + 1).map(h => h && typeof h === 'object' && 'b' in h ? h : scalar(h)).reduce(sum, scalar(zero)), scalar(mul(gap, q(p.end - state.start))));
-          const split = partition(p.region, diff(available, need), '>=');
+          const first = state.start, end = p.end + 1;
+          const need = sum(hypothetical.slice(first, end).map(h => h && typeof h === 'object' && 'b' in h ? h : scalar(h)).reduce(sum, scalar(zero)), scalar(gapBetween(first, end)));
+          const slack = diff(available, need), upper = band?.space(first, end) ?? zero;
+          const split = partition(p.region, diff(slack, scalar(upper)), '>=');
           for (const r of split.yes) pending.push({ region: r, end: p.end + 1 });
           for (const r of split.no) {
-            if (band && cmp(band.width(state.start, p.end + 1), zero) > 0 && partition(r, diff(available, diff(need, scalar(band.width(state.start, p.end + 1)))), '>=').yes.length) band.fail(r);
+            const lower = band ? add(band.width(first, end), upper) : zero;
+            if (band && cmp(lower, zero) > 0 && partition(r, sum(slack, scalar(lower)), '>=').yes.length) band.fail(r);
             next.push({ region: r, start: p.end, lines: [...state.lines, line] });
           }
         }
@@ -1890,7 +1894,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       values.forEach((value, i) => {
         if (flags[i].autoStart) position = sum(position, margin);
         starts.push(position);
-        position = sum(sum(position, value), sum(scalar(gap), extra));
+        const nextGap = Array.isArray(gap) ? gap[i + 1] ?? zero : gap;
+        position = sum(sum(position, value), sum(scalar(nextGap), extra));
         if (flags[i].autoEnd) position = sum(position, margin);
       });
       return starts;
@@ -1908,7 +1913,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // An inline row (inlineRow) is one line only where its boxes fit on it: where they do not, they would wrap.
     const inlineRowFits = r => {
       if (!style.$inlineRow || wrap) return [r];
-      const split = partition(r.region, r.free, '>=');
+      const uncertainty = style.$inlineRowSpaces ? mul(q(style.$inlineRowSpaces.indices.size), q('0.0625')) : zero;
+      const split = partition(r.region, diff(r.free, scalar(uncertainty)), '>=');
       if (split.no.length) throw Object.assign(new Error(`${box.label}'s inline-level boxes may not fit on one line (where the line is narrower than they are, they wrap onto more lines): that line layout is not modeled`), { code: 'U_LAYOUT_INLINE', box, region: split.no[0] });
       return split.yes.map(region => ({ ...r, region }));
     };
@@ -1916,6 +1922,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const mainGap = gapSize(style[main === 'inline' ? 'column-gap' : 'row-gap']), crossGap = gapSize(style[main === 'inline' ? 'row-gap' : 'column-gap']);
     const explainTracks = axis => () => explanation(sizeChain([...parents, { box, style }], axis, { hostInset: options.hostInset }), trackProperties(axis).map(property => fact(box, style, property)));
     const gaps = (gap, count) => mul(gap, q(Math.max(0, count - 1)));
+    const spaces = style.$inlineRowSpaces;
+    const spaceCount = (first, end) => spaces ? spaces.count[end] - spaces.count[first + 1] : 0;
+    const rowGap = (first, end) => spaces ? mul(spaces.size, q(spaceCount(first, end))) : gaps(mainGap, end - first);
+    const lineGap = indices => rowGap(indices[0], indices.at(-1) + 1);
     // Checklist D2: in a column whose height is declared and one constant, the items' percentage heights and bases
     // (and min/max heights) are shares of it: written as px before the items are modeled.
     const columnBasis = main === 'block' && style['block-size'] !== 'auto' && knownBlock && cmp(knownBlock.x, zero) === 0 && cmp(knownBlock.y, zero) === 0 ? knownBlock.b : null;
@@ -2149,11 +2159,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // (An inline row: up to 1/16px of slack per box sized by its content, over the 1/64px the text widths are rounded
         // up by and Firefox's narrower text, measured up to 0.053px; a box of px width is exact.)
         const contentSized = i => !/^\d+(?:\.\d+)?px$/.test(String(model[i].child.style['inline-size']));
-        const band = style.$inlineRow ? { width: (from, to) => mul(q([...Array(to - from).keys()].filter(k => contentSized(from + k)).length), q('0.0625')), fail: r => { throw Object.assign(new Error(`${box.label}'s inline-level boxes break onto a new line near a width where their measured sizes cannot tell whether the next box still fits (within 1/16px per box): that line break is not known`), { code: 'U_LAYOUT_INLINE', box, region: r }); } } : null;
-        const sets = wrap ? breakLines(part.region, contentInline, hypothetical, mainGap, band) : [{ region: part.region, lines: model.length ? [model.map((_, i) => i)] : [] }];
+        const band = style.$inlineRow ? {
+          width: (from, to) => mul(q([...Array(to - from).keys()].filter(k => contentSized(from + k)).length), q('0.0625')),
+          space: (from, to) => mul(q(spaceCount(from, to)), q('0.0625')),
+          fail: r => { throw Object.assign(new Error(`${box.label}'s inline-level boxes break onto a new line near a width where their measured sizes cannot tell whether the next box still fits: that line break is not known`), { code: 'U_LAYOUT_INLINE', box, region: r }); },
+        } : null;
+        const sets = wrap ? breakLines(part.region, contentInline, hypothetical, rowGap, band) : [{ region: part.region, lines: model.length ? [model.map((_, i) => i)] : [] }];
         for (const set of sets) {
           let combos = [{ region: set.region, lines: [] }];
-          for (const indices of set.lines) combos = bounded(combos.flatMap(c => resolveFlexLine(c.region, contentInline, indices.map(i => items[i]), gaps(mainGap, indices.length))
+          for (const indices of set.lines) combos = bounded(combos.flatMap(c => resolveFlexLine(c.region, contentInline, indices.map(i => items[i]), lineGap(indices))
             .flatMap(r => inlineRowFits(r))
             // (A box wider than the line, alone on it, starts at the line's start whatever text-align says: CSS Text 3
             // §6.1, measured; flex would center it unsafely.)
@@ -2165,11 +2179,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
               if (split.no.length && !fixed) throw Object.assign(new Error(`${box.label}: one of its inline-level boxes is wider than its line, where it shrinks to fit the line if its content can wrap; that width is not modeled (give it a px width)`), { code: 'U_LAYOUT_INLINE', box, region: split.no[0] });
               return [...split.yes.map(region => ({ ...r, region, justify: style['justify-content'] })), ...split.no.map(region => ({ ...r, region, justify: 'flex-start' }))];
             })() : [{ ...r, justify: style['justify-content'] }])
-            .flatMap(r => mainStarts(r.region, r.values, r.free, indices.map(i => items[i]), mainGap, main, r.justify)
+            .flatMap(r => mainStarts(r.region, r.values, r.free, indices.map(i => items[i]), spaces ? indices.map(i => spaces.indices.has(i) ? spaces.size : zero) : mainGap, main, r.justify)
               .map(m => ({ region: m.region, lines: [...c.lines, { indices, values: r.values, starts: m.starts }] })))));
           for (const combo of combos) {
             // The last item's end margin may stick out (it hides nothing; measured for grid and flex items).
-            for (const line of combo.lines) if (emit) obligation(contentInline, diff(sum(total(line.values), scalar(gaps(mainGap, line.indices.length))), scalar(line.indices.length ? model[line.indices.at(-1)].margins.right : zero)), box, combo.region, 'E_LAYOUT_TRACKS', 'inline', mustFit(box, style, 'x'), explainTracks('inline'), () => ({ layout: 'flex' }));
+            for (const line of combo.lines) if (emit) obligation(contentInline, diff(sum(total(line.values), scalar(lineGap(line.indices))), scalar(line.indices.length ? model[line.indices.at(-1)].margins.right : zero)), box, combo.region, 'E_LAYOUT_TRACKS', 'inline', mustFit(box, style, 'x'), explainTracks('inline'), () => ({ layout: 'flex' }));
             if (!block) {
               let endings = [combo.region];
               for (const line of combo.lines) line.indices.forEach((i, k) => { endings = bounded(endings.flatMap(r => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], fitInline }), r, ancestors, inheritedOf(model[i]), emit).map(result => result.region))); });
@@ -2268,7 +2282,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const atomicTags = ['img', 'svg', 'video', 'canvas', 'iframe', 'input', 'button', 'select', 'textarea', 'picture', 'object', 'embed'];
   const fontKeys = ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'word-spacing', 'text-transform'];
   // Inherited values that decide how a text run breaks into lines and is shaped (inlineContent: the same inside text).
-  const inlineRunKeys = ['white-space', 'text-wrap-mode', 'word-break', 'overflow-wrap', 'hyphens', 'writing-mode', 'font-variant', 'font-stretch', 'font-kerning', 'text-rendering', 'tab-size'];
+  const inlineRunKeys = ['white-space', 'text-wrap-mode', 'word-break', 'word-spacing', 'overflow-wrap', 'hyphens', 'writing-mode', 'font-variant', 'font-stretch', 'font-kerning', 'text-rendering', 'tab-size'];
   // Generated content outside a grid/flex container (a leaf, inline content, or a container whose children are
   // not collected here) has no modeled box: Unknown unless it generates nothing.
   // Generated text is allowed where it cannot change the geometry: in a leaf with px width and height, or in a
@@ -4410,31 +4424,39 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // its last line's, so its text must be on one line.)
       if (detail) {
         if (display === 'inline-block' && !oneLine(text.contract)) reject(`its baseline is its last line's, and ${text.label} may wrap: next to other boxes on its line that is not modeled (give its text a one-line contract)`);
-        Object.assign(detail, { top, font: JSON.stringify([font.family, font.size, font.lineHeight, font.weight ?? 400, font.style ?? 'normal', metrics.ascent, metrics.descent]) });
+        Object.assign(detail, { top, font: JSON.stringify([font.family, font.size, font.lineHeight, font.weight ?? 400, font.style ?? 'normal', metrics.ascent, metrics.descent]), textMetrics: text.contract.textMetrics, textWeight: font.weight ?? 400, strut });
       }
       return null;
     } catch (error) { if (error.$lone) return error.message; throw error; }
   }
-  // #57: a block container whose children are all inline-level boxes (inline-block or inline-flex, in flow, with no
-  // whitespace between them in the markup, or a font-size of 0) lays them out on one line: side by side from the line's
-  // start, each at its shrink-to-fit width (its max-content width where the line holds them all), moved together by
+  // #57 / #164: a block container whose children are all atomic inline-level boxes lays them out side by side from
+  // the line's start, each at its shrink-to-fit width (its max-content width where the line holds them all), moved by
   // text-align center, right or end. That is a flex row of items that neither grow nor shrink, justified as the
   // line is aligned. On their common baseline, each box is placed as loneInlineLevel admits it alone (the strut fits
   // inside it with room to spare, so the line is as tall as its boxes), and where all their baseline texts share one
   // font, a box sits lower than the one whose text starts lowest by the difference of the two: a margin-top on the
-  // flex item, its top edge then on the line's top. Where the boxes do not all fit on the line (they would wrap), and
-  // anything loneInlineLevel does not admit, stays Unknown.
+  // flex item, its top edge then on the line's top. Collapsed spaces are counted only between items on the same line.
   // Returns the flex style to lay the container out with, or null where the children are not such boxes (the block
   // flow below then reports what it does not model, as before).
   const atomicInline = st => ['inline-block', 'inline-flex', 'inline-grid'].includes(String(st.$inlineDisplay)) && st.$inlineLevel && st.position === 'static' && st.float === 'none' && !st.$fixed;
+  const noteInlineGap = (box, items, region) => {
+    if (layoutWarnings.some(w => w.code === 'W_LAYOUT_INLINE_GAP' && w.path === box.path)) return;
+    const labels = items.map(c => c.box.label);
+    layoutWarnings.push({ code: 'W_LAYOUT_INLINE_GAP', severity: 'warning', box: box.label, path: box.path, items: labels,
+      message: `${box.label} lays out ${labels.join(', ')} as inline-level boxes, with whitespace between them in the markup: each gap is a space of ${box.label}'s font (about a quarter of its font-size), not a value you set. Use display: flex with gap on ${box.label} instead`, ...ranges(region) });
+  };
   function inlineRow(box, style, region, ancestors) {
     const kids = box.children ?? [];
     if (style.display !== 'block' || box.text || box.pseudo || (box.inline ?? []).length || kids.length < 2) return null;
     // (A details renders its summary and the rest in slots of their own, and a fieldset its legend apart: not a line.)
     if (['details', 'fieldset'].includes(box.tag)) return null;
-    // Whitespace between the boxes is a space of the container's font: none at font-size 0, unless letter-spacing
-    // widens it (Chromium and Firefox add it to the collapsed space).
-    if (box.whitespace && (!['0', '0px'].includes(String(style['font-size'])) || !['normal', '0', '0px'].includes(String(style['letter-spacing'] ?? 'normal')))) return null;
+    const fontless = ['0', '0px'].includes(String(style['font-size']));
+    const spacing = ['word-spacing', 'letter-spacing'].map(key => String(style[key] ?? 'normal'));
+    const normalSpacing = spacing.every(value => ['normal', '0', '0px'].includes(value));
+    // Older box trees only say whitespace exists. Its positions are needed whenever it affects geometry.
+    if (box.whitespace && box.spacesBefore === undefined && !(fontless && normalSpacing)) return null;
+    const hasSpaces = Boolean(box.spacesBefore?.length) && !(fontless && normalSpacing);
+    if (hasSpaces && (!block || fontless || style['text-wrap-style'] !== 'auto')) return null;
     if (!['normal', 'start', 'flex-start', 'stretch'].includes(String(style['align-content'] ?? 'normal'))) return null;
     // (A max-height or min-height clamps a flex container in a way that is not modeled: left to the block flow.)
     if (String(style['max-block-size'] ?? 'none') !== 'none' || !['auto', '0', '0px'].includes(String(style['min-block-size'] ?? 'auto'))) return null;
@@ -4445,12 +4467,31 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (!list.every(c => atomicInline(c.style)) || new Set(list.map(c => JSON.stringify(c.style))).size !== 1) return null;
       items.push({ box: kid, style: list[0].style });
     }
+    if (hasSpaces) noteInlineGap(box, items, region);
     const unknown = (item, why) => Object.assign(new Error(`${item.box.label} is inline-level inside the block container ${box.label}, on one line with ${items.length - 1} other box${items.length > 2 ? 'es' : ''}: ${why}`), { code: 'U_LAYOUT_INLINE', box: item.box, region });
     const details = items.map(item => {
       const detail = {}, why = loneInlineLevel(box, style, item, region, ancestors, detail);
       if (why) throw unknown(item, why);
       return detail;
     });
+    let spaces;
+    if (hasSpaces) {
+      const {textMetrics, textWeight, strut} = details[0];
+      const {spaceAdvance, unitsPerEm} = textMetrics?.baseline ?? {};
+      if (spaceAdvance === undefined || strut.weight !== textWeight)
+        throw unknown(items[0], 'the collapsed space needs the parent font file measured at its weight');
+      const mismatch = fontFaceMismatch(fontFaces, {font: textMetrics.font, text: ' '});
+      if (mismatch) throw unknown(items[0], mismatch);
+      if (style['text-rendering'] === 'optimizelegibility' && textMetrics.font?.aat !== false)
+        throw unknown(items[0], 'text-rendering may change how the space is shaped');
+      const spacingPx = spacing.map(value => ['normal', '0', '0px'].includes(value) ? zero : /^-?\d+(?:\.\d+)?px$/.test(value) ? px(value) : null);
+      if (spacingPx.includes(null)) throw unknown(items[0], 'word-spacing and letter-spacing must resolve to px');
+      const size = spacingPx.reduce(add, div(mul(q(spaceAdvance), q(strut.size)), q(unitsPerEm)));
+      if (cmp(size, zero) < 0) throw unknown(items[0], 'negative collapsed space widths are not modeled');
+      const indices = new Set(box.spacesBefore), count = [0];
+      for (let i = 0; i < kids.length; i++) count.push(count[i] + Number(indices.has(i)));
+      spaces = {indices, count, size};
+    }
     const offsets = new Map();
     if (block) {
       const font = details[0].font;
@@ -4467,7 +4508,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // on their baseline: which boxes share a line, and so how far each is lowered, then changes with the width.
     const wraps = String(style['white-space']) !== 'nowrap' && [...offsets.values()].every(v => cmp(v, zero) === 0);
     const align = String(style['text-align']);
-    return { ...style, display: 'flex', 'flex-direction': 'row', 'flex-wrap': wraps ? 'wrap' : 'nowrap', 'align-items': 'flex-start', 'align-content': 'flex-start', 'justify-content': align === 'center' ? 'center' : ['right', 'end'].includes(align) ? 'flex-end' : 'flex-start', 'column-gap': '0px', 'row-gap': '0px', $inlineRow: offsets };
+    return { ...style, display: 'flex', 'flex-direction': 'row', 'flex-wrap': wraps ? 'wrap' : 'nowrap', 'align-items': 'flex-start', 'align-content': 'flex-start', 'justify-content': align === 'center' ? 'center' : ['right', 'end'].includes(align) ? 'flex-end' : 'flex-start', 'column-gap': '0px', 'row-gap': '0px', $inlineRow: offsets, ...(spaces ? { $inlineRowSpaces: spaces } : {}) };
   }
 
   function solve(box, available, region, parents = [], inherited, emit = true) {
@@ -5109,9 +5150,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     const inlineKids = flow.filter(child => child.style.$inlineLevel);
                     const fontless = ['0', '0px'].includes(String(style['font-size']));
                     // (Recorded from any pass: the line layout throws before the emitting one.)
-                    if (inlineKids.length >= 2 && box.whitespace && !fontless && ['normal', 'nowrap', 'pre-line'].includes(String(style['white-space'])) && !layoutWarnings.some(w => w.code === 'W_LAYOUT_INLINE_GAP' && w.path === box.path))
-                      layoutWarnings.push({ code: 'W_LAYOUT_INLINE_GAP', severity: 'warning', box: box.label, path: box.path, items: inlineKids.map(c => c.box.label),
-                        message: `${box.label} lays out ${inlineKids.map(c => c.box.label).join(', ')} as inline-level boxes, with whitespace between them in the markup: each gap is a space of ${box.label}'s font (about a quarter of its font-size), not a value you set. Use display: flex with gap on ${box.label} instead`, ...ranges(bs.region) });
+                    if (inlineKids.length >= 2 && box.whitespace && !fontless && ['normal', 'nowrap', 'pre-line'].includes(String(style['white-space'])))
+                      noteInlineGap(box, inlineKids, bs.region);
                     for (const img of inlineKids.filter(c => c.box.tag === 'img' && String(c.style['vertical-align'] ?? 'baseline') === 'baseline'))
                       if (!fontless && !layoutWarnings.some(w => w.code === 'W_LAYOUT_IMAGE_BASELINE_GAP' && w.path === img.box.path))
                         layoutWarnings.push({ code: 'W_LAYOUT_IMAGE_BASELINE_GAP', severity: 'warning', box: img.box.label, path: img.box.path, parent: box.label,
