@@ -1100,6 +1100,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   doctype のない文書(quirks mode)では body が viewport を満たすので当てはまらない(I44 の `checkDoctype` で検知する)。
   grid や flex の html の下は今までどおり。単体 `packages/veriss/test/body-percent-height.test.mjs`。
 
+- [x] **I46. transform のある絶対配置の箱の切り取り**(誤報の `E_LAYOUT_ABSOLUTE_CLIPPED`): アクセシビリティか integrity の検査を
+  有効にすると transform を許すが、切り取る包含ブロックとの比較は transform の前のレイアウトの箱で行っていた。大きな箱を
+  `transform-origin: left top; transform: scale(…)` で枠にちょうど収めたものが、はみ出しとして報告された。切り取りが削るのは
+  描かれた箱なので、平行移動してから中心で拡大縮小した箱(アクセシビリティの検査と同じ `translated` と `scaled`)で比べるようにした。
+  切り取らない包含ブロックからのはみ出し(`judgeOverhangs`)も同じ箱で比べる。始点より手前に移動した `visibility: hidden` の箱は、
+  箱自体が描かれないので `E_LAYOUT_ABSOLUTE_START` を出さない。任意の角度の回転は軸に沿った箱が残らないので、
+  切り取る包含ブロックの中では Unknown(`U_LAYOUT_CSS`)、切り取らないものの中では従来どおりレイアウトの箱で比べる。transform の
+  ない箱は変わらない。200×100 の `overflow: hidden` の枠で、左上を起点に半分にした 400×200 の箱(収まる)、中心で半分にした箱
+  (両方向にはみ出す)、`translateX(150px)` の 100×50 の箱(横だけ)、`scale(1.5)` の 200×100 の箱(両方向の両端)を 3 ブラウザーの
+  `getBoundingClientRect` で測り、すべて一致した。単体 `packages/veriss/test/absolute-clipped-transform.test.mjs`。
+
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
 一覧と、検査しないものは [content-model.md](content-model.md)。e2e は `e2e/layout-content-model.spec.mjs`(3 ブラウザー)、単体テストは

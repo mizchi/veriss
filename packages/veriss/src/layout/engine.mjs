@@ -2692,18 +2692,28 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (available.staticOrigin === null && staticAxis(style) && emit) throw new Error(`${box.label}: its static position (both insets of an axis auto) is not known: the position of its flex container is not known`);
         const staticRelative = available.staticOrigin && containing.origin ? { inline: diff(available.staticOrigin.inline, containing.origin.inline), block: diff(available.staticOrigin.block, containing.origin.block) } : undefined;
         const origin = available.staticOrigin === null && staticAxis(style) ? null : absoluteOrigin(style, containing, {inline, block:blockSize}, staticRelative);
-        if (origin) for (const [axis, dimension] of [['inline',inline],['block',blockSize]]) {
+        // Clipping and overhang cut the painted box: with a transform (modeled only for the accessibility and integrity
+        // checks) that is the layout box translated, then scaled about its centre. An arbitrary rotation leaves no
+        // axis-aligned painted box: against a containing block that clips, whether it is cut off is not known; against
+        // one that does not, the overhang is judged on the layout box as before (what it covers is the accessibility
+        // check's circumscribed rectangle).
+        const painted = origin && style.transform !== 'none' ? scaled(style, translated(style, origin, {inline, block:blockSize}), inline, blockSize) : null;
+        if (painted && !painted.origin && containing.clips && (containing.clips.x || containing.clips.y) && emit) throw Object.assign(new Error(`${box.label}: transform ${style.transform} leaves no axis-aligned painted box, so whether its containing block cuts it off is not known`), { code: 'U_LAYOUT_CSS', box });
+        const shown = painted?.origin ? painted : {origin, inline, block:blockSize};
+        if (shown.origin) for (const [axis, dimension] of [['inline',shown.inline],['block',shown.block]]) {
           // Against a containing block that clips on this axis, reaching past it is the box being cut off.
           const cut = containing.clips && containing.clips[axis === 'inline' ? 'x' : 'y'];
           if (cut) {
-            obligation(origin[axis], scalar(0), box, region, 'E_LAYOUT_ABSOLUTE_CLIPPED', axis);
-            obligation(containing[axis], sum(origin[axis],dimension), box, region, 'E_LAYOUT_ABSOLUTE_CLIPPED', axis);
+            obligation(shown.origin[axis], scalar(0), box, region, 'E_LAYOUT_ABSOLUTE_CLIPPED', axis);
+            obligation(containing[axis], sum(shown.origin[axis],dimension), box, region, 'E_LAYOUT_ABSOLUTE_CLIPPED', axis);
             continue;
           }
           // Hanging out of a containing block that does not clip it is an authored overlay; the consequences (an ancestor
           // that clips or scrolls it, the page) are judged once the layout is done (judgeOverhangs).
           if (!emit) continue;
-          for (const [side, failed] of [['start', clip(region, diff(scalar(0), origin[axis]), true)], ['end', clip(region, diff(sum(origin[axis], dimension), containing[axis]), true)]])
+          // A hidden box off the start edge has no content of its own to reach. Its visible descendants are checked separately.
+          const start = style.visibility === 'hidden' ? null : clip(region, diff(scalar(0), shown.origin[axis]), true);
+          for (const [side, failed] of [['start', start], ['end', clip(region, diff(sum(shown.origin[axis], dimension), containing[axis]), true)]])
             if (failed) overhangs.push({ box, path: box.path, axis, side, region: failed, containingPath: containing.path, containingLabel: parents.find(p => p.box?.path === containing.path)?.box.label ?? (containing.path === 'initial' ? 'the initial containing block' : containing.path) });
         }
         if (origin) positioned = {origin:{inline:affine(origin.inline),block:affine(origin.block)},containingBlock:{path:containing.path,inline:affine(containing.inline),block:affine(containing.block)}};
