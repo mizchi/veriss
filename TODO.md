@@ -10,6 +10,49 @@ CSS × DOM の静的検査パターンを、**カテゴリごとに洗う**。�
 - 解析が Unknown を成功に変えないこと(判定できない値は Unknown のまま)
 - lint の説明(新しいコードのとき `packages/adapter-core/src/lint.mjs`)とチェックリストの行
 
+## 0.2.0 のリリース前確認
+
+2026-12-11 に `main` の `47c545d8` を確認。GitHub の公開済みリリースと npm の5パッケージの `latest` は 0.1.2。
+公開候補の6マニフェストは 0.2.0 で、内部 peer range はすべて `^0.2.0`。
+`main` の CI は19ジョブ成功し、6パッケージを使ったローカルの tarball 検査も3テスト成功した。
+[CI](https://github.com/mizchi/veriss/actions/runs/48792014303) · [公開済みリリース](https://github.com/mizchi/veriss/releases/tag/v0.1.2) · [公開ワークフロー](.github/workflows/release.yml)
+
+### 公開前に確認すること
+
+- **画像サイズの誤検出** — `E_LAYOUT_IMAGE_SIZE_UNDECLARED` は、確定高の列 flex 内の `flex: 1` で画像の高さを % 指定する場合と、
+  固定サイズの別の子を持つ inline-block 内の `table-layout: fixed; width: 100%` の表セルで再現する。
+  どちらも3ブラウザーでファイル読み込み前後の画像サイズは同じだった。推奨 lint のエラーなので、修正するか既知の誤検出として明示する。
+  [元の報告](https://github.com/mizchi/veriss/pull/159) · [既知の制約](docs/rule-catalog.md#7-画像とメディア)
+- **日次 fuzz の判定** — 12月9日と10日(UTC)に同じ6件、4ケースが不一致。いずれも下表の seed と index で再実行できる。
+  [12月9日](https://github.com/mizchi/veriss/actions/runs/48373202521) · [12月10日](https://github.com/mizchi/veriss/actions/runs/48616097125) · [縮約ケース](https://github.com/mizchi/veriss/blob/fuzz-data/history/2026-12-10.json)
+- **公開範囲** — タグのワークフローは既存の5パッケージを公開する。npm で `veriss-vue` は未公開で、自動公開の対象への追加は初回公開と
+  Trusted Publisher の登録後。0.2.0 で Vue も公開する場合は、peer の `veriss` と `veriss-adapter-core` が npm に出てから初回公開する。
+  [公開手順](.github/workflows/release.yml) · [Vue の peer](packages/vue-adapter/package.json)
+- **リリースノート** — [CHANGELOG の 0.2.0](CHANGELOG.md#020-unreleased) は初期の変更が中心。タグ前に公開候補との差分を見て、
+  作者が書く制約(`host`・`items`・`lines`)、quirks mode、実験ルール、#56・#164 の性能・配置変更を追記する。
+  0.1.2 からの移行では、peer の同時更新、推奨ルールのエラー、`Unknown` と終了コードの扱いを確認する。
+  [0.1.2 からの差分](https://github.com/mizchi/veriss/compare/v0.1.2...47c545d8)
+- **公開ドキュメント** — README に core API を試せる Quick Start とライセンスへの導線を置く余地がある。開発・公開の手順は
+  [引き継ぎ](docs/handoff.md)とワークフローにあり、CONTRIBUTING.md は未作成。
+
+| seed / index | ブラウザー | `main` での確認 |
+| --- | --- | --- |
+| 1 / 4229 | Chromium・Firefox・WebKit | Grid の第2行は 30px、項目は 40px で実際に 10px はみ出す。比較用の測定は padding を残したまま伸ばしたため、第3行の終端を選び、はみ出しを見落とした。3ブラウザーの縮約ケースで、比較用の padding と border を 0 にすると行境界が一致した。 |
+| 1 / 2525 | Chromium | 実測の文字のはみ出しは 7/64px。比較側の許容差とちょうど同じ値で、veriss の `E_LAYOUT_CONTENT` と照合の結果が分かれる。丸め許容をどちらの判定に適用するか確認する。 |
+| 2 / 1272、3 / 293 | Firefox | Linux の日次 fuzz で `E_LAYOUT_CONTENT` の不一致。現 `main` の macOS では生成ケースと縮約ケースの両方で不一致なし。Linux での再確認が残る。 |
+
+### 継続課題
+
+- [#165](https://github.com/mizchi/veriss/issues/165) と [#166](https://github.com/mizchi/veriss/issues/166) はオープン。
+  ローカルの `codex/issues-165-166` に、行ごとのベースラインと入れ子の inline・本文のアイコンの対応がある。関連 E2E は3ブラウザーで221件成功。
+  ブラウザーごとにベースラインがずれる条件や、複数行に分割された inline の矩形は引き続き対象外。採用する場合は候補に含めて CI を確認する。
+- [#27](https://github.com/mizchi/veriss/issues/27) は、フレームワークとスタイル解析を共通 IR で分離する設計課題。
+  [モジュールの分割](docs/adr/0016-module-decomposition.md)・[座標計算の参照仕様](docs/adr/0018-coordinate-subset.md)も次の開発で扱う計画。
+- 判定が Unknown に留まる主な範囲は、[テキスト幅に依存する配置](docs/adr/0020-text-width-as-region-variable.md)、
+  [Firefox の未測定文字幅](CHANGELOG.md#added)と[プラットフォーム差](docs/reset-matrix.md)、[クリティカル CSS の混在テキスト](docs/critical-css.md)、
+  [Vue アダプターの制約](#veriss-vue-gaps-found-building-examplesvue-app-2026-11-30)。
+  [印刷と li のマーカー](#保留)は方針保留。macOS 手元の Linux フォント較正2件は変更前から再現し、Linux CI では通る。[環境差](docs/handoff.md#開発環境と-gate)
+
 ## 現在の予定(2026-11-20 時点、次に再開するとき用)
 
 パターンの一覧(カテゴリ 1〜13)は F95 を除いて済み(89 / 90)。次は次の順で進める。
