@@ -8,7 +8,7 @@ import {fontShorthand} from './css.mjs';
 // ascent / descent: the font's ascent and descent in px as Chromium rounds them (what /text derives as baseline), for
 // the strut of a line box that holds no text (an inline iframe alone in its block).
 const fontKeys = new Set(['family', 'size', 'lineHeight', 'weight', 'style', 'letterSpacing', 'ascent', 'descent']);
-const metricKeys = new Set(['linesBound', 'kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics', 'engines', 'kerning']);
+const metricKeys = new Set(['linesBound', 'kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics', 'inlineAtomicPositions', 'engines', 'kerning']);
 export const languageTag = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 // Languages whose break opportunities were compared with Chromium (e2e). Chinese differs (e.g. !〜).
 // he: Hebrew letters break at spaces only (measured against Chromium with right-to-left text).
@@ -55,6 +55,13 @@ export function validateTextMetrics(metrics) {
   if (metrics.inlineEdges !== undefined && !(['content', 'lines'].includes(metrics.kind) && metrics.inline && typeof metrics.inlineEdges === 'object' && Object.entries(metrics.inlineEdges).every(([k, e]) => k in metrics.inline && Array.isArray(e) && e.length === 4 && e.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000)))) throw new Error('Invalid inline edges');
   if (metrics.inlineWeights !== undefined && !(['content', 'lines'].includes(metrics.kind) && metrics.inline && typeof metrics.inlineWeights === 'object' && Object.entries(metrics.inlineWeights).every(([k, w]) => k in metrics.inline && finite(w, 1, 1000)))) throw new Error('Invalid inline weights');
   if (metrics.inlineAtomics !== undefined && !(['content', 'lines'].includes(metrics.kind) && metrics.inline && typeof metrics.inlineAtomics === 'object' && Object.entries(metrics.inlineAtomics).every(([k, a]) => k in metrics.inline && Array.isArray(a) && a.length === 2 && a.every(n => finite(n, 0, 10_000))))) throw new Error('Invalid inline atomic boxes');
+  if (metrics.inlineAtomicPositions !== undefined) {
+    const positions = metrics.inlineAtomicPositions;
+    if (!positions || typeof positions !== 'object' || Array.isArray(positions) || !metrics.inlineAtomics
+      || Object.keys(positions).length !== Object.keys(metrics.inlineAtomics).length
+      || Object.entries(positions).some(([selector, at]) => !Object.hasOwn(metrics.inlineAtomics, selector) || !Number.isSafeInteger(at) || !finite(at, 0, 1_000_000))
+      || new Set(Object.values(positions)).size !== Object.keys(positions).length) throw new Error('Invalid inline atomic positions');
+  }
   // engines: the widths another browser engine lays the text out at (firefox: one line {width, bound}, a character
   // domain {bounds}), used under that ua (contractForEngine).
   if (metrics.engines !== undefined) {

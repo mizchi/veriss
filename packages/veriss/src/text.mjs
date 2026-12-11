@@ -1043,6 +1043,11 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     const strip = list => list.filter(c => c !== '\uFFFC');
     const edgeSum = (a, b) => { let t = 0; if (extraAt) for (let i = a; i < b; i++) t += extraAt[i] ?? 0; return t; };
     const collapsed = lines.text, out = {}, cp = [...collapsed];
+    const parts = (from, to) => cp.slice(from, to).join('').split('\uFFFC').filter(Boolean);
+    const advance = (from, to, language) => parts(from, to).reduce(([low, high], part) => {
+      const width = shapeLine(font, part, language), slack = (2 * scriptRuns(part) + rtlWords(part)) / UNIT;
+      return [low + Math.max(0, width - slack - drift(font, part, language)), high + textBound(part, width)];
+    }, [0, 0]);
     const languages = languagesFor(font, codepoints(collapsed).filter(c => c !== '\uFFFC'), lang);
     // The width axis split at every variant's layout boundary; each piece holds where every variant keeps the element on one line.
     const cuts = [...new Set([lines.floor, ...lines.layouts.flatMap(list => list.map(l => l.atLeastInlineSize))])].filter(w => w >= lines.floor).sort((a, b) => a - b);
@@ -1068,10 +1073,17 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
         const lineRuns = atomic ? null : runsOn(from, to);
         let raw;
         if (atomic) {
-          // An image sits on the baseline (no taller than the ascent: the contract checked it), after the glyphs before it.
-          const prefix = strip(cp.slice(from, start)).join(''), x = prefix ? shapeLine(font, prefix, language) : 0, sl = (2 * scriptRuns(prefix) + rtlWords(prefix) + 1) / UNIT, d = drift(font, prefix, language);
-          raw = {start: [x - sl - d, x + sl], end: [x - sl - d, x + sl], top: [baseline[0] - atomic.h, baseline[1] - atomic.h], bottom: [baseline[0], baseline[1]]};
-        } else raw = lineRuns ? lineRuns.inline[selector] : inlineBounds({font, text: strip(cp.slice(from, to)).join(''), lang: language, inline: {[selector]: part}}, strip(cp.slice(from, start)).length)[selector];
+          const [low, high] = advance(from, start, language);
+          raw = {start: [low, high], end: [low, high], top: [baseline[0] - atomic.h, baseline[1] - atomic.h], bottom: [baseline[0], baseline[1]]};
+        } else if (lineRuns) raw = lineRuns.inline[selector];
+        else if (!atomics.length) raw = inlineBounds({font, text: cp.slice(from, to).join(''), lang: language, inline: {[selector]: part}}, start - from)[selector];
+        else {
+          const runStart = start === 0 ? 0 : Math.max(from, cp.lastIndexOf('\uFFFC', start - 1) + 1), nextAtom = cp.indexOf('\uFFFC', end);
+          const runEnd = nextAtom < 0 ? to : Math.min(nextAtom, to);
+          const [low, high] = advance(from, runStart, language);
+          const b = inlineBounds({font, text: cp.slice(runStart, runEnd).join(''), lang: language, inline: {[selector]: part}, preserveSpaces: true}, start - runStart)[selector];
+          raw = {...b, start: [b.start[0] + low, b.start[1] + high], end: [b.end[0] + low, b.end[1] + high]};
+        }
         // The edges of the boxes before it on the line, and its own (checklist D3): its border box starts after its left
         // margin and ends before its right margin. (The layout unit rounding of each edge sum is in the slack.)
         const [ml, , , mr] = edges[selector] ?? [0, 0, 0, 0], unit = extraAt ? 1 / UNIT : 0;
@@ -1086,7 +1098,9 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
         // line's width too: not measured, so the range takes it on either side.
         const pair = last > from && last < cp.length && !cp.slice(last - 1, last + 1).includes('\uFFFC') ? cp[last - 1] + cp[last] : '';
         const kern = pair && scriptSegments(pair).length === 1 ? clean(shapeLine(font, pair, language) - shapeLine(font, cp[last - 1], language) - shapeLine(font, cp[last], language)) : 0;
-        const range = widthRuns ? widthRuns.range : [Math.max(0, w - slack - drift(font, lineText, language) + ex), textBound(lineText, w) + Math.ceil(clean(ex * UNIT)) / UNIT];
+        const range = widthRuns ? widthRuns.range : atomics.length
+          ? advance(from, last, language).map((width, i) => width + (i === 0 ? ex : Math.ceil(clean(ex * UNIT)) / UNIT))
+          : [Math.max(0, w - slack - drift(font, lineText, language) + ex), textBound(lineText, w) + Math.ceil(clean(ex * UNIT)) / UNIT];
         return {line, ...b, top: b.top.map(v => v + shift), bottom: b.bottom.map(v => v + shift), lineWidth: [Math.max(0, range[0] + Math.min(0, kern)), range[1] + Math.max(0, kern)]};
       };
       const steps = [];
@@ -1143,8 +1157,8 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
     }
     return {width, bound, range: [Math.max(0, width - spread - narrower), bound], inline};
   }
-  function inlineBounds({font, text, lang, inline}, offset) {
-    const collapsed = collapse(text), out = {};
+  function inlineBounds({font, text, lang, inline, preserveSpaces = false}, offset) {
+    const collapsed = preserveSpaces ? text : collapse(text), out = {};
     const {info} = lookup(font);
     const typo = info.os2 && (info.os2.fsSelection & 128);
     const ascent = typo ? info.os2.typoAscender : info.ascent, descent = Math.abs(typo ? info.os2.typoDescender : info.descent);
@@ -1282,7 +1296,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
           const low = min[0] < min[1] || (most !== undefined && max[0] < most) ? {intrinsicLow: {minInlineSize: min[0], ...(most !== undefined ? {maxInlineSize: Math.min(max[0], most)} : {})}} : {};
           return {lines, contract: {...rest, minInlineSize: min[1], ...(most !== undefined ? {maxInlineSize: most} : {}), ...low, intrinsicBlockSize: lines.profile.map(entry => ({atLeastInlineSize: entry.atLeastInlineSize, blockSize: entry.lines === null ? null : entry.lines * font.lineHeight})),
             font: fontContract, textMetrics: {kind: 'lines', text: lines.text, width: lines.width, minContent: lines.minContent, overflowWrap, ...(wordBreak !== 'normal' ? {wordBreak} : {}), profile: lines.profile, ...(text.lang !== undefined ? {lang: text.lang} : {}),
-              ...(text.inline ? {inline: wrappedInlineBounds({font, text: wrapContent, lang: text.lang, inline: Object.fromEntries(Object.entries(text.inline).filter(([, v]) => v?.atomic === undefined).map(([k, v]) => [k, pieceOf(v)])), lines, extraAt, edges: wrapEdges, weights: wrapWeights, atomics: wrapAtomics}), ...(extraAt ? {inlineEdges: wrapEdges} : {}), ...(weightAt ? {inlineWeights: wrapWeights} : {}), ...(wrapAtomics.length ? {inlineAtomics: Object.fromEntries(wrapAtomics.map(a => [a.k, [a.w, a.h]]))} : {})} : {}), baseline: contractBaseline(font),
+              ...(text.inline ? {inline: wrappedInlineBounds({font, text: wrapContent, lang: text.lang, inline: Object.fromEntries(Object.entries(text.inline).filter(([, v]) => v?.atomic === undefined).map(([k, v]) => [k, pieceOf(v)])), lines, extraAt, edges: wrapEdges, weights: wrapWeights, atomics: wrapAtomics}), ...(extraAt ? {inlineEdges: wrapEdges} : {}), ...(weightAt ? {inlineWeights: wrapWeights} : {}), ...(wrapAtomics.length ? {inlineAtomics: Object.fromEntries(wrapAtomics.map(a => [a.k, [a.w, a.h]])), inlineAtomicPositions: Object.fromEntries(wrapAtomics.map(a => [a.k, a.index]))} : {})} : {}), baseline: contractBaseline(font),
               // WCAG 1.4.12 text spacing: the same text with letter-spacing 0.12em and word-spacing 0.16em.
               spacedProfile: breakLines({font, text: wrapContent, overflowWrap, wordBreak, lang: text.lang, spacing: {letter: 0.12 * font.size, word: 0.16 * font.size}, extra: extraAt, weightAt, edges}).profile,
               kerning: lines.kerning, font: provenance(font), allowance: layoutAllowance.rule}}};
@@ -1329,27 +1343,53 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
         const extra = Object.values(edges).flat().reduce((a, b) => a + b, 0) + Object.values(atomics).reduce((a, v) => a + v.atomic[0], 0);
         width = measured.bound + extra;
         let inline = text.inline ? (runs ? runs.inline : Object.keys(pieces).length ? inlineBounds({font, text: text.content, lang: text.lang, inline: pieces}) : {}) : null;
-        if (inline && Object.keys(atomics).length) {
+        const placed = Object.entries(atomics).sort((a, b) => a[1].at - b[1].at);
+        if (inline && placed.length) {
           if (runs || Object.keys(edges).length) fail(`${selector}: atomic inline boxes together with weights or edges are not modeled`);
           const {ascent, descent} = baselineMetrics(font), half = (font.lineHeight - ascent - descent) / 2;
           // The baseline from the line's top: ascent + half-leading, which browsers round differently (17 or 17.5px).
           const baseline = [ascent + Math.floor(half), ascent + Math.ceil(half)];
-          const collapsed = collapse(text.content), cps = [...collapsed], slack = 2 * scriptRuns(collapsed) / UNIT + 1 / UNIT;
-          const charStart = piece => [...collapsed.slice(0, collapsed.indexOf(collapse(piece)))].length;
-          const placed = Object.entries(atomics).sort((a, b) => a[1].at - b[1].at);
-          for (const [n, [k, v]] of placed.entries()) {
-            const [w, h] = v.atomic;
-            if (h > baseline[0]) fail(`${selector}: inline ${k} is ${h}px tall, taller than the line's ascent (${baseline[0]}px): the line grows, by amounts browsers differ on`);
-            // The boxes before it in the content (those at the same place come in order).
-            const before = placed.slice(0, n).reduce((a, [, o]) => a + o.atomic[0], 0);
-            const prefix = cps.slice(0, v.at).join(''), x = prefix ? shapeLine(font, prefix, text.lang) : 0;
-            const d = drift(font, prefix, text.lang);
-            inline[k] = {start: [x + before - slack - d, x + before + slack], end: [x + before + w - slack - d, x + before + w + slack], top: [baseline[0] - h, baseline[1] - h], bottom: [baseline[0], baseline[1]]};
-          }
+          const textLang = text.lang;
+          const cps = [...measured.text], cuts = [0, ...placed.map(([, atom]) => atom.at), cps.length];
+          const languages = languagesFor(font, codepoints(measured.text), text.lang);
+          const measureRun = run => {
+            const widths = languages.map(language => run ? shapeLine(font, run, language) : 0);
+            const slack = 2 * scriptRuns(run) / UNIT;
+            const narrower = Math.max(...languages.map(language => drift(font, run, language)));
+            return {width: run ? shapeLine(font, run, text.lang) : 0,
+              low: Math.max(0, Math.min(...widths) - slack - narrower),
+              high: Math.max(...widths.map(w => textBound(run, w)))};
+          };
+          // An atomic box interrupts shaping. For example, A and V either side of an icon do not kern together.
+          // The ranges include the advance of each text run and the known width of each intervening box.
+          let low = 0, high = 0;
+          measured.width = 0;
+          const segments = cuts.slice(1).map((end, i) => {
+            const start = cuts[i], text = cps.slice(start, end).join(''), segment = {start, end, text, low, high};
+            const m = measureRun(text);
+            low += m.low;
+            high += m.high;
+            measured.width += m.width;
+            const atom = placed[i];
+            if (atom) {
+              const [key, {atomic: [w, h]}] = atom;
+              if (h > baseline[0]) fail(`${selector}: inline ${key} is ${h}px tall, taller than the line's ascent (${baseline[0]}px): the line grows, by amounts browsers differ on`);
+              inline[key] = {start: [low, high], end: [low + w, high + w], top: [baseline[0] - h, baseline[1] - h], bottom: [baseline[0], baseline[1]]};
+              low += w;
+              high += w;
+            }
+            return segment;
+          });
+          measured.bound = high - extra;
+          measured.range = [low - extra, high - extra];
+          width = high;
           for (const [k, piece] of Object.entries(pieces)) {
-            const shift = placed.filter(([, o]) => o.at <= charStart(piece)).reduce((a, [, o]) => a + o.atomic[0], 0);
-            if (placed.some(([, o]) => o.at > charStart(piece) && o.at < charStart(piece) + [...collapse(piece)].length)) fail(`${selector}: an atomic inline box inside the inline piece ${k} is not modeled`);
-            inline[k] = {...inline[k], start: inline[k].start.map(n => n + shift), end: inline[k].end.map(n => n + shift)};
+            const at = [...measured.text.slice(0, measured.text.indexOf(collapse(piece)))].length, end = at + [...collapse(piece)].length;
+            const segment = segments.find(s => s.start <= at && end <= s.end);
+            if (!segment) fail(`${selector}: an atomic inline box inside the inline piece ${k} is not modeled`);
+            const {text, low, high} = segment;
+            const bounds = inlineBounds({font, text, lang: textLang, inline: {[k]: piece}, preserveSpaces: true}, at - segment.start)[k];
+            inline[k] = {...bounds, start: [bounds.start[0] + low, bounds.start[1] + high], end: [bounds.end[0] + low, bounds.end[1] + high]};
           }
         }
         if (inline && Object.keys(edges).length) {
@@ -1366,7 +1406,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}) {
         }
         // Firefox's width (ua: 'firefox'), for a line with no inline pieces (where those fall is measured in Chromium).
         const engines = measured.firefox && !text.inline ? {engines: {firefox: {width: measured.firefox.width, bound: measured.firefox.bound}}} : {};
-        metrics = {kind: 'content', text: measured.text, width: measured.width + extra, baseline: contractBaseline(font), ...engines, ...(inline ? {inline, lineWidth: measured.range.map(v => v + extra), ...(Object.keys(edges).length ? {inlineEdges: edges} : {}), ...(runs ? {inlineWeights: weights} : {}), ...(Object.keys(atomics).length ? {inlineAtomics: Object.fromEntries(Object.entries(atomics).map(([k, v]) => [k, v.atomic]))} : {})} : {})};
+        metrics = {kind: 'content', text: measured.text, width: measured.width + extra, baseline: contractBaseline(font), ...engines, ...(inline ? {inline, lineWidth: measured.range.map(v => v + extra), ...(Object.keys(edges).length ? {inlineEdges: edges} : {}), ...(runs ? {inlineWeights: weights} : {}), ...(Object.keys(atomics).length ? {inlineAtomics: Object.fromEntries(placed.map(([k, v]) => [k, v.atomic])), inlineAtomicPositions: Object.fromEntries(placed.map(([k, v], i) => [k, v.at + i]))} : {})} : {})};
       } else {
         const domain = domainBounds({font, characters: text.characters, maxLength: text.maxLength, lang: text.lang});
         width = domain.bounds.at(-1);

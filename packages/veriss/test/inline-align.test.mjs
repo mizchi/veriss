@@ -124,10 +124,11 @@ test('an icon in the line: measured with the contract, else Unknown', () => {
   const plain = metrics.resolveBoxes({'.p': {text: {content: 'Read the guide first.', font, inline: {'.u': 'guide'}}}});
   const icon = run('', {atomic: [16, 16], at: 9});
   assert.notEqual(icon.r.status, 'unknown', JSON.stringify(icon.r.diagnostics.map(d => d.message)));
-  assert.equal(icon.boxes['.p'].minInlineSize, plain['.p'].minInlineSize + 16);
+  // The two shaped runs have separate layout-unit rounding.
+  assert.ok(Math.abs(icon.boxes['.p'].minInlineSize - plain['.p'].minInlineSize - 16) <= 2 / 64);
   // The link after it moves by its width.
   const u0 = value(analyzeHTML('<html lang="en"><body><div class="page"><p class="p">Read the <a class="u" href="#x">guide</a> first.</p></div></body></html>', {name: 'P', css: '*{box-sizing:border-box;margin:0;padding:0}html,body,.page{display:grid;grid-template-columns:minmax(0,1fr);background:#fff;color:#000}.p{font-family:Roboto;font-size:16px;line-height:24px;font-weight:400;white-space:nowrap}', viewport: {min: 320, max: 800, height: {min: 300, max: 300}}, boxes: plain}).inlineBounds[0].outer.inlineStart.constant);
-  assert.equal(value(icon.r.inlineBounds.find(b => b.box === '.u').outer.inlineStart.constant), u0 + 16);
+  assert.ok(Math.abs(value(icon.r.inlineBounds.find(b => b.box === '.u').outer.inlineStart.constant) - u0 - 16) <= 2 / 64);
   // Not measured, measured at another size, off the baseline, with edges, or taller than the ascent: Unknown or refused.
   assert.equal(run('').r.status, 'unknown');
   assert.equal(run('', {atomic: [16, 16], at: 9}, 12).r.status, 'unknown');
@@ -154,4 +155,43 @@ test('rtl Hebrew text: pieces mirror from the line\'s right edge; mixed scripts 
   // Other text in an rtl paragraph (here Latin, which the bidi algorithm lays out as its own run): no bounds.
   const latin = heb.resolveBoxes({'.p': {text: {content: 'Read the guide first.', font, inline: {'.u': 'guide'}}}});
   assert.equal((analyzeHTML('<html lang="en"><body><div class="page"><p class="p">Read the <a class="u" href="#x">guide</a> first.</p></div></body></html>', {name: 'P', css: '*{box-sizing:border-box;margin:0;padding:0}html,body,.page{display:grid;grid-template-columns:minmax(0,1fr);background:#fff;color:#000}html{direction:rtl}.p{font-family:Roboto;font-size:16px;line-height:24px;font-weight:400;white-space:nowrap}', viewport: {min: 320, max: 800, height: {min: 300, max: 300}}, boxes: latin}).inlineBounds ?? []).length, 0);
+});
+
+
+test('a measured empty inline-block takes its own space in a text line', () => {
+  const html = '<html lang="en"><body><p class="p">Read <span class="icon"></span>the guide.</p><div class="next"></div></body></html>';
+  const viewport = {min: 320, max: 490, height: {min: 300, max: 300}};
+  const css = '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}.p{white-space:nowrap;font-family:Roboto;font-size:16px;font-weight:400;line-height:24px}.icon{display:inline-block;width:12px;height:10px}.next{height:5px}';
+  const run = (at, extra = '', markup = html) => analyzeHTML(markup, metrics.resolveOptions({name: 'P', css: css + extra, viewport, boxes: {
+    '.p': {text: {content: 'Read the guide.', font, inline: {'.icon': {atomic: [12, 10], at}}}, wrap: 'nowrap'},
+  }}));
+  const measured = run(5);
+  assert.equal(measured.status, 'verified', JSON.stringify(measured.diagnostics.map(d => d.message)));
+  assert.equal(measured.sizes.find(row => row.box === '.next').rect.blockStart.constant, '24');
+  assert.ok(measured.inlineBounds.some(row => row.box === '.icon'));
+  assert.equal(run(2).status, 'unknown');
+  assert.equal(run(5, '', html.replace('>the guide.', '> the guide.')).status, 'unknown');
+  assert.equal(run(5, '', html.replace('<span class="icon"></span>', '')).status, 'unknown');
+  assert.equal(run(5, '.icon{min-width:16px}').status, 'unknown');
+  assert.equal(run(5, '', html.replace('></span>', '>X</span>')).status, 'unknown');
+});
+
+test('a measured paragraph validates font and edges on inline elements nested inside a link', () => {
+  const html = '<html lang="en"><body><p class="p">Read the <a href="#guide">quick <span class="nested">guide</span></a> now.</p></body></html>';
+  const viewport = {min: 320, max: 490, height: {min: 300, max: 300}};
+  const css = '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}.p{white-space:nowrap;font-family:Roboto;font-size:16px;font-weight:400;line-height:24px}';
+  const boxes = {'.p': {text: {content: 'Read the quick guide now.', font}, wrap: 'nowrap'}};
+  const run = extra => analyzeHTML(html, metrics.resolveOptions({name: 'P', css: css + extra, viewport, boxes}));
+  const plain = run('');
+  assert.equal(plain.status, 'verified', JSON.stringify(plain.diagnostics.map(d => d.message)));
+  assert.equal(run('.nested{padding-left:8px}').status, 'unknown');
+  assert.equal(run('.nested{font-size:30px}').status, 'unknown');
+});
+
+test('letters on opposite sides of an inline-block do not kern together', () => {
+  const html = '<html lang="en"><body><p class="p">A<span class="i"></span>V</p></body></html>';
+  const css = '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}.p{width:32px;white-space:nowrap;font-family:Roboto;font-size:16px;line-height:24px}.i{display:inline-block;width:12px;height:10px}';
+  const r = analyzeHTML(html, metrics.resolveOptions({name: 'P', css, viewport: {min: 320, max: 350, height: {min: 300, max: 300}},
+    boxes: {'.p': {text: {font, content: 'AV', inline: {'.i': {atomic: [12, 10], at: 1}}}, wrap: 'nowrap'}}}));
+  assert.equal(r.status, 'violated', JSON.stringify(r.diagnostics.map(d => d.message)));
 });
