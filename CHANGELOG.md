@@ -10,9 +10,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ## 0.2.0 (unreleased)
 
-Since 0.1.2: #80–#116 and #118.
-The API only gains exports; the findings change (new warnings, new Unknown codes, and results that flip between
-`verified`, `violated` and `unknown`), hence 0.2.0.
+0.2.0 adds responsive layout diffs, SPA skeletons, and authored constraints for component lint. Analysis now
+covers more text and inline layouts, and reports missing image size declarations. Checkers report new findings
+and can change a page's status between `verified`, `violated` and `unknown`.
+
+[Compare with 0.1.2](https://github.com/mizchi/veriss/compare/v0.1.2...main).
 
 ### Migration notes
 
@@ -48,8 +50,9 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
   It resolves in a flex item with a definite `flex-basis` (any `flex-grow`), a cell of a `table-layout: fixed`
   table of definite width, and a box whose height follows a definite width and an `aspect-ratio` (not with
   `flex-basis: content`). A content-keyword `min-`/`max-` size on the image itself (`max-width: max-content`) leaves
-  that axis undeclared. Known conservative errors: a percentage height in a `flex: 1` item of a definite-height column
-  flex container, and a fixed-layout table inside an inline-block.
+  that axis undeclared. A percentage height in a definite-height column flex container counts when the item's
+  basis and size bounds are independent of the image. An unresolved automatic minimum and a percentage-width,
+  fixed-layout table inside an auto-width inline-block give declaration Unknown (`U_LAYOUT_IMAGE`).
 - **Dimension attributes are read by HTML's rules.** `width`/`height` attributes are parsed as dimension values:
   `400px`, `400.5` and `40%` are valid (a percentage one is laid out as a CSS percentage); `auto`, `""` or `x` are
   invalid and give no size hint and no ratio (`"dynamic"` too). They used to count as declared, and a percentage one
@@ -62,6 +65,14 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
 
 ### Added
 
+- Declare component layout assumptions in `data-veriss` or `@veriss`. `host` describes the root's available width,
+  `items` enumerates collection sizes, and `lines` with `max-length` bounds dynamic text. See the [component lint
+  guide](docs/component-lint.md#作者が書く制約data-veriss-と-veriss) for adapter support and examples (#174–#180).
+- `analyzeHTML(…, {checkDoctype: true})` checks the doctype of a full document. On a quirks-mode document,
+  standard-mode geometry findings move to `quirksLayout` and the layout is Unknown (#192, #196).
+- Declarative shadow trees and slot assignment are modeled where the tree is present. The experimental
+  `experimental_plugin` option can declare custom elements that render their light DOM (#127, #141, #189).
+- Opt-in rule overrides via `experimental_rules`, `--config`, and `--rule` (#194).
 - `E_LAYOUT_IMAGE_SIZE_UNDECLARED` (error): an `img` (one in a `picture` too) or `video` that is rendered and declares
   neither both a width and a height nor one of them and an `aspect-ratio` (CSS, or the `width`/`height` attributes,
   which also give `aspect-ratio: auto w / h`). A declaration rule: it holds without the `images` option. An image
@@ -111,6 +122,16 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
 
 ### Changed
 
+- Inline boxes on the same line account for collapsed inter-box spaces and wrap with a baseline for each line.
+  Measured paragraphs also handle nested inline spans and small, measured inline-block icons. Browser-dependent
+  baselines and rectangles for split inline fragments remain undecided (#144, #145, #164–#166).
+- The shared work budget accounts for every profile and re-layout. Indexed exact attribute selectors avoid
+  repeated style matching on long lists. The Japanese admin-list benchmark now decides the 96-row case that
+  previously exceeded the budget (#56).
+- More layouts are decided for implicit grid columns, empty blocks with collapsing margins, fixed and automatic tables,
+  and absolute boxes in block flow (#136, #151–#153, #184–#187, #191, #193, #195).
+- Text measurement now accounts for kerning at line breaks and supports more cases of `line-break: strict`,
+  `text-rendering`, `font-synthesis`, em letter spacing, and `text-autospace` (#150, #154–#156, #158, #162).
 - An absolute box's overhang is judged by its consequences against the nearest clipping ancestor (see Migration
   notes). `E_LAYOUT_ABSOLUTE_CLIPPED` is also reported when an ancestor of the containing block clips the box; the
   findings name `container` and `containingBlock` (#99).
@@ -169,7 +190,8 @@ The API only gains exports; the findings change (new warnings, new Unknown codes
 ### Not in the packages
 
 Pages demos and catalog (#93, #94, #95, #97, #100, #107, #113, #115), CI and the fuzz dashboard (#83, #84, #85, #86,
-#119, #120), the Svelte app example (#88), and the Lean reference for L1 stage 2 (#101).
+#119, #120), the Svelte app example (#88), and the Lean reference for L1 stage 2 (#101). The safe-subset fuzz harness
+now removes box edges from its grid-area probes and recognizes measured text overflow within the geometry tolerance.
 
 ## 0.1.2 — 2026-11-28
 

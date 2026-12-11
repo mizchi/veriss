@@ -44,6 +44,26 @@ error is reported. What changed between versions, and what to adjust when upgrad
 
 [vlmkit](https://github.com/mizchi/vlmkit) runs it on rendered pages: `vlmkit check css <page>` hands veriss the DOM after the page's scripts ran and every stylesheet the page loaded.
 
+## Quick Start
+
+With Node.js 24 or later and `veriss` installed, save this as `check.mjs` and run `node check.mjs`.
+
+```js
+import { analyzeHTML } from 'veriss/html';
+
+const report = analyzeHTML('<html lang="en"><body><main class="card"></main></body></html>', {
+  name: 'Page',
+  css: 'html, body { margin: 0 } .card { width: 360px; height: 20px }',
+  viewport: { min: 320, max: 640, height: { min: 600, max: 600 } },
+});
+
+console.log(report.status);
+console.log(report.diagnostics.find(finding => finding.code === 'E_LAYOUT_ITEM_SIZE')?.range);
+```
+
+The report is `violated` and identifies widths from 320px up to 360px, exclusive. See the [layout API and supported
+CSS](docs/layout-checking.md) for more examples.
+
 ## Use from git
 
 For an unreleased commit, or `veriss-vue` until it is on npm, depend on a package directory with pnpm
@@ -53,15 +73,9 @@ For an unreleased commit, or `veriss-vue` until it is on npm, depend on a packag
 { "dependencies": { "veriss": "github:mizchi/veriss#<commit>&path:packages/veriss" } }
 ```
 
-## Develop
+## Contributing
 
-```sh
-pnpm install
-pnpm build:text-metrics   # MoonBit (moon), only after changing text-metrics/; the build output is committed
-pnpm build:oracle         # MoonBit, the differential cascade oracle used by tests
-pnpm test                 # node --test, every package
-pnpm test:e2e -- --project chromium   # browser checks (also firefox, webkit)
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and the release workflow.
 
 ## Docs
 
@@ -73,3 +87,7 @@ pnpm test:e2e -- --project chromium   # browser checks (also firefox, webkit)
 - `docs/static-check-checklist.md` — every CSS×DOM pattern, how it was measured
 - `docs/layout-checking.md` — the layout model and its subset
 - `docs/adr/` — design decisions
+
+## License
+
+[MIT](LICENSE).
