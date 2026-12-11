@@ -318,16 +318,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const geometry = [], waived = [], overhangs = [];
   // Paint facts of the options.ancestors chain (html, body, …) for the accessibility rules.
   let ancestorPaint = [];
-  let work = 0;
-  // Where this analysis's work went (#56), for the U_LAYOUT_LIMIT diagnostic: by kind (style matching: the rules tried
-  // on each box; layout states: the pieces the layout splits a box's region into; custom properties), and the boxes
-  // whose style matching cost the most.
-  const workByKind = new Map(), styleWorkByBox = new Map();
-  const workReport = () => ({ total: work, byKind: Object.fromEntries([...workByKind].sort((a, b) => b[1] - a[1])),
-    styleMatchingByBox: [...styleWorkByBox].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([box, units]) => ({ box, units })) });
-  const spend = (count = 1, kind = 'other') => {
+  let work = 0, readingStyles = false;
+  // Every layout using the same budget contributes to the breakdown, including earlier profiles and relayouts.
+  const charged = budget?.work ?? { total: 0, byKind: new Map(), styleByBox: new Map() };
+  if (budget) budget.work = charged;
+  const workReport = () => ({ total: charged.total, byKind: Object.fromEntries([...charged.byKind].sort((a, b) => b[1] - a[1])),
+    styleMatchingByBox: [...charged.styleByBox].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([box, units]) => ({ box, units })) });
+  const spend = (count = 1, kind = 'other', box) => {
     work += count;
-    workByKind.set(kind, (workByKind.get(kind) ?? 0) + count);
+    if (!readingStyles) {
+      charged.total += count;
+      charged.byKind.set(kind, (charged.byKind.get(kind) ?? 0) + count);
+      if (box !== undefined) charged.styleByBox.set(box, (charged.styleByBox.get(box) ?? 0) + count);
+    }
     if(budget) {budget.remaining-=count;if(budget.remaining<0) throw Object.assign(new Error('Combined layout analysis work limit exceeded'),{code:'U_LAYOUT_LIMIT',work:workReport()});}
     if (work > 2_000_000) throw Object.assign(new Error('Layout analysis work limit exceeded'),{code:'U_LAYOUT_LIMIT',work:workReport()});
   };
@@ -683,7 +686,6 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const inertDeclarations = createInertDeclarations({ report: { warnings: layoutWarnings, ranges }, facts: { rules },
     tools: { matches, compileSelector, dynamicStates, positive: value => cmp(q(value), zero) > 0 } });
   // True while the style stage's walk reads styles: a declaration that is not modeled does not stop it there.
-  let readingStyles = false;
   // Issue #55: an img whose size depends on its width/height attributes' ratio, with no file size and no
   // trustImageAttributes (the ratio was dropped where the style is computed: $untrustedImageRatio).
   function untrustedImageRatio(box, style, region) {
@@ -829,8 +831,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // text mixed with elements): Unknown where the layout reaches it.
     if (box.$unknowns?.length && !readingStyles) { const u = box.$unknowns[0]; throw Object.assign(new Error(u.message), { code: u.code, box }); }
     const candidates = ruleCandidates(box, box.documentRoot ? (box.children ?? []).find(child => child.tag === 'body') : null);
-    spend(candidates.length + 1, 'style matching');
-    styleWorkByBox.set(box.label, (styleWorkByBox.get(box.label) ?? 0) + candidates.length + 1);
+    spend(candidates.length + 1, 'style matching', box.label);
     if (preferences.length) state = new Set([...(state ?? []), ...preferences]);
     if (box.pseudo) state = new Set([...(state ?? []), `::${box.pseudo}`]);
     // The focused re-layout: the one focused box (focus-at:<path>) has :focus/:focus-visible, its ancestors :focus-within.

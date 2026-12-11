@@ -170,6 +170,9 @@ https://mizchi.github.io/veriss/fuzz/ (`tools/fuzz-dashboard/build.mjs` が `fuz
     text input 14 か所。どちらも Unknown が正しい。チェックリスト I20)
   - `width: fit-content; margin: 0 auto` の中央寄せ(#39)は判定できるようにした(I19)。残りの各 issue に 3 ブラウザーの実測値と止まる文言を書いてある
   - 自分で書く側の規約は [安全なサブセット](safe-subset.md)。Unknown の原因を潰すたびに、サブセットの「書いてよい形」へ移す
+  - #56: 共有予算を使う全プロファイル・再レイアウトの消費を `work` に累積し、`tools/blocker-weights.mjs` は
+    1 回の解析で複数の箱が同じ予算切れを報告しても 1 回だけ数える。`tests/blocker-weights.test.mjs` の合成入力
+    (160 行、右端が同じタグの属性セレクタ 1,300 件)では、約 200 万単位のうち 99.95% がスタイル照合だった。
 
 - **作者が書く制約の続き**: テキストの幅で決まる箱(`U_LAYOUT_INTRINSIC`)を変数で解く([ADR-0020](adr/0020-text-width-as-region-variable.md) の段の計画。第一段は未着手)
   `host: fill` で body に置いた根の strut は、ページのフォントが分からないので Unknown(ページ側の CSS で決まる)
