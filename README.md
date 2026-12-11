@@ -27,16 +27,14 @@ Users: [mizchi/isle](https://github.com/mizchi/isle) checks its components' layo
 
 ## Install
 
-`veriss` (the core) is on npm. `veriss-adapter-core`, `veriss-react`, `veriss-svelte` and `veriss-linaria` are published
-from the same tag at the same version. `veriss-vue` has the same version but is not on npm yet: its first version is
-published by hand, and only then does the release workflow publish it (see `.github/workflows/release.yml`). Until
-then, use it from git (below).
+`veriss` and the component checkers are on npm. Install the core, adapter core, and checkers at the same release
+version. The first npm release of `veriss-vue` is 0.2.0.
 
 ```sh
 npm install veriss
 npm install -D veriss-svelte    # npx veriss-svelte --viewport 320-1280 src/**/*.svelte
 npm install -D veriss-linaria   # npx veriss-linaria --viewport 320-1280 src/**/*.tsx
-npm install -D veriss-vue       # npx veriss-vue --viewport 320-1280 src/**/*.vue (once published)
+npm install -D veriss-vue       # npx veriss-vue --viewport 320-1280 src/**/*.vue
 ```
 
 The checkers' options and output are [docs/component-lint.md](docs/component-lint.md)'s; the exit status is 1 when any
@@ -44,24 +42,37 @@ error is reported. What changed between versions, and what to adjust when upgrad
 
 [vlmkit](https://github.com/mizchi/vlmkit) runs it on rendered pages: `vlmkit check css <page>` hands veriss the DOM after the page's scripts ran and every stylesheet the page loaded.
 
+## Quick Start
+
+With Node.js 24 or later and `veriss` installed, save this as `check.mjs` and run `node check.mjs`.
+
+```js
+import { analyzeHTML } from 'veriss/html';
+
+const report = analyzeHTML('<html lang="en"><body><main class="card"></main></body></html>', {
+  name: 'Page',
+  css: 'html, body { margin: 0 } .card { width: 360px; height: 20px }',
+  viewport: { min: 320, max: 640, height: { min: 600, max: 600 } },
+});
+
+console.log(report.status);
+console.log(report.diagnostics.find(finding => finding.code === 'E_LAYOUT_ITEM_SIZE')?.range);
+```
+
+The report is `violated` and identifies widths from 320px up to 360px, exclusive. See the [layout API and supported
+CSS](docs/layout-checking.md) for more examples.
+
 ## Use from git
 
-For an unreleased commit, or `veriss-vue` until it is on npm, depend on a package directory with pnpm
-(`path:packages/vue-adapter` for `veriss-vue`):
+For an unreleased commit, depend on a package directory with pnpm (`path:packages/vue-adapter` for `veriss-vue`):
 
 ```json
 { "dependencies": { "veriss": "github:mizchi/veriss#<commit>&path:packages/veriss" } }
 ```
 
-## Develop
+## Contributing
 
-```sh
-pnpm install
-pnpm build:text-metrics   # MoonBit (moon), only after changing text-metrics/; the build output is committed
-pnpm build:oracle         # MoonBit, the differential cascade oracle used by tests
-pnpm test                 # node --test, every package
-pnpm test:e2e -- --project chromium   # browser checks (also firefox, webkit)
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and the release workflow.
 
 ## Docs
 
@@ -73,3 +84,7 @@ pnpm test:e2e -- --project chromium   # browser checks (also firefox, webkit)
 - `docs/static-check-checklist.md` — every CSS×DOM pattern, how it was measured
 - `docs/layout-checking.md` — the layout model and its subset
 - `docs/adr/` — design decisions
+
+## License
+
+[MIT](LICENSE).

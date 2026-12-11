@@ -10,8 +10,7 @@ import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const packages=fileURLToPath(new URL('../packages/',import.meta.url));
-// Published packages, in dependency order (the order release.yml publishes them in). veriss-vue is last: it is packed
-// and installed here like the others, and joins release.yml's lists once its first version is on npm.
+// Published packages in the dependency order used by release.yml.
 const published=[['veriss','veriss'],['adapter-core','veriss-adapter-core'],['react-adapter','veriss-react'],['svelte-adapter','veriss-svelte'],['linaria','veriss-linaria'],['vue-adapter','veriss-vue']];
 
 async function install() {

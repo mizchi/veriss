@@ -106,7 +106,7 @@ export function accessibilityFacts(tag, attributes) {
 // HTML white space is [\t\n\r ] only (a no-break or ideographic space is text): String.prototype.trim strips more.
 const htmlTrim=text=>text.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g,'');
 export const phrasingTags = new Set(['a', 'span', 'strong', 'em', 'b', 'i', 'small', 'img', 'output']);
-const phrasing = box => phrasingTags.has(box.tag) && (box.children ?? []).every(phrasing) && !(box.inline ?? []).length;
+const phrasing = box => phrasingTags.has(box.tag) && box.children.every(phrasing) && (box.inline ?? []).every(phrasing);
 
 const fields=new Set(['oneTextNode','treeScope','shadowScope','lightElements','slotIndex','treeScopes','shadowSheets','frameBorder','adapterUnknowns','canvasSize','notAttributes','placeholderAttr','inertAttributes','restructured','droppedTags','writtenIn','paragraphFlow','implied','disabledAttr','boundaries','svgHasContent','svgTree','autofocus','metaViewport','pragmaLang','tag','id','lang','named','ariaHidden','focusable','references','labelledBy','tabIndex','equivalent','essential','alt','inputType','labelFor','placeholder','role','inputName','headers','ariaLabel','href','textContent','aria','nameSource','value','autocomplete','scope','controls','autoplay','muted','trackKind','accessKey','ismap','colSpan','rowSpan','hiddenAttr','inert','popover','inlineStyle','dirAttr','runs','target','buttonType','nativeStates','imageSize','svgSize','detailsOpen','dialogOpen','attributes','classes','children','text','whitespace','spacesBefore','path','source','owner','documentRoot','pageContent','layoutContracts','targets','targetIdentity']);
 const object=value=>value!==null && typeof value==='object' && !Array.isArray(value);

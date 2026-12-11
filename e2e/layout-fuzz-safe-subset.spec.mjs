@@ -46,9 +46,17 @@ const regressions = [
     leaf(15, {width: '180px', 'min-height': '0', padding: '4px 8px', 'box-sizing': 'content-box', display: 'flex', 'flex-wrap': 'wrap', 'align-items': 'stretch'}, [leaf(16, {width: '120px', 'flex-grow': '0', height: '80px'})])])])},
   // Firefox drew no overflow where the exact fractions left a nowrap text box 0.022px short (2fr/1fr columns, a 2/1 flex
   // row; Firefox lays out in 1/60px): a shortfall within layout rounding is Unknown (U_LAYOUT_ROUNDING), not a violation.
-  // (Its status depends on the browser's own width of the text: Unknown is required in Firefox only.)
-  {width: 375, height: 700, fixed: [], unknown: ['firefox'], root: leaf(0, {padding: '4px', border: '1px solid #000', display: 'grid', 'grid-template-columns': 'minmax(0,2fr) minmax(0,1fr)'}, [leaf(9, {display: 'flex'}, [leaf(10, {flex: '2'}),
+  // The status depends on the browser's own font metrics. The unit test fixes the measured width and requires Unknown.
+  {width: 375, height: 700, fixed: [], fontDependent: true, root: leaf(0, {padding: '4px', border: '1px solid #000', display: 'grid', 'grid-template-columns': 'minmax(0,2fr) minmax(0,1fr)'}, [leaf(9, {display: 'flex'}, [leaf(10, {flex: '2'}),
     leaf(11, {flex: '1', 'min-width': '0'}, [{...leaf(12, {padding: '12px', 'white-space': 'nowrap', 'line-height': '24px'}), text: 'Sign in'}])])])},
+  // Padding must be cleared from the grid-area probe: it otherwise extends into an implicit track.
+  {"width":400,"height":600,"fixed":[],"root":{"id":0,"decl":{},"kids":[{"id":14,"decl":{"display":"grid","grid-template-columns":"160px 120px","grid-template-rows":"30px 30px"},"kids":[{"id":15,"decl":{"grid-column":"2"},"kids":[],"parentKind":"grid","depth":4},{"id":16,"decl":{"white-space":"nowrap","line-height":"20px"},"kids":[],"parentKind":"grid","depth":4,"text":"Home"},{"id":17,"decl":{"padding":"16px","height":"40px"},"kids":[],"parentKind":"grid","depth":4},{"id":18,"decl":{"height":"10px"},"kids":[],"parentKind":"grid","depth":4}],"parentKind":"grid","depth":3}]}},
+  // A measured text overflow exactly at the rectangle tolerance is still physical overflow.
+  {"width":400,"height":600,"fixed":[],"root":{"id":0,"decl":{},"kids":[{"id":21,"decl":{},"kids":[{"id":23,"decl":{},"kids":[{"id":25,"decl":{"width":"100px","padding":"4px","display":"grid","grid-template-columns":"minmax(0,1fr) minmax(0,1fr) minmax(0,2fr)"},"kids":[{"id":26,"decl":{},"kids":[],"parentKind":"grid","depth":4},{"id":27,"decl":{"white-space":"nowrap","line-height":"16px"},"kids":[],"parentKind":"grid","depth":4,"text":"OK"}],"parentKind":"flex","depth":3}],"parentKind":"flex","depth":2}],"parentKind":"flex","depth":1}]}},
+  // Firefox on Linux: nowrap text just outside a padded flex item.
+  {"width":400,"height":600,"fixed":[],"root":{"id":0,"decl":{},"kids":[{"id":6,"decl":{"max-width":"360px","display":"flex"},"kids":[{"id":7,"decl":{"width":"230px"},"kids":[],"parentKind":"flex","depth":3},{"id":8,"decl":{"flex":"1"},"kids":[],"parentKind":"flex","depth":3},{"id":9,"decl":{"flex":"1","min-width":"0","padding":"8px"},"kids":[{"id":10,"decl":{"padding":"16px","white-space":"nowrap","line-height":"16px"},"kids":[],"parentKind":"flex","depth":4,"text":"OK"}],"parentKind":"flex","depth":3}],"parentKind":"block","depth":2}]}},
+  // Firefox on Linux: nowrap text just outside a percentage-sized child of a flex item.
+  {"width":400,"height":600,"fixed":[],"root":{"id":0,"decl":{},"kids":[{"id":21,"decl":{"width":"100px","display":"flex"},"kids":[{"id":24,"decl":{"flex":"2"},"kids":[{"id":26,"decl":{"width":"50%","white-space":"nowrap","line-height":"20px"},"kids":[],"parentKind":"block","depth":4,"text":"OK"}],"parentKind":"flex","depth":3},{"id":27,"decl":{"flex":"2"},"kids":[],"parentKind":"flex","depth":3}],"parentKind":"grid","depth":2}]}},
 ];
 
 test('safe-subset fuzz: the shrunk regression cases', async ({page}) => {
@@ -56,9 +64,8 @@ test('safe-subset fuzz: the shrunk regression cases', async ({page}) => {
   for (const [i, c] of regressions.entries()) {
     const r = await checkCase(page, c, tol);
     expect(r.mismatches, `regression ${i}: ${renderCase(c).css}`).toEqual([]);
-    const project = test.info().project.name;
-    if (c.unknown === true || c.unknown?.includes?.(project)) expect(r.status, `regression ${i} is Unknown (the browsers disagree)`).toBe('unknown');
-    else if (!c.unknown) expect(r.status, `regression ${i} is decided`).not.toBe('unknown');
+    if (c.unknown) expect(r.status, `regression ${i} is Unknown (the browsers disagree)`).toBe('unknown');
+    else if (!c.fontDependent) expect(r.status, `regression ${i} is decided`).not.toBe('unknown');
   }
 });
 

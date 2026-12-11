@@ -91,3 +91,50 @@ test('admin dashboard header: a long account name wraps past the header (violate
 test('admin dashboard header fixed with nowrap and an ellipsis: verified', async ({page}) => {
   await compare(page, {html: headerHtml, css: headerCss + headerFix, boxes: headerBoxes('nowrap'), widths: [760, 800, 1024, 1280], expected: 'verified'});
 });
+
+for (const {name, content, html, inline, wrap, widths} of [
+  {name: 'a link with nested phrasing text', content: 'Read the quick guide now.',
+    html: 'Read the <a class="piece" href="#guide">quick <span>guide</span></a> now.', inline: {'.piece': 'quick guide'}, wrap: 'nowrap', widths: [240, 320]},
+  {name: 'an empty inline-block icon inside a line of text', content: 'Read the guide.',
+    html: 'Read <span class="piece icon"></span>the guide.', inline: {'.piece': {atomic: [12, 10], at: 5}}, wrap: 'nowrap', widths: [150, 240]},
+  {name: 'an empty inline-block icon inside wrapping text', content: 'Read the guide now.',
+    html: 'Read <span class="piece icon"></span>the guide now.', inline: {'.piece': {atomic: [12, 10], at: 5}}, wrap: 'normal', widths: [85, 130, 240]},
+]) test(`inline content, ${name}: text block and bounds agree with the browser`, async ({page}) => {
+  const css = `.p{width:100%;line-height:24px;font-size:16px;white-space:${wrap}}.icon{display:inline-block;width:12px;height:10px;background:#333}.after{height:5px}`;
+  const body = `<p class="p">${html}</p><div class="after"></div>`;
+  const boxes = {'.p': {text: {font: font(16, 24), content, inline}, wrap}};
+  const lineHeights = [];
+  for (const width of widths) {
+    await compare(page, {html: body, css, widths: [width], boxes, expected: 'verified'});
+    const r = analyzeHTML(`<html lang="en"><body>${body}</body></html>`, metrics.resolveOptions({
+      name: 'Case', css: reset + css, viewport: {min: width, max: width, height: {min: 600, max: 600}},
+      scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}], boxes,
+    }));
+    const actual = await page.locator('.piece').evaluate(node => {
+      const r = node.getBoundingClientRect();
+      return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, lineHeight: node.closest('p').getBoundingClientRect().height};
+    });
+    lineHeights.push(actual.lineHeight);
+    const piece = r.inlineBounds.find(row => row.box.startsWith('.piece'));
+    expect(piece).toBeDefined();
+    const v = a => num(a.constant) + num(a.coefficient) * width;
+    expect(v(piece.outer.inlineStart)).toBeLessThanOrEqual(actual.left + textSlack);
+    expect(v(piece.outer.inlineStart) + v(piece.outer.inlineSize)).toBeGreaterThanOrEqual(actual.right - textSlack);
+    expect(v(piece.outer.blockStart)).toBeLessThanOrEqual(actual.top + textSlack);
+    expect(v(piece.outer.blockStart) + v(piece.outer.blockSize)).toBeGreaterThanOrEqual(actual.bottom - textSlack);
+  }
+  if (wrap === 'normal') expect(lineHeights[0]).toBeGreaterThan(lineHeights.at(-1));
+});
+
+test('an inline-block interrupts kerning between the letters around it', async ({page}) => {
+  const css = '.p{width:32px;line-height:24px;font-size:16px;white-space:nowrap}.icon{display:inline-block;width:12px;height:10px}';
+  const html = '<p class="p">A<span class="icon"></span>V</p>';
+  const boxes = {'.p': {text: {font: font(16, 24), content: 'AV', inline: {'.icon': {atomic: [12, 10], at: 1}}}, wrap: 'nowrap'}};
+  await compare(page, {html, css, widths: [240], boxes, expected: 'violated'});
+  const overflow = await page.locator('.p').evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node.lastChild);
+    return range.getBoundingClientRect().right - node.getBoundingClientRect().right;
+  });
+  expect(overflow).toBeGreaterThan(0.25);
+});

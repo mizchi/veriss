@@ -312,3 +312,27 @@ test('an undeclared image beside something else Unknown: the page is violated, a
   assert.ok(r.diagnostics.some(d => d.severity === 'unknown'));
   assert.ok(undeclared(r).length);
 });
+
+test('percentage heights inside a definite column flex distinguish a fixed basis from the automatic minimum', () => {
+  const html = '<div class="f"><div class="item"><img src="/a.jpg" alt=""></div></div>';
+  const css = '.f{display:flex;flex-direction:column;height:200px}.item{flex:1}img{width:100px;height:100%}';
+  const known = run(html, css + '.item{min-height:0}');
+  assert.equal(undeclared(known).length, 0);
+  assert.equal(known.diagnostics.some(d => d.declaration), false);
+  const uncertain = run(html, css);
+  assert.equal(undeclared(uncertain).length, 0);
+  assert.ok(uncertain.diagnostics.some(d => d.code === 'U_LAYOUT_IMAGE' && d.declaration && /percentage/.test(d.message)));
+  assert.equal(flagged(html, css + '.f{height:auto}'), true);
+});
+
+test('a fixed table with a percentage width in a shrink-to-fit wrapper has an undecided image declaration', () => {
+  const html = '<div class="wrapper"><table><tr><td><img src="/a.jpg" alt=""></td></tr></table></div>';
+  const css = '.wrapper{display:inline-block}table{table-layout:fixed;width:100%}img{width:100%;aspect-ratio:2/1}';
+  const uncertain = run(html, css);
+  assert.equal(undeclared(uncertain).length, 0);
+  assert.ok(uncertain.diagnostics.some(d => d.code === 'U_LAYOUT_IMAGE' && d.declaration && /percentage/.test(d.message)));
+  assert.equal(flagged(html, css + 'table{table-layout:auto}'), true);
+  const fixed = run(html, css + 'table{width:240px}');
+  assert.equal(undeclared(fixed).length, 0);
+  assert.equal(fixed.diagnostics.some(d => d.declaration), false);
+});

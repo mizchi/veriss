@@ -61,14 +61,19 @@ test('where the boxes do not fit on the line they wrap: a box goes to the next l
   assert.deepEqual(rect(r, '.n', 400)[1], 34);
 });
 
-test('a line that may not wrap stays Unknown where it does not fit', () => {
+test('nowrap stays Unknown where it does not fit and baseline offsets are calculated per wrapped line', () => {
   // white-space: nowrap: no wrap opportunity, the boxes overflow.
   const nowrap = run('.p{white-space:nowrap}.c{width:200px}', buttons, boxes, {min: 300, max: 800, height: {min: 600, max: 900}});
   assert.equal(nowrap.status, 'unknown');
   assert.ok(unknowns(nowrap).some(m => /may not fit on one line/.test(m)), JSON.stringify(unknowns(nowrap)));
   // Boxes at different heights on their baseline: which share a line, and so how far each is lowered, changes.
   const lowered = run('.c{width:200px}.a{padding-top:9px}.b{padding-top:14px;padding-bottom:3px}', buttons, boxes, {min: 300, max: 800, height: {min: 600, max: 900}});
-  assert.equal(lowered.status, 'unknown');
+  assert.equal(lowered.status, 'verified', JSON.stringify(unknowns(lowered)));
+  assert.equal(rect(lowered, '.c.a', 399)[1], 0);
+  assert.equal(rect(lowered, '.c.b', 399)[1], 37);
+  assert.equal(rect(lowered, '.n', 399)[1], 76);
+  assert.equal(rect(lowered, '.c.a', 400)[1], 5);
+  assert.equal(rect(lowered, '.n', 400)[1], 42);
   // Wide enough everywhere, both are decided.
   assert.equal(run('.p{white-space:nowrap}.c{width:200px}', buttons, boxes, {min: 400, max: 800, height: {min: 600, max: 900}}).status, 'verified');
 });
@@ -170,4 +175,24 @@ test('a wrapped inline row drops the space at the line break', () => {
   const decided = width => run('.a,.b{width:165px}', spacedButtons, boxes, {...viewport, min: width, max: width});
   assert.deepEqual(rect(decided(320), '.c.b', 320), [0, 34, 165, 34]);
   assert.deepEqual(rect(decided(400), '.c.b', 400), [168.96875, 0, 165, 34]);
+});
+
+test('equal font metrics across line-heights, with an integral change in half-leading', () => {
+  const r = run('.b{line-height:24px}', buttons, {'.a': label('Save'), '.b': label('Cancel', font(14, 24))});
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  assert.equal(rect(r, '.c.a', 500)[1], 2);
+  assert.equal(rect(r, '.n', 500)[1], 38);
+});
+
+test('vertical-align positions an item relative to the baseline or the established line edges', () => {
+  const shifted = run('.b{vertical-align:20%}');
+  assert.equal(shifted.status, 'verified', JSON.stringify(unknowns(shifted)));
+  assert.equal(rect(shifted, '.c.a', 500)[1], 4);
+  assert.equal(rect(shifted, '.n', 500)[1], 38);
+  const top = run('.a{padding-top:12px}.b{vertical-align:top}');
+  const bottom = run('.a{padding-top:12px}.b{vertical-align:bottom}');
+  for (const r of [top, bottom]) assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  assert.equal(rect(top, '.c.b', 500)[1], 0);
+  assert.equal(rect(bottom, '.c.b', 500)[1], 6);
+  assert.equal(run('.b{vertical-align:bottom;padding-bottom:25px}').status, 'unknown');
 });
