@@ -57,7 +57,7 @@ export async function measure(page, c) {
     // Grid areas: stretch every in-flow grid item with a zero content size (placement does not depend on sizes), read
     // which lines it now spans, then map those indices back onto the real lines.
     const grids = ids.filter(id => out.boxes[id]?.lines);
-    const probe = 'justify-self:stretch!important;align-self:stretch!important;width:auto!important;height:auto!important;min-width:1px!important;min-height:1px!important;max-width:none!important;max-height:none!important;margin:0!important;contain:size!important;aspect-ratio:auto!important';
+    const probe = 'justify-self:stretch!important;align-self:stretch!important;width:auto!important;height:auto!important;min-width:1px!important;min-height:1px!important;padding:0!important;border-width:0!important;max-width:none!important;max-height:none!important;margin:0!important;contain:size!important;aspect-ratio:auto!important';
     const items = ids.filter(id => out.boxes[id] && grids.includes(out.boxes[id].parent) && out.boxes[id].position !== 'absolute' && out.boxes[id].position !== 'fixed');
     const saved = items.map(id => { const e = document.getElementById(`n${id}`); const old = e.getAttribute('style'); e.setAttribute('style', probe); return [e, old]; });
     const probeLines = Object.fromEntries(grids.map(id => { const e = document.getElementById(`n${id}`), s = getComputedStyle(e), r = e.getBoundingClientRect();
@@ -137,7 +137,11 @@ export async function checkCase(page, c, tolerance) {
       if (!p?.tracks || p.tracks[key] <= declared) mismatches.push({kind: 'violation', code: d.code, box: d.box, message: d.message}); continue; }
     if (!GEOMETRY.has(d.code)) continue;
     const axis = d.axis ?? 'inline';
-    if (!breakage(m, Number(id), axis, tolerance(depth[id]))) mismatches.push({kind: 'violation', code: d.code, box: d.box, axis, message: d.message});
+    const actual = m.boxes[id]?.text;
+    // The fuzzer uses the browser's measured text width as the contract. A Range measures the overflow directly,
+    // so apply only a floating-point allowance here. The accumulated allowance still applies to rectangle comparisons.
+    const measuredTextOverflow = d.code === 'E_LAYOUT_CONTENT' && actual && (axis === 'inline' ? actual.over : actual.overBlock) > 1e-4;
+    if (!measuredTextOverflow && !breakage(m, Number(id), axis, tolerance(depth[id]))) mismatches.push({kind: 'violation', code: d.code, box: d.box, axis, message: d.message});
   }
   if (report.status === 'verified') for (const [id, b] of Object.entries(m.boxes)) for (const axis of ['inline', 'block']) {
     if (!b || b.parent == null || b.position === 'absolute' || b.position === 'fixed' || b.negative[axis]) continue;
