@@ -84,3 +84,14 @@ const wraps = [
   {name: 'inline-blocks sized by their text, text-align center', css: `${parent}${button}.p{text-align:center}.c{display:inline-block}`, html: many, boxes: threeBoxes, expected: 'unknown'},
 ];
 for (const c of wraps) test(`inline row that wraps, ${c.name}: rectangles match the browser`, async ({page}) => { await compare(page, {widths: wrapWidths, expected: 'verified', ...c}); });
+
+const spaced = row(' \t<div class="c a">Save</div> \n <!-- split --> \t<div class="c b">Cancel</div><div class="c d">Delete</div> ');
+const spacedCSS = `${parent}${button}.c{display:inline-block;width:80px}`;
+for (const c of [
+  {name: 'collapsed whitespace and adjacent boxes', css: spacedCSS, widths: [320, 500]},
+  {name: 'nowrap and centered', css: spacedCSS + '.p{white-space:nowrap;text-align:center}', widths: [320, 500]},
+  {name: 'word- and letter-spacing on the parent', css: spacedCSS + '.p{word-spacing:2.25px;letter-spacing:1.5px}.c{word-spacing:normal;letter-spacing:normal}', widths: [320, 500]},
+  {name: 'the space is dropped at a wrap', css: spacedCSS + '.c{width:165px}', widths: [320, 330]},
+]) test(`inline row with space, ${c.name}: rectangles match the browser`, async ({page}) => {
+  await compare(page, {...c, html: spaced, boxes: threeBoxes, expected: 'verified'});
+});

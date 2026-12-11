@@ -170,6 +170,30 @@ https://mizchi.github.io/veriss/fuzz/ (`tools/fuzz-dashboard/build.mjs` が `fuz
     text input 14 か所。どちらも Unknown が正しい。チェックリスト I20)
   - `width: fit-content; margin: 0 auto` の中央寄せ(#39)は判定できるようにした(I19)。残りの各 issue に 3 ブラウザーの実測値と止まる文言を書いてある
   - 自分で書く側の規約は [安全なサブセット](safe-subset.md)。Unknown の原因を潰すたびに、サブセットの「書いてよい形」へ移す
+  - #56: 共有予算を使う全プロファイル・再レイアウトの消費を `work` に累積し、`tools/blocker-weights.mjs` は
+    1 回の解析で複数の箱が同じ予算切れを報告しても 1 回だけ数える。`tests/blocker-weights.test.mjs` の合成入力
+    (160 行、右端が同じタグの属性セレクタ 1,300 件)では、約 200 万単位のうち 99.95% がスタイル照合だった。
+  - 元の 44 ページのスナップショットは利用できない。予算切れの再現には、日本語の管理一覧を生成して実ページと同じ幅
+    (320–1440px)、高さ (600–900px)、アクセシビリティ・integrity・セレクタ検査の設定で測る。
+    Noto Sans JP を使った 32・64・96 行 (169・329・489 要素) で、クラス指定はすべて判定できた。
+    タグで候補を選んでいた版では、同じセルをタグ＋属性で指定すると、64 行と 96 行で `U_LAYOUT_LIMIT` が出た。96 行の 2,000,280 単位のうち
+    1,995,797 (99.8%) がスタイル照合。96 行の 384 セルは幅 320・719・720・1440px で矩形・文字色・背景・左 padding が、
+    どちらの指定でも Chromium・Firefox・WebKit で一致した。
+    右端の複合セレクタの属性完全一致も候補の索引に入れると、64 行・96 行とも `verified` になった。
+    32 行版は解析した矩形が一致し、作業量は 1,891,177 から 123,881 単位に減った。96 行版は 365,289 単位で完走した。
+
+    ```sh
+    snapshots=$(mktemp -d)
+    node tools/admin-work-snapshots.mjs "$snapshots"
+    node tools/blocker-weights.mjs --steps 1 --font "Noto Sans JP=packages/veriss/text-metrics/fixtures/japanese-variable.ttf" \
+      --out "$snapshots/work.json" "$snapshots"/*.json
+    ```
+
+    公開デモも比較した。[React-admin e-commerce](https://marmelab.com/react-admin/Demos.html#e-commerce) の配布物
+    (`marmelab/react-admin-demo` の `209ad7461ead4bf92be843eaced4b79c3820c328`) の 8 画面・6,449 要素は、
+    各画面の最初の Unknown が `fit-content` で、各画面 8 ステップまでに予算切れはなかった。
+    [MUI Dashboard](https://mui.com/material-ui/getting-started/templates/dashboard/) (2,197 要素、CSS 1,531 規則) は、
+    ユーザー設定に応じたメディアクエリがレイアウトを変えるため、最初の解析で `U_LAYOUT_QUERY` になった。
 
 - **作者が書く制約の続き**: テキストの幅で決まる箱(`U_LAYOUT_INTRINSIC`)を変数で解く([ADR-0020](adr/0020-text-width-as-region-variable.md) の段の計画。第一段は未着手)
   `host: fill` で body に置いた根の strut は、ページのフォントが分からないので Unknown(ページ側の CSS で決まる)

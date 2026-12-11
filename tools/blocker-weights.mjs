@@ -58,7 +58,10 @@ for (const file of files) {
     const result = analyzeStates({states: [{html: body}], css: snapshot.css}, {name: 'P', page: wrap, viewport: {min: 320, max: 1440, height: {min: 600, max: 900}}, defaultFontSize: 16, defaultColors: true, scrollIntent: 'css', accessibility: true, integrity: true, selectors: true, assumeText: true, ...(textMetrics ? {textMetrics, fonts} : {}), scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});
     const unknown = (result.states[0].report.diagnostics ?? []).filter(d => d.severity === 'unknown');
     if (!unknown.length) { status = result.status; break; }
-    for (const limit of unknown.filter(u => u.code === 'U_LAYOUT_LIMIT' && u.work)) limits.push({file, step, work: limit.work});
+    // Several boxes can report the same exhausted budget in one pass. Keep its latest cumulative breakdown.
+    let limitWork;
+    for (const d of unknown) if (d.code === 'U_LAYOUT_LIMIT' && d.work && d.work.total >= (limitWork?.total ?? 0)) limitWork = d.work;
+    if (limitWork) limits.push({file, step, work: limitWork});
     const d = unknown.find(d => /^P(?:\/\d+)+$/.test(String(d.path ?? '')));
     if (!d) { note = 'page-level Unknown'; chain.push({reason: reasonOf(unknown[0]), boxes: total - charged(), rest: true}); break; }
     const tree = parse(wrap(body));

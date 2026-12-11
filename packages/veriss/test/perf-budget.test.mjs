@@ -4,6 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
+import {analyzeBoxTree} from '../src/layout/engine.mjs';
+import {normalizeTree} from '../src/tree.mjs';
 
 const overlay = {name: 'overlay', inlineSize: 0, blockSize: 0}, classic = {name: 'classic', inlineSize: 15, blockSize: 15};
 
@@ -28,4 +30,24 @@ test('an absolute scroller with an absolute sheet under html > body > main: each
   // One row per scrollbar frame of the scroller and case, not one per duplicate layout.
   const rows = r.scrollbars.filter(s => s.box === '.pane').map(s => JSON.stringify(s));
   assert.equal(rows.length, new Set(rows).size);
+});
+
+test('the combined work report includes charges from earlier profiles', () => {
+  const options = {name: 'P', css: 'div{display:block}', viewport: {min: 320, max: 320}};
+  const firstRoot = normalizeTree({tag: 'div', id: 'first'}, 'P').root;
+  const initial = 100;
+  const budget = {remaining: initial};
+  const first = analyzeBoxTree(firstRoot, options, overlay, budget);
+  assert.equal(first.status, 'verified');
+  const afterFirst = budget.remaining;
+  assert.ok(afterFirst < initial);
+  // Use a larger tree in the second run so it runs out of the same shared budget.
+  const large = normalizeTree({tag: 'div', children: Array.from({length: 100}, () => ({tag: 'div'}))}, 'P').root;
+  const report = analyzeBoxTree(large, options, classic, budget);
+  const limit = report.diagnostics.find(d => d.code === 'U_LAYOUT_LIMIT');
+  assert.equal(report.status, 'unknown');
+  assert.ok(limit?.work);
+  assert.equal(limit.work.total, initial - budget.remaining);
+  assert.equal(Object.values(limit.work.byKind).reduce((total, units) => total + units), limit.work.total);
+  assert.ok(limit.work.styleMatchingByBox.some(({box}) => box === '#first'));
 });

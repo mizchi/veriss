@@ -77,7 +77,7 @@
       "count": 1
     },
     {
-      "reason": "U_LAYOUT_INLINE: .X is inline-level inside the block container .X: its line layout is not modeled (give it display: block, or make .X a grid or flex container)",
+      "reason": "U_LAYOUT_INLINE: .X is inline-level inside the block container .X, on one line with 1 other box: its vertical margins are part of its line, which is not modeled",
       "count": 1
     },
     {
@@ -716,7 +716,7 @@
       "notChecked": [
         {
           "code": "U_LAYOUT_INLINE",
-          "reason": ".X is inline-level inside the block container .X: its line layout is not modeled (give it display: block, or make .X a grid or flex container)",
+          "reason": ".X is inline-level inside the block container .X, on one line with 1 other box: its vertical margins are part of its line, which is not modeled",
           "line": 7
         },
         {
