@@ -13,6 +13,9 @@ export interface LayoutOptions {
   integrity?: boolean | LayoutIntegrityOptions;
   /** Accessibility rules (WCAG); the report's `accessibility` member. */
   accessibility?: boolean | LayoutAccessibilityOptions;
+  /** EXPERIMENTAL, UNSTABLE: rules turned off by code ({E_OR_W_CODE: 'off'}). Their findings move to `suppressed` and do
+   * not count toward the status. Unknowns (U_) and assumptions cannot be turned off. */
+  experimental_rules?: Record<string, 'off'>;
   css: string;
   cssFile?: string;
   /** Ordered reset sources, before css in the same author cascade. */
@@ -214,6 +217,8 @@ export interface LayoutPosition {
 }
 export interface LayoutRectangle {inlineStart:LayoutAffine;blockStart:LayoutAffine;inlineSize:LayoutAffine;blockSize:LayoutAffine}
 export interface LayoutSummary {
+  /** EXPERIMENTAL, UNSTABLE: the findings of rules turned off by experimental_rules, with the list each came from. */
+  suppressed?: (LayoutDiagnostic & {from: string})[];
   hiddenBoxes?: (LayoutScenarioIdentity & {path:string;range:LayoutRange;heightRange?:LayoutRange;region?:LayoutRegion})[];
   /** Structural identities, including CSS-hidden boxes; never contract assumptions. */
   elements?:LayoutElement[];

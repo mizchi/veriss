@@ -248,6 +248,27 @@ tracks, gaps and the item's placement up to a definite length or the viewport;
 `{kind: 'contract', trusted: true}`. Explanations are attached after the
 geometry is decided and never change the status, regions or proof.
 
+## Turning rules off (experimental, unstable)
+
+> **Experimental.** `experimental_rules` and the CLI's `--rule` / `--config` may change shape or be removed in any
+> release, without a deprecation period.
+
+A rule that is noise for a body of pages can be turned off by its code:
+
+```js
+analyzeHTML(html, {name: 'Page', css, viewport, experimental_rules: {W_LAYOUT_DECLARATION_INERT: 'off'}});
+```
+
+A finding of a rule that is off is not dropped: it moves to `report.suppressed` (each row names the list it came
+from, such as `diagnostics` or `accessibility.warnings`), and `status` / `ok` are decided without it. Only error
+(`E_`) and warning (`W_`) rules can be turned off, and only to `'off'`: an Unknown (`U_`) or an assumption means
+something was not checked, and turning it off would read as passing.
+
+The component linters (`veriss-svelte`, `veriss-vue`, `veriss-linaria`) take `--rule CODE=off` (repeatable) and
+`--config <file>`: `{experimental_rules: {CODE: 'off'}}` from a `.json` file or the default export of a module
+(`veriss.config.mjs`, or `veriss.config.ts` on Node 24 with type stripping). The text output counts what was
+suppressed; the JSON keeps those findings with `severity: 'suppressed'` and the severity they had in `suppressed`.
+
 ## Derive text sizes from a font
 
 `/text/node` measures text with [mizchi/font](https://github.com/mizchi/font)

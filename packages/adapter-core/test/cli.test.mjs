@@ -183,3 +183,31 @@ test('css-lint: --page-css given twice joins the files in order', () => {
   assert.ok(codes(['--page-css', reset, '--page-css', narrow]).includes('E_LAYOUT_ITEM_SIZE'));
   assert.ok(codes(['--page-css', narrow, '--page-css', reset]).includes('E_LAYOUT_ITEM_SIZE'));
 });
+
+// --rule CODE=off and --config (EXPERIMENTAL, UNSTABLE): a finding of a rule that is off is not printed with the others;
+// the text output counts it ("N suppressed"), and the JSON keeps it with severity 'suppressed' and the one it had.
+test('css-lint: --rule CODE=off suppresses a rule, counted and kept in the JSON', () => {
+  const text = run(['--rule', 'W_CSS_SELECTOR_UNMATCHED=off', card]);
+  assert.equal(text.status, 0, text.stderr);
+  assert.doesNotMatch(text.stdout, /\swarning\s+W_CSS_SELECTOR_UNMATCHED/);
+  assert.match(text.stdout, /W_CSS_SELECTOR_RELATION/, 'other rules still reported');
+  assert.match(text.stdout, /1 suppressed \(experimental/);
+  const json = JSON.parse(run(['--format', 'json', '--rule', 'W_CSS_SELECTOR_UNMATCHED=off', card]).stdout);
+  const row = json.find(m => m.code === 'W_CSS_SELECTOR_UNMATCHED');
+  assert.deepEqual([row.severity, row.suppressed], ['suppressed', 'warning']);
+});
+
+test('css-lint: --config reads experimental_rules from a JSON or module file', () => {
+  const {'rules.json': json, 'veriss.config.mjs': mjs} = files({'rules.json': JSON.stringify({experimental_rules: {W_CSS_SELECTOR_UNMATCHED: 'off'}}), 'veriss.config.mjs': "export default {experimental_rules: {W_CSS_SELECTOR_RELATION: 'off'}};\n"});
+  assert.match(run(['--config', json, card]).stdout, /1 suppressed/);
+  const both = run(['--config', mjs, '--rule', 'W_CSS_SELECTOR_UNMATCHED=off', card]);
+  assert.match(both.stdout, /2 suppressed/, both.stderr);
+});
+
+test('css-lint: only error and warning rules can be turned off', () => {
+  for (const rule of ['U_LAYOUT_CSS=off', 'ASSUMPTION=off', 'E_ADAPTER_COMPILE=off', 'W_CSS_SELECTOR_UNMATCHED=warning', 'nonsense']) {
+    const r = run(['--rule', rule, card]);
+    assert.equal(r.status, 2, rule);
+    assert.match(r.stderr, /--rule/, rule);
+  }
+});
