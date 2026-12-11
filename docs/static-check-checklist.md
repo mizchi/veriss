@@ -1061,6 +1061,14 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   doctype(HTML 4.01 など。quirks か limited-quirks)も同じコードにする。quirks mode のレイアウトはモデル化しない。
   単体 `packages/veriss/test/check-doctype.test.mjs`。
 
+- [x] **I45. auto の高さの html の下の、body の割合の高さ**(F56 の続き): block の流れで auto の高さの親の下の割合の高さ・
+  min-height・max-height は auto(0、none)になる(F56)が、親が文書の根の html のとき(その上に親がない)は当てはめず、
+  `body{height:100%}` だけを書いた文書が Unknown になっていた。html も中身の高さなので同じ扱いにした。3 ブラウザーで、標準モードの
+  300×250 の viewport と 20px の子で測った: `body{height:100%}`、`body{min-height:100%}`、`body{height:100%;max-height:10%}`、
+  `html{min-height:100%} body{height:100%}` のどれでも body は 20px。`html,body{height:100%}` は今までどおり viewport の高さ(250px)。
+  doctype のない文書(quirks mode)では body が viewport を満たすので当てはまらない(I44 の `checkDoctype` で検知する)。
+  grid や flex の html の下は今までどおり。単体 `packages/veriss/test/body-percent-height.test.mjs`。
+
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
 一覧と、検査しないものは [content-model.md](content-model.md)。e2e は `e2e/layout-content-model.spec.mjs`(3 ブラウザー)、単体テストは
