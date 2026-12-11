@@ -30,12 +30,13 @@ const examples = {
   Breadcrumbs: {host: 'fill', widths: [320, 480, 800], min: 320, props: {each: '@'.repeat(16)}, bounds: {'.step': 8, '.link': 8, span: 8}},
   Tabs: {host: 'fill', widths: [320, 480, 800], min: 320},
   Pagination: {host: 'fit', widths: [320, 800], min: 320, props: {each: 888}, bounds: {span: 2}},
-  DataTable: {host: 'fill', widths: [320, 480, 800, 1280], min: 320, props: {each: {name: '@'.repeat(16), role: 'Viewer'}}},
+  DataTable: {host: 'fill', widths: [320, 480, 800, 1280], min: 320},
   Dialog: {host: 'fill', widths: [288, 344, 400]},
   CardGrid: {host: 'fill', widths: [320, 480, 800, 1280], min: 320, props: {each: '@'.repeat(20)}},
 };
 const value = ({coefficient, constant}, w) => { const n = t => t.includes('/') ? Number(t.split('/')[0]) / Number(t.split('/')[1]) : Number(t); return n(coefficient) * w + n(constant); };
 const propsOf = (choices, {each = 'item', ...props} = {}) => ({...props, ...Object.fromEntries(Object.entries(choices).map(([k, v]) => k.startsWith('#each ') ? [k.slice(6), Array.from({length: v}, () => each)] : [k, v]))});
+const tabLabels = ['Overview', 'Activity', 'Settings'];
 // A size row holds over its width range (and height range): the rows that hold at w.
 const within = (range, w) => !range || ((range.minInclusive ? w >= range.min : w > range.min) && (range.maxInclusive ? w <= range.max : w < range.max));
 
@@ -47,10 +48,25 @@ for (const [name, {host, widths, props, bounds = {}, min = 240}] of Object.entri
     const textMetrics = await loadTextMetrics({fonts});
     const report = analyzeSvelte(source, {pageCSS, viewport: {min, max: 1280, height: {min: 600, max: 900}}, assumeText: true, textMetrics, fonts, eachCounts: [0, 2], scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});
     let compared = 0, worst = 0;
+    const selectedTabs = new Set();
     for (const state of report.states) {
-      const {html, css} = await renderSSR(source, propsOf(state.choices, props));
+      let stateProps = propsOf(state.choices, props);
+      if (name === 'Tabs') {
+        // The analyzer treats each equality as a separate boolean. Only one option can be selected by the public prop.
+        const selected = tabLabels.filter(label => state.choices[`selected === '${label}'`]);
+        if (selected.length !== 1) continue;
+        stateProps = {selected: selected[0]};
+        selectedTabs.add(stateProps.selected);
+      }
+      if (name === 'DataTable') {
+        const role = ['Owner', 'Editor'].find(label => state.choices[`row.role === '${label}'`]) ?? 'Viewer';
+        stateProps = {rows: Array.from({length: state.choices['#each rows']}, () => ({name: '@'.repeat(16), role}))};
+      }
+      const {html, css} = await renderSSR(source, stateProps);
       await page.setContent(`<!doctype html><html lang="en"><head><style>${fontFace}${pageCSS}${placement[host]}${css}</style></head><body>${html}</body></html>`);
       await page.evaluate(() => document.fonts.ready);
+      if (name === 'Tabs') await expect(page.locator('[role=tab][aria-selected=true]')).toHaveText(stateProps.selected);
+      if (name === 'DataTable') expect(await page.locator('tbody .role').allTextContents()).toEqual(stateProps.rows.map(row => row.role));
       const all = state.report.sizes.filter(r => r.rect && /^Component\/0\/\d/.test(r.path) && !/__text/.test(r.box));
       for (const w of widths) {
         if (w < state.report.scope.viewport.min || w > state.report.scope.viewport.max) continue;
@@ -81,6 +97,7 @@ for (const [name, {host, widths, props, bounds = {}, min = 240}] of Object.entri
         });
       }
     }
+    if (name === 'Tabs') expect([...selectedTabs].sort()).toEqual([...tabLabels].sort());
     expect(compared).toBeGreaterThan(10);
     test.info().annotations.push({type: 'compared', description: `${compared} sizes, largest difference ${worst.toFixed(3)}px`});
   });

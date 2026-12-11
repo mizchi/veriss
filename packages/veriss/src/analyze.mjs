@@ -1,6 +1,7 @@
+import {experimentalRules,applyExperimentalRules} from './experimental-rules.mjs';
 import {normalizeTree} from './tree.mjs';
 import {analyzeBoxTree,reportStatus} from './layout/engine.mjs';
-import {validateOptions} from './layout/input.mjs';
+import {validateOptions,lightCustomElements} from './layout/input.mjs';
 
 // A text contract's intrinsic sizes (minInlineSize, maxInlineSize) are the most a browser may take; where it may take
 // less (intrinsicLow: a width the exact fit rule does not decide), a layout that took them (a grid track, a flex item, a
@@ -141,12 +142,17 @@ function intrinsicChecked(root,options,profile,budget,inputDiagnostics) {
 }
 
 // Shared with the HTML adapter; not part of the package export surface.
+// experimental_rules (unstable) is taken off before the layout options are validated, and applied to the finished report.
 export function analyzeInput(tree,options,adapterDiagnostics=[]) {
+  if(options && Object.hasOwn(options,'experimental_rules')) { const {experimental_rules,...rest}=options; const off=experimentalRules(experimental_rules); return applyExperimentalRules(analyzeCases(tree,rest,adapterDiagnostics),off); }
+  return analyzeCases(tree,options,adapterDiagnostics);
+}
+function analyzeCases(tree,options,adapterDiagnostics) {
   if(!options || Object.hasOwn(options,'component') || Object.hasOwn(options,'props')) throw new TypeError('Invalid CSS verifier options: use name and a finite box tree');
   const {name='Document',...configuration}=options;
   if(typeof name!=='string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(name)) throw new TypeError('Invalid CSS verification subject name');
   validateOptions({...configuration,name});
-  const {root,diagnostics}=normalizeTree(tree,name);
+  const {root,diagnostics}=normalizeTree(tree,name,{lightElements:lightCustomElements(configuration.experimental_plugin)});
   const inputDiagnostics=[...diagnostics,...adapterDiagnostics],budget={remaining:2_000_000};
   const reports=[];
   const ratios=configuration.devicePixelRatios ?? [undefined];
@@ -164,9 +170,18 @@ export function analyzeInput(tree,options,adapterDiagnostics=[]) {
   if(!configuration.scrollbars && !configuration.devicePixelRatios) return report;
   // Each device pixel ratio is a case like a scrollbar profile: rows carry it, and a finding in every case is kept per case.
   const tag=(row,i)=>({...row,...(profiles ? {scrollbarProfile:profiles[Math.floor(i/ratios.length)].name} : {}),...(configuration.devicePixelRatios ? {devicePixelRatio:ratios[i%ratios.length]} : {})});
-  for(const key of ['diagnostics','policies','checks','sizes','queries','subgrids','elements','hiddenBoxes','scrollbars','layoutBindings']) {
+  const mergeRows=rows=>reports.flatMap((r,i)=>(rows(r) ?? []).map(row=>tag(row,i)));
+  for(const key of ['diagnostics','policies','checks','sizes','queries','subgrids','elements','hiddenBoxes','scrollbars','layoutBindings','layoutWarnings']) {
     if(!reports.some(r=>r[key])) continue;
-    report[key]=reports.flatMap((r,i)=>(r[key] ?? []).map(row=>tag(row,i)));
+    report[key]=mergeRows(r=>r[key]);
+  }
+  for (const key of ['integrity','accessibility']) {
+    if (!report[key]) continue;
+    report[key].warnings=mergeRows(r=>r[key]?.warnings);
+    report[key].exempted=mergeRows(r=>r[key]?.exempted);
+  }
+  if (report.accessibility) {
+    report.accessibility.notes=[...new Set(reports.flatMap(r=>r.accessibility?.notes ?? []))];
   }
   // transitionSizes (checklist F8): the same in every case (computed values, not layout).
   if(reports.some(r=>r.transitionSizes)) report.transitionSizes=reports.find(r=>r.transitionSizes).transitionSizes;

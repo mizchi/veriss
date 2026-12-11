@@ -130,7 +130,7 @@
       "count": 1
     },
     {
-      "reason": "U_LAYOUT_GEOMETRY: Absolute positioning requires exactly one inset per axis",
+      "reason": "U_LAYOUT_GEOMETRY: Absolute positioning with no inset on the inline axis needs its static position, which is not known here",
       "count": 1
     },
     {
@@ -1216,7 +1216,7 @@
       "notChecked": [
         {
           "code": "U_LAYOUT_GEOMETRY",
-          "reason": "Absolute positioning requires exactly one inset per axis"
+          "reason": "Absolute positioning with no inset on the inline axis needs its static position, which is not known here"
         },
         {
           "code": "ASSUMPTION",

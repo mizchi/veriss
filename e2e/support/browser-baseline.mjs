@@ -6,6 +6,15 @@
 // The categories are the CSS baseline the static checks would need per browser (see docs/css-baseline.md).
 export const browserBaseline = [
  {
+  "file": "layout-auto-table-percent.spec.mjs",
+  "title": "percent columns beside auto columns that share between their min- and max-content",
+  "webkit": {
+   "kind": "baseline",
+   "category": "tables",
+   "note": "table layout differs: how rowspan cells grow rows and how automatic tables share column widths"
+  }
+ },
+ {
   "file": "layout-flex.spec.mjs",
   "title": "collapsed table borders",
   "webkit": {

@@ -41,3 +41,27 @@ test('what was not measured stays Unknown: % beside px, auto columns beside 100%
     assert.equal(r.status, 'unknown', css);
   }
 });
+
+test('three auto columns split the remainder without rounding the weights', () => {
+  const r = run(4, '.c0{width:30%}');
+  const available = 300 - 2 - 5 * 4;
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  close(widths(r, 4), [0.3 * available, ...Array(3).fill(0.7 * available / 3)]);
+});
+
+test('percent-only columns fill the table even when their percentages sum to less than one', () => {
+  const r = run(2, '.c0{width:0.2%}.c1{width:0.2%}');
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  close(widths(r, 2), [avail / 2, avail / 2]);
+});
+
+test('an auto colspan keeps one share per track beside a percentage column', () => {
+  const markup = '<table class="t"><tbody><tr><td style="width:30%"></td><td colspan="2"></td></tr><tr><td></td><td></td><td></td></tr></tbody></table>';
+  const r = analyzeHTML(markup, {name: 'T', viewport: {min: 400, max: 800, height: {min: 300, max: 600}},
+    css: '*{box-sizing:border-box;margin:0;padding:0}.t{table-layout:fixed;width:300px;border-spacing:4px;border:1px solid #000}'});
+  assert.equal(r.status, 'verified', JSON.stringify(unknowns(r)));
+  const secondRow = r.sizes.filter(s => /^T\/0\/1\/\d$/.test(s.path) && s.rect);
+  assert.equal(secondRow.length, 3);
+  const available = 300 - 2 - 4 * 4;
+  close(secondRow.map(s => value(s.rect.inlineSize.constant)), [0.3 * available, 0.35 * available, 0.35 * available]);
+});

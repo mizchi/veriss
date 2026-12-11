@@ -34,7 +34,8 @@ const marginLength = (style, key) => {
 export function absoluteOrigin(style, containing, size, staticPosition) {
   const coordinate = (start, end, basis, dimension, axis) => {
     if (style[start] === 'auto' && style[end] === 'auto' && staticPosition?.[axis]) return staticPosition[axis];
-    if ((style[start] === 'auto') === (style[end] === 'auto')) throw new Error('Absolute positioning requires exactly one inset per axis');
+    if (style[start] === 'auto' && style[end] === 'auto') throw new Error(`Absolute positioning with no inset on the ${axis} axis needs its static position, which is not known here`);
+    if (style[start] !== 'auto' && style[end] !== 'auto') throw new Error(`Absolute positioning with both insets on the ${axis} axis (${start} and ${end}) is not modeled`);
     return style[start] !== 'auto' ? sum(insetLength(style[start], basis), marginLength(style, `margin-${start}`)) : diff(diff(diff(basis, insetLength(style[end], basis)), marginLength(style, `margin-${end}`)), dimension);
   };
   return {inline: coordinate('left', 'right', containing.inline, size.inline, 'inline'), block: coordinate('top', 'bottom', containing.block, size.block, 'block')};

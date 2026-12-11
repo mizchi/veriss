@@ -7,10 +7,15 @@ export interface LayoutOptions {
   name?: string;
   /** Trusted exact native gutter geometries of the target environments. */
   scrollbars?: readonly LayoutScrollbarProfile[];
+  /** Exact device pixel ratios to analyze, including resolution media queries. */
+  devicePixelRatios?: readonly number[];
   /** Static counterparts of vlmkit's box-model integrity rules (ADR-0012). */
   integrity?: boolean | LayoutIntegrityOptions;
   /** Accessibility rules (WCAG); the report's `accessibility` member. */
   accessibility?: boolean | LayoutAccessibilityOptions;
+  /** EXPERIMENTAL, UNSTABLE: rules turned off by code ({E_OR_W_CODE: 'off'}). Their findings move to `suppressed` and do
+   * not count toward the status. Unknowns (U_) and assumptions cannot be turned off. */
+  experimental_rules?: Record<string, 'off'>;
   css: string;
   cssFile?: string;
   /** Ordered reset sources, before css in the same author cascade. */
@@ -25,6 +30,11 @@ export interface LayoutOptions {
   hostInset?: number;
   hostBlockInset?: number;
   boxes?: Record<string, LayoutBoxContract>;
+  /**
+   * What states that a box's content may scroll on an axis (ADR-0021). 'css' (default): a computed overflow of auto or
+   * scroll does, unless the box's contract says `fit`. 'contract': only an `overflow`/`overflowBlock` contract does.
+   */
+  scrollIntent?: 'css' | 'contract';
   /** The device's safe-area insets in px, read by env(safe-area-inset-*) and the safe-area-target rule on a viewport-fit=cover page. */
   safeArea?: { top?: number; right?: number; bottom?: number; left?: number };
   /** The natural size of static image files by src, in px (read at build time): an img's loaded ratio. */
@@ -45,6 +55,17 @@ export interface LayoutOptions {
   listeners?: { frame?: string; target: 'window' | 'document' | 'html' | 'body'; type: 'touchstart' | 'touchmove' | 'wheel'; passive: boolean; prevents?: boolean }[];
   /** A dual-screen device's hinge in viewport px: what lies under it is not shown (the hinge-target rule). */
   hinge?: { left: number; top: number; width: number; height: number };
+  /** EXPERIMENTAL, UNSTABLE: its shape may change or go away in any release. Facts the caller declares about its own
+   * markup (at most 16 plugins). customElements names autonomous custom elements that render their own children (no
+   * shadow root): they are laid out as block containers instead of Unknown (U_LAYOUT_ELEMENT). */
+  experimental_plugin?: LayoutPlugin[];
+}
+/** EXPERIMENTAL, UNSTABLE: one experimental_plugin entry. */
+export interface LayoutPlugin {
+  /** [A-Za-z][\w.-]{0,63} */
+  name: string;
+  /** At most 256 tags, each a custom element name the box tree carries: [a-z][a-z0-9]*-[a-z0-9-]* (64 characters at most). */
+  customElements?: Record<string, 'light'>;
 }
 export interface LayoutBoxContract {
   /** Trusted sufficient content-width bound for every allowed input/font (the min-content width). */
@@ -112,8 +133,7 @@ export interface LayoutRange {
   /** Rational values are authoritative; numeric endpoints are display approximations. */
   minExact: string; maxExact: string;
 }
-export interface LayoutDiagnostic {
-  variant?: number; scrollbarProfile?: string;
+export interface LayoutDiagnostic extends LayoutScenarioIdentity {
   code: string; severity: 'error' | 'unknown'; message: string;
   box?: string; path?: string; range?: LayoutRange;
   axis?: 'inline' | 'block'; heightRange?: LayoutRange; region?: LayoutRegion;
@@ -148,6 +168,9 @@ export interface LayoutAccessibilityOptions {
   targetSize?: number;
   /** 'all' rules (default) or the 'core' ones. */
   profile?: 'all' | 'core';
+  /** 'page' (default): the document is a page. 'embedded': it is the document of an iframe, whose page structure (h1,
+   * main, landmarks, skip link) belongs to the page that embeds it, so the page-level rules are not applied. */
+  document?: 'page' | 'embedded';
 }
 /** An accessibility warning: a diagnostic row reported beside `diagnostics`. */
 export interface LayoutAccessibilityWarning extends Omit<LayoutDiagnostic, 'severity' | 'witness'> {
@@ -163,8 +186,8 @@ export interface LayoutAccessibilityWarning extends Omit<LayoutDiagnostic, 'seve
   [detail: string]: unknown;
 }
 /** A finding a rule would report but does not, with the reason (user agent control, essential, equivalent). */
-export interface LayoutAccessibilityExemption { code: string; rule: string; box: string; path: string; range: LayoutRange; heightRange?: LayoutRange; region?: LayoutRegion; reason: string; equivalent?: string }
-export interface LayoutIntegrityRow { code: string; severity: 'error' | 'warning'; rule: string; message: string; box: string; path: string; range: LayoutRange; heightRange?: LayoutRange; other?: string; parent?: string; axis?: 'inline' | 'block'; reason?: string }
+export interface LayoutAccessibilityExemption extends LayoutScenarioIdentity { code: string; rule: string; box: string; path: string; range: LayoutRange; heightRange?: LayoutRange; region?: LayoutRegion; reason: string; equivalent?: string }
+export interface LayoutIntegrityRow extends LayoutScenarioIdentity { code: string; severity: 'error' | 'warning'; rule: string; message: string; box: string; path: string; range: LayoutRange; heightRange?: LayoutRange; other?: string; parent?: string; axis?: 'inline' | 'block'; reason?: string }
 export interface LayoutCSSCondition { kind:'media'|'container'; name?:string; params:string; css:{file:string;line:number} }
 export interface LayoutCSSOrigin { file:string; line:number; selector:string; layer?:string; specified:string; conditions?:LayoutCSSCondition[] }
 export type LayoutExplanationFact =
@@ -179,7 +202,7 @@ export interface LayoutExplanation {
   /** Facts that determine the box's own requirement. */
   required:{facts:LayoutExplanationFact[]};
 }
-export interface LayoutScenarioIdentity { variant?:number; scrollbarProfile?:string }
+export interface LayoutScenarioIdentity { variant?:number; scrollbarProfile?:string; devicePixelRatio?:number }
 export interface LayoutElement extends LayoutScenarioIdentity {
   path:string;tag:string;id?:string;classes:string[];owner:string;
   targets?:string[];targetIdentity?:'stable'|'unknown';
@@ -194,6 +217,8 @@ export interface LayoutPosition {
 }
 export interface LayoutRectangle {inlineStart:LayoutAffine;blockStart:LayoutAffine;inlineSize:LayoutAffine;blockSize:LayoutAffine}
 export interface LayoutSummary {
+  /** EXPERIMENTAL, UNSTABLE: the findings of rules turned off by experimental_rules, with the list each came from. */
+  suppressed?: (LayoutDiagnostic & {from: string})[];
   hiddenBoxes?: (LayoutScenarioIdentity & {path:string;range:LayoutRange;heightRange?:LayoutRange;region?:LayoutRegion})[];
   /** Structural identities, including CSS-hidden boxes; never contract assumptions. */
   elements?:LayoutElement[];
@@ -201,6 +226,7 @@ export interface LayoutSummary {
   structure?: LayoutStructure;
   scrollbars?: {box:string;path:string;inlineSize:number;blockSize:number;viewport:boolean;variant?:number;scrollbarProfile?:string;range:LayoutRange;heightRange?:LayoutRange;region?:LayoutRegion}[];
   invalidSubstitutions?: LayoutInvalidSubstitution[];
+  layoutWarnings?: (LayoutScenarioIdentity & { code: string; severity: 'warning'; message: string; [detail: string]: unknown })[];
   integrity?: { rules: string[]; targetSize: number; protrusion: 'all' | 'painted'; warnings: LayoutIntegrityRow[]; exempted: LayoutIntegrityRow[] };
   /** Present when options.accessibility is set. */
   accessibility?: { rules: string[]; profile: 'all' | 'core'; contrast: 'AA' | 'AAA'; targetLevel: 'AA' | 'AAA'; targetSize: number; warnings: LayoutAccessibilityWarning[]; exempted: LayoutAccessibilityExemption[]; notes: string[] };

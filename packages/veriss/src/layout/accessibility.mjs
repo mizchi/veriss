@@ -257,7 +257,9 @@ export function circleReach(region, dx, dy, r) {
 
 // A scroll-padding / scroll-margin side the scroll rules read: a px length, 0 or auto (or none set).
 const scrollLength = value => value === undefined || value === 'auto' || value === '0' || /^-?\d+(?:\.\d+)?px$/.test(String(value));
-export function judgeAccessibility({ geometry, waived = [], root, domain }, { keyframeFrames = new Map(), contrast = 'AA', targetLevel = 'AA', targetSize = targetLevel === 'AAA' ? 44 : 24, ranges, block, viewportMin, hostInset = 0, hostBlockInset = 0, viewportBlock = null, safeArea = null, hinge = null, frames: frameSummaries = [], scrollPaddingDeclared = false, forcedColorsHandled = false, smoothReduced = false, defaultColors = null, scrollZero = false, listeners = [] }) {
+// embedded: the root is the document of an embedded frame (accessibility.document: 'embedded'): the page-level structure
+// rules (page-h1, region, bypass, page-main) are left to the page that embeds it.
+export function judgeAccessibility({ geometry, waived = [], root, domain }, { embedded = false, keyframeFrames = new Map(), contrast = 'AA', targetLevel = 'AA', targetSize = targetLevel === 'AAA' ? 44 : 24, ranges, block, viewportMin, hostInset = 0, hostBlockInset = 0, viewportBlock = null, safeArea = null, hinge = null, frames: frameSummaries = [], scrollPaddingDeclared = false, forcedColorsHandled = false, smoothReduced = false, defaultColors = null, scrollZero = false, listeners = [] }) {
   uaColors = defaultColors;
   const findings = [], warnings = [], unknowns = [], notes = [], exempted = [];
   // Generated boxes (::before/::after) paint and receive the pointer (for their element), but carry no DOM semantics.
@@ -2056,7 +2058,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   for (const box of all.filter(b => b.lang && b.lang !== '<dynamic>' && !languageTag.test(b.lang))) report(findings, 'E_A11Y_LANG_VALID', 'error', `${box.label} has lang=${JSON.stringify(box.lang)}, which is not a language tag`, whole(box), domain, { rule: 'lang-valid' });
 
   // --- page roots (html or body) ---
-  const pageRoot = ['html', 'body'].includes(root.tag);
+  const pageRoot = !embedded && ['html', 'body'].includes(root.tag);
   const landmarkRole = box => { const r = implicitRole(box); if (['main', 'navigation', 'complementary', 'search', 'form', 'region', 'banner', 'contentinfo'].includes(r)) return r; if ((box.tag === 'header' || box.tag === 'footer') && !ancestorsOf(box.path).some(a => ['article', 'aside', 'main', 'nav', 'section'].includes(a.tag))) return box.tag === 'header' ? 'banner' : 'contentinfo'; if (box.tag === 'section' && nameOf(box) === true) return 'region'; return null; };
   if (pageRoot) {
     const h1s = geometry.filter(row => row.box.tag === 'h1' && visible(row) && !hiddenFrom(row.path));
@@ -2639,7 +2641,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { ke
   }
 
   // page-main: a page needs a main landmark wherever it renders.
-  if (['html', 'body'].includes(root.tag)) {
+  if (!embedded && ['html', 'body'].includes(root.tag)) {
     let none = [domain];
     for (const row of geometry.filter(row => (row.box.tag === 'main' || roleOf(row.box) === 'main') && !hiddenFrom(row.path))) none = none.flatMap(region => subtract(region, row.region));
     for (const region of none) report(warnings, 'W_A11Y_NO_MAIN', 'warning', 'no main landmark renders here', whole(root), region, { rule: 'page-main' });

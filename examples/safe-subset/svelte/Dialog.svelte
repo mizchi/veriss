@@ -2,11 +2,10 @@
   let { open = false }: { open?: boolean } = $props();
 </script>
 
-<!-- The dialog's panel. The page puts it over the content (a fixed backdrop, or <dialog> in the top layer); a fixed
-     box is checked for accessibility and overlap only, not laid out, so the panel is checked in the width it is given. -->
+<!-- The page hosts this panel in a named native dialog, opened with showModal() to manage modality and focus. -->
 {#if open}
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" data-veriss="host: fill 288px 400px">
-    <h2 class="title" id="dialog-title">Delete project</h2>
+  <div class="dialog" data-veriss="host: fill 288px 400px">
+    <h2 class="title">Delete project</h2>
     <p class="body">This removes the project and its history. You cannot undo it.</p>
     <div class="actions">
       <button class="btn secondary" type="button"><span>Cancel</span></button>

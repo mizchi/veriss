@@ -972,6 +972,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   等分する。auto の列がなければ、% の合計が 100% を超えても下回っても、その比で分ける。ブラウザーの違いは丸めだけ(Chromium と
   WebKit は 1/64px、Firefox は 1/60px。正確な値から最大 0.031px)。内部の grid では fr の重みにする。% と px が混ざる列、
   合計 100% 以上の % の横の auto の列、content-box のセル、1 行目で複数の列にまたがる % のセルは Unknown のまま。
+  3 ブラウザーで `30%/auto/auto/auto`、`0.2%/0.2%`、`30%` と auto の 2 列にまたがるセルも測り、同じ分配を確認した。
   単体 `packages/veriss/test/table-fixed-percent.test.mjs`、e2e は DataTable(70/30%)を `e2e/layout-safe-subset.spec.mjs` で照合。
 - [x] **I35. 表のセルの `vertical-align`**(誤報): 表を grid に置き換えて解くため、セルの `vertical-align: top` を「grid の
   item には効かない」と `W_LAYOUT_DECLARATION_INERT` で報告していた。セルの中身の縦の位置を決めるので、セルでは報告しない。
@@ -982,6 +983,122 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   決まらないことを明示した Unknown にする。単体 `packages/adapter-core/test/authored-lines.test.mjs`。
 - [x] **I37. `{#if open}` で何も描かない状態の host**(誤報): 根のない状態を「host のない根」と数えて、host の食い違い
   (`E_CONTRACT_CONFLICT`)にしていた。要素を描かない状態は数えない。単体 `packages/adapter-core/test/authored-host.test.mjs`。
+
+- [x] **I38. 自動レイアウトの表の % の列**(管理画面の請求書一覧の `th{width:20%}`): 自動レイアウトの表で列の幅が % だと
+  `U_LAYOUT_TABLE`(列の幅は px か auto)にしていた。CSS Tables 3 §3.10 の幅の分配を Chromium の実装(`table_layout_utils.cc`)
+  どおりに解く(`src/layout/auto-table.mjs`)。3 つのブラウザーで、列の組 7 通り(% だけで 100%・100% 未満・100% 超え、% と auto、
+  % が 1 列、長い nowrap の cell の下の小さい %、最後の列だけ %)× 表の幅(100%・auto・600px)× spacing と border の有無 × cell の
+  box-sizing × viewport 6 通りを測った。Chromium の分配を書き直した予測と、Chromium と Firefox は全て 1/64px 程度で一致した。
+  WebKit は、auto の列が min-content と max-content の間で幅を分ける区間(% のない表と同じ違い)と、content-box で spacing の
+  ある表の幅だけ違う。% は cell の box-sizing によらず列の border box の幅、auto の幅の表の最大幅は % から決まる(対照: % を
+  外すと max-content の和に戻る)。% の列が最小の幅に止まり、ほかの % の列が最小 / % の違う比で伸びる区間は列幅が幅の 1 次式に
+  ならないので、その幅の範囲だけ Unknown(1 列だけが伸びる、または比が揃う場合は解く)。px と % の混ざった列、cell が葉でない
+  表は Unknown。WebKit(Playwright 27.2)では、横の border を持つ表(`display: table` の箱も)が行の flex item のとき、最初の
+  レイアウトだけ border の分広く置き、幅を変えると flex の大きさに戻る(履歴で変わる)ので、`ua: 'webkit'` では理由を付けて
+  Unknown にする。単体: `test/auto-table-percent.test.mjs`。e2e: `e2e/layout-auto-table-percent.spec.mjs`(cell の矩形)。
+- [x] **I39. HTML の断片の root の高さ**(管理画面のプレビュー): `html, body { height: 100% }` の stylesheet と、
+  `min-height: 100vh` で端末の枠を中央に置く全幅の wrapper の断片を渡すと、wrapper が短い viewport で `E_LAYOUT_ITEM_SIZE`
+  (block)になっていた。断片の root を viewport の高さの host に収まるべきもの(コンポーネントの契約)として検査していたため。
+  ブラウザーでは、断片を margin のない body・UA の body(8px)・`html, body { height: 100% }` の文書のどれに置いても、root は
+  中身の高さになり、viewport がスクロールする(3 ブラウザーで、viewport の高さ 500・1000、中央寄せの枠・長い列・自分で切る root を
+  測った)。`<html>` のない入力(断片と `<body>`)の root を body の中身(`pageContent`)とし、`scrollbars` を宣言したとき、viewport より高い root は文書の root と
+  同じく `pageScroll.overflows`(クラシックな profile なら `U_LAYOUT_SCROLLBAR`)にした。宣言しないときは従来どおり
+  viewport の高さに収める(Unknown にすると root から下の検査が止まり、アクセシビリティの e2e の 40 余りの例がそうなった)。root が自分で
+  中身を切る場合はエラーのまま。断片に当たらない html/body の規則は `assumptions` に selector を書く。box tree の入力は従来どおり
+  host に収まることを要求する(root の `pageContent: true` で同じ扱い)。単体 `packages/veriss/test/fragment-page.test.mjs`、
+  e2e `e2e/layout-fragment-page.spec.mjs`。
+- [x] **I40. 高さの決まったスクロールコンテナの溢れ**(誤報の `E_LAYOUT_TRACKS`): 管理画面の実例で、`height` を持つ
+  `overflow-y: auto | scroll` の箱の中身が長いと、契約(`overflowBlock: 'scroll'`)を書かない限り block 方向の `E_LAYOUT_TRACKS`
+  になっていた。中身はスクロールで届くので、コアの既定を `scrollIntent: 'css'` にした([ADR-0021](adr/0021-scroll-intent-from-css.md))。
+  hidden / clip は切り取りなので報告したまま。明示した `fit` 契約は CSS より優先する。`overflow-y: auto` だけでも overflow-x は auto に
+  計算され、横も同じになる。入れ子は `W_LAYOUT_NESTED_SCROLL`(integrity)が引き続き出す。3 ブラウザーで、block・grid・flex 列・
+  横の flex 行の箱をホイールで末尾までスクロールし、最後の子が elementFromPoint で見えること、hidden では見えないことを照合した。
+  単体 `packages/veriss/test/scroll-intent.test.mjs`、e2e `e2e/layout-scroll-intent.spec.mjs`。
+- [x] **I41. 画像だけの行の strut のはみ出しは結果で判定する**(誤報の `E_LAYOUT_TRACKS`): 本番の広告バナー(高さが画像と同じ
+  箱に、リンクで包んだ inline の img 1 つ。I28)が `requires 605px but receives 600px` になっていた。baseline に乗る画像の行は
+  strut の baseline より下(ディセンダーと half-leading)を画像の下に持つので、行が箱より数 px 高い。はみ出すのはその空いた行の
+  部分だけで、何も描かれない。絶対配置のはみ出し(#99)と同じく、結果で判定する: 箱が hidden / clip なら切れるのは空きだけで
+  エラーにしない。visible なら何も描かれないので箱のエラーにはしないが、行の終わりは囲むスクロールコンテナやページの
+  scrollHeight を伸ばす(3 ブラウザーで測定: 箱の外の 250px の auto の容器が 254 / 256 / 254、ページが 604 / 606 / 604)ので、
+  `overhang.mjs` の判定に行の終わりを渡し、収まっていた容器・ページをスクロールさせるところ、すでにスクロールする範囲を
+  24px より広げるところを、その箱の `E_LAYOUT_TRACKS` にする(容器の padding-bottom は空きを吸う: padding 10px の容器は
+  スクロールしない。3 ブラウザー)。hidden / clip の祖先が切る分は何も失わない。箱が auto / scroll なら、中身が収まるのに
+  空きのためにスクロールするので `E_LAYOUT_TRACKS`(`scrollIntent: 'css'` でも)。画像自身が箱より高いときは従来どおり
+  エラーで、CSS でスクロールする箱では空きがその範囲を 24px より広げるときだけエラー。`height: auto` は従来どおり。
+  どの場合も `W_LAYOUT_IMAGE_BASELINE_GAP` が隙間を知らせる(その警告が出る `<img>` に限る。iframe などは対象外)。
+  描かれるものがないことは 3 ブラウザーで、箱の overflow を visible にしたときの箱の下の帯の画素で確かめた: 何も描かれないのは
+  画像だけ、リンクの text-decoration(UA の下線、太い下線、overline・line-through。文字がないので描かれない)、箱の
+  text-decoration、text-shadow。描かれるのは、リンク(span も)の background(内容領域がディセンダーまで届く)、box-shadow、
+  outline、list-item の marker、`::first-line` の background、生成内容。前の 3 つと marker はエラーのまま(`::first-line` と
+  生成内容はもともと Unknown)。リンクのフォーカスリングは Chromium と Firefox で行の下まで描かれるが、画像と同じ大きさの
+  hidden の箱では strut がなくても(画像を display: block にしても)四辺とも切れるので、strut の問題ではない(対象外。WebKit は
+  既定で Tab がリンクに止まらず測っていない)。単体 `packages/veriss/test/strut-overflow.test.mjs`、e2e
+  `e2e/layout-strut-overflow.spec.mjs`(17 通り、帯の画素と、img を display: block にしたときと比べた scrollHeight で、
+  3 ブラウザーとも判定が一致)。
+
+- [x] **I49. 古いプレフィックス付きの別名**(`-webkit-box-sizing`・`-webkit-border-radius`・`display: -webkit-flex`・`-webkit-inline-flex`):
+  未対応のプロパティ・値として Unknown にしていた(古い CSS を含むページでは、この 1 行で box の大きさ全体が Unknown になる)。
+  `tools/browser-diff.cjs` で、プレフィックス付きと標準の宣言を 3 ブラウザーで比べた。
+  - 一致したので標準として読む: どれも Chromium・Firefox・WebKit で、標準の宣言と box も画素も同じ。対照(宣言なし)と比べると
+    box-sizing と display は box の大きさ・位置が、border-radius は画素が変わるので、別名は効いている。別名と標準は一つの
+    プロパティとしてカスケードする(`box-sizing: content-box; -webkit-box-sizing: border-box` は border-box、逆順は content-box。
+    3 ブラウザーで測定)。書かれたプロパティ名は残すので、`-webkit-border-radius` の後の `border-radius` は重複の宣言(F6)にならない。
+  - `-webkit-user-drag` は 3 ブラウザーで box も画素も変えないので、配置に関わらないプロパティとして読み飛ばす。
+  - `display: -webkit-box`(2009 年の flexbox)は別の配置なので、別名にしない(Unknown のまま)。
+  単体 `packages/veriss/test/legacy-prefixed-aliases.test.mjs`。
+
+- [x] **I48. 呼び出し側が「shadow root を持たない」と宣言した独自要素**(`experimental_plugin` の `customElements: {tag: 'light'}`。
+  不安定な API): 独自要素は、何を描くかが markup から判らないので `U_LAYOUT_ELEMENT` にしている(既定はそのまま)。
+  3 ブラウザーで、shadow root のない独自要素(未定義のもの、`customElements.define` で定義したもの)を span・div と比べた。
+  display なしは span と、`display: block`・`display: flex` は div と、box がすべて同じ。宣言されたものだけ、UA の style
+  のない要素として配置する。単体 `packages/veriss/test/experimental-plugin.test.mjs`。
+
+- [x] **I42. 埋め込まれる文書(iframe の中身)のページ単位の規則**(`accessibility: {document: 'embedded'}`): ルートが
+  html・body なら、h1(`W_A11Y_PAGE_H1`)・main(`W_A11Y_NO_MAIN`)・ランドマークの外の内容(`W_A11Y_REGION`)・スキップリンク
+  (`W_A11Y_BYPASS`)をページの構造として求めていた。ウィジェット・プレイヤー・広告枠のように別のページに iframe で
+  埋め込まれる文書では、見出しとランドマークは埋め込む側のページが持つので、呼び出し側が宣言したときはこの 4 つを出さない。
+  ブラウザーの挙動ではなく文書の役割の宣言なので、測定はない。`lang` を含むほかの規則はそのまま判定する(対照: 宣言なしでは
+  h1 と main の警告が出る)。単体 `packages/veriss/test/a11y-embedded-document.test.mjs`。
+
+- [x] **I43. block の先頭の、inset のない absolute の箱の静的位置**(検知用。安全なサブセットには入れない): 両方の inset が auto の
+  軸は、親が containing block のとき(grid、block)と、始点に揃える flex の中でしか静的位置を求めず、ほかは Unknown にしていた。
+  そのメッセージが「inset はちょうど 1 つ」だったので、両方の inset を書いた形と区別できなかった(両方の inset は I 系の別項目で
+  判定済み)。メッセージを、inset がない軸(静的位置が要る)と両方ある軸に分けた。
+  3 ブラウザーで測った: block の container の中で、どの in-flow の箱よりも前にある absolute の箱は、container の content edge に
+  置かれる。containing block がさらに上の祖先や初期 containing block でも同じ(既定の margin 8px の static な body の先頭 → (8, 8)、
+  margin 5px 0 0 7px・padding 10px 3px・border 2px の static な親 → (12, 17)、padding 4px の static な親を margin-left 40px・
+  padding 6px の relative な箱が包む → (50, 10))。親の `align-content` で動く(center で 45)、元が inline-level の箱は `text-align`
+  で動く、in-flow の箱の後ろの箱は上の流れで決まる: どれも Unknown のまま。rtl も Unknown のまま。
+  広告や古いページの `position: absolute` だけを書いた包み(inset を書かない)を判定するためのもので、書く側に勧める形ではない
+  (安全なサブセットは「両方の軸に inset を書く」のまま)。単体 `packages/veriss/test/absolute-static-block-start.test.mjs`。
+
+- [x] **I44. doctype のない文書(quirks mode)**(`checkDoctype: true`、`E_HTML_QUIRKS_MODE`): 解析は文書全体を標準モードで
+  組むので、doctype のない文書(`<html>` で始まる)を渡すと、ブラウザーと違う形を判定していた。3 ブラウザーで測った: `body{height:100%}`
+  の下の 20px の子は、`<!doctype html>` があると body も 20px、ないと viewport の高さ(250px)になる。about:blank の iframe に
+  document.open/write/close で書いた文書でも同じ(doctype がなければ BackCompat)。doctype を省いた `<html>` を標準モードの
+  ページとして渡す使い方(テストの大半がそう)は変えず、配信される文書そのものを渡すときだけ選べるようにした。`<!doctype html>` 以外の
+  doctype(HTML 4.01 など。quirks か limited-quirks)も同じコードにする。quirks mode のレイアウトはモデル化しない。
+  単体 `packages/veriss/test/check-doctype.test.mjs`。
+- [x] **I47. quirks mode の文書のレイアウトの結果**(`U_HTML_QUIRKS_LAYOUT`、`quirksLayout`): I44 で quirks mode と判った文書でも、
+  標準モードで計算したレイアウトの結果をそのまま出していた。quirks mode では行の高さ・百分率の高さ・単位のない長さが違うので、
+  これらは誤報になりうる。3 ブラウザーで測った: 幅 100px の div の中に 100×60 の画像だけを置くと、div は標準モードで 64px
+  (Firefox は 65.6px)、quirks mode で 60px(文字のない行に strut がない)になり、標準モードで出す `W_LAYOUT_IMAGE_BASELINE_GAP` は
+  quirks mode では起きない。レイアウトの結果(`E_LAYOUT_*`・`W_LAYOUT_*`・`U_LAYOUT_*`)と `W_CSS_UNITLESS_LENGTH` は結果から外して
+  `quirksLayout` に移し、件数を Unknown の `U_HTML_QUIRKS_LAYOUT` で知らせる。`E_HTML_QUIRKS_MODE` が残るので合格にはならない。
+  `E_LAYOUT_IMAGE_SIZE_UNDECLARED` はレイアウトではなく宣言で判定するので残す。ただし足りない高さが百分率のもの(`percentHeight: true`)は移す:
+  ファイルの応答を保留して 3 ブラウザーで測ると、auto の高さの div の中の `width: 100px` の img は両方のモードで高さ 0px、
+  `height: 100%` も付けると標準モードで 0px、quirks mode で 400px(viewport の高さ。高さを持つ祖先で解決する)になった。幅が決まらなければ
+  quirks mode でも大きさは決まらない(`height: 100%` だけの img は quirks mode で 0×400、`aspect-ratio: 2` を足すと 800×400)ので、
+  移すのは幅が宣言済みか比率から決まるものだけにした。
+  quirks mode のレイアウトはモデル化しない。単体 `packages/veriss/test/quirks-layout-findings.test.mjs`。
+
+- [x] **I45. auto の高さの html の下の、body の割合の高さ**(F56 の続き): block の流れで auto の高さの親の下の割合の高さ・
+  min-height・max-height は auto(0、none)になる(F56)が、親が文書の根の html のとき(その上に親がない)は当てはめず、
+  `body{height:100%}` だけを書いた文書が Unknown になっていた。html も中身の高さなので同じ扱いにした。3 ブラウザーで、標準モードの
+  300×250 の viewport と 20px の子で測った: `body{height:100%}`、`body{min-height:100%}`、`body{height:100%;max-height:10%}`、
+  `html{min-height:100%} body{height:100%}` のどれでも body は 20px。`html,body{height:100%}` は今までどおり viewport の高さ(250px)。
+  doctype のない文書(quirks mode)では body が viewport を満たすので当てはまらない(I44 の `checkDoctype` で検知する)。
+  grid や flex の html の下は今までどおり。単体 `packages/veriss/test/body-percent-height.test.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

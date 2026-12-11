@@ -209,8 +209,10 @@ veriss が判定できる形で書くための規約である。エンジンが�
 - 状態で高さが変わる一覧(CardGrid)は、ページの `html { scrollbar-gutter: stable }` がないと `W_LAYOUT_SCROLLBAR_SHIFT` になる。
   例は `examples/safe-subset/page.css` のページに置いて検査する。
 - `position: fixed` の箱は、アクセシビリティと重なりの検査にだけ使われ、配置の大きさは出ない。ダイアログはパネルを
-  コンポーネントにし、置き場の幅を `host: fill 288px 400px` で書く(Dialog)。重ね方はページの側に置く。
-- 表は `table-layout: fixed` と `%` か px の列幅(DataTable)。`overflow-x: auto` で包まなくても、固定の列は表の幅を超えない。
+  コンポーネントにし、置き場の幅を `host: fill 288px 400px` で書く(Dialog)。ページ側は名前を付けた `<dialog>` を
+  `showModal()` で開いてフォーカスをパネルに移し、閉じると元の要素に戻す。
+- 表は `table-layout: fixed` と `%` か px の列幅(DataTable)。px の列では、すべての列と `border-spacing` が
+  最小の表幅に収まることを確認してから `overflow-x: auto` の包みを外す。
 
 テキストの幅で決まる箱を健全に解析するには、テキストの幅を viewport と並ぶ変数として領域に入れる必要がある(`TODO.md` の保留)。
 

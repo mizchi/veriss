@@ -5,18 +5,22 @@ export const boxTags = new Set('canvas template datalist dialog details summary 
 // Form controls and images have UA intrinsic sizes and padding: checked only with resets and explicit sizes.
 export const controlTags = new Set(['button', 'input', 'select', 'textarea']), replacedTags = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
-const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners']);
+const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners', 'experimental_plugin']);
 export const supportedContract = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow', 'intrinsicBlockUpperBound']);
 function finiteSize(value, name) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
   return q(value);
 }
 export function validateOptions(options) {
+  // experimental_plugin (unstable: its shape may change in any release): caller-supplied knowledge the markup cannot
+  // carry, as [{name, customElements?}]. customElements: {tag: 'light'} — the autonomous custom element renders its own
+  // children (no shadow root), so it is laid out as an element with no UA style (checklist I48).
+  if (options.experimental_plugin !== undefined) experimentalPlugins(options.experimental_plugin);
   if (!options || Object.keys(options).some(key => !supportedOptions.has(key))) throw new Error('Invalid layout options');
   if (typeof options.css !== 'string' || options.css.length > 1_000_000) throw new Error('Invalid layout CSS input');
   if (options.knownFonts !== undefined && (!Array.isArray(options.knownFonts) || options.knownFonts.length > 256 || options.knownFonts.some(f => typeof f !== 'string' || f.length > 256))) throw new Error('Invalid layout knownFonts: a list of font family names');
   if (options.scope !== undefined && (typeof options.scope !== 'object' || !['scoped', 'global'].includes(options.scope?.mode) || (options.scope.owned !== undefined && (!Array.isArray(options.scope.owned) || options.scope.owned.some(c => typeof c !== 'string'))) || (options.scope.firstLine !== undefined && !Number.isSafeInteger(options.scope.firstLine)) || (options.scope.ancestors !== undefined && options.scope.ancestors !== 'scoped') || (options.scope.reaching !== undefined && (!Array.isArray(options.scope.reaching) || options.scope.reaching.some(c => typeof c !== 'string'))))) throw new Error("Invalid layout options: scope must be { mode: 'scoped' | 'global', owned?: string[], firstLine?: integer, ancestors?: 'scoped', reaching?: string[] }");
-  if (options.scrollIntent !== undefined && options.scrollIntent !== 'css') throw new Error("Invalid layout options: scrollIntent must be 'css'");
+  if (options.scrollIntent !== undefined && !['css', 'contract'].includes(options.scrollIntent)) throw new Error("Invalid layout options: scrollIntent must be 'css' or 'contract'");
   if (options.shorthandConflicts !== undefined && !['error', 'warning'].includes(options.shorthandConflicts)) throw new Error("Invalid layout options: shorthandConflicts must be 'error' or 'warning'");
   if (options.defaultColors !== undefined && typeof options.defaultColors !== 'boolean') throw new Error('Invalid layout options: defaultColors must be a boolean');
   if (options.defaultFontSize !== undefined && !(typeof options.defaultFontSize === 'number' && options.defaultFontSize > 0 && options.defaultFontSize <= 200)) throw new Error('Invalid layout options: defaultFontSize must be a positive px number');
@@ -83,7 +87,7 @@ export function validateOptions(options) {
     if (cmp(finiteSize(h.min, 'viewport height'), finiteSize(h.max, 'viewport height')) > 0) throw new Error('Invalid viewport height interval');
   }
   if (options.integrity !== undefined && options.integrity !== false && options.integrity !== true && !(options.integrity && typeof options.integrity === 'object' && Object.keys(options.integrity).every(k => ['targetSize', 'protrusion'].includes(k)) && (options.integrity.targetSize === undefined || (Number.isFinite(options.integrity.targetSize) && options.integrity.targetSize >= 0 && options.integrity.targetSize <= 1000)) && [undefined, 'all', 'painted'].includes(options.integrity.protrusion))) throw new Error("Invalid integrity option: true or {targetSize, protrusion: 'all' | 'painted'}");
-  if (options.accessibility !== undefined && options.accessibility !== false && options.accessibility !== true && !(options.accessibility && typeof options.accessibility === 'object' && Object.keys(options.accessibility).every(k => ['contrast', 'targetSize', 'targetLevel', 'profile'].includes(k)) && [undefined, 'all', 'core'].includes(options.accessibility.profile) && [undefined, 'AA', 'AAA'].includes(options.accessibility.contrast) && [undefined, 'AA', 'AAA'].includes(options.accessibility.targetLevel) && (options.accessibility.targetSize === undefined || (Number.isFinite(options.accessibility.targetSize) && options.accessibility.targetSize > 0 && options.accessibility.targetSize <= 1000)))) throw new Error("Invalid accessibility option: true or {contrast: 'AA' | 'AAA', targetLevel: 'AA' | 'AAA', targetSize, profile: 'all' | 'core'}");
+  if (options.accessibility !== undefined && options.accessibility !== false && options.accessibility !== true && !(options.accessibility && typeof options.accessibility === 'object' && Object.keys(options.accessibility).every(k => ['contrast', 'targetSize', 'targetLevel', 'profile', 'document'].includes(k)) && [undefined, 'all', 'core'].includes(options.accessibility.profile) && [undefined, 'page', 'embedded'].includes(options.accessibility.document) && [undefined, 'AA', 'AAA'].includes(options.accessibility.contrast) && [undefined, 'AA', 'AAA'].includes(options.accessibility.targetLevel) && (options.accessibility.targetSize === undefined || (Number.isFinite(options.accessibility.targetSize) && options.accessibility.targetSize > 0 && options.accessibility.targetSize <= 1000)))) throw new Error("Invalid accessibility option: true or {contrast: 'AA' | 'AAA', targetLevel: 'AA' | 'AAA', targetSize, profile: 'all' | 'core', document: 'page' | 'embedded'}");
   if (options.boxes === null || (options.boxes !== undefined && (typeof options.boxes !== 'object' || Array.isArray(options.boxes)))) throw new Error('Invalid box contracts');
   // A contract; textRuns (a table cell's anonymous text blocks, in DOM order) holds one plain contract per text run.
   const validateContract = (contract, nested) => {
@@ -142,3 +146,20 @@ export function validateOptions(options) {
   }
   return { min, max, minInclusive: true, maxInclusive: true };
 }
+
+// (Only the names the box tree carries — [a-z][a-z0-9-]* — though . and _ are valid in a custom element name.)
+const customElementName = /^[a-z][a-z0-9]*-[a-z0-9-]*$/;
+// The plugins of experimental_plugin, validated (unstable API).
+export function experimentalPlugins(plugins) {
+  if (plugins === undefined) return [];
+  const invalid = () => { throw new Error("Invalid experimental_plugin option: [{name, customElements?: {'custom-tag': 'light'}}] (unstable)"); };
+  if (!Array.isArray(plugins) || plugins.length > 16) invalid();
+  for (const p of plugins) {
+    if (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).some(k => !['name', 'customElements'].includes(k)) || typeof p.name !== 'string' || !/^[A-Za-z][\w.-]{0,63}$/.test(p.name)) invalid();
+    const c = p.customElements;
+    if (c !== undefined && (!c || typeof c !== 'object' || Array.isArray(c) || Object.keys(c).length > 256 || Object.entries(c).some(([tag, how]) => tag.length > 64 || !customElementName.test(tag) || how !== 'light'))) invalid();
+  }
+  return plugins;
+}
+// The custom elements the plugins say render their own children.
+export const lightCustomElements = plugins => new Set(experimentalPlugins(plugins).flatMap(p => Object.entries(p.customElements ?? {}).filter(([, how]) => how === 'light').map(([tag]) => tag)));
