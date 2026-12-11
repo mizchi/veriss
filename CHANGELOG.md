@@ -2,19 +2,19 @@
 
 All packages of the workspace are released together from one `v*` tag, at one version: `veriss`
 (packages/veriss), `veriss-adapter-core`, `veriss-react`, `veriss-svelte`, `veriss-linaria` and `veriss-vue`
-(`veriss-vue` is versioned with them but not on npm yet). `release.yml` takes the GitHub release notes from the
-section below whose heading starts with `## <version>`.
+(the first npm version of `veriss-vue` is 0.2.0). `release.yml` takes the GitHub release notes from the section
+below whose heading starts with `## <version>`.
 
 Findings are part of the interface: a release that adds a rule, adds an Unknown code, or turns a decided result into
 another one is a minor release while veriss is 0.x, even when the API only gains exports.
 
-## 0.2.0 (unreleased)
+## 0.2.0 — 2026-12-12
 
 0.2.0 adds responsive layout diffs, SPA skeletons, and authored constraints for component lint. Analysis now
 covers more text and inline layouts, and reports missing image size declarations. Checkers report new findings
 and can change a page's status between `verified`, `violated` and `unknown`.
 
-[Compare with 0.1.2](https://github.com/mizchi/veriss/compare/v0.1.2...main).
+[Compare with 0.1.2](https://github.com/mizchi/veriss/compare/v0.1.2...v0.2.0).
 
 ### Migration notes
 
@@ -96,8 +96,7 @@ and can change a page's status between `verified`, `violated` and `unknown`.
   (`E_A11Y_SVG_HIDDEN_FOCUS`) (#96).
 - UA profiles `webkit-linux`, `webkit-macos`, `firefox-linux`, `firefox-macos`, accepted by `--ua`, `--resets`,
   `analyzeResetMatrix` and `--suggest-reset` (#81).
-- `veriss-vue` brought to the other checkers' level: a CLI, `examples/vue`, `examples/vue-app` and a guide (#87). Not on
-  npm until its first version is published by hand.
+- `veriss-vue` is available on npm with a CLI, `examples/vue`, `examples/vue-app`, and an adoption guide (#87).
 - `--page-css` can be given more than once (#88).
 - New findings: `W_LAYOUT_ABSOLUTE_SCROLL_GROWTH`, `U_LAYOUT_ABSOLUTE_OVERHANG` (#99), `U_A11Y_ORDER` (#80),
   `U_LAYOUT_ROUNDING` (a shortfall within 1/16px that the browsers' layout rounding may not draw; #83).

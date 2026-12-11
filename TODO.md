@@ -26,10 +26,10 @@ CSS × DOM の静的検査パターンを、**カテゴリごとに洗う**。�
 - **日次 fuzz の判定** — 12月9日と10日(UTC)に不一致だった4ケースを固定回帰に追加した。
   Grid の測定から padding・border を除き、実測された文字のはみ出しに座標比較の許容差を重ねていた条件を直した。
   [12月9日](https://github.com/mizchi/veriss/actions/runs/48373202521) · [12月10日](https://github.com/mizchi/veriss/actions/runs/48616097125) · [縮約ケース](https://github.com/mizchi/veriss/blob/fuzz-data/history/2026-12-10.json)
-- **公開範囲** — タグのワークフローは既存の5パッケージを公開する。npm で `veriss-vue` は未公開で、自動公開の対象への追加は初回公開と
-  Trusted Publisher の登録後。0.2.0 で Vue も公開する場合は、peer の `veriss` と `veriss-adapter-core` が npm に出てから初回公開する。
+- **公開範囲** — 0.2.0 は6パッケージを同じタグから公開する。既存5パッケージを公開したあと、同じ実行の tarball から
+  `veriss-vue` を初回公開する。GitHub Release は Vue の公開を確認してから作成する。
   [公開手順](.github/workflows/release.yml) · [Vue の peer](packages/vue-adapter/package.json)
-- **リリースノート** — [CHANGELOG の 0.2.0](CHANGELOG.md#020-unreleased) に作者が書く制約、quirks mode、
+- **リリースノート** — [CHANGELOG の 0.2.0](CHANGELOG.md) に作者が書く制約、quirks mode、
   実験ルール、インライン行と解析予算の変更を追記した。README に core API の Quick Start とライセンスへの導線を設け、
   開発・公開の手順を [CONTRIBUTING.md](CONTRIBUTING.md) にまとめた。
   [0.1.2 からの main の差分](https://github.com/mizchi/veriss/compare/v0.1.2...47c545d8)

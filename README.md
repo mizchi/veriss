@@ -27,16 +27,14 @@ Users: [mizchi/isle](https://github.com/mizchi/isle) checks its components' layo
 
 ## Install
 
-`veriss` (the core) is on npm. `veriss-adapter-core`, `veriss-react`, `veriss-svelte` and `veriss-linaria` are published
-from the same tag at the same version. `veriss-vue` has the same version but is not on npm yet: its first version is
-published by hand, and only then does the release workflow publish it (see `.github/workflows/release.yml`). Until
-then, use it from git (below).
+`veriss` and the component checkers are on npm. Install the core, adapter core, and checkers at the same release
+version. The first npm release of `veriss-vue` is 0.2.0.
 
 ```sh
 npm install veriss
 npm install -D veriss-svelte    # npx veriss-svelte --viewport 320-1280 src/**/*.svelte
 npm install -D veriss-linaria   # npx veriss-linaria --viewport 320-1280 src/**/*.tsx
-npm install -D veriss-vue       # npx veriss-vue --viewport 320-1280 src/**/*.vue (once published)
+npm install -D veriss-vue       # npx veriss-vue --viewport 320-1280 src/**/*.vue
 ```
 
 The checkers' options and output are [docs/component-lint.md](docs/component-lint.md)'s; the exit status is 1 when any
@@ -66,8 +64,7 @@ CSS](docs/layout-checking.md) for more examples.
 
 ## Use from git
 
-For an unreleased commit, or `veriss-vue` until it is on npm, depend on a package directory with pnpm
-(`path:packages/vue-adapter` for `veriss-vue`):
+For an unreleased commit, depend on a package directory with pnpm (`path:packages/vue-adapter` for `veriss-vue`):
 
 ```json
 { "dependencies": { "veriss": "github:mizchi/veriss#<commit>&path:packages/veriss" } }
