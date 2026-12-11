@@ -51,3 +51,15 @@ test('an arbitrary rotation leaves no axis-aligned painted box to judge: Unknown
   assert.deepEqual(clipped(r), []);
   assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_CSS' && /no axis-aligned painted box/.test(d.message)), JSON.stringify(r.diagnostics.map(d => d.message)));
 });
+
+test('a panel moved past the viewport start edge is reported when visible', () => {
+  const runPanel = visibility => analyzeHTML('<html lang="en"><body><nav class="panel" aria-label="Main"></nav></body></html>', {
+    name: 'P',
+    css: `*{box-sizing:border-box;margin:0}.panel{position:fixed;left:0;top:0;width:100px;height:50px;transform:translateX(-100%);visibility:${visibility}}`,
+    viewport: {min: 400, max: 400, height: {min: 300, max: 300}},
+    accessibility: {},
+  });
+  const atStart = report => report.diagnostics.some(d => d.code === 'E_LAYOUT_ABSOLUTE_START');
+  assert.equal(atStart(runPanel('hidden')), false);
+  assert.equal(atStart(runPanel('visible')), true);
+});

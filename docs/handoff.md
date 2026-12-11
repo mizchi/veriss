@@ -60,7 +60,7 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
   - `host: fill | fit | fill <min>px <max>px`: コンポーネントの根の置かれ方。adapter-core が置き方の CSS を足して解析し直す
   - `items: <min>..<max>`: 一覧を包む要素の属性にだけ書く。svelte / vue / react の adapter が範囲のすべての件数を展開する
   - `lines: N`: `max-length` の動的なテキストの行数。証明・違反(`E_LAYOUT_TEXT_LINES`)・Unknown の 3 区間(`adapter-core/src/lines-bound.mjs`)。
-    高さは `min-height` で N 行分を確保したときだけ決まる。**Firefox・WebKit は未実測**(ユーザーの指示で Chromium だけ。`ua` が Firefox なら Unknown)
+    高さは `min-height` で N 行分を確保したときだけ決まる。WebKit は Chromium と同じ区間。Firefox の `ua` では Firefox の文字幅の上界で証明し、違反の区間は Unknown(PR #180)
   - [examples/safe-subset/svelte](../examples/safe-subset/svelte) の 6 つのコンポーネントは lint で Unknown なし(`tests/safe-subset-examples.test.mjs`、
     3 ブラウザーの照合は `e2e/layout-safe-subset.spec.mjs`)。書き方は [safe-subset.md](safe-subset.md) の 9 章
   - テキストのない inline-flex(アイコンボタン)の単独の行: baseline を svg / img の下端から合成(チェックリスト I22 の追記)
@@ -171,8 +171,8 @@ https://mizchi.github.io/veriss/fuzz/ (`tools/fuzz-dashboard/build.mjs` が `fuz
   - `width: fit-content; margin: 0 auto` の中央寄せ(#39)は判定できるようにした(I19)。残りの各 issue に 3 ブラウザーの実測値と止まる文言を書いてある
   - 自分で書く側の規約は [安全なサブセット](safe-subset.md)。Unknown の原因を潰すたびに、サブセットの「書いてよい形」へ移す
 
-- **作者が書く制約の続き**: `lines: N` の Firefox・WebKit の実測。テキストの幅で決まる箱(`U_LAYOUT_INTRINSIC`)を変数で解く
-  3 次元の領域(TODO.md の保留)。`host: fill` で body に置いた根の strut は、ページのフォントが分からないので Unknown(ページ側の CSS で決まる)
+- **作者が書く制約の続き**: テキストの幅で決まる箱(`U_LAYOUT_INTRINSIC`)を変数で解く([ADR-0020](adr/0020-text-width-as-region-variable.md) の段の計画。第一段は未着手)
+  `host: fill` で body に置いた根の strut は、ページのフォントが分からないので Unknown(ページ側の CSS で決まる)
 - **eval の基準**: `evals/results/component-lint/` は Chromium 156(Playwright 1.64.1)で記録した。結果の `browser` が記録した版。別の版では文字の組み方の差で狭い幅の判定が動くので、gate で eval が変わったら、まず `browser` の行(gate が並べて出す)を見る
 - **M6 の残り**: layout が style を書き換えて報告する inert(% の高さ → auto、block flow の auto の上下 margin → 0、block flow の grid 配置)と inline の box の効かない寸法は engine に残る。`solve` の正規化(`$blockFlow`・`$inertMain`・`$anonymousGridText`)を style の段に出せれば、規則に移せる
 - **M7 の残り**: 状態・placeholder・欄の境界・文中リンク・フォーカスの輪郭の色の規則は、状態の幾何を読むので `accessibility.mjs` に残る。アイコンのコントラストは、制御の名前を幾何の行から読むので、レイアウトが Unknown のときは走らない

@@ -101,6 +101,8 @@ stderr の時間の行と、最後のまとめの行は出ません。
 | `--resets all` | なし | reset(none、modern-normalize、normalize、sanitize、josh-comeau、tailwind-preflight、destyle)のどれを先に読み込んでも成り立つかを、UA × reset の枝ごとに検査する。`--ua` が UA の軸(省くと 3 つ)。一部の枝だけの指摘は `only in firefox × none` のように出る。`--sample N --seed S` で枝の一部だけ |
 | `--profile strict` | `recommended` | `recommended` に、内容モデルだけが禁じる構造(`W_HTML_CONTENT_MODEL`: `<button>` や `<span>` の中の `<div>` など)を warning として足す。ブラウザーは書いたとおりに描くので recommended には入っていない。ベストプラクティスとして直したいときに選ぶ([component-lint.md](../component-lint.md) の「親子の構造と `strict`」) |
 | `--profile all` | `recommended` | ブラウザーと照合していないルールも error / warning として出す。最初は recommended のまま使い、info の「outside the recommended rules」を読むほうがよい |
+| `--rule CODE=off` | なし | **実験的(形が変わる、なくなることがある)**。そのコードの error / warning を出さない。何度でも指定できる。消すのではなく数える(`N suppressed`)。JSON では `severity: 'suppressed'` として残る。Unknown(`U_`)・仮定・コンパイルエラーは止められない |
+| `--config veriss.config.ts` | なし | **実験的**。`{experimental_rules: {CODE: 'off'}}` を `.json` か、モジュール(`.mjs`、Node 24 の型の除去で `.ts`)の default export から読む。`--rule` はこれに足される |
 
 `--ua` の例(幅 100px のボタンの「Publish now」を Roboto で測る):
 

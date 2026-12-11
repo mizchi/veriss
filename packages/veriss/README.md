@@ -78,6 +78,17 @@ document to apply them. A box tree passed to `analyzeLayout` keeps the component
 root must fit the host (the viewport less `hostInset`/`hostBlockInset`), unless the root sets
 `pageContent: true`.
 
+A whole document is laid out in standards mode, with or without a doctype. When the HTML is the
+document as it is served (a crawled page, an iframe's source), pass `checkDoctype: true`: a document
+with no doctype, or a doctype other than `<!doctype html>`, is rendered in quirks (or limited-quirks)
+mode, which is not modeled, and is reported as `E_HTML_QUIRKS_MODE` (a declaration violation: the
+report is `violated`, its other findings kept). Its layout findings (`E_LAYOUT_*`, `W_LAYOUT_*`,
+`U_LAYOUT_*`, and `W_CSS_UNITLESS_LENGTH`) were computed in standards mode, so they are not
+reported as findings: they move to `quirksLayout`, and one Unknown, `U_HTML_QUIRKS_LAYOUT`, says how
+many moved. `E_LAYOUT_IMAGE_SIZE_UNDECLARED` is judged on the declarations and stays, unless the missing
+height is a percentage and the width is declared or follows from a ratio (quirks mode resolves the
+height; the finding has `percentHeight: true`). A body or fragment root is not checked.
+
 Unsupported rendering attributes,
 foreign/replaced elements, and parse recovery produce `unknown`. `style` attributes
 are part of the cascade: each one is parsed as a declaration list, the way the browser
@@ -101,6 +112,20 @@ size does not follow its content (inside an inline-block, a float or an auto gri
 `width`/`height` attributes are read by HTML's rules for dimension values (`auto` or `""` declares nothing); an image
 declared only by a value bound at run time is Unknown (`U_LAYOUT_IMAGE`): adapters name such attributes in the reserved
 `data-veriss-dynamic` attribute (`width="dynamic"` written in HTML is invalid, as in browsers).
+
+### Plugins (experimental, unstable)
+
+`experimental_plugin` passes what the markup cannot carry. **It is experimental: its name, shape and behavior may change
+or go away in any release, without a deprecation period.** Pin a commit if you depend on it.
+
+```js
+analyzeHTML(html, {css, viewport, experimental_plugin: [{name: 'widgets', customElements: {'x-widget': 'light'}}]});
+```
+
+- `customElements: {tag: 'light'}`: the autonomous custom element renders its own children (it has no shadow root), so it
+  is laid out as an element with no UA style: inline by default, otherwise what its CSS says (measured in Chromium,
+  Firefox and WebKit: the same boxes as a span or a div). Without it a custom element is `U_LAYOUT_ELEMENT`, because the
+  markup does not say what it renders. Saying `light` for an element whose script attaches a shadow root is wrong input.
 
 ## Supply a box tree from another tool
 
@@ -211,6 +236,11 @@ visual order, positive tabindex, multiple main landmarks and text below 12px
 are warnings (`report.accessibility.warnings`). Contrast follows ADR-0007: no
 implicit black-on-white, and images, opacity or undeclared colors are Unknown.
 
+`accessibility: {document: 'embedded'}` says the root is the document of an embedded frame (a widget, a player, an
+ad slot) rather than a page: the page-level structure rules — an h1 (`W_A11Y_PAGE_H1`), a main landmark
+(`W_A11Y_NO_MAIN`), content inside landmarks (`W_A11Y_REGION`) and a skip link (`W_A11Y_BYPASS`) — are left to the
+page that embeds it. Every other rule, `lang` (`E_A11Y_HTML_LANG`) included, is judged as for a page.
+
 ## Explain a counterexample
 
 Geometric findings carry `explanation: {version: 1, available, required}`.
@@ -222,6 +252,27 @@ tracks, gaps and the item's placement up to a definite length or the viewport;
 `required` cites the box's own sizing. Trusted caller bounds appear as
 `{kind: 'contract', trusted: true}`. Explanations are attached after the
 geometry is decided and never change the status, regions or proof.
+
+## Turning rules off (experimental, unstable)
+
+> **Experimental.** `experimental_rules` and the CLI's `--rule` / `--config` may change shape or be removed in any
+> release, without a deprecation period.
+
+A rule that is noise for a body of pages can be turned off by its code:
+
+```js
+analyzeHTML(html, {name: 'Page', css, viewport, experimental_rules: {W_LAYOUT_DECLARATION_INERT: 'off'}});
+```
+
+A finding of a rule that is off is not dropped: it moves to `report.suppressed` (each row names the list it came
+from, such as `diagnostics` or `accessibility.warnings`), and `status` / `ok` are decided without it. Only error
+(`E_`) and warning (`W_`) rules can be turned off, and only to `'off'`: an Unknown (`U_`) or an assumption means
+something was not checked, and turning it off would read as passing.
+
+The component linters (`veriss-svelte`, `veriss-vue`, `veriss-linaria`) take `--rule CODE=off` (repeatable) and
+`--config <file>`: `{experimental_rules: {CODE: 'off'}}` from a `.json` file or the default export of a module
+(`veriss.config.mjs`, or `veriss.config.ts` on Node 24 with type stripping). The text output counts what was
+suppressed; the JSON keeps those findings with `severity: 'suppressed'` and the severity they had in `suppressed`.
 
 ## Derive text sizes from a font
 

@@ -25,11 +25,17 @@
 //                            findings are grouped into those in every branch and those only in the smallest UA × reset
 //                            product, and the branches the analysis does not decide are named. --page-css defaults to none.
 //   --sample N --seed S      with --resets: N branches drawn with the seed (reproducible), instead of every branch
+//   --rule CODE=off          EXPERIMENTAL, UNSTABLE: turn an error (E_) or warning (W_) rule off; repeatable. Its findings are
+//                            counted ("N suppressed") and kept in the JSON with severity 'suppressed'. Unknowns, assumptions and
+//                            compile errors cannot be turned off (they mean something was not checked)
+//   --config <file>          EXPERIMENTAL, UNSTABLE: {experimental_rules: {CODE: 'off'}} from a .json file or the default export
+//                            of a module (.mjs, or .ts on Node with type stripping); --rule adds to it
 // A component that does not compile is an error finding (E_ADAPTER_COMPILE) at the compiler's line and column; the other
 // files are still linted. An unknown option is a usage error naming the nearest known one.
 // Exit status 1 when any error is reported, 2 on a usage error.
 import {readFileSync} from 'node:fs';
-import {extname} from 'node:path';
+import {extname, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {lint, formatText} from './lint.mjs';
 
 /**
@@ -39,7 +45,7 @@ import {lint, formatText} from './lint.mjs';
  */
 // The options runLint knows: those that take a value, and the flags. Anything else starting with -- is a usage error,
 // never an option that takes the next argument (--image images.json would otherwise eat the file list's first entry).
-const valueOptions = ['viewport', 'height', 'page-css', 'css', 'profile', 'format', 'default-font-size', 'default-colors', 'each-counts', 'images', 'ua', 'suggest-reset', 'font', 'text-resize', 'resets', 'sample', 'seed'];
+const valueOptions = ['viewport', 'height', 'page-css', 'css', 'profile', 'format', 'default-font-size', 'default-colors', 'each-counts', 'images', 'ua', 'suggest-reset', 'font', 'text-resize', 'resets', 'sample', 'seed', 'rule', 'config'];
 const flagOptions = ['no-assume-text', 'trust-image-attributes'];
 const distance = (a, b) => {
   const row = Array.from({length: b.length + 1}, (_, j) => j);
@@ -64,9 +70,11 @@ export async function runLint({argv, adapters, name = 'css-lint'}) {
     else if (i + 1 >= args.length || args[i + 1].startsWith('--')) return usage(`${a} needs a value`);
     // --page-css more than once: the page's CSS is the files in order (a reset, then the place a parent gives the component).
     else if (option === 'page-css') (opt.pageCss ??= []).push(args[++i]);
+    else if (option === 'rule') (opt.rules ??= []).push(args[++i]);
     else if (option === 'font') { const [family, ...file] = String(args[++i]).split('='); (opt.fonts ??= {})[family] = {file: file.join('=')}; }
     else opt[option.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = args[++i];
   }
+  try { opt.off = await rulesOff(opt); } catch (error) { return usage(error.message); }
   if (!files.length && !opt.suggestReset) { console.error(`usage: ${name} [--viewport 320-1280] [--font Family=file.ttf] [--page-css file] [--css file] [--profile recommended|strict|all] [--ua chromium,firefox,webkit] [--resets none,modern-normalize,...|all [--sample N --seed S]] [--format text|json] <files>`); return 2; }
   if (opt.suggestReset) {
     const {suggestReset} = await import('veriss/src/layout/ua-reset.mjs');
@@ -118,11 +126,12 @@ export async function runLint({argv, adapters, name = 'css-lint'}) {
       continue;
     }
     if (opt.format !== 'json') console.error(`${file}: ${result.states.length} states in ${((Date.now() - started) / 1000).toFixed(1)}s`);
-    all.push(...lint(result, {file, source, profile: opt.profile}));
+    all.push(...suppress(lint(result, {file, source, profile: opt.profile}), opt.off));
   }
-  console.log(opt.format === 'json' ? JSON.stringify(all, null, 2) : formatText(all) || 'no findings');
+  const shown = all.filter(m => m.severity !== 'suppressed');
+  console.log(opt.format === 'json' ? JSON.stringify(all, null, 2) : formatText(shown) || 'no findings');
   const count = s => all.filter(m => m.severity === s).length;
-  if (opt.format !== 'json') console.log(`\n${count('error')} error(s), ${count('warning')} warning(s), ${count('info')} not checked or assumed`);
+  if (opt.format !== 'json') console.log(`\n${count('error')} error(s), ${count('warning')} warning(s), ${count('info')} not checked or assumed${count('suppressed') ? `, ${count('suppressed')} suppressed (experimental --rule / --config)` : ''}`);
   return count('error') ? 1 : 0;
 }
 
@@ -145,7 +154,7 @@ async function lintMatrix({files, adapters, options, opt, matrix}) {
       let result;
       try { result = analyze(source, {...options, ua, reset: sheet.css ? [{css: sheet.css, file: `reset:${reset}`}] : [], ...(opt.css ? {css: readFileSync(opt.css, 'utf8')} : {})}); }
       catch (error) { return {id, ua, reset, status: 'unknown', undecided: true, reason: `the checker failed on this branch: ${error?.message ?? error}`, messages: []}; }
-      const messages = lint(withoutReset(result), {file, source, profile: opt.profile});
+      const messages = suppress(lint(withoutReset(result), {file, source, profile: opt.profile}), opt.off);
       // Undecided when the analysis has an Unknown, whatever its status: a violated result (an undeclared image size)
       // may still have Unknowns, and a finding is not shown absent there.
       const stateUnknown = (result.states ?? []).flatMap(s => s.report?.diagnostics ?? []).find(d => d.severity === 'unknown');
@@ -154,7 +163,7 @@ async function lintMatrix({files, adapters, options, opt, matrix}) {
     });
     if (opt.format !== 'json') console.error(`${file}: ${branches.length} branches in ${((Date.now() - started) / 1000).toFixed(1)}s`);
     // Errors and warnings are compared; what is not checked or assumed (info) stays with its branch.
-    const compared = branches.map(b => ({...b, findings: b.messages.filter(x => x.severity !== 'info')}));
+    const compared = branches.map(b => ({...b, findings: b.messages.filter(x => x.severity !== 'info' && x.severity !== 'suppressed')}));
     const {holdsEverywhere, onlyIn} = m.compareBranches(compared, {space, keyOf: messageKey, fields: ({states, ...x}) => ({...x, ...(states ? {states} : {})})});
     out.push({file, space: {...space, total: matrix.total, analyzed: chosen.length, ...(matrix.sampled ? {sampled: matrix.sampled} : {})}, holdsEverywhere, onlyIn,
       unknownBranches: branches.filter(b => b.undecided).map(b => ({id: b.id, reason: b.reason})), branches});
@@ -180,7 +189,33 @@ async function lintMatrix({files, adapters, options, opt, matrix}) {
     }
     console.log(lines.join('\n'));
     const count = s => out.reduce((n, f) => n + [...(f.holdsEverywhere ?? []), ...(f.onlyIn ?? [])].filter(x => x.severity === s).length, 0);
-    console.log(`\n${count('error')} error(s), ${count('warning')} warning(s) across the branches; ${errors} branch(es) with an error; ${out.reduce((n, f) => n + (f.unknownBranches?.length ?? 0), 0)} branch(es) not decided`);
+    const suppressedIn = out.reduce((n, f) => n + (f.branches ?? []).reduce((k, br) => k + br.messages.filter(x => x.severity === 'suppressed').length, 0), 0);
+    console.log(`\n${count('error')} error(s), ${count('warning')} warning(s) across the branches; ${errors} branch(es) with an error; ${out.reduce((n, f) => n + (f.unknownBranches?.length ?? 0), 0)} branch(es) not decided${suppressedIn ? `; ${suppressedIn} suppressed finding(s) in the branches (experimental --rule / --config)` : ''}`);
   }
   return errors ? 1 : 0;
 }
+
+// EXPERIMENTAL, UNSTABLE: the rules turned off by --config and --rule. Only error (E_) and warning (W_) rules: an Unknown, an
+// assumption or a compile error means something was not checked, and turning it off would read as passing.
+const ruleCode = code => /^[EW]_[A-Z0-9_]{1,96}$/.test(code) && code !== 'E_ADAPTER_COMPILE';
+async function rulesOff(opt) {
+  const off = new Set();
+  const take = (rules, where) => {
+    if (!rules || typeof rules !== 'object' || Array.isArray(rules)) throw new Error(`${where}: experimental_rules must be {CODE: 'off'}`);
+    for (const [code, level] of Object.entries(rules)) {
+      if (!ruleCode(code) || level !== 'off') throw new Error(`${where}: ${code}=${level}: only an error (E_) or warning (W_) rule can be turned off (CODE=off; experimental --rule)`);
+      off.add(code);
+    }
+  };
+  if (opt.config) {
+    const file = resolve(opt.config);
+    const config = /\.json$/i.test(file) ? JSON.parse(readFileSync(file, 'utf8')) : (await import(pathToFileURL(file).href)).default;
+    if (config?.experimental_rules !== undefined) take(config.experimental_rules, `--config ${opt.config}`);
+  }
+  for (const rule of opt.rules ?? []) {
+    const [code, level] = rule.split('=');
+    take({[code]: level}, `--rule ${rule}`);
+  }
+  return off;
+}
+const suppress = (messages, off) => off?.size ? messages.map(m => off.has(m.code) && ['error', 'warning'].includes(m.severity) ? {...m, severity: 'suppressed', suppressed: m.severity} : m) : messages;

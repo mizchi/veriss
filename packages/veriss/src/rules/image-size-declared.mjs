@@ -142,7 +142,9 @@ function splitTop(text, separator) {
  * context: { ancestors: [{ style }] from the root (nearest last), dynamicStyle: the element has a style bound at run time }.
  * Returns null when the size is declared, else { missing, dynamic }: missing the axes to declare (['width', 'height'],
  * ['width'] or ['height']: one axis is declared and there is no ratio), and dynamic true when a value bound at run
- * time may declare it (not decided).
+ * time may declare it (not decided). percentHeight: the missing height is a percentage (CSS or the height attribute)
+ * that does not resolve in standards mode, and the width is declared or follows from a ratio; quirks mode resolves the
+ * height against an ancestor with a height, so the finding holds in standards mode only.
  */
 export function undeclaredImageSize(style, attributes, { ancestors = [], dynamicStyle = false } = {}) {
   let chain = null;
@@ -176,5 +178,9 @@ export function undeclaredImageSize(style, attributes, { ancestors = [], dynamic
   };
   const missing = measure(false);
   if (!missing) return null;
-  return { missing, dynamic: measure(true) === null };
+  // Quirks mode resolves the percentage height; that declares the image only where the width follows it: declared (only
+  // the height is missing) or from a ratio.
+  const ratio = String(style['aspect-ratio'] ?? 'auto') !== 'auto' || [attributes?.width, attributes?.height].every(v => Number.isFinite(v) && v > 0);
+  const percentHeight = missing.includes('height') && (missing.length === 1 || ratio) && (String(style['block-size'] ?? '').includes('%') || (typeof attributes?.height === 'string' && attributes.height.endsWith('%')));
+  return { missing, dynamic: measure(true) === null, ...(percentHeight ? { percentHeight } : {}) };
 }

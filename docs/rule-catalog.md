@@ -142,6 +142,8 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 | `W_HTML_LABEL_EXTRA_CONTROL` | 複数のコントロールを含む label の、label されないコントロール(J5) | 検査可 |
 | `W_HTML_CONTENT_MODEL` | button・span などの中の div、header の中の header、select の外の option ほか(J6、lint の `strict` だけ) | 仕様のみ(ブラウザーは書いたとおり描く) |
 | `E_HTML_PARAGRAPH_CONTENT` | DOM で組み立てた木の、`<p>` の中の div・ul・table・見出し(J7) | 仕様のみ(DOM の木では描画は変わらず、解析した HTML と食い違う) |
+| `E_HTML_QUIRKS_MODE` | `checkDoctype: true` のとき、doctype のない文書、または `<!doctype html>` 以外の doctype の文書(I44)。ブラウザーは quirks(または limited-quirks)モードで描くが、解析は標準モードを前提にする。宣言の規則(ほかの結果は残したまま violated) | 検査可(ソースの先頭から) |
+| `U_HTML_QUIRKS_LAYOUT` | `E_HTML_QUIRKS_MODE` の文書で、標準モードで計算したレイアウトの結果(`E_LAYOUT_*`・`W_LAYOUT_*`・`U_LAYOUT_*`・`W_CSS_UNITLESS_LENGTH`)を結果として出さず、`quirksLayout` に移したこと(件数)(I47)。`E_LAYOUT_IMAGE_SIZE_UNDECLARED` は宣言で判定するので残す(足りない高さが百分率で、幅が宣言済みか比率から決まるときだけ移す) | Unknown |
 | `W_HTML_ATTRIBUTE_INERT` | div の `width`・`bgcolor` など当てはまらない見た目の属性(F28) | 検査可 |
 | `W_HTML_ATTRIBUTE_NOT_HTML` | HTML に書いた `indeterminate`、a の `disabled`、checkbox の `readonly`、number の `maxlength` など(F64〜F67) | 検査可 |
 | `W_REACT_PROP_LEAK` | React の部品で、HTML・SVG の属性でも React 自身の名前でもない prop が DOM の要素に届く(`<Fill percentage={40}>`、`<Thumb isDragging>`、`error={false}`、`tabindex`)。styled-components v6 は transient(`$x`)以外の prop をすべて渡す。React が何をするか(属性として書く、「does not recognize」「non-boolean attribute」「Did you mean」と警告する)を、JSX の属性の行に書く。`.withConfig({ shouldForwardProp })` で外した名前は報告しない(#26) | 検査可(React の振る舞いは react-dom/server で照合。値が動的なものは名前だけで判定) |
@@ -155,7 +157,7 @@ verified で指摘なしになる。Web 版: https://mizchi.github.io/veriss/
 
 | コード | 検出すること | 判定 |
 |---|---|---|
-| `E_LAYOUT_ITEM_SIZE` / `E_LAYOUT_TRACKS` / `E_LAYOUT_CONTENT` / `E_LAYOUT_FIT` | 項目・トラック・中身が割り当てより大きい(幅と高さ)。overflow が auto / scroll の軸の溢れは、契約で `fit` としない限りスクロールとして報告しない([ADR-0021](adr/0021-scroll-intent-from-css.md)) | 検査可(grid・flex・block、測った文字) |
+| `E_LAYOUT_ITEM_SIZE` / `E_LAYOUT_TRACKS` / `E_LAYOUT_CONTENT` / `E_LAYOUT_FIT` | 項目・トラック・中身が割り当てより大きい(幅と高さ)。overflow が auto / scroll の軸の溢れは、契約で `fit` としない限りスクロールとして報告しない([ADR-0021](adr/0021-scroll-intent-from-css.md))。画像だけの行で strut の空いたディセンダーだけがはみ出すときは結果で判定し、箱そのもの・囲むスクロールコンテナ・ページを新たにスクロールさせるところ(すでにスクロールする範囲を 24px より広げるところ)だけ `E_LAYOUT_TRACKS`。hidden / clip で切れるだけ、visible で描かれないだけならエラーにしない(チェックリスト I41) | 検査可(grid・flex・block、測った文字) |
 | `E_LAYOUT_PAGE_OVERFLOW` | viewport の幅をはみ出す | 検査可 |
 | `E_LAYOUT_PROTRUSION` / `E_LAYOUT_OVERLAP` / `E_LAYOUT_TEXT_COLLISION` | 親からの突き出し、箱・文字の重なり(文字は両方が見える所だけ: 上に描かれる文字が不透明な背景の上にあり、その背景が下の文字を覆う所は遮蔽として免除に記録し `E_A11Y_TEXT_OBSCURED` に任せる。重なりは字形のある範囲で見る: content box、1 行(`white-space: nowrap`)なら行の高さだけ) | 検査可 |
 | `E_LAYOUT_ABSOLUTE_START` / `_END` / `_ALLOCATION` / `_CLIPPED` | 絶対配置の箱が包含ブロックからはみ出した結果の害: `overflow: hidden` / `clip` の包含ブロックかその祖先に切られる(`_CLIPPED`)、中身の収まる容器かページをスクロールさせる、またはスクロール範囲を 24px より広げる(`_END`、横スクロール・余分なスクロールバー)、ページかスクロールコンテナの始端より前に出て届かない(`_START`)。切る・スクロールする祖先(なければ viewport)を `container` に示す。切られず、スクロールも増やさないはみ出し(ドロップダウン、カーソル線)は報告しない(integrity では `exempted`) | 検査可 |

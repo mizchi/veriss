@@ -15,6 +15,13 @@
 //     (inside a position: fixed ancestor the viewport is the limit at every scroll position).
 //
 // Everything else (the overhang stays visible and adds no scrolling) is an intentional overlay: listed as exempted.
+//
+// The same judge takes the empty descent of an image's line past a box of definite height that shows its overflow
+// (entry.strut: the gap in px; entry.extent: where the line ends below the box's top edge; checklist I41): nothing is
+// painted there, so an ancestor that clips it loses nothing, but it grows the scroll range of the scroller around it
+// or of the page as in-flow content would. Where that makes one that fits scroll, or grows one by more than the
+// tolerance, it is the box's E_LAYOUT_TRACKS (its content's line does not fit it); anything less is left to the box's
+// W_LAYOUT_IMAGE_BASELINE_GAP.
 // Where a position is not proved (inside a scroll container, outside the scroll-zero layout) the overhang is returned
 // as deferred, for the caller to judge at scroll offset 0.
 import { exact, number, cmp, q, sub } from './linear.mjs';
@@ -43,6 +50,7 @@ export function judgeOverhangs({ geometry, overhangs }, { block, ranges }) {
   const clipsOn = (row, axis) => Boolean(row.overflowClips?.[axis]);
   // Between `top` (exclusive) and `path` (exclusive), a box that clips on the axis: its content's extent is clipped.
   const clippedBetween = (top, path, axis) => { for (let p = parentOf(path); p && p !== top; p = parentOf(p)) if ((byPath.get(p) ?? []).some(r => clipsOn(r, axis))) return true; return false; };
+  const strutText = entry => `${entry.box.label}'s line keeps the font's descent (${exact(entry.strut)}px of empty space) under its image, past the box's bottom edge and`;
   const witness = region => { const p = sample(region); return { viewport: number(p.x), viewportExact: exact(p.x), ...(block ? { viewportHeight: number(p.y), viewportHeightExact: exact(p.y) } : {}) }; };
   const where = p => `viewport ${exact(p.x)}px${block ? ` × ${exact(p.y)}px` : ''}`;
   const seen = new Set();
@@ -55,11 +63,12 @@ export function judgeOverhangs({ geometry, overhangs }, { block, ranges }) {
       message: message(p, amount ? exact(evaluate(amount, p)) : null), ...ranges(region),
       signature: JSON.stringify([entry.path, code, entry.axis, entry.side, container?.path ?? 'viewport']), witness: { ...witness(region), ...(amount ? { overflow: number(evaluate(amount, p)) } : {}) } });
   };
-  const exempt = (entry, region) => exempted.push({ code: entry.side === 'start' ? 'E_LAYOUT_ABSOLUTE_START' : 'E_LAYOUT_ABSOLUTE_END', rule: 'absolute-overhang', box: entry.box.label, path: entry.path, axis: entry.axis, side: entry.side, ...ranges(region),
+  const exempt = (entry, region) => entry.strut !== undefined ? null : exempted.push({ code: entry.side === 'start' ? 'E_LAYOUT_ABSOLUTE_START' : 'E_LAYOUT_ABSOLUTE_END', rule: 'absolute-overhang', box: entry.box.label, path: entry.path, axis: entry.axis, side: entry.side, ...ranges(region),
     reason: 'intentional overlay: the absolute box hangs out of its containing block, unclipped, and adds no scrolling' });
   // The end of the in-flow content under `top` (within `pieces`): the scrollable overflow the box would grow past.
   // A content box shown in only part of a piece is applied there (the rest of the piece is not judged: lenient).
-  const content = (top, axis) => geometry.filter(row => at(row) && row[axis] && !overlaid(row.path) && (top === null || isUnder(top, row.path)) && !clippedBetween(top ?? '', row.path, axis));
+  let skip = null; // (the box whose line is judged: its descendants end with the line, not before it)
+  const content = (top, axis) => geometry.filter(row => at(row) && row[axis] && !overlaid(row.path) && (top === null || isUnder(top, row.path)) && !clippedBetween(top ?? '', row.path, axis) && !(skip && isUnder(skip, row.path)));
   const holdsAt = (region, p) => region.constraints.every(c => cmp(evaluate(c.slack, p), q(0)) >= 0);
   // The end of the scrollable overflow without the box at a point: the limit (padding box or viewport) or the content.
   const extentAt = (p, top, axis, padEnd, limit) => content(top, axis).filter(row => holdsAt(row.region, p))
@@ -79,6 +88,7 @@ export function judgeOverhangs({ geometry, overhangs }, { block, ranges }) {
   };
 
   for (const entry of overhangs) {
+    skip = entry.strut !== undefined ? entry.path : null;
     for (const row of (byPath.get(entry.path) ?? [])) {
       const own = intersect(entry.region, row.region);
       if (!own) continue;
@@ -112,7 +122,7 @@ export function judgeOverhangs({ geometry, overhangs }, { block, ranges }) {
     if (!at(row) || !at(owner)) { deferred.push({ ...entry, region }); return; }
     const value = String(axis === 'inline' ? owner.overflowX : owner.overflowY);
     const cut = ['hidden', 'clip'].includes(value);
-    const s = at(row)[axis], e = sum(s, row[axis]);
+    const s = at(row)[axis], e = sum(s, entry.extent ?? row[axis]);
     const padStart = sum(at(owner)[axis], scalar(owner.borders[startEdge[axis]])), padEnd = diff(sum(at(owner)[axis], owner[axis]), scalar(owner.borders[endEdge[axis]]));
     const name = owner.box.label, cb = entry.containingLabel;
     if (entry.side === 'start') {
@@ -123,6 +133,7 @@ export function judgeOverhangs({ geometry, overhangs }, { block, ranges }) {
       if (!failed) exempt(entry, region);
       return;
     }
+    if (cut && entry.strut !== undefined) return; // (empty line space cut off: nothing lost)
     if (cut) {
       const failed = below(region, padEnd, e);
       if (failed) report('E_LAYOUT_ABSOLUTE_CLIPPED', entry, failed, owner, (p, n) => `${entry.box.label} hangs out of its containing block ${cb} and reaches ${n}px past the ${endEdge[axis]} edge of ${name}, which hides its overflow (overflow-${axis === 'inline' ? 'x' : 'y'}: ${value}): that part is cut off on the ${axis} axis at ${where(p)}`, diff(e, padEnd));
@@ -131,7 +142,7 @@ export function judgeOverhangs({ geometry, overhangs }, { block, ranges }) {
     }
     const padding = axis === 'inline' ? owner.paddingInlineEnd : owner.paddingBlockEnd;
     const grows = pastContent([below(region, padEnd, e)].filter(Boolean), owner.path, e, axis, padding);
-    graded(entry, grows, owner, owner.path, e, axis, padding, padEnd, (p, n, fits) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} on the ${axis} axis at ${where(p)}`);
+    graded(entry, grows, owner, owner.path, e, axis, padding, padEnd, entry.strut !== undefined ? (p, n, fits) => `${strutText(entry)} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} at ${where(p)}` : (p, n, fits) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} on the ${axis} axis at ${where(p)}`);
     if (!grows.length) exempt(entry, region);
   }
 
@@ -142,8 +153,8 @@ export function judgeOverhangs({ geometry, overhangs }, { block, ranges }) {
       const fits = pastContent([piece], top, sum(limit, scalar('0.015625')), axis, padEnd);
       const far = pastContent([piece], top, diff(e, scalar(SCROLL_GROWTH_TOLERANCE)), axis, padEnd).map(r => below(r, sum(limit, scalar(SCROLL_GROWTH_TOLERANCE)), e)).filter(Boolean);
       const amount = (p, fit) => exact(sub(evaluate(e, p), fit ? evaluate(limit, p) : extentAt(p, top, axis, padEnd, limit)));
-      for (const [pieces, fit] of [[fits, true], [far, false]]) for (const r of pieces) report('E_LAYOUT_ABSOLUTE_END', entry, r, owner, p => message(p, amount(p, fit), fit));
-      if (fits.length || far.length) continue;
+      for (const [pieces, fit] of [[fits, true], [far, false]]) for (const r of pieces) report(entry.strut !== undefined ? 'E_LAYOUT_TRACKS' : 'E_LAYOUT_ABSOLUTE_END', entry, r, owner, p => message(p, amount(p, fit), fit));
+      if (fits.length || far.length || entry.strut !== undefined) continue;
       const p = sample(piece), key = JSON.stringify(['W', entry.path, entry.axis, ranges(piece)]);
       if (seen.has(key)) continue; seen.add(key);
       warnings.push({ code: 'W_LAYOUT_ABSOLUTE_SCROLL_GROWTH', severity: 'warning', box: entry.box.label, path: entry.path, source: entry.box.source, axis: entry.axis,
@@ -156,7 +167,7 @@ export function judgeOverhangs({ geometry, overhangs }, { block, ranges }) {
     const axis = entry.axis;
     if (!at(row)) { deferred.push({ ...entry, region }); return; }
     if (axis === 'block' && !block) { exempt(entry, region); return; }
-    const s = at(row)[axis], e = sum(s, row[axis]), limit = axis === 'inline' ? width : height, cb = entry.containingLabel;
+    const s = at(row)[axis], e = sum(s, entry.extent ?? row[axis]), limit = axis === 'inline' ? width : height, cb = entry.containingLabel;
     if (entry.side === 'start') {
       const failed = below(region, s, scalar(0));
       if (failed) report('E_LAYOUT_ABSOLUTE_START', entry, failed, null, (p, n) => `${entry.box.label} hangs out of its containing block ${cb} and reaches ${n}px before the ${startEdge[axis]} edge of the ${fixed ? 'viewport' : 'page (viewport)'}, where nobody can scroll to it, on the ${axis} axis at ${where(p)}`, diff(scalar(0), s));
@@ -170,7 +181,7 @@ export function judgeOverhangs({ geometry, overhangs }, { block, ranges }) {
       return;
     }
     const grows = past ? pastContent([past], null, e, axis, 0) : [];
-    graded(entry, grows, null, null, e, axis, 0, limit, (p, n, fits) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the viewport and the page's content: ${fits ? `the page scrolls ${axis === 'inline' ? 'horizontally' : 'vertically'} for it by ${n}px` : `it grows the page's ${axis === 'inline' ? 'horizontal' : 'vertical'} scroll range by ${n}px`} at ${where(p)}`);
+    graded(entry, grows, null, null, e, axis, 0, limit, entry.strut !== undefined ? (p, n, fits) => `${strutText(entry)} past the bottom edge of the viewport and the page's content: ${fits ? `the page scrolls vertically for it by ${n}px` : `it grows the page's vertical scroll range by ${n}px`} at ${where(p)}` : (p, n, fits) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the viewport and the page's content: ${fits ? `the page scrolls ${axis === 'inline' ? 'horizontally' : 'vertically'} for it by ${n}px` : `it grows the page's ${axis === 'inline' ? 'horizontal' : 'vertical'} scroll range by ${n}px`} at ${where(p)}`);
     if (!grows.length) exempt(entry, region);
   }
   return { findings, warnings, exempted, deferred };

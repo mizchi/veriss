@@ -995,11 +995,98 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   計算され、横も同じになる。入れ子は `W_LAYOUT_NESTED_SCROLL`(integrity)が引き続き出す。3 ブラウザーで、block・grid・flex 列・
   横の flex 行の箱をホイールで末尾までスクロールし、最後の子が elementFromPoint で見えること、hidden では見えないことを照合した。
   単体 `packages/veriss/test/scroll-intent.test.mjs`、e2e `e2e/layout-scroll-intent.spec.mjs`。
+- [x] **I41. 画像だけの行の strut のはみ出しは結果で判定する**(誤報の `E_LAYOUT_TRACKS`): 本番の広告バナー(高さが画像と同じ
+  箱に、リンクで包んだ inline の img 1 つ。I28)が `requires 605px but receives 600px` になっていた。baseline に乗る画像の行は
+  strut の baseline より下(ディセンダーと half-leading)を画像の下に持つので、行が箱より数 px 高い。はみ出すのはその空いた行の
+  部分だけで、何も描かれない。絶対配置のはみ出し(#99)と同じく、結果で判定する: 箱が hidden / clip なら切れるのは空きだけで
+  エラーにしない。visible なら何も描かれないので箱のエラーにはしないが、行の終わりは囲むスクロールコンテナやページの
+  scrollHeight を伸ばす(3 ブラウザーで測定: 箱の外の 250px の auto の容器が 254 / 256 / 254、ページが 604 / 606 / 604)ので、
+  `overhang.mjs` の判定に行の終わりを渡し、収まっていた容器・ページをスクロールさせるところ、すでにスクロールする範囲を
+  24px より広げるところを、その箱の `E_LAYOUT_TRACKS` にする(容器の padding-bottom は空きを吸う: padding 10px の容器は
+  スクロールしない。3 ブラウザー)。hidden / clip の祖先が切る分は何も失わない。箱が auto / scroll なら、中身が収まるのに
+  空きのためにスクロールするので `E_LAYOUT_TRACKS`(`scrollIntent: 'css'` でも)。画像自身が箱より高いときは従来どおり
+  エラーで、CSS でスクロールする箱では空きがその範囲を 24px より広げるときだけエラー。`height: auto` は従来どおり。
+  どの場合も `W_LAYOUT_IMAGE_BASELINE_GAP` が隙間を知らせる(その警告が出る `<img>` に限る。iframe などは対象外)。
+  描かれるものがないことは 3 ブラウザーで、箱の overflow を visible にしたときの箱の下の帯の画素で確かめた: 何も描かれないのは
+  画像だけ、リンクの text-decoration(UA の下線、太い下線、overline・line-through。文字がないので描かれない)、箱の
+  text-decoration、text-shadow。描かれるのは、リンク(span も)の background(内容領域がディセンダーまで届く)、box-shadow、
+  outline、list-item の marker、`::first-line` の background、生成内容。前の 3 つと marker はエラーのまま(`::first-line` と
+  生成内容はもともと Unknown)。リンクのフォーカスリングは Chromium と Firefox で行の下まで描かれるが、画像と同じ大きさの
+  hidden の箱では strut がなくても(画像を display: block にしても)四辺とも切れるので、strut の問題ではない(対象外。WebKit は
+  既定で Tab がリンクに止まらず測っていない)。単体 `packages/veriss/test/strut-overflow.test.mjs`、e2e
+  `e2e/layout-strut-overflow.spec.mjs`(17 通り、帯の画素と、img を display: block にしたときと比べた scrollHeight で、
+  3 ブラウザーとも判定が一致)。
+
+- [x] **I49. 古いプレフィックス付きの別名**(`-webkit-box-sizing`・`-webkit-border-radius`・`display: -webkit-flex`・`-webkit-inline-flex`):
+  未対応のプロパティ・値として Unknown にしていた(古い CSS を含むページでは、この 1 行で box の大きさ全体が Unknown になる)。
+  `tools/browser-diff.cjs` で、プレフィックス付きと標準の宣言を 3 ブラウザーで比べた。
+  - 一致したので標準として読む: どれも Chromium・Firefox・WebKit で、標準の宣言と box も画素も同じ。対照(宣言なし)と比べると
+    box-sizing と display は box の大きさ・位置が、border-radius は画素が変わるので、別名は効いている。別名と標準は一つの
+    プロパティとしてカスケードする(`box-sizing: content-box; -webkit-box-sizing: border-box` は border-box、逆順は content-box。
+    3 ブラウザーで測定)。書かれたプロパティ名は残すので、`-webkit-border-radius` の後の `border-radius` は重複の宣言(F6)にならない。
+  - `-webkit-user-drag` は 3 ブラウザーで box も画素も変えないので、配置に関わらないプロパティとして読み飛ばす。
+  - `display: -webkit-box`(2009 年の flexbox)は別の配置なので、別名にしない(Unknown のまま)。
+  単体 `packages/veriss/test/legacy-prefixed-aliases.test.mjs`。
+
+- [x] **I48. 呼び出し側が「shadow root を持たない」と宣言した独自要素**(`experimental_plugin` の `customElements: {tag: 'light'}`。
+  不安定な API): 独自要素は、何を描くかが markup から判らないので `U_LAYOUT_ELEMENT` にしている(既定はそのまま)。
+  3 ブラウザーで、shadow root のない独自要素(未定義のもの、`customElements.define` で定義したもの)を span・div と比べた。
+  display なしは span と、`display: block`・`display: flex` は div と、box がすべて同じ。宣言されたものだけ、UA の style
+  のない要素として配置する。単体 `packages/veriss/test/experimental-plugin.test.mjs`。
+
+- [x] **I42. 埋め込まれる文書(iframe の中身)のページ単位の規則**(`accessibility: {document: 'embedded'}`): ルートが
+  html・body なら、h1(`W_A11Y_PAGE_H1`)・main(`W_A11Y_NO_MAIN`)・ランドマークの外の内容(`W_A11Y_REGION`)・スキップリンク
+  (`W_A11Y_BYPASS`)をページの構造として求めていた。ウィジェット・プレイヤー・広告枠のように別のページに iframe で
+  埋め込まれる文書では、見出しとランドマークは埋め込む側のページが持つので、呼び出し側が宣言したときはこの 4 つを出さない。
+  ブラウザーの挙動ではなく文書の役割の宣言なので、測定はない。`lang` を含むほかの規則はそのまま判定する(対照: 宣言なしでは
+  h1 と main の警告が出る)。単体 `packages/veriss/test/a11y-embedded-document.test.mjs`。
+
+- [x] **I43. block の先頭の、inset のない absolute の箱の静的位置**(検知用。安全なサブセットには入れない): 両方の inset が auto の
+  軸は、親が containing block のとき(grid、block)と、始点に揃える flex の中でしか静的位置を求めず、ほかは Unknown にしていた。
+  そのメッセージが「inset はちょうど 1 つ」だったので、両方の inset を書いた形と区別できなかった(両方の inset は I 系の別項目で
+  判定済み)。メッセージを、inset がない軸(静的位置が要る)と両方ある軸に分けた。
+  3 ブラウザーで測った: block の container の中で、どの in-flow の箱よりも前にある absolute の箱は、container の content edge に
+  置かれる。containing block がさらに上の祖先や初期 containing block でも同じ(既定の margin 8px の static な body の先頭 → (8, 8)、
+  margin 5px 0 0 7px・padding 10px 3px・border 2px の static な親 → (12, 17)、padding 4px の static な親を margin-left 40px・
+  padding 6px の relative な箱が包む → (50, 10))。親の `align-content` で動く(center で 45)、元が inline-level の箱は `text-align`
+  で動く、in-flow の箱の後ろの箱は上の流れで決まる: どれも Unknown のまま。rtl も Unknown のまま。
+  広告や古いページの `position: absolute` だけを書いた包み(inset を書かない)を判定するためのもので、書く側に勧める形ではない
+  (安全なサブセットは「両方の軸に inset を書く」のまま)。単体 `packages/veriss/test/absolute-static-block-start.test.mjs`。
+
+- [x] **I44. doctype のない文書(quirks mode)**(`checkDoctype: true`、`E_HTML_QUIRKS_MODE`): 解析は文書全体を標準モードで
+  組むので、doctype のない文書(`<html>` で始まる)を渡すと、ブラウザーと違う形を判定していた。3 ブラウザーで測った: `body{height:100%}`
+  の下の 20px の子は、`<!doctype html>` があると body も 20px、ないと viewport の高さ(250px)になる。about:blank の iframe に
+  document.open/write/close で書いた文書でも同じ(doctype がなければ BackCompat)。doctype を省いた `<html>` を標準モードの
+  ページとして渡す使い方(テストの大半がそう)は変えず、配信される文書そのものを渡すときだけ選べるようにした。`<!doctype html>` 以外の
+  doctype(HTML 4.01 など。quirks か limited-quirks)も同じコードにする。quirks mode のレイアウトはモデル化しない。
+  単体 `packages/veriss/test/check-doctype.test.mjs`。
+- [x] **I47. quirks mode の文書のレイアウトの結果**(`U_HTML_QUIRKS_LAYOUT`、`quirksLayout`): I44 で quirks mode と判った文書でも、
+  標準モードで計算したレイアウトの結果をそのまま出していた。quirks mode では行の高さ・百分率の高さ・単位のない長さが違うので、
+  これらは誤報になりうる。3 ブラウザーで測った: 幅 100px の div の中に 100×60 の画像だけを置くと、div は標準モードで 64px
+  (Firefox は 65.6px)、quirks mode で 60px(文字のない行に strut がない)になり、標準モードで出す `W_LAYOUT_IMAGE_BASELINE_GAP` は
+  quirks mode では起きない。レイアウトの結果(`E_LAYOUT_*`・`W_LAYOUT_*`・`U_LAYOUT_*`)と `W_CSS_UNITLESS_LENGTH` は結果から外して
+  `quirksLayout` に移し、件数を Unknown の `U_HTML_QUIRKS_LAYOUT` で知らせる。`E_HTML_QUIRKS_MODE` が残るので合格にはならない。
+  `E_LAYOUT_IMAGE_SIZE_UNDECLARED` はレイアウトではなく宣言で判定するので残す。ただし足りない高さが百分率のもの(`percentHeight: true`)は移す:
+  ファイルの応答を保留して 3 ブラウザーで測ると、auto の高さの div の中の `width: 100px` の img は両方のモードで高さ 0px、
+  `height: 100%` も付けると標準モードで 0px、quirks mode で 400px(viewport の高さ。高さを持つ祖先で解決する)になった。幅が決まらなければ
+  quirks mode でも大きさは決まらない(`height: 100%` だけの img は quirks mode で 0×400、`aspect-ratio: 2` を足すと 800×400)ので、
+  移すのは幅が宣言済みか比率から決まるものだけにした。
+  quirks mode のレイアウトはモデル化しない。単体 `packages/veriss/test/quirks-layout-findings.test.mjs`。
+
+- [x] **I45. auto の高さの html の下の、body の割合の高さ**(F56 の続き): block の流れで auto の高さの親の下の割合の高さ・
+  min-height・max-height は auto(0、none)になる(F56)が、親が文書の根の html のとき(その上に親がない)は当てはめず、
+  `body{height:100%}` だけを書いた文書が Unknown になっていた。html も中身の高さなので同じ扱いにした。3 ブラウザーで、標準モードの
+  300×250 の viewport と 20px の子で測った: `body{height:100%}`、`body{min-height:100%}`、`body{height:100%;max-height:10%}`、
+  `html{min-height:100%} body{height:100%}` のどれでも body は 20px。`html,body{height:100%}` は今までどおり viewport の高さ(250px)。
+  doctype のない文書(quirks mode)では body が viewport を満たすので当てはまらない(I44 の `checkDoctype` で検知する)。
+  grid や flex の html の下は今までどおり。単体 `packages/veriss/test/body-percent-height.test.mjs`。
+
 - [x] **I46. transform のある絶対配置の箱の切り取り**(誤報の `E_LAYOUT_ABSOLUTE_CLIPPED`): アクセシビリティか integrity の検査を
   有効にすると transform を許すが、切り取る包含ブロックとの比較は transform の前のレイアウトの箱で行っていた。大きな箱を
   `transform-origin: left top; transform: scale(…)` で枠にちょうど収めたものが、はみ出しとして報告された。切り取りが削るのは
   描かれた箱なので、平行移動してから中心で拡大縮小した箱(アクセシビリティの検査と同じ `translated` と `scaled`)で比べるようにした。
-  切り取らない包含ブロックからのはみ出し(`judgeOverhangs`)も同じ箱で比べる。任意の角度の回転は軸に沿った箱が残らないので、
+  切り取らない包含ブロックからのはみ出し(`judgeOverhangs`)も同じ箱で比べる。始点より手前に移動した `visibility: hidden` の箱は、
+  箱自体が描かれないので `E_LAYOUT_ABSOLUTE_START` を出さない。任意の角度の回転は軸に沿った箱が残らないので、
   切り取る包含ブロックの中では Unknown(`U_LAYOUT_CSS`)、切り取らないものの中では従来どおりレイアウトの箱で比べる。transform の
   ない箱は変わらない。200×100 の `overflow: hidden` の枠で、左上を起点に半分にした 400×200 の箱(収まる)、中心で半分にした箱
   (両方向にはみ出す)、`translateX(150px)` の 100×50 の箱(横だけ)、`scale(1.5)` の 200×100 の箱(両方向の両端)を 3 ブラウザーの

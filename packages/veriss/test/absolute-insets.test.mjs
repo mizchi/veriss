@@ -46,8 +46,9 @@ test('left and right auto: the static position in a grid and in a block containi
   assert.equal(status('top:0;width:50px;height:20px', 'display:flex;justify-content:center'), 'unknown');
   // A margin on an absolute box is not modeled (the browsers put it at 17: the padding plus the margin).
   assert.equal(status('top:0;width:50px;height:20px;margin-left:5px', 'display:block;padding-left:12px'), 'unknown');
-  // The block axis in a block container depends on the boxes before it.
-  assert.equal(status('left:0;width:50px;height:20px', 'display:block'), 'unknown');
+  // The block axis in a block container: before any in-flow box, its content edge (checklist I43); after one, the
+  // boxes before it decide (absolute-static-block-start.test.mjs keeps that Unknown).
+  assert.deepEqual(rect('left:0;width:50px;height:20px', 'display:block;padding-top:7px'), [0, 7, 50, 20]);
 });
 
 // An auto height on an absolute box is its content's, not its containing block's (CSS 2 §10.6.4; measured in

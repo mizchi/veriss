@@ -141,11 +141,11 @@ test('an image that is the block\'s own child: an auto height from its file, a %
   assert.deepEqual(rect(short, 'img'), [0, 3, 40, 12]);
   // A poster filling a 300×170 clipping box: the line under it is clipped, the box keeps its height.
   const poster = run('font-family:Roboto;font-size:16px;line-height:20px;width:300px;height:170px;overflow:hidden', {inner: '<img src="ad.png" alt="">', css: 'img{width:100%;height:100%}', boxes: {'.slot': {font: roboto(20)}}, images: {'ad.png': {width: 640, height: 360}}});
-  // The line is 5px taller than the box: the descent under the image reaches past its 170px (clipped, and reported as
-  // content the box does not fit, with the baseline-gap warning that says why).
+  // The line is 5px taller than the box: only the empty descent under the image reaches past its 170px, and the box
+  // hides it, so nothing is lost: no error, the baseline-gap warning says why (strut-overflow.test.mjs).
   assert.deepEqual(unknowns(poster), []);
   assert.deepEqual(size(poster, 'img'), [300, 170]);
-  assert.ok(poster.diagnostics.some(d => d.code === 'E_LAYOUT_TRACKS' && /175px but receives 170px/.test(d.message)), JSON.stringify(errors(poster)));
+  assert.deepEqual(errors(poster).filter(c => c === 'E_LAYOUT_TRACKS'), []);
   assert.ok(poster.layoutWarnings.some(w => w.code === 'W_LAYOUT_IMAGE_BASELINE_GAP'));
   // A % width of a fluid block: the least height over the viewport range decides (here 50% of 320px: 600px tall).
   const fluid = run('font-family:Roboto;font-size:16px;line-height:20px', {inner: '<img src="ad.png" alt="ad">', css: 'img{width:50%;height:auto}', boxes: {'.slot': {font: roboto(20)}}, images: {'ad.png': {width: 320, height: 1200}}});
