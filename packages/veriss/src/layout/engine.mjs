@@ -2215,14 +2215,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
               for (const r of endings) out.push(finish(box, style, r, inline, contentInline, null, null, available, parents, emit));
               continue;
             }
-            // Cross sizes of the lines: a definite single line is the container; otherwise the tallest item.
+            const lineOffsets = style.$inlineRow ? combo.lines.map(line => inlineRowOffsets(box, line.indices.map(i => model[i].child.box), style.$inlineRow, combo.region)) : null;
+            // Cross sizes of the lines: a definite single flex line is the container. An inline line uses its own height.
             let measured = [{ region: combo.region, sizes: combo.lines.map(() => scalar(0)) }];
-            if (wrap || !knownBlock) combo.lines.forEach((line, l) => line.indices.forEach((i, k) => {
+            if (wrap || !knownBlock || lineOffsets) combo.lines.forEach((line, l) => line.indices.forEach((i, k) => {
               // An item's hypothetical cross size is its content height raised to its px min-height (§9.4): the line is the
               // tallest of them, and the item is then stretched to the line (never below that minimum).
               const ms = model[i].child.style, minCross = /^\d+(?:\.\d+)?px$/.test(String(ms['min-block-size'])) ? add(px(ms['min-block-size']), ms['box-sizing'] === 'content-box' ? ['top', 'bottom'].map(side => add(px(ms[`padding-${side}`]), px(ms[`border-${side}`]))).reduce(add, zero) : zero) : null;
               measured = bounded(measured.flatMap(m => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], ...(minCross ? { $crossMeasure: true } : {}) }), m.region, ancestors, inheritedOf(model[i]), false)
-                .flatMap(result => { if (!result.block) throw flexUnknown(`${model[i].child.box.label}'s height is not known, so the height of its flex line is not either`); return result; }).flatMap(result => (minCross ? maximum(result.region, result.block, scalar(minCross)) : [{ region: result.region, value: result.block }]).flatMap(h => maximum(h.region, m.sizes[l], sum(h.value, scalar(add(model[i].margins.top, model[i].margins.bottom)))).map(mx => ({ region: mx.region, sizes: m.sizes.map((v, j) => j === l ? mx.value : v) }))))));
+                .flatMap(result => { if (!result.block) throw flexUnknown(`${model[i].child.box.label}'s height is not known, so the height of its flex line is not either`); return result; }).flatMap(result => (minCross ? maximum(result.region, result.block, scalar(minCross)) : [{ region: result.region, value: result.block }]).flatMap(h => maximum(h.region, m.sizes[l], sum(h.value, scalar(add(add(model[i].margins.top, model[i].margins.bottom), lineOffsets?.[l][k] ?? zero)))).map(mx => ({ region: mx.region, sizes: m.sizes.map((v, j) => j === l ? mx.value : v) }))))));
             }));
             else measured = [{ region: combo.region, sizes: [knownBlock] }];
             for (const m of measured) {
@@ -2236,8 +2237,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                 combo.lines.forEach((line, l) => {
                   const top = lineStart;
                   line.indices.forEach((i, k) => {
-                    const origin = line.starts ? offset(contentOrigin, line.starts[k], top) : null;
-                    endings = bounded(endings.flatMap(r => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], block: st.sizes[l], origin, fitInline, fitBlock }), r, ancestors, inheritedOf(model[i]), emit).map(result => result.region)));
+                    const lower = lineOffsets?.[l][k] ?? zero;
+                    const origin = line.starts ? offset(contentOrigin, line.starts[k], sum(top, scalar(lower))) : null;
+                    endings = bounded(endings.flatMap(r => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], block: diff(st.sizes[l], scalar(lower)), origin, fitInline, fitBlock }), r, ancestors, inheritedOf(model[i]), emit).map(result => result.region)));
                   });
                   lineStart = sum(sum(lineStart, st.sizes[l]), scalar(crossGap));
                 });
@@ -4301,6 +4303,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // strut's descent hangs by amounts browsers round differently (38, 39 and 37.891px under a 34px box): Unknown.
   // Returns why the line is not modeled, or null where it is.
   const lineAligned = ['center', 'right', 'end'];
+  const lineAscent = (lineHeight, ascent, descent) => div(add(q(String(lineHeight)), q(String(ascent - descent))), q(2));
   function loneInlineLevel(box, style, kid, region, ancestors, detail = null) {
     const ks = kid.style, display = ks.$inlineDisplay;
     const reject = why => { throw Object.assign(new Error(why), { $lone: true }); };
@@ -4319,7 +4322,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // (CSS Containment 3 §3.1), which is not modeled.
       if (String(ks['container-type'] ?? 'normal') !== 'normal') reject(`container-type: ${ks['container-type']} contains its size, so its shrink-to-fit width ignores its content, which is not modeled`);
       if (!block) { if (detail) detail.top = null; return null; }
-      if (String(ks['vertical-align'] ?? 'baseline') !== 'baseline') reject(`vertical-align: ${ks['vertical-align']} is not modeled`);
+      const verticalAlign = String(ks['vertical-align'] ?? 'baseline');
+      if (!detail && verticalAlign !== 'baseline') reject(`vertical-align: ${verticalAlign} is not modeled`);
       if (['margin-top', 'margin-bottom'].some(k => !['0', '0px'].includes(String(ks[k])))) reject('its vertical margins are part of its line, which is not modeled');
       const len = (st, k, label) => { const v = String(st[k] ?? '0'); if (v === '0') return zero; if (!/^\d+(?:\.\d+)?px$/.test(v)) reject(`${label}'s ${k} ${v} is not a px length`); return px(v); };
       const edge = (st, side, label) => add(len(st, `padding-${side}`, label), len(st, `border-${side}`, label));
@@ -4428,11 +4432,28 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // instance records its default instance.)
       if (metrics.weights && ((font.weight ?? 400) < metrics.weights[0] || (font.weight ?? 400) > metrics.weights[1])) reject(`the recorded font metrics of ${text.label}'s text hold for weights ${metrics.weights.join('–')}, not its ${font.weight ?? 400}`);
       const strut = strutFromText(style, text.contract, options.defaultFontSize);
+      const textAbove = lineAscent(font.lineHeight, metrics.ascent, metrics.descent), textBelow = sub(q(String(font.lineHeight)), textAbove);
+      if (detail) {
+        if (display === 'inline-block' && !oneLine(text.contract)) reject(`its baseline is its last line's, and ${text.label} may wrap: next to other boxes on its line that is not modeled (give its text a one-line contract)`);
+        const edgeAlign = ['top', 'bottom'].includes(verticalAlign) ? verticalAlign : null;
+        const length = /^(-?\d+(?:\.\d+)?)(px|%)$/.exec(verticalAlign);
+        const lineHeight = String(ks['line-height']);
+        const shift = edgeAlign || ['baseline', '0'].includes(verticalAlign) ? zero
+          : length?.[2] === 'px' ? q(length[1])
+          : length && /^\d+(?:\.\d+)?px$/.test(lineHeight) ? div(mul(q(length[1]), px(lineHeight)), q(100)) : null;
+        if (shift === null || !Number.isInteger(number(shift)) || (edgeAlign && !oneLine(text.contract))) reject(`vertical-align: ${verticalAlign} is not modeled for this box`);
+        const file = text.contract.textMetrics.font?.sha256;
+        const fontIdentity = file ?? [font.family, font.weight ?? 400];
+        const fontShape = JSON.stringify([fontIdentity, font.size, font.style ?? 'normal', metrics.ascent, metrics.descent, metrics.unitsPerEm, metrics.ascender, metrics.descender]);
+        // If both raw font metrics and the half-leading are whole pixels there is no per-engine rounding to cancel.
+        const integral = metrics.unitsPerEm !== undefined && [metrics.ascender, metrics.descender].every(v => Number.isInteger(v * font.size / metrics.unitsPerEm))
+          && Number.isInteger((font.lineHeight - metrics.ascent - metrics.descent) / 2);
+        Object.assign(detail, { top, bottom, textAbove, textBelow, fontShape, integral, edgeAlign, shift,
+          oneLine: oneLine(text.contract), textMetrics: text.contract.textMetrics, textWeight: font.weight ?? 400, strut });
+        return null;
+      }
       if (strut.reason) reject(`its line's strut (the font of ${box.label}) is not known: ${strut.reason}`);
-      // Above the baseline: ascent + half the leading, (L + A − D) / 2; below: the rest of L.
-      const half = (L, A, D) => div(add(q(String(L)), q(String(A - D))), q(2));
-      const textAbove = half(font.lineHeight, metrics.ascent, metrics.descent), textBelow = sub(q(String(font.lineHeight)), textAbove);
-      const strutAbove = half(strut.lineHeight, strut.ascent, strut.descent), strutBelow = sub(q(String(strut.lineHeight)), strutAbove);
+      const strutAbove = lineAscent(strut.lineHeight, strut.ascent, strut.descent), strutBelow = sub(q(String(strut.lineHeight)), strutAbove);
       const spare = q(strut.exact ? 1 : 2);
       // The strut in the text's own font (family, size, weight and line-height): both are rounded the same way, so with
       // no edge above or below the text the line is the box's height in all three browsers (measured: 126 sizes and
@@ -4443,25 +4464,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       const fits = room => cmp(room, spare) >= 0 || (same && cmp(room, zero) === 0);
       if (!fits(roomAbove) || !fits(roomBelow))
         reject(`the strut of ${box.label} (its font at line-height ${strut.lineHeight}px) reaches within ${number(spare)}px of ${kid.box.label}'s edges around its baseline (${number(roomAbove)}px to spare above, ${number(roomBelow)}px below): the line may be taller than the box, by amounts browsers round differently`);
-      // (For a line of several boxes, inlineRow: where the baseline is from the box's top edge is top plus the text's
-      // own ascent and half-leading, the same for every box whose text has the same font; an inline-block's baseline is
-      // its last line's, so its text must be on one line.)
-      if (detail) {
-        if (display === 'inline-block' && !oneLine(text.contract)) reject(`its baseline is its last line's, and ${text.label} may wrap: next to other boxes on its line that is not modeled (give its text a one-line contract)`);
-        Object.assign(detail, { top, font: JSON.stringify([font.family, font.size, font.lineHeight, font.weight ?? 400, font.style ?? 'normal', metrics.ascent, metrics.descent]), textMetrics: text.contract.textMetrics, textWeight: font.weight ?? 400, strut });
-      }
       return null;
     } catch (error) { if (error.$lone) return error.message; throw error; }
   }
-  // #57 / #164: a block container whose children are all atomic inline-level boxes lays them out side by side from
-  // the line's start, each at its shrink-to-fit width (its max-content width where the line holds them all), moved by
-  // text-align center, right or end. That is a flex row of items that neither grow nor shrink, justified as the
-  // line is aligned. On their common baseline, each box is placed as loneInlineLevel admits it alone (the strut fits
-  // inside it with room to spare, so the line is as tall as its boxes), and where all their baseline texts share one
-  // font, a box sits lower than the one whose text starts lowest by the difference of the two: a margin-top on the
-  // flex item, its top edge then on the line's top. Collapsed spaces are counted only between items on the same line.
-  // Returns the flex style to lay the container out with, or null where the children are not such boxes (the block
-  // flow below then reports what it does not model, as before).
+  // #57 / #164 / #165: the horizontal layout of atomic inline boxes uses the flex line breaker with frozen
+  // item sizes and collapsed inter-box spaces. The vertical layout is computed from the baselines on each line.
   const atomicInline = st => ['inline-block', 'inline-flex', 'inline-grid'].includes(String(st.$inlineDisplay)) && st.$inlineLevel && st.position === 'static' && st.float === 'none' && !st.$fixed;
   const noteInlineGap = (box, items, region) => {
     if (layoutWarnings.some(w => w.code === 'W_LAYOUT_INLINE_GAP' && w.path === box.path)) return;
@@ -4480,7 +4487,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // Older box trees only say whitespace exists. Its positions are needed whenever it affects geometry.
     if (box.whitespace && box.spacesBefore === undefined && !(fontless && normalSpacing)) return null;
     const hasSpaces = Boolean(box.spacesBefore?.length) && !(fontless && normalSpacing);
-    if (hasSpaces && (!block || fontless || style['text-wrap-style'] !== 'auto')) return null;
+    if (style['text-wrap-style'] !== 'auto' || (hasSpaces && (!block || fontless))) return null;
     if (!['normal', 'start', 'flex-start', 'stretch'].includes(String(style['align-content'] ?? 'normal'))) return null;
     // (A max-height or min-height clamps a flex container in a way that is not modeled: left to the block flow.)
     if (String(style['max-block-size'] ?? 'none') !== 'none' || !['auto', '0', '0px'].includes(String(style['min-block-size'] ?? 'auto'))) return null;
@@ -4500,9 +4507,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     });
     let spaces;
     if (hasSpaces) {
-      const {textMetrics, textWeight, strut} = details[0];
+      const {textMetrics, textWeight, strut} = details.find(d => !d.strut.reason && d.strut.weight === d.textWeight && d.textMetrics.baseline.spaceAdvance !== undefined) ?? details[0];
       const {spaceAdvance, unitsPerEm} = textMetrics?.baseline ?? {};
-      if (spaceAdvance === undefined || strut.weight !== textWeight)
+      if (spaceAdvance === undefined || strut.reason || strut.weight !== textWeight)
         throw unknown(items[0], 'the collapsed space needs the parent font file measured at its weight');
       const mismatch = fontFaceMismatch(fontFaces, {font: textMetrics.font, text: ' '});
       if (mismatch) throw unknown(items[0], mismatch);
@@ -4516,23 +4523,45 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       for (let i = 0; i < kids.length; i++) count.push(count[i] + Number(indices.has(i)));
       spaces = {indices, count, size};
     }
-    const offsets = new Map();
-    if (block) {
-      const font = details[0].font;
-      const other = details.findIndex(d => d.font !== font);
-      if (other >= 0) throw unknown(items[other], `its baseline text is in another font (family, size, line-height or weight) than ${items[0].box.label}'s: where the two baselines meet depends on the browsers' rounding of each font's metrics, which is not modeled`);
-      const lowest = details.map(d => d.top).reduce((a, b) => cmp(a, b) < 0 ? b : a);
-      items.forEach((item, i) => offsets.set(item.box.path, sub(lowest, details[i].top)));
-    }
-    // Where they do not fit, the boxes wrap: there is a soft wrap opportunity between two atomic inlines (CSS Text 3
-    // §5.1), and a box goes to the next line when its margin box (its end margin too) does not fit after the others,
-    // as flex-wrap breaks lines by the items' outer sizes; each line is aligned by text-align, and the lines stack with
-    // no space between them (align-content: flex-start). Measured in Chromium, Firefox and WebKit. Not with
-    // white-space: nowrap (no wrap opportunity: they overflow, Unknown), nor where the boxes sit at different heights
-    // on their baseline: which boxes share a line, and so how far each is lowered, then changes with the width.
-    const wraps = String(style['white-space']) !== 'nowrap' && [...offsets.values()].every(v => cmp(v, zero) === 0);
+    const baselines = new Map(items.map((item, i) => [item.box.path, details[i]]));
+    const strutSource = details.find(d => d.strut?.exact) ?? details.find(d => d.strut && !d.strut.reason);
+    const wraps = String(style['white-space']) !== 'nowrap';
     const align = String(style['text-align']);
-    return { ...style, display: 'flex', 'flex-direction': 'row', 'flex-wrap': wraps ? 'wrap' : 'nowrap', 'align-items': 'flex-start', 'align-content': 'flex-start', 'justify-content': align === 'center' ? 'center' : ['right', 'end'].includes(align) ? 'flex-end' : 'flex-start', 'column-gap': '0px', 'row-gap': '0px', $inlineRow: offsets, ...(spaces ? { $inlineRowSpaces: spaces } : {}) };
+    return { ...style, display: 'flex', 'flex-direction': 'row', 'flex-wrap': wraps ? 'wrap' : 'nowrap', 'align-items': 'flex-start', 'align-content': 'flex-start', 'justify-content': align === 'center' ? 'center' : ['right', 'end'].includes(align) ? 'flex-end' : 'flex-start', 'column-gap': '0px', 'row-gap': '0px', $inlineRow: {baselines, strutSource}, ...(spaces ? { $inlineRowSpaces: spaces } : {}) };
+  }
+
+  function inlineRowOffsets(box, items, {baselines, strutSource}, region) {
+    const reject = (item, why) => { throw Object.assign(new Error(`${item.label} is inline-level inside the block container ${box.label}: ${why}`), { code: 'U_LAYOUT_INLINE', box: item, region }); };
+    const details = items.map(item => baselines.get(item.path));
+    const baseline = details.filter(d => !d.edgeAlign);
+    const first = baseline[0];
+    if (!first) reject(items[0], 'no box on this line establishes the baseline needed to place boxes with vertical-align: top or bottom');
+    const sameRounding = d => d.fontShape === first.fontShape && Number.isInteger(number(sub(d.textAbove, first.textAbove)));
+    const different = details.findIndex(d => !d.edgeAlign && !sameRounding(d) && !(first.integral && d.integral));
+    if (different >= 0) reject(items[different], 'its baseline text is in another font or line-height whose metrics round differently across browsers');
+    const maximumOf = values => values.reduce((a, b) => cmp(a, b) >= 0 ? a : b);
+    const above = d => add(add(d.top, d.textAbove), d.shift);
+    const below = d => sub(add(d.bottom, d.textBelow), d.shift);
+    const ascent = maximumOf(baseline.map(above)), descent = maximumOf(baseline.map(below));
+    // The strut belongs to the container and is the same even on a line with no box in the container's font.
+    if (!strutSource) reject(items[0], `its line's strut (the font of ${box.label}) is not known: ${first.strut.reason}`);
+    const {strut} = strutSource;
+    const strutAbove = lineAscent(strut.lineHeight, strut.ascent, strut.descent);
+    const strutBelow = sub(q(String(strut.lineHeight)), strutAbove);
+    const spare = q(strut.exact && baseline.every(sameRounding) ? 1 : 2);
+    const fits = (edge, reference, get) => cmp(sub(edge, reference), spare) >= 0 || baseline.some(d =>
+      strut.exact && d.fontShape === strutSource.fontShape && cmp(d.textAbove, strutAbove) === 0 && cmp(d.textBelow, strutBelow) === 0 && cmp(get(d), reference) === 0);
+    if (!fits(ascent, strutAbove, above) || !fits(descent, strutBelow, below))
+      reject(items[0], `the strut of ${box.label} may make the line taller by amounts browsers round differently`);
+    const height = add(ascent, descent);
+    return details.map((d, i) => {
+      if (!d.edgeAlign) return sub(ascent, above(d));
+      const size = add(add(d.top, d.textAbove), add(d.bottom, d.textBelow));
+      // A top/bottom-aligned box may increase the line's height. Where it does, the baseline position is not unique.
+      if (cmp(size, height) > 0 || (d.edgeAlign === 'bottom' && baseline.some(b => !b.oneLine)))
+        reject(items[i], `vertical-align: ${d.edgeAlign} needs a known line height established by its baseline-aligned boxes`);
+      return d.edgeAlign === 'top' ? zero : sub(height, size);
+    });
   }
 
   function solve(box, available, region, parents = [], inherited, emit = true) {
@@ -5026,11 +5055,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                             message: `${child.label}: ${autos.join(' and ')}: auto ${autos.length === 1 ? 'is' : 'are'} 0 in block flow (its parent ${box.label} is display: block), so it is not centred or pushed down vertically. Make the parent display: flex (or grid) for auto margins to take the free space` });
                       }
                     }
-                    // An inline row's boxes (inlineRow): flex items that keep their size, lowered to the common baseline.
+                    // The inline boxes keep their own sizes when the row's horizontal positions are resolved.
                     if (style.$inlineRow) {
                       if (!atomicInline(c.style)) throw Object.assign(new Error(`${child.label} is inline-level inside the block container ${box.label}: its line layout is not modeled`), { code: 'U_LAYOUT_INLINE', box: child, region: c.region });
-                      const lower = style.$inlineRow.get(child.path);
-                      c = { ...c, style: { ...c.style, $inlineLevel: false, $inlineRowItem: true, 'flex-grow': '0', 'flex-shrink': '0', 'flex-basis': 'auto', 'align-self': 'auto', order: '0', ...(lower && cmp(lower, zero) ? { 'margin-top': `${lengthText(lower)}px` } : {}) } };
+                      c = { ...c, style: { ...c.style, $inlineLevel: false, $inlineRowItem: true, 'flex-grow': '0', 'flex-shrink': '0', 'flex-basis': 'auto', 'align-self': 'auto', order: '0' } };
                     }
                     if (c.style.display !== 'contents') return [{ region: c.region, children: [...s.children, { box: child, style: c.style, inherited: inheritedStyle }] }];
                     if (child.text || child.contract || child.targets?.length) throw new Error('display: contents with text, contracts or noshift targets needs anonymous or absent boxes');

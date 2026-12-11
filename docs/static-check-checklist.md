@@ -877,20 +877,24 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   `inline-flex` の箱だけで、マークアップで箱の間に空白がない(または親の font-size が 0)とき、`… its line layout is not modeled`
   の Unknown にしていた。箱は 1 行に左から並び、それぞれ shrink-to-fit の幅(行に全部収まるところでは max-content の幅)、
   `text-align`(start / left / center / right / end、ltr)で行ごと動く。これは、伸び縮みしない item を行の寄せ方で寄せた
-  flex の行と同じなので、そのように組む。縦は共通の baseline に載る: 各箱は I22 で単独に載せられる条件(strut が箱の中に余りを
-  持って収まる)を満たし、baseline のテキストがすべて同じフォント(family・大きさ・line-height・weight と ascent / descent)
-  のとき、テキストの始まりがいちばん低い箱に合わせて、ほかの箱をその差だけ下げる(flex の item の margin-top。行の高さは箱の
-  下端のいちばん低いところまで)。inline-block の baseline は最後の行なので、そのテキストは 1 行の契約に限る。
+  flex の行と同じなので、そのように組む。縦は、折り返し先を決めてから行ごとに baseline の上と下の最大値で行高を求める。
+  親の strut がこの範囲内に収まる必要がある。inline-block の baseline は最後の行なので、そのテキストは 1 行の契約に限る。
   行に収まらないところでは折り返す: atomic inline の間には空白がなくても改行の機会があり(CSS Text 3 §5.1)、箱は margin box
   (行末の margin も)が前の箱の後に収まらなければ次の行へ行く。flex-wrap が item の外側の大きさで行を分けるのと同じ。各行は
   text-align で寄り、行の間は空かない(align-content: flex-start)。行より広い箱は行頭に置く(flex は中央寄せではみ出すので、
   その行だけ flex-start)。3 ブラウザーで一致を測った。テキストで幅の決まる箱の幅は上限(1/64px に切り上げ、Firefox は
   最大 0.053px 狭い)なので、次の箱が入らないと判定した所から箱ごとに 1/16px の帯の中は、ブラウザーでは入りうる: Unknown
   (幅の範囲が改行の境目をまたぐと、その範囲は Unknown になる。px の幅の箱は帯を持たない)。行より広い箱は、中で折り返せると
-  行の幅まで縮む(shrink-to-fit)ので、px の幅でない限り Unknown。max-height / min-height のある block は行として組まない。`white-space: nowrap` で行に収まらない範囲と、baseline の高さが箱ごとに
-  違う形の折り返し(どの箱が同じ行に入るかで下げる量が変わる)、フォントの違う baseline、`display: inline` の箱、生成内容、I22 が認めないものは Unknown
-  のまま。単体 `packages/veriss/test/inline-row.test.mjs`、e2e `e2e/layout-inline-row.spec.mjs`(3 ブラウザーで 320〜800px の
-  矩形を照合。異なる padding・border で baseline に揃う形、inline-flex の固定の高さ、inline-block と inline-flex の混在)。
+  行の幅まで縮む(shrink-to-fit)ので、px の幅でない限り Unknown。max-height / min-height のある block と、
+  `white-space: nowrap` で行に収まらない範囲、生成内容は Unknown。単体 `packages/veriss/test/inline-row.test.mjs`、
+  e2e `e2e/layout-inline-row.spec.mjs`(3 ブラウザーで異なる padding・border、inline-flex の固定の高さ、
+  inline-block と inline-flex の混在を照合)。
+  - **折り返し後の baseline と vertical-align (#165)**: 同じフォントの丸めが相殺される場合(同じファイルとサイズで
+    行高の差の半分が整数 px)、または各フォントの ascent・descent・half-leading が整数 px の場合に判定する。
+    `vertical-align` の整数 px と整数 px に解決する % を baseline に反映する。`top`・`bottom` は行高が baseline の箱で
+    決まる場合に判定する。3 ブラウザーで、90〜1280px の折り返し、Roboto の太さ・サイズ・行高の差、異なるフォントファイル、
+    `vertical-align: -4px`・`20%`・`top`・`bottom` の配置を照合した。Roboto 14px と 16px の組で最大 1px の差が出た形や、
+    `middle`、行高を変える `top`・`bottom` は Unknown。
   - **箱の間の空白 (#164)**: 通常の空白・タブ・改行は、箱同士の間で親のフォントのスペース 1 個に畳まれる。行頭・行末と
     折り返しの位置から空白を除く。親と基準の文字が同じファイル・ウェイトで、親の strut が I22 の条件で各箱に収まるときに判定する。
     Chromium・Firefox・WebKit で Roboto 16px の空白が約 3.97px、`word-spacing: 2.25px; letter-spacing: 1.5px` を足すと
