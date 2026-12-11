@@ -1060,6 +1060,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   ページとして渡す使い方(テストの大半がそう)は変えず、配信される文書そのものを渡すときだけ選べるようにした。`<!doctype html>` 以外の
   doctype(HTML 4.01 など。quirks か limited-quirks)も同じコードにする。quirks mode のレイアウトはモデル化しない。
   単体 `packages/veriss/test/check-doctype.test.mjs`。
+- [x] **I47. quirks mode の文書のレイアウトの結果**(`U_HTML_QUIRKS_LAYOUT`、`quirksLayout`): I44 で quirks mode と判った文書でも、
+  標準モードで計算したレイアウトの結果をそのまま出していた。quirks mode では行の高さ・百分率の高さ・単位のない長さが違うので、
+  これらは誤報になりうる。3 ブラウザーで測った: 幅 100px の div の中に 100×60 の画像だけを置くと、div は標準モードで 64px
+  (Firefox は 65.6px)、quirks mode で 60px(文字のない行に strut がない)になり、標準モードで出す `W_LAYOUT_IMAGE_BASELINE_GAP` は
+  quirks mode では起きない。レイアウトの結果(`E_LAYOUT_*`・`W_LAYOUT_*`・`U_LAYOUT_*`)と `W_CSS_UNITLESS_LENGTH` は結果から外して
+  `quirksLayout` に移し、件数を Unknown の `U_HTML_QUIRKS_LAYOUT` で知らせる。`E_HTML_QUIRKS_MODE` が残るので合格にはならない。
+  `E_LAYOUT_IMAGE_SIZE_UNDECLARED` はレイアウトではなく宣言で判定するので残す。ただし足りない高さが百分率のもの(`percentHeight: true`)は移す:
+  ファイルの応答を保留して 3 ブラウザーで測ると、auto の高さの div の中の `width: 100px` の img は両方のモードで高さ 0px、
+  `height: 100%` も付けると標準モードで 0px、quirks mode で 400px(viewport の高さ。高さを持つ祖先で解決する)になった。幅が決まらなければ
+  quirks mode でも大きさは決まらない(`height: 100%` だけの img は quirks mode で 0×400、`aspect-ratio: 2` を足すと 800×400)ので、
+  移すのは幅が宣言済みか比率から決まるものだけにした。
+  quirks mode のレイアウトはモデル化しない。単体 `packages/veriss/test/quirks-layout-findings.test.mjs`。
 
 - [x] **I45. auto の高さの html の下の、body の割合の高さ**(F56 の続き): block の流れで auto の高さの親の下の割合の高さ・
   min-height・max-height は auto(0、none)になる(F56)が、親が文書の根の html のとき(その上に親がない)は当てはめず、

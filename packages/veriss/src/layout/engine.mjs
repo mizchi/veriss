@@ -5622,7 +5622,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       }
       const missing = undeclared.missing;
       const what = missing.length === 2 ? 'no width or height' : `a ${missing[0] === 'width' ? 'height' : 'width'} but no ${missing[0]} and no aspect-ratio`;
-      findings.push({ code: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', severity: 'error', box: box.label, path: box.path, source: box.source, missing,
+      findings.push({ code: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', severity: 'error', box: box.label, path: box.path, source: box.source, missing, ...(undeclared.percentHeight ? { percentHeight: true } : {}),
         message: `${box.label} declares ${what}, so its box is not reserved before its ${box.tag === 'video' ? 'video' : 'file'} loads and what follows it moves when it does. Add width and height attributes (the file's size: with a CSS width and height: auto they still give the ratio), or a definite width${missing.length === 2 ? ' (or height)' : ''} and an aspect-ratio`,
         ...ranges(region), signature: JSON.stringify([box.path, 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', missing]) });
     };

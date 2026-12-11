@@ -21,15 +21,27 @@ const textGroups=node=>{ const out=[]; let open=false; for(const n of node.child
 // into an about:blank iframe (document.open/write/close): body{height:100%} over a 20px child is 20px tall with
 // <!doctype html> and as tall as the viewport without one. Without the option an html root is taken as standards mode.
 const quirksMode=html=>/^\s*<html[\s>]/i.test(html) ? 'no doctype' : /^\s*<!doctype\b/i.test(html) && !/^\s*<!doctype\s+html\s*>/i.test(html) ? 'a doctype other than <!doctype html>' : null;
+// Findings that depend on standards-mode rendering: the layout findings, and unitless lengths (px in quirks mode). An
+// undeclared image size is judged on the declarations, not the layout, and holds in quirks mode too, except a missing
+// height that is a percentage (quirks mode resolves it): measured in Chromium, Firefox and WebKit with the file pending.
+const quirksDependent=d=>d.code==='E_LAYOUT_IMAGE_SIZE_UNDECLARED' ? Boolean(d.percentHeight) : /^[EWU]_LAYOUT_/.test(d.code) || d.code==='W_CSS_UNITLESS_LENGTH';
 export function analyzeHTML(html,options) {
   if (options && Object.hasOwn(options,'checkDoctype')) {
     const {checkDoctype,...rest}=options;
     if (typeof checkDoctype!=='boolean') throw new TypeError('Invalid checkDoctype option');
     const report=analyzeHTML(html,rest), why=checkDoctype ? quirksMode(html) : null;
     if (!why) return report;
-    const diagnostics=[{code:'E_HTML_QUIRKS_MODE',severity:'error',box:'html',message:`The document has ${why}, so browsers render it in quirks mode (percentage heights resolve against the viewport, unitless lengths are px, line boxes without text have no strut), and this analysis assumes standards mode. Start the document with <!doctype html>`},...report.diagnostics];
+    // The layout findings were computed in standards mode, which the page is not rendered in: they are not reported as
+    // findings (moved to quirksLayout, an Unknown says so) and the quirks-mode error keeps the report from passing.
+    // Measured: an image alone in a div leaves a 4–5.6px gap below it in standards mode and none in quirks mode.
+    const quirksLayout=[...report.diagnostics,...(report.layoutWarnings ?? [])].filter(d=>quirksDependent(d));
+    const moved=quirksLayout.length ? [{code:'U_HTML_QUIRKS_LAYOUT',severity:'unknown',box:'html',message:`${quirksLayout.length} layout finding${quirksLayout.length===1?'':'s'} computed in standards mode ${quirksLayout.length===1?'is':'are'} not reported for a page rendered in quirks mode; ${quirksLayout.length===1?'it is':'they are'} listed in quirksLayout`}] : [];
+    const diagnostics=[{code:'E_HTML_QUIRKS_MODE',severity:'error',box:'html',message:`The document has ${why}, so browsers render it in quirks mode (percentage heights resolve against the viewport, unitless lengths are px, line boxes without text have no strut), and this analysis assumes standards mode. Start the document with <!doctype html>`},...moved,...report.diagnostics.filter(d=>!quirksDependent(d))];
     const status=reportStatus(diagnostics);
-    return {...report,diagnostics,status,ok:status==='verified'};
+    const out={...report,diagnostics,status,ok:status==='verified'};
+    if (report.layoutWarnings) out.layoutWarnings=report.layoutWarnings.filter(d=>!quirksDependent(d));
+    if (quirksLayout.length) out.quirksLayout=quirksLayout;
+    return out;
   }
   if (options && Object.hasOwn(options,'expandedMarkup')) { const {expandedMarkup,...rest}=options; if (typeof expandedMarkup!=='boolean') throw new TypeError('Invalid expandedMarkup option'); return analyzeParsed(htmlBoxTree(html,{expandedMarkup}),html,rest); }
   return analyzeParsed(htmlBoxTree(html),html,options);

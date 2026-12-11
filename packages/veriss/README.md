@@ -82,7 +82,12 @@ A whole document is laid out in standards mode, with or without a doctype. When 
 document as it is served (a crawled page, an iframe's source), pass `checkDoctype: true`: a document
 with no doctype, or a doctype other than `<!doctype html>`, is rendered in quirks (or limited-quirks)
 mode, which is not modeled, and is reported as `E_HTML_QUIRKS_MODE` (a declaration violation: the
-report is `violated`, its other findings kept). A body or fragment root is not checked.
+report is `violated`, its other findings kept). Its layout findings (`E_LAYOUT_*`, `W_LAYOUT_*`,
+`U_LAYOUT_*`, and `W_CSS_UNITLESS_LENGTH`) were computed in standards mode, so they are not
+reported as findings: they move to `quirksLayout`, and one Unknown, `U_HTML_QUIRKS_LAYOUT`, says how
+many moved. `E_LAYOUT_IMAGE_SIZE_UNDECLARED` is judged on the declarations and stays, unless the missing
+height is a percentage and the width is declared or follows from a ratio (quirks mode resolves the
+height; the finding has `percentHeight: true`). A body or fragment root is not checked.
 
 Unsupported rendering attributes,
 foreign/replaced elements, and parse recovery produce `unknown`. `style` attributes
