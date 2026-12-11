@@ -42,7 +42,7 @@ export function createInertDeclarations({ report, facts, tools }) {
     // aspect-ratio sizes an auto dimension; with both sizes set there is none to size.
     if (style.$sources?.['aspect-ratio'] && style['aspect-ratio'] !== 'auto' && ['inline-size', 'block-size'].every(key => style.$sources?.[key] && style[key] !== 'auto')) reasons.push(['aspect-ratio', 'both its width and height are set']);
     // vertical-align applies to inline boxes and table cells; a grid or flex item (blockified) ignores it.
-    if (style.$sources?.['vertical-align'] && !['baseline'].includes(String(style['vertical-align'])) && ['grid', 'flex', 'block'].includes(parentDisplay) && !box.tablePart && !style.$inlineLevel) reasons.push(['vertical-align', parentDisplay === 'block' ? 'it is a block-level box, not inline or a table cell' : `it is a ${parentDisplay} item, not inline or a table cell (use align-self)`]);
+    if (style.$sources?.['vertical-align'] && !['baseline'].includes(String(style['vertical-align'])) && ['grid', 'flex', 'block'].includes(parentDisplay) && !box.tablePart && !box.tableCell && !style.$inlineLevel) reasons.push(['vertical-align', parentDisplay === 'block' ? 'it is a block-level box, not inline or a table cell' : `it is a ${parentDisplay} item, not inline or a table cell (use align-self)`]);
     // Paint declarations that only work together with another one: text-overflow marks inline overflow that is
     // clipped, -webkit-line-clamp clamps a -webkit-box. (z-index always applies here: every parent is grid or flex.)
     const set = (key, unset) => style.$sources?.[key] && String(style[key]) !== unset;

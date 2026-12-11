@@ -200,6 +200,20 @@ veriss が判定できる形で書くための規約である。エンジンが�
   - 中身の幅の項目(`flex: none` のリンク)は、範囲の最小幅でも列に収める。`overflow-x: auto` の列で、はみ出しの始まる幅が範囲の
     中にあると、その幅がテキストとともに動いて、区間の境目ごと決まらない。
 
+- 一覧の項目の中で値が決まっている文字列(役割、状態)は、`{#if}` で書き分ける(DataTable)。each の項目の型(`'Owner' | …`)は
+  読まれず、大きさを仮定したテキストになる。
+- `lines: N` の高さが決まらない箱は、その後ろと親を止める。flex の行や表の行に置くなら `min-height` で N 行分を確保する。
+  N 行を確保したくない短い文字列は、`max-length` を 1 行に収まる長さにして `lines: 1`(Breadcrumbs)。
+- 省略記号(`text-overflow: ellipsis`)は推奨の規則の外として報告される。読めなくなる文字を作るので、折り返し(`overflow-wrap:
+  anywhere` と `lines: N`)を先に考える。
+- 状態で高さが変わる一覧(CardGrid)は、ページの `html { scrollbar-gutter: stable }` がないと `W_LAYOUT_SCROLLBAR_SHIFT` になる。
+  例は `examples/safe-subset/page.css` のページに置いて検査する。
+- `position: fixed` の箱は、アクセシビリティと重なりの検査にだけ使われ、配置の大きさは出ない。ダイアログはパネルを
+  コンポーネントにし、置き場の幅を `host: fill 288px 400px` で書く(Dialog)。ページ側は名前を付けた `<dialog>` を
+  `showModal()` で開いてフォーカスをパネルに移し、閉じると元の要素に戻す。
+- 表は `table-layout: fixed` と `%` か px の列幅(DataTable)。px の列では、すべての列と `border-spacing` が
+  最小の表幅に収まることを確認してから `overflow-x: auto` の包みを外す。
+
 テキストの幅で決まる箱を健全に解析するには、テキストの幅を viewport と並ぶ変数として領域に入れる必要がある(`TODO.md` の保留)。
 
 ## 10. 書き換えられない CSS(コンポーネントライブラリ)

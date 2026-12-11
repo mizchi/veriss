@@ -72,3 +72,16 @@ test('under the Firefox ua, lines: N is proven from Firefox\'s bounds and the er
   assert.equal(narrow.status, 'unknown', codes(narrow).join());
   assert.ok(!codes(narrow).includes('E_LAYOUT_TEXT_LINES'), codes(narrow).join());
 });
+
+test('lines: N with no min-height is Unknown for its height, and the analysis goes on past it (no internal error)', () => {
+  // In a flex item (the row measures it first) and in a grid column.
+  for (const wrap of ['.c{display:flex}.t{flex:1 1 0;min-width:0}', '']) {
+    const r = analyzeStates({
+      states: [{html: '<div class="c"><span class="t" data-veriss="max-length: 20; lines: 2">Hello …</span></div>', choices: {}}],
+      css: `.c{display:grid;grid-template-columns:300px}.t{font-family:Roboto;font-size:16px;line-height:24px;font-weight:400;color:#000;overflow-wrap:anywhere}${wrap}`,
+    }, {pageCSS, viewport, assumeText: true, textMetrics, fonts});
+    const messages = [...r.unknowns, ...r.states.flatMap(s => s.report.diagnostics)].map(d => d.message);
+    assert.ok(codes(r).includes('U_LAYOUT_TEXT_LINES'), wrap + codes(r).join());
+    assert.ok(!messages.some(m => /Cannot read properties/.test(m)), wrap + messages.join(' | '));
+  }
+});

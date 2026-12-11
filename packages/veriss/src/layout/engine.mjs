@@ -2183,7 +2183,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
               // tallest of them, and the item is then stretched to the line (never below that minimum).
               const ms = model[i].child.style, minCross = /^\d+(?:\.\d+)?px$/.test(String(ms['min-block-size'])) ? add(px(ms['min-block-size']), ms['box-sizing'] === 'content-box' ? ['top', 'bottom'].map(side => add(px(ms[`padding-${side}`]), px(ms[`border-${side}`]))).reduce(add, zero) : zero) : null;
               measured = bounded(measured.flatMap(m => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], ...(minCross ? { $crossMeasure: true } : {}) }), m.region, ancestors, inheritedOf(model[i]), false)
-                .flatMap(result => (minCross ? maximum(result.region, result.block, scalar(minCross)) : [{ region: result.region, value: result.block }]).flatMap(h => maximum(h.region, m.sizes[l], sum(h.value, scalar(add(model[i].margins.top, model[i].margins.bottom)))).map(mx => ({ region: mx.region, sizes: m.sizes.map((v, j) => j === l ? mx.value : v) }))))));
+                .flatMap(result => { if (!result.block) throw flexUnknown(`${model[i].child.box.label}'s height is not known, so the height of its flex line is not either`); return result; }).flatMap(result => (minCross ? maximum(result.region, result.block, scalar(minCross)) : [{ region: result.region, value: result.block }]).flatMap(h => maximum(h.region, m.sizes[l], sum(h.value, scalar(add(model[i].margins.top, model[i].margins.bottom)))).map(mx => ({ region: mx.region, sizes: m.sizes.map((v, j) => j === l ? mx.value : v) }))))));
             }));
             else measured = [{ region: combo.region, sizes: [knownBlock] }];
             for (const m of measured) {
@@ -3008,7 +3008,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     }
     if (!box.children.length) {
       if (box.text && contract.minInlineSize === undefined && (contract.overflow ?? 'fit') === 'fit') unknown('U_LAYOUT_INTRINSIC', 'Text needs a minInlineSize bound or an explicit overflow policy', undefined, box);
-      if (block && box.text && (contract.overflowBlock ?? 'fit') === 'fit' && !style.$lineClamp) {
+      // (A height left unknown, as lines: N without a min-height, was reported where it was left so: contentBlock is null.)
+      if (block && contentBlock && box.text && (contract.overflowBlock ?? 'fit') === 'fit' && !style.$lineClamp) {
         if (contract.intrinsicBlockSize !== undefined) for (const required of intrinsic(box, contentInline, region)) {
           // Wrapped text reports the lines it needs at this width and how many the box holds.
           const needed = contract.textMetrics?.kind === 'lines' ? Math.round(number(evaluate(required.value, { x: zero, y: zero })) / contract.font.lineHeight) : 0;
@@ -3414,11 +3415,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     function one(list) { if (list.length !== 1) fail('Table styles that vary across viewport regions are not modeled'); return list[0].style; }
     const sectionStyle = one(styles(sections[0], region, parents, style, false, false)), rowStyle = one(styles(rows[0], region, parents, sectionStyle, false, false));
     // A first-row cell spanning n columns gives each (w − (n − 1)·spacing) / n (measured).
+    const percents = new Map();
     const widths = rows[0].children.flatMap(cell => {
       const cs = one(styles(cell, region, parents, rowStyle, false, false)), n = spanOf(cell);
       if (cs['inline-size'] === 'auto') return Array(n).fill(null);
       // A percentage (automatic layout only): the column's share of the table, collected below.
       if (automatic && /^\d+(?:\.\d+)?%$/.test(cs['inline-size'])) return Array(n).fill(null);
+      // A % width (fixed layout, border-box, one column) is resolved below, as a share of the columns' width.
+      if (!automatic && n === 1 && cs['box-sizing'] === 'border-box' && /^\d+(?:\.\d+)?%$/.test(cs['inline-size'])) {
+        percents.set(cell.tableAt.column, q(cs['inline-size'].slice(0, -1)));
+        return [null];
+      }
       if (!/^\d+(?:\.\d+)?px$/.test(cs['inline-size'])) fail(automatic ? 'Automatic table column widths must be px, a percentage or auto' : 'Fixed table column widths must be px or auto');
       const edges = ['left', 'right'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero);
       const w = cs['box-sizing'] === 'content-box' ? add(px(cs['inline-size']), edges) : px(cs['inline-size']);
@@ -3426,11 +3433,32 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (cmp(each, zero) <= 0) fail('A spanning cell narrower than its inner spacing is not modeled');
       return Array(n).fill(each);
     });
+    // % columns (measured in Chromium, Firefox and WebKit, test/table-fixed-percent.test.mjs): a % column is that share
+    // of the columns' width (the content width less every border-spacing); auto columns split the rest equally; with
+    // no auto column the columns share it in proportion to their %. As fr weights on the equivalent grid. % beside px,
+    // or auto columns beside 100% or more, were not modeled.
+    let percentTracks = null;
+    if (percents.size) {
+      if (widths.some(Boolean)) fail('A fixed table with both % and px column widths is not modeled');
+      const total = [...percents.values()].reduce(add, zero), autos = columns - percents.size;
+      if (autos && cmp(total, q(100)) >= 0) fail('Auto columns beside % columns of 100% or more are not modeled');
+      if (cmp(total, zero) <= 0) fail('% table columns of 0% are not modeled');
+      // Scale by the number of auto tracks so each can use the undivided remainder as an exact decimal.
+      // With only percent tracks, scale their total to at least 1fr so the grid distributes the full width.
+      const rest = sub(q(100), total);
+      let scale = q(autos || 1);
+      while (!autos && cmp(mul(total, scale), q(1)) < 0) scale = mul(scale, q(10));
+      percentTracks = widths.map((_, column) => {
+        const percent = percents.get(column);
+        return `minmax(0, ${lengthText(percent ? mul(percent, scale) : rest)}fr)`;
+      });
+    }
     // Column widths of a px-wide fixed table are constants (as the grid resolves them): px columns share the content
     // width in proportion, or keep their px and auto columns split the rest equally.
     // Column widths as affine functions of the viewport: constants for a px width, or from the containing width for an
     // auto (stretched in a grid area) or 100% border-box table.
     const columnWidths = () => {
+      if (percents.size) fail('A measured rowspan cell in a table with % columns is not modeled');
       const frame = ['left', 'right'].map(side => add(px(style[`padding-${side}`]), px(style[`border-${side}`]))).reduce(add, zero);
       let outer;
       if (!automatic && /^\d+(?:\.\d+)?px$/.test(style['inline-size'])) outer = scalar(style['box-sizing'] === 'content-box' ? add(px(style['inline-size']), frame) : px(style['inline-size']));
@@ -3627,7 +3655,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         autoWidth = add(widths.reduce(add, zero), edges);
       } else autoMinimum = widths.filter(Boolean).reduce(add, zero);
     }
-    const tracks = contentTracks ? contentTracks.split(' ') : widths.every(Boolean) ? widths.map(w => `minmax(0, ${lengthText(w)}fr)`) : widths.map(w => w ? `${lengthText(w)}px` : 'minmax(0, 1fr)');
+    const tracks = contentTracks ? contentTracks.split(' ') : percentTracks ? percentTracks : widths.every(Boolean) ? widths.map(w => `minmax(0, ${lengthText(w)}fr)`) : widths.map(w => w ? `${lengthText(w)}px` : 'minmax(0, 1fr)');
     const spacingEdges = { 'padding-left': add(px(style['padding-left']), h), 'padding-right': add(px(style['padding-right']), h), 'padding-top': add(px(style['padding-top']), v), 'padding-bottom': add(px(style['padding-bottom']), v) };
     // A content-box table's width includes the edge spacing (measured): the grid's content width is W − 2·spacing.
     let inlineSize = autoWidth ? `${lengthText(autoWidth)}px` : style['inline-size'];
@@ -5473,7 +5501,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       else if (['hidden', 'auto', 'scroll'].includes(String(st['overflow-y']))) { if (edgesOf.includes(null)) throw Object.assign(new Error(`${item.box.label}: UA edges in a bare fr row are not modeled`), { code: 'U_LAYOUT_GRID_FR', box: item.box }); lower = edgesOf.reduce(add, zero); }
                       if (lower !== null) { const edgesTotal = edgesOf.includes(null) ? zero : edgesOf.reduce(add, zero); if (cmp(lower, edgesTotal) < 0) lower = edgesTotal; measurements = bounded(measurements.flatMap(m => maximum(m.region, m.bases[item.row], sum(scalar(lower), scalar(marginBlock(item)))).map(mx => ({ region: mx.region, bases: m.bases.map((v, i) => i === item.row ? mx.value : v) })))); continue; }
                     }
-                    measurements = bounded(measurements.flatMap(m => (justified(item, m.region) ?? [{ region: m.region }]).flatMap(jr => solve(item.box, { inline: jr.inline ?? itemInline(item), ...(jr.inline ? { justifyHandled: true, fitArea: itemInline(item), ...(cmp(jr.share, zero) !== 0 ? { fitStartsInside: true } : {}) } : {}), percentInline: areaInline(item), tracks: { inline: childColumns(item) }, gridItem: true, ...(style.$blockFlow && blockFlowPercent ? { percentBlock: blockFlowPercent } : {}), ...(style.$blockFlow ? { blockFlowChild: true, ...(item.style.$collapsedTop ? { collapsedTop: true } : {}), ...(item.style.$collapsedBottom ? { collapsedBottom: true } : {}) } : {}), autoMargins: autoMargins(item) }, jr.region, ancestors, item.inherited ?? style, false).flatMap(measured => maximum(measured.region, m.bases[item.row], sum(measured.block, scalar(marginBlock(item)))).map(mx => ({ region: mx.region, bases: m.bases.map((v, i) => i === item.row ? mx.value : v) }))))));
+                    measurements = bounded(measurements.flatMap(m => (justified(item, m.region) ?? [{ region: m.region }]).flatMap(jr => solve(item.box, { inline: jr.inline ?? itemInline(item), ...(jr.inline ? { justifyHandled: true, fitArea: itemInline(item), ...(cmp(jr.share, zero) !== 0 ? { fitStartsInside: true } : {}) } : {}), percentInline: areaInline(item), tracks: { inline: childColumns(item) }, gridItem: true, ...(style.$blockFlow && blockFlowPercent ? { percentBlock: blockFlowPercent } : {}), ...(style.$blockFlow ? { blockFlowChild: true, ...(item.style.$collapsedTop ? { collapsedTop: true } : {}), ...(item.style.$collapsedBottom ? { collapsedBottom: true } : {}) } : {}), autoMargins: autoMargins(item) }, jr.region, ancestors, item.inherited ?? style, false).map(measured => { if (!measured.block) throw Object.assign(new Error(`${item.box.label}'s height is not known, so the height of its grid row is not either`), { box: item.box }); return measured; }).flatMap(measured => maximum(measured.region, m.bases[item.row], sum(measured.block, scalar(marginBlock(item)))).map(mx => ({ region: mx.region, bases: m.bases.map((v, i) => i === item.row ? mx.value : v) }))))));
                   }
                   for (const m of measurements) {
                     let fractions = [{ region: m.region, value: scalar(0) }];

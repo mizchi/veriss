@@ -61,3 +61,14 @@ test('host is for the component root, written the same in every state; a bad val
     assert.ok(codes(r).includes('E_CONTRACT_SYNTAX'), `${bad}: ${codes(r)}`);
   }
 });
+
+test('a state that renders no root ({#if open} closed) is not a root without a host: no conflict', async () => {
+  const textMetrics = await loadTextMetrics({fonts});
+  const css = '.panel{display:block;padding:16px;background:#fff;color:#000;font-family:Roboto;font-size:16px;line-height:24px}';
+  const r = run(textMetrics, null, css, [{html: '<div class="panel" data-veriss="host: fill"></div>', choices: {open: true}}, {html: '', choices: {open: false}}]);
+  assert.ok(!codes(r).includes('E_CONTRACT_CONFLICT'), codes(r).join());
+  assert.notEqual(r.status, 'violated', JSON.stringify(r.findings.map(f => f.message)));
+  // A root rendered without a host in another state still conflicts.
+  const other = run(textMetrics, null, css, [{html: '<div class="panel" data-veriss="host: fill"></div>', choices: {open: true}}, {html: '<div class="panel"></div>', choices: {open: false}}]);
+  assert.ok(codes(other).includes('E_CONTRACT_CONFLICT'), codes(other).join());
+});

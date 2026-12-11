@@ -1,0 +1,4 @@
+/* The page the examples are placed in: the lint's default reset, and the scrollbar's gutter kept, so a component whose
+   height changes with its state (a list that grows) does not move the page when the page starts or stops scrolling. */
+* { box-sizing: border-box; margin: 0; }
+html { scrollbar-gutter: stable; }

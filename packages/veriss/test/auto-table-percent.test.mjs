@@ -157,9 +157,6 @@ test('percent columns stay Unknown with a reason where the model does not reach'
   // An auto-width table needs the max-content of its percent columns.
   const auto = run(tree, '.t { border-spacing: 0; background: #fff; color: #000; }\nth, td { padding: 0; font-size: 12px; line-height: 18px; }\n.h0 { inline-size: 30%; }', boxes);
   assert.equal(auto.status, 'unknown');
-  // A fixed table with percentage columns is still not modeled.
-  const fixed = run(tree, base.replace('inline-size: 100%;', 'inline-size: 100%; table-layout: fixed;') + '.h0 { inline-size: 30%; }', boxes);
-  assert.ok(fixed.diagnostics.some(d => d.code === 'U_LAYOUT_TABLE'), JSON.stringify(fixed.diagnostics));
 });
 
 test('WebKit: a bordered table in a flex row is Unknown with the first-layout border reason', async () => {
