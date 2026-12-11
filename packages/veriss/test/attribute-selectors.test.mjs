@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
+import {analyzeBoxTree} from '../src/layout/engine.mjs';
 import {compileSelector} from '../src/layout/selectors.mjs';
+import {normalizeTree} from '../src/tree.mjs';
 
 // Attribute selectors ([a], [a=v], ~=, |=, ^=, $=, *=, the i flag) and :not() match the element's attributes. A
 // value test against an adapter's placeholder for a dynamic value ("dynamic") is Unknown.
@@ -24,6 +26,24 @@ test('presence and value operators', () => {
   const h = heights(html, 'div{height:1px}[data-state]{height:2px}[data-state="closed"]{height:3px}[data-tags~="y-z"]{height:4px}div[lang|="en"]{height:5px}[data-href^="https:"]{height:6px}[data-href$=".PDF" i]{height:7px}');
   assert.deepEqual(h, {'.a': 2, '.b': 5, '.c': 7, '.d': 1});
   assert.deepEqual(heights(html, 'div{height:1px}[data-href*="ex.com"]{height:8px}[data-tags~="y"]{height:9px}'), {'.a': 1, '.b': 1, '.c': 8, '.d': 1});
+});
+
+test('exact attribute selectors preserve case flags, selector lists and source order', () => {
+  const html = '<div class="a" data-key="ALPHA"></div><div class="b" data-key="alpha"></div><div class="c" data-key=""></div><div class="d"></div>';
+  const css = 'div{height:1px}div[data-key="alpha" i]{height:2px}div[data-key="alpha" s],div[data-key=""]{height:3px}div[data-key="alpha"]{height:4px}';
+  assert.deepEqual(heights(html, css), {'.a': 2, '.b': 4, '.c': 3, '.d': 1});
+});
+
+test('repeated tags with distinct exact attributes resolve within the shared work budget', () => {
+  const children = Array.from({length: 128}, (_, i) => ({tag: 'div', attributes: {'data-cell': String(i)}}));
+  const {root} = normalizeTree({tag: 'div', children}, 'P');
+  const css = 'div{display:block}' + children.map((_, i) => `div[data-cell="${i}"]{width:${50 + i}px}`).join('');
+  const report = analyzeBoxTree(root, {name: 'P', css, viewport: {min: 320, max: 350}}, undefined, {remaining: 10000});
+  assert.equal(report.status, 'verified', JSON.stringify(report.diagnostics.map(d => d.message)));
+  for (const [i] of children.entries()) {
+    const cell = report.sizes.find(s => s.path === `P/${i}`);
+    assert.equal(Number(cell.inlineSize.constant), 50 + i);
+  }
 });
 
 test(':not() excludes, combines with attributes and combinators', () => {

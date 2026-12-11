@@ -9,7 +9,7 @@ import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, foldScrollL
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
 import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
-import { compileSelector, PARENT, dynamicAttributeTests, ignoringSiblings, placeholderField, requiredCapable, optionalDivergent, optionalDivergence, asFormField, readWriteKnown, asEditable, langMatches, directionality } from './selectors.mjs';
+import { compileSelector, PARENT, dynamicAttributeTests, isDynamicAttributeValue, ignoringSiblings, placeholderField, requiredCapable, optionalDivergent, optionalDivergence, asFormField, readWriteKnown, asEditable, langMatches, directionality } from './selectors.mjs';
 import { selectorUsage } from './selector-usage.mjs';
 import { syntaxWarnings, syntaxNoteOrder, styleAttributeNoteCodes } from '../rules/syntax-notes.mjs';
 import { styleDeclarations } from './style-attribute.mjs';
@@ -421,11 +421,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // A selector testing the value of an attribute that is dynamic on an element (an adapter's placeholder): whether
   // the rule applies there is not known.
   // Likewise a structural pseudo-class on the root of a component: its siblings in the page are not known.
-  for (const box of elements) if (box.attributes || !box[PARENT]) for (const rule of rules) for (const selector of rule.selectors ?? []) {
-    const tests = dynamicAttributeTests(selector, box);
-    const attributes = tests.filter(t => t.kind === 'attribute'), structural = tests.filter(t => ['structural', 'has'].includes(t.kind));
-    if (attributes.length && !diagnostics.some(d => d.code === 'U_LAYOUT_ATTRIBUTE' && d.path === box.path)) unknown('U_LAYOUT_ATTRIBUTE', `${box.label}: ${selector.source} tests the value of ${attributes.map(t => t.name).join(', ')}, which is dynamic here`, rule.line, box, rule.file);
-    if (structural.length && !diagnostics.some(d => d.code === 'U_LAYOUT_STRUCTURAL' && d.path === box.path)) unknown('U_LAYOUT_STRUCTURAL', `${box.label}: ${selector.source} tests its position among its siblings, which are outside the analyzed root`, rule.line, box, rule.file);
+  for (const box of elements) {
+    const outsideSiblings = !box[PARENT] && !box.documentRoot;
+    if (!outsideSiblings && !Object.values(box.attributes ?? {}).some(isDynamicAttributeValue)) continue;
+    for (const rule of rules) for (const selector of rule.selectors ?? []) {
+      const tests = dynamicAttributeTests(selector, box);
+      const attributes = tests.filter(t => t.kind === 'attribute'), structural = tests.filter(t => ['structural', 'has'].includes(t.kind));
+      if (attributes.length && !diagnostics.some(d => d.code === 'U_LAYOUT_ATTRIBUTE' && d.path === box.path)) unknown('U_LAYOUT_ATTRIBUTE', `${box.label}: ${selector.source} tests the value of ${attributes.map(t => t.name).join(', ')}, which is dynamic here`, rule.line, box, rule.file);
+      if (structural.length && !diagnostics.some(d => d.code === 'U_LAYOUT_STRUCTURAL' && d.path === box.path)) unknown('U_LAYOUT_STRUCTURAL', `${box.label}: ${selector.source} tests its position among its siblings, which are outside the analyzed root`, rule.line, box, rule.file);
+    }
   }
   // A media-query gap: max-width: M and min-width: m with M < m ≤ M + 1 (767px and 768px) leave the widths strictly
   // between them matched by neither (Media Queries 4 treats width as continuous and warns of exactly this; its range
@@ -739,24 +743,44 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const width = +(borderBox ? content + inlineEdges : content).toFixed(6);
     return { ...style, 'inline-size': `${width}px` };
   }
-  // The rules a box can match, in source order: a selector whose subject compound names an id, a class or a tag is
-  // found under that key; any other (universal, attribute, :is(), a style attribute's path) is tried on every box.
-  // Matching every rule on every call made the work rules × boxes, and with a class per node the rules grow with the
-  // boxes (#56). Built on first use, after the style attribute and keyframe rules are added; rebuilt if rules grow.
+  // The rules a box can match, in source order. An id or class, then a positive exact attribute test, then a tag
+  // supplies a key from the subject compound. Other selectors are tried on every box. Fold attribute keys so both
+  // case modes share the index; the matcher still applies the selector's actual case mode.
+  const attributeKey = (name, value) => JSON.stringify([name, value.toLowerCase()]);
   let ruleIndex = null;
   const ruleCandidates = (box, bodyBox) => {
     if (ruleIndex?.size !== rules.length) {
       const keyed = new Map(), add = (key, i) => { let list = keyed.get(key); if (!list) keyed.set(key, list = []); if (list.at(-1) !== i) list.push(i); };
+      const attributeNames = new Set();
       rules.forEach((rule, i) => {
         for (const selector of rule.selectors ?? []) {
           const parts = selector.parts ?? [];
-          const id = parts.find(part => part.kind === 'id'), cls = parts.find(part => part.kind === 'class'), tag = parts.find(part => part.kind === 'tag' && part.value !== '*');
-          add(id ? `#${id.value}` : cls ? `.${cls.value}` : tag ? `<${tag.value}` : '*', i);
+          const id = parts.find(part => part.kind === 'id'), cls = parts.find(part => part.kind === 'class');
+          if (id || cls) {
+            add(id ? `#${id.value}` : `.${cls.value}`, i);
+            continue;
+          }
+          const attr = parts.find(part => part.kind === 'attribute' && part.operator === '=');
+          if (attr) {
+            attributeNames.add(attr.name);
+            add(attributeKey(attr.name, attr.value), i);
+          } else {
+            const tag = parts.find(part => part.kind === 'tag' && part.value !== '*');
+            add(tag ? `<${tag.value}` : '*', i);
+          }
         }
       });
-      ruleIndex = { size: rules.length, keyed };
+      ruleIndex = { size: rules.length, keyed, attributeNames };
     }
-    const keys = element => element ? [`#${element.id}`, ...(element.classes ?? []).map(c => `.${c}`), `<${element.tag}`] : [];
+    const keys = element => {
+      if (!element) return [];
+      const keys = [`#${element.id}`, ...(element.classes ?? []).map(c => `.${c}`), `<${element.tag}`];
+      if (ruleIndex.attributeNames.size && element.attributes) for (const [name, value] of Object.entries(element.attributes)) {
+        // Value tests cannot match a dynamic value. The separate selector diagnostics still report it as Unknown.
+        if (ruleIndex.attributeNames.has(name) && !isDynamicAttributeValue(value)) keys.push(attributeKey(name, String(value)));
+      }
+      return keys;
+    };
     const found = new Set(ruleIndex.keyed.get('*'));
     for (const key of [...keys(box), ...keys(bodyBox)]) for (const i of ruleIndex.keyed.get(key) ?? []) found.add(i);
     return [...found].sort((a, b) => a - b).map(i => rules[i]);

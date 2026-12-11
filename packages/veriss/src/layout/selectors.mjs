@@ -374,14 +374,14 @@ function hasMatches(part, box) {
   });
 }
 // An adapter renders a dynamic attribute value as this placeholder: a value test against it is not known.
-const DYNAMIC_VALUE = 'dynamic';
+export const isDynamicAttributeValue = value => value === undefined || value === 'dynamic';
 function attributeMatches(part, box) {
   const attributes = box.attributes ?? {};
   if (!Object.hasOwn(attributes, part.name)) return false;
   if (!part.operator) return true;
   const raw = attributes[part.name];
   // Not known: treated as no match here; dynamicAttributeTests reports it (the analysis is Unknown).
-  if (raw === undefined || raw === DYNAMIC_VALUE) return false;
+  if (isDynamicAttributeValue(raw)) return false;
   const fold = v => part.insensitive ? v.toLowerCase() : v, have = fold(String(raw)), want = fold(part.value);
   switch (part.operator) {
     case '=': return have === want;
@@ -398,7 +398,7 @@ function attributeMatches(part, box) {
  * box, where the compound's other parts match it: whether the rule applies is not known. */
 export function dynamicAttributeTests(selector, box) {
   const root = !box[PARENT] && !box.documentRoot;
-  const attributeTest = part => part.kind === 'attribute' && part.operator && Object.hasOwn(box.attributes ?? {}, part.name) && [undefined, DYNAMIC_VALUE].includes(box.attributes[part.name]);
+  const attributeTest = part => part.kind === 'attribute' && part.operator && Object.hasOwn(box.attributes ?? {}, part.name) && isDynamicAttributeValue(box.attributes[part.name]);
   // A component root's position among its siblings: tested only where the root is the subject of a selector without
   // combinators (with a combinator, the root matches only through elements outside the tree anyway).
   const structuralTest = (part, subjectOnly) => ((part.kind === 'structural' && part.name !== 'empty') || (part.kind === 'has' && part.relative.some(r => ['+', '~'].includes(r.combinator)))) && root && subjectOnly;
