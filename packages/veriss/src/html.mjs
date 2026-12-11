@@ -5,6 +5,7 @@ import {restructuredDetail,paragraphContent,flowOnly} from './rules/html-structu
 export {phrasingTags} from './tree.mjs';
 import {Parser} from 'parse5';
 import {analyzeInput} from './analyze.mjs';
+import {reportStatus} from './layout/engine.mjs';
 import {analyzeInlineSVG} from './inline-svg.mjs';
 import {flattenShadowRoots} from './shadow-tree.mjs';
 export {analyzeInlineSVG};
@@ -14,7 +15,22 @@ export {analyzeInlineSVG};
 const textGroups=node=>{ const out=[]; let open=false; for(const n of node.childNodes){ if(n.tagName) open=false; else if(n.nodeName==='#text'){ if(open) out[out.length-1]+=n.value; else { out.push(n.value); open=true; } } } return out; };
 // expandedMarkup: the markup is an adapter's expansion of a component (or other markup that is not the page's DOM as
 // written), whose text nodes may be split in the browser where they are not in it: no text is known to be one text node.
+// checkDoctype: the HTML is the document as it is served (checklist I44). A whole document (an html root) with no
+// doctype, or one other than <!doctype html>, is rendered in quirks (or limited-quirks) mode, which the analysis does not
+// model: it lays the page out in standards mode. Measured in Chromium, Firefox and WebKit, also for a document written
+// into an about:blank iframe (document.open/write/close): body{height:100%} over a 20px child is 20px tall with
+// <!doctype html> and as tall as the viewport without one. Without the option an html root is taken as standards mode.
+const quirksMode=html=>/^\s*<html[\s>]/i.test(html) ? 'no doctype' : /^\s*<!doctype\b/i.test(html) && !/^\s*<!doctype\s+html\s*>/i.test(html) ? 'a doctype other than <!doctype html>' : null;
 export function analyzeHTML(html,options) {
+  if (options && Object.hasOwn(options,'checkDoctype')) {
+    const {checkDoctype,...rest}=options;
+    if (typeof checkDoctype!=='boolean') throw new TypeError('Invalid checkDoctype option');
+    const report=analyzeHTML(html,rest), why=checkDoctype ? quirksMode(html) : null;
+    if (!why) return report;
+    const diagnostics=[{code:'E_HTML_QUIRKS_MODE',severity:'error',box:'html',message:`The document has ${why}, so browsers render it in quirks mode (percentage heights resolve against the viewport, unitless lengths are px, line boxes without text have no strut), and this analysis assumes standards mode. Start the document with <!doctype html>`},...report.diagnostics];
+    const status=reportStatus(diagnostics);
+    return {...report,diagnostics,status,ok:status==='verified'};
+  }
   if (options && Object.hasOwn(options,'expandedMarkup')) { const {expandedMarkup,...rest}=options; if (typeof expandedMarkup!=='boolean') throw new TypeError('Invalid expandedMarkup option'); return analyzeParsed(htmlBoxTree(html,{expandedMarkup}),html,rest); }
   return analyzeParsed(htmlBoxTree(html),html,options);
 }
