@@ -5714,13 +5714,16 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // twice: that finding is the same missing declaration, with the file's size to declare.
     // Fallback content of a video, audio or object is not rendered (measured: no box in Chromium, Firefox and WebKit;
     // an object's shows only when its resource fails, which is not known here). A canvas's is checked: Firefox draws it.
-    // A declaration that depends on a value bound at run time is Unknown (U_LAYOUT_IMAGE), not an error or a pass.
+    // A declaration with an unknown percentage basis or run-time binding is U_LAYOUT_IMAGE.
     const imageSizeUndeclared = (box, style, region, ancestors) => {
       const undeclared = style.$imageUndeclared;
       if (!undeclared || box.pseudo || ancestors.some(a => ['video', 'audio', 'object'].includes(a.box?.tag)) || diagnostics.some(d => d.code === 'E_LAYOUT_IMAGE_UNRESERVED' && d.path === box.path)) return;
-      if (undeclared.dynamic) {
+      if (undeclared.dynamic || undeclared.uncertainBasis) {
+        const message = undeclared.uncertainBasis
+          ? `${box.label}: whether its percentage size reserves the image before its file loads depends on its containing box, whose size is not known before loading`
+          : `${box.label}: whether its size is declared depends on a value bound at run time (a dynamic width or height attribute, style or CSS value): without it the image declares ${undeclared.missing.length === 2 ? 'no width or height' : `no ${undeclared.missing[0]} and no aspect-ratio`}. Declare a static width and height (or a width and an aspect-ratio)`;
         if (!diagnostics.some(d => d.code === 'U_LAYOUT_IMAGE' && d.path === box.path && d.declaration)) diagnostics.push({ code: 'U_LAYOUT_IMAGE', severity: 'unknown', box: box.label, path: box.path, source: box.source, declaration: true,
-          message: `${box.label}: whether its size is declared depends on a value bound at run time (a dynamic width or height attribute, style or CSS value): without it the image declares ${undeclared.missing.length === 2 ? 'no width or height' : `no ${undeclared.missing[0]} and no aspect-ratio`}. Declare a static width and height (or a width and an aspect-ratio)`, ...ranges(region) });
+          message, ...ranges(region) });
         return;
       }
       const missing = undeclared.missing;

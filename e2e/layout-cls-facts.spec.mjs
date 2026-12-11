@@ -1278,3 +1278,52 @@ test('text-wrap: balance stops balancing past 6 lines in Chromium and Firefox', 
   expect(await balanced(5)).toBe(true);
   expect(await balanced(8)).toBe(testInfo.project.name === 'webkit');
 });
+
+test('image percentage declarations distinguish a reserved basis from one that depends on content', async ({page}) => {
+  const reset = '*{margin:0;box-sizing:border-box}img{display:block}';
+  const src = 'https://image-size.test/image.svg';
+  const image = `<img src="${src}" alt="">`;
+  const flex = `<div class="container"><div class="item">${image}</div></div>`;
+  const table = `<div class="wrapper"><table><tbody><tr><td>${image}</td></tr></tbody></table></div>`;
+  const column = '.container{display:flex;flex-direction:column;height:200px}.item{flex:1}img{width:100px;height:100%}';
+  const fixedTable = '.wrapper{display:inline-block}table{table-layout:fixed;width:100%}img{width:100%;aspect-ratio:2/1}';
+  const cases = [
+    {html: flex, css: column + '.item{min-height:0}', stable: true, declaration: null},
+    {html: flex, css: column, stable: true, declaration: 'U_LAYOUT_IMAGE'},
+    {html: flex, css: column + '.container{height:auto}', stable: false, declaration: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED'},
+    {html: table, css: fixedTable, stable: true, declaration: 'U_LAYOUT_IMAGE'},
+    {html: table, css: fixedTable + 'table{table-layout:auto}', stable: false, declaration: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED'},
+  ];
+  await page.setViewportSize({width: 400, height: 600});
+  for (const [index, {html, css, stable, declaration}] of cases.entries()) {
+    const url = `${src}?case=${index}`;
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const serve = async route => {
+      await pending;
+      await route.fulfill({body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80"></svg>', contentType: 'image/svg+xml', headers: {'cache-control': 'no-store'}});
+    };
+    await page.route(url, serve);
+    try {
+      await page.setContent(`<!doctype html><style>${reset}${css}</style>${html.replace(src, url)}`, {waitUntil: 'domcontentloaded'});
+      const size = () => page.locator('img').evaluate(img => {
+        const r = img.getBoundingClientRect();
+        return [r.width, r.height];
+      });
+      const before = await size();
+      release();
+      await page.locator('img').evaluate(img => img.decode());
+      const after = await size();
+      if (stable) expect(after, css).toEqual(before);
+      else expect(after, css).not.toEqual(before);
+      const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {
+        name: 'Page', css: reset + css, viewport: {min: 400, max: 400, height: {min: 600, max: 600}},
+      });
+      const codes = report.diagnostics.filter(d => d.declaration || d.code === 'E_LAYOUT_IMAGE_SIZE_UNDECLARED').map(d => d.code);
+      expect(codes, css).toEqual(declaration ? [declaration] : []);
+    } finally {
+      release();
+      await page.unroute(url, serve);
+    }
+  }
+});

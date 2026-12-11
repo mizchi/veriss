@@ -41,6 +41,7 @@ const containerOf = (chain, k) => { let i = k - 1; while (i >= 0 && ['inline', '
 const tableOf = (chain, j) => { let i = j - 1; while (i >= 0 && /^table-(?:row|row-group|header-group|footer-group)$/.test(String(chain[i].display))) i--; return i >= 0 && /^(?:inline-)?table$/.test(String(chain[i].display)) ? i : -1; };
 const stretched = (own, parentDefault) => { const self = String(own ?? 'auto'); return self === 'auto' ? ['normal', 'stretch', 'legacy'].includes(String(parentDefault ?? 'normal')) : ['normal', 'stretch'].includes(self); };
 
+// true: proved definite; false: no modeled definite basis; undefined: a basis whose content dependence is unknown.
 function percentBasis(chain, k, axis) {
   const s = chain[k];
   // An absolutely positioned box's containing block is laid out before it (and a fixed one's is the viewport).
@@ -57,12 +58,26 @@ function definite(chain, j, axis) {
   if (isFixed(s) || s.position === 'absolute') return set(s[start]) && set(s[end]);
   // An auto height with an aspect-ratio follows a definite width (measured stable: a 200px-wide box with
   // aspect-ratio: 1, a grid cell in 1fr columns).
-  if (axis === 'block' && String(s['aspect-ratio'] ?? 'auto') !== 'auto' && definite(chain, j, 'inline')) return true;
+  if (axis === 'block' && String(s['aspect-ratio'] ?? 'auto') !== 'auto') {
+    const width = definite(chain, j, 'inline');
+    if (width !== false) return width;
+  }
   const p = containerOf(chain, j);
   if (axis === 'inline') {
     // A cell of a fixed-layout table: its width comes from the table's and the first row's, not its content (measured).
     const cell = String(s.display) === 'table-cell' ? tableOf(chain, j) : p >= 0 && String(chain[p]['table-layout']) === 'fixed' ? p : -1;
-    if (cell >= 0) return String(chain[cell]['table-layout']) === 'fixed' && definite(chain, cell, 'inline');
+    if (cell >= 0) {
+      const table = chain[cell];
+      if (table['table-layout'] !== 'fixed') return false;
+      const width = definite(chain, cell, 'inline');
+      if (width !== false) return width;
+      // Fixed layout with a percentage width can fill an auto-width inline-block even before the file arrives.
+      // The style chain does not tell us the shrink-to-fit width of that wrapper.
+      const wrapper = chain[containerOf(chain, cell)];
+      if (String(table['inline-size']).includes('%') && (wrapper?.$inlineDisplay ?? wrapper?.display) === 'inline-block'
+        && wrapper['inline-size'] === 'auto') return undefined;
+      return false;
+    }
     // (An inline-level box laid out in block flow carries its own display as $inlineDisplay: shrink-to-fit.)
     if (s.$inlineLevel || ['inline-block', 'inline-flex', 'inline-grid', 'inline-table', 'table', 'table-cell', 'inline'].includes(String(s.$inlineDisplay ?? s.display))) return false;
     if (![undefined, 'none'].includes(s.float)) return false;
@@ -82,8 +97,15 @@ function definite(chain, j, axis) {
   if (p < 0) return false; // an auto-height root follows its content
   const ps = chain[p];
   if (isGrid(ps)) return stretched(s['align-self'], ps['align-items']) && tracksDefinite(chain, p, 'block');
-  if (isFlex(ps) && !String(ps['flex-direction'] ?? 'row').startsWith('column')) return stretched(s['align-self'], ps['align-items']) && definite(chain, p, 'block');
-  return false;
+  if (!isFlex(ps)) return false;
+  if (!String(ps['flex-direction'] ?? 'row').startsWith('column')) return stretched(s['align-self'], ps['align-items']) && definite(chain, p, 'block');
+  const height = definite(chain, p, 'block');
+  if (height !== true) return height;
+  // In a definite-height column, a definite basis, zero minimum and a definite (or absent) cap keep the item's
+  // height independent of the image. Auto minima and content-based sizes may still depend on what loads.
+  const cap = s['max-block-size'] ?? 'none';
+  if (definiteSize(s['flex-basis']) && ['0', '0px'].includes(s['min-block-size']) && (cap === 'none' || definiteSize(cap))) return true;
+  return undefined;
 }
 
 // The tracks of a grid (its template, else its implicit tracks) do not follow their items: fixed lengths, and
@@ -142,14 +164,15 @@ function splitTop(text, separator) {
  * context: { ancestors: [{ style }] from the root (nearest last), dynamicStyle: the element has a style bound at run time }.
  * Returns null when the size is declared, else { missing, dynamic }: missing the axes to declare (['width', 'height'],
  * ['width'] or ['height']: one axis is declared and there is no ratio), and dynamic true when a value bound at run
- * time may declare it (not decided). percentHeight: the missing height is a percentage (CSS or the height attribute)
+ * time may declare it (not decided). uncertainBasis: the declaration depends on a percentage basis the style chain
+ * cannot decide. percentHeight: the missing height is a percentage (CSS or the height attribute)
  * that does not resolve in standards mode, and the width is declared or follows from a ratio; quirks mode resolves the
  * height against an ancestor with a height, so the finding holds in standards mode only.
  */
 export function undeclaredImageSize(style, attributes, { ancestors = [], dynamicStyle = false } = {}) {
   let chain = null;
-  const resolves = axis => percentBasis(chain ??= [...ancestors.map(a => a.style), style], ancestors.length, axis);
-  const measure = optimistic => {
+  const measure = (optimistic, allowUncertainBasis = false) => {
+    const resolves = axis => percentBasis(chain ??= [...ancestors.map(a => a.style), style], ancestors.length, axis) ?? allowUncertainBasis;
     if (optimistic && dynamicStyle) return null;
     const dynamic = key => Boolean(style.$dynamic?.some(d => d.property === key));
     const authored = key => Boolean(style.$sources?.[key]);
@@ -182,5 +205,7 @@ export function undeclaredImageSize(style, attributes, { ancestors = [], dynamic
   // the height is missing) or from a ratio.
   const ratio = String(style['aspect-ratio'] ?? 'auto') !== 'auto' || [attributes?.width, attributes?.height].every(v => Number.isFinite(v) && v > 0);
   const percentHeight = missing.includes('height') && (missing.length === 1 || ratio) && (String(style['block-size'] ?? '').includes('%') || (typeof attributes?.height === 'string' && attributes.height.endsWith('%')));
-  return { missing, dynamic: measure(true) === null, ...(percentHeight ? { percentHeight } : {}) };
+  const dynamic = measure(true) === null;
+  const uncertainBasis = !dynamic && measure(true, true) === null;
+  return { missing, dynamic, ...(uncertainBasis ? { uncertainBasis } : {}), ...(percentHeight ? { percentHeight } : {}) };
 }
