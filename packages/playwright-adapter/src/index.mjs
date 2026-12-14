@@ -30,8 +30,10 @@ export async function checkPage(page, options = {}) {
   const {analyzeStates} = await import('veriss-adapter-core');
   const snapshot = await snapshotPage(page);
   if (!snapshot.body) throw new TypeError('checkPage needs a page with a body');
-  const [start, end] = snapshot.body;
-  const before = snapshot.html.slice(0, start), after = snapshot.html.slice(end);
+  const {tag, start, end} = snapshot.body;
+  const head = snapshot.html.slice(0, tag), open = snapshot.html.slice(tag, start), after = snapshot.html.slice(end);
+  // Text directly in the body gets its text marker (rootClass) as a class on the body's start tag.
+  const wrap = (body, {rootClass} = {}) => head + (rootClass ? withClass(open, rootClass) : open) + body + after;
   const {images, left} = imagesFor(snapshot, options);
   const problems = [...snapshot.problems, ...left];
   // assumeText marks the elements with text by adding classes (__text0, …): a selector on the class attribute, or on
@@ -39,7 +41,17 @@ export async function checkPage(page, options = {}) {
   if (options.assumeText && /\[\s*class\b|\.__(?:text|ph)\d/i.test(snapshot.css)) problems.push('the CSS has a selector on the class attribute (or a __text/__ph class), and assumeText marks text elements with classes, so it could match otherwise than in the page');
   return analyzeStates(
     {states: [{html: snapshot.html.slice(start, end), choices: {}}], css: snapshot.css, unknowns: problems.map(message => ({code: 'U_ADAPTER_PAGE', message}))},
-    {...options, page: body => before + body + after, ...(Object.keys(images).length ? {images} : {})});
+    {...options, page: wrap, ...(Object.keys(images).length ? {images} : {})});
+}
+
+// The serializer writes each attribute as name="value" with " escaped (&quot;): read in order from the tag name, the
+// attributes are exact (a value holding class= is inside its quotes), and the class is added to the class attribute.
+function withClass(open, name) {
+  // HTML's white space is ASCII only (\s would also split at U+00A0, which is part of an attribute name).
+  const attr = /[ \t\n\f\r]+([^ \t\n\f\r=>]+)(?:="([^"]*)")?/y;
+  attr.lastIndex = '<body'.length;
+  for (let m; (m = attr.exec(open));) if (m[1] === 'class') return `${open.slice(0, m.index)} class="${m[2] ? `${m[2]} ` : ''}${name}"${open.slice(attr.lastIndex)}`;
+  return open.replace(/^<body/, `<body class="${name}"`);
 }
 
 // The images option: the caller's sizes first, then the page's up to the option's bound of 1024. An image left out is
@@ -163,8 +175,8 @@ async function capture() {
     const prefix = root.cloneNode(false);
     for (const n of root.childNodes) { if (n === bodyEl) break; prefix.append(n.cloneNode(true)); }
     const open = (e, inner) => e.outerHTML.length - inner.length - `</${e.localName}>`.length;
-    const inner = bodyEl.innerHTML, start = '<!doctype html>'.length + open(root, root.innerHTML) + prefix.innerHTML.length + open(bodyEl, inner);
-    body = [start, start + inner.length];
+    const inner = bodyEl.innerHTML, tag = '<!doctype html>'.length + open(root, root.innerHTML) + prefix.innerHTML.length, start = tag + open(bodyEl, inner);
+    body = {tag, start, end: start + inner.length};
   }
 
   // Loaded images' natural sizes by the src as written (the analysis's images option), at most 1024 (its bound). Only

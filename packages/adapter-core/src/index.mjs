@@ -119,7 +119,9 @@ export function conditionKey(text) {
   return { key, negate };
 }
 
-const page = html => `<html lang="en"><body>${html}</body></html>`;
+// The state is the body's content: text at its root is the body's own, and its marker (rootClass) goes on the body.
+// A page wrapper that ignores rootClass leaves that text without a contract, so Unknown.
+const page = (html, { rootClass } = {}) => `<html lang="en"><body${rootClass ? ` class="${rootClass}"` : ''}>${html}</body></html>`;
 
 // Text without a size contract makes the layout Unknown. assumeText gives every element with direct text a contract
 // of one line (lineHeight px, default 24) and no minimum width — an assumption the lint output states: text overflow
@@ -129,7 +131,11 @@ const page = html => `<html lang="en"><body>${html}</body></html>`;
 // flex: 0 1 auto, min-width: auto). Each run is wrapped in a marked span so it is measured as a text box; elsewhere
 // (block flow) the result is Unknown either way. Skipped when a selector could match the added span (*, span, a
 // structural pseudo-class, a sibling combinator): then the wrapper would change what the CSS selects.
-const wrapsSafely = css => !selectorsOf(css).some(sel => /(?:^|[\s,>(])\*|(?:^|[\s,>(])span\b|:(?:first|last|nth|only)-|:empty|:has\(|[+~]/.test(sel));
+// A universal rule that only zeroes margin or padding, or sets box-sizing, gives the span what an anonymous box has
+// (its initial values; box-sizing does not size an auto box): the usual reset (*{box-sizing:border-box;margin:0})
+// does not stop the wrapping.
+const neutralUniversal = /(?<=^|\})\s*(?:\*|\*?::?(?:before|after))(?:\s*,\s*(?:\*|\*?::?(?:before|after)))*\s*\{(\s*(?:(?:margin|padding)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?\s*:\s*0(?:px)?|box-sizing\s*:\s*(?:border-box|content-box))\s*;?)*\s*\}/g;
+const wrapsSafely = css => !selectorsOf(css.replace(neutralUniversal, '')).some(sel => /(?:^|[\s,>(])\*|(?:^|[\s,>(])span\b|:(?:first|last|nth|only)-|:empty|:has\(|[+~]/.test(sel));
 function wrapTextRuns(html) {
   const fragment = parseFragment(html);
   let n = 0;
@@ -140,7 +146,7 @@ function wrapTextRuns(html) {
     // beside it an anonymous one). Runs whose phrasing children all have text (Posted <strong>today</strong>) stay one
     // text leaf, as before.
     const textOf = c => (c.childNodes ?? []).some(k => (k.nodeName === '#text' && k.value.trim()) || (k.tagName && textOf(k)));
-    if (node.tagName && texts.length && elements.some(c => !phrasingTags.has(c.tagName) || !textOf(c))) {
+    if ((node === fragment || node.tagName) && texts.length && elements.some(c => !phrasingTags.has(c.tagName) || !textOf(c))) {
       node.childNodes = kids.map(c => {
         if (!(c.nodeName === '#text' && c.value.trim())) return c;
         const span = parseFragment(`<span class="__anon${n++}"></span>`).childNodes[0];
@@ -150,7 +156,7 @@ function wrapTextRuns(html) {
     }
     for (const child of node.childNodes ?? []) if (child.tagName !== 'svg') walk(child);
   };
-  for (const child of fragment.childNodes) walk(child);
+  walk(fragment);
   return { html: serialize(fragment), count: n };
 }
 
@@ -158,9 +164,9 @@ function wrapTextRuns(html) {
 // marker alone (no class or id of its own) is named as the engine names an element without a class, tag@path, in the
 // state's findings (the path as the engine counts it: the page's html, its body, then the component's elements).
 const markerLabel = /(^|[^\w-])\.(__(?:text|ph)\d+)(?![\w-])/g;
-function namedMarkers(report, html, name) {
-  if (!/__(?:text|ph)\d/.test(html)) return report;
-  const names = new Map();
+function namedMarkers(report, html, name, rootClass) {
+  if (!/__(?:text|ph)\d/.test(html) && !rootClass) return report;
+  const names = new Map(rootClass ? [[rootClass, `body@${name}/0`]] : []);
   const walk = (node, path) => (node.childNodes ?? []).filter(c => c.tagName).forEach((el, i) => {
     const at = `${path}/${i}`, attrs = Object.fromEntries(el.attrs.map(a => [a.name, a.value]));
     const classes = String(attrs.class ?? '').split(/\s+/).filter(Boolean);
@@ -177,6 +183,15 @@ function namedMarkers(report, html, name) {
     ...(report.selectors ? { selectors: { ...report.selectors, warnings: renamed(report.selectors.warnings) ?? [] } } : {}) };
 }
 
+// A marker's text as written, white space and all (the analysis' facts have it collapsed).
+const rawText = node => (node.childNodes ?? []).map(c => c.nodeName === '#text' ? c.value : c.tagName && c.tagName !== 'svg' ? rawText(c.tagName === 'template' ? c.content : c) : '').join('');
+// White space that the computed white-space keeps (line breaks, runs of spaces, tabs) and the measurement would collapse.
+function keptWhiteSpace(text, whiteSpace) {
+  if (whiteSpace === 'pre-line') return /[\n\r\f]/.test(text.trim());
+  if (['pre', 'pre-wrap', 'break-spaces'].includes(whiteSpace)) return text !== text.trim().replace(/[ \t\n\r\f]+/g, ' ');
+  return false;
+}
+
 function markText(html, start = 0) {
   const fragment = parseFragment(html);
   let n = start;
@@ -187,14 +202,16 @@ function markText(html, start = 0) {
     // An inline svg is one replaced box: its <title>/<text> are not CSS text boxes.
     if (node.tagName === 'svg') return;
     const ownText = (node.childNodes ?? []).some(c => c.nodeName === '#text' && c.value.trim());
-    const folds = node.tagName && ownText && (node.childNodes ?? []).filter(c => c.tagName).every(phrasing);
+    const folds = (node === fragment || node.tagName) && ownText && (node.childNodes ?? []).filter(c => c.tagName).every(phrasing);
     if (!folds) for (const child of node.childNodes ?? []) walk(child);
     // An element without text of its own whose children are two or more phrasing elements with text is, in block
     // flow, one text leaf of them (the engine folds it): it gets the text box too (harmless where it is not folded).
     const elements = (node.childNodes ?? []).filter(c => c.tagName), hasText = c => (c.childNodes ?? []).some(k => (k.nodeName === '#text' && k.value.trim()) || (k.tagName && hasText(k)));
-    const inlineRun = node.tagName && !ownText && elements.length >= 2 && elements.every(c => phrasing(c) && c.tagName !== 'img') && elements.some(hasText);
-    if (node.tagName && (ownText || inlineRun)) {
+    const inlineRun = (node === fragment || node.tagName) && !ownText && elements.length >= 2 && elements.every(c => phrasing(c) && c.tagName !== 'img') && elements.some(hasText);
+    if (node === fragment && (ownText || inlineRun)) { root = `__text${n++}`; texts[root] = rawText(node); }
+    else if (node.tagName && (ownText || inlineRun)) {
       const id = `__text${n++}`, cls = node.attrs.find(a => a.name === 'class');
+      texts[id] = rawText(node);
       if (cls) cls.value = `${cls.value} ${id}`.trim(); else node.attrs.push({ name: 'class', value: id });
     }
     // A text field with a placeholder: marked so its measured placeholder width can be given to it.
@@ -203,15 +220,17 @@ function markText(html, start = 0) {
       if (cls) cls.value = `${cls.value} ${id}`.trim(); else node.attrs.push({ name: 'class', value: id });
     }
   };
-  let placeholders = 0;
+  let placeholders = 0, root = null;
+  const texts = {};
   walk(fragment);
-  return { html: serialize(fragment), count: n - start };
+  return { html: serialize(fragment), count: n - start, root, texts };
 }
 
 /**
  * Analyse the states of one component.
  * @param {{states: {html: string, choices: object}[], css: string, unknowns?: {code, message}[], assumptions?: string[]}} component
- * @param {object} options veriss options plus pageCSS (CSS of the page around the component) and page(html).
+ * @param {object} options veriss options plus pageCSS (CSS of the page around the component) and page(html, {rootClass}):
+ *   the document around a state; rootClass, when given, is the text marker of text at the state's root, for the body.
  */
 const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
 // A text leaf's computed font (reportTextFonts) as a text contract measured with the given font files, or null when
@@ -352,12 +371,15 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   const inPage = w => w.line < pageLines.length || (w.line === pageLines.length && (scope || (pageLines.at(-1).includes(w.selector) && !css.split('\n')[0].includes(w.selector))));
   const ownSelectors = selectors => ({ ...selectors, warnings: (selectors.warnings ?? []).filter(w => !(/^W_CSS_SELECTOR_/.test(w.code) && (w.file ?? '<css>') === '<css>' && inPage(w))) });
   const scopeOption = scope ? { mode: scope.mode, ...(scope.ancestors ? { ancestors: scope.ancestors } : {}), ...(scope.owned ? { owned: scope.owned } : {}), ...(scope.escapes?.some(e => e.unscoped) ? { reaching: scope.escapes.flatMap(e => e.unscoped ? [e.unscoped] : []) } : {}), firstLine: pageCSS.split('\n').length + 1, ...(scope.sheets ? { sheets: scope.sheets.map(s => ({ mode: s.mode, from: s.from + pageCSS.split('\n').length, to: s.to + pageCSS.split('\n').length })) } : {}) } : null;
+  // The markup each state was analysed as (text runs wrapped, markers added): box paths are counted in it.
+  const analyzed = new Map();
   const results = states.map(state => {
-    let html = state.html, boxes = options.boxes;
-    if (wrapsSafely(css)) html = wrapTextRuns(html).html;
+    let html = state.html, boxes = options.boxes, rootClass = null, texts = {};
+    // (The page's CSS could match the added spans as much as the component's.)
+    if (wrapsSafely(allCSS)) html = wrapTextRuns(html).html;
     if (assumeText) {
       const marked = markText(html);
-      html = marked.html; assumedTexts = Math.max(assumedTexts, marked.count);
+      html = marked.html; rootClass = marked.root; texts = marked.texts; assumedTexts = Math.max(assumedTexts, marked.count);
       const lineHeight = typeof assumeText === 'object' && assumeText.lineHeight ? assumeText.lineHeight : 24;
       boxes = { ...Object.fromEntries(Array.from({ length: marked.count }, (_, i) => [`.__text${i}`, { minInlineSize: 0, intrinsicBlockSize: lineHeight }])), ...(options.boxes ?? {}) };
     }
@@ -369,7 +391,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       // (A pass can stop at the first text it cannot size, before the next is styled: passes repeat while they find
       // new texts to measure.)
       for (let pass = 0; pass < 6; pass++) try {
-        const first = analyzeHTML(wrap(html), { name, ...options, ...knownFonts, boxes, css: allCSS, reportTextFonts: true, expandedMarkup: true });
+        const first = analyzeHTML(wrap(html, { rootClass }), { name, ...options, ...knownFonts, boxes, css: allCSS, reportTextFonts: true, expandedMarkup: true });
         // The markers that became text boxes (a marked inline run laid out as a grid or flex container is not one).
         // Dynamic text ('…', the adapters' rendering of {expression}) kept on one line (nowrap or data-text-one-line) with no
         // length bound (data-text-max-length) and no truncation (ellipsis): a long value runs past its box.
@@ -386,6 +408,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
           }
           const marker = (facts.classes ?? []).find(c => /^__text\d+$/.test(c));
           let contract = marker && !options.boxes?.[`.${marker}`] ? measuredContract(facts, textMetrics, fonts, options.defaultFontSize) : null;
+          if (contract && keptWhiteSpace(texts[marker] ?? '', facts.whiteSpace)) contract = { unmeasurable: `its white-space: ${facts.whiteSpace} keeps line breaks or runs of white space that the measurement does not` };
           if (contract?.unmeasurable) { unmeasurable.set(facts.label.replace(/\.__(?:text|anon)\d+/g, ''), contract.unmeasurable); contract = null; }
           if (contract) measured[`.${marker}`] = contract;
           // Not measurable (no font file for its family, or the UA control font): still one assumed line, but of its own
@@ -402,10 +425,11 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
         if (!fresh.length) { unmeasured = Math.max(unmeasured ?? 0, [...textLeaves].filter(m => !boxes[`.${m}`]?.font).length); break; }
       } catch { break; /* the final analysis below reports the failure */ }
     }
-    try { report = analyzeHTML(wrap(html), { name, ...options, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) }); }
+    try { report = analyzeHTML(wrap(html, { rootClass }), { name, ...options, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) }); }
     catch (error) { report = { status: 'unknown', diagnostics: [{ code: 'U_ADAPTER_ANALYSIS', severity: 'unknown', message: `the analysis of this state failed: ${error.message}` }], sizes: [] }; }
     if (report.selectors) report = { ...report, selectors: ownSelectors(report.selectors) };
-    report = namedMarkers(report, html, name);
+    report = namedMarkers(report, html, name, rootClass);
+    analyzed.set(state, wrap(html, { rootClass }));
     return { choices: state.choices, html: state.html, report };
   });
   if (measuredTexts) assumptions = [...assumptions, `${measuredTexts} text box(es) measured with the given font files (${Object.keys(fonts).join(', ')}): their widths and line breaks are derived, not assumed`];
@@ -487,7 +511,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   // data-noshift contracts the component declares on its own elements, compared between its states.
   let finalStatus = [...grouped.values()].some(f => /^E_SCOPE_/.test(f.code)) ? 'violated' : unmeasurable.size && status === 'verified' ? 'unknown' : status, allUnknowns = unknowns;
   if (results.some(r => /data-noshift/.test(r.html))) {
-    const shift = noShift(results, { wrap, name, viewport: options.viewport });
+    const shift = noShift(results.map((r, i) => ({ ...r, analyzed: analyzed.get(states[i]) })), { wrap, name, viewport: options.viewport });
     for (const f of shift.findings) grouped.set(`${f.code}\u0000${f.box}`, f);
     if (shift.findings.length) finalStatus = 'violated';
     else if (shift.unknowns.length && finalStatus === 'verified') finalStatus = 'unknown';

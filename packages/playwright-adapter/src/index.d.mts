@@ -6,8 +6,8 @@ export interface PageLike { evaluate<T>(fn: () => T | Promise<T>): Promise<T> }
 export interface PageSnapshot {
   /** The live document as HTML: form values written back as attributes; the head cut to meta and title; script, style, link, noscript and template in the body replaced by an empty template. */
   html: string;
-  /** Where the body's content is in html, [start, end); null when the document has no body. */
-  body: [number, number] | null;
+  /** Where the body is in html: its start tag from `tag`, its content from `start` to `end`; null when the document has no body. */
+  body: { tag: number; start: number; end: number } | null;
   /** Every readable stylesheet in cascade order (the document's, then the adopted ones), one string. */
   css: string;
   /** Where each part of css came from: `source` is the sheet's own text, `cssom` its rules as the browser serialized them (declarations it rejected are gone). */
