@@ -34,7 +34,8 @@ console.log(formatText(lint(result, {file: 'Card.tsx', source})));
 
 - `class` and `classList={{ name: cond }}` (a name with spaces is several classes). A computed key names the class its
   value is when that is known: `classList={{ [pinned]: cond }}` with `pinned` a `css` class or a string constant; any
-  other computed key is Unknown. A `style` object is written as
+  other computed key (and one the component binds itself) is Unknown. A class named by more than one key is Unknown:
+  Solid's server and browser output need not agree on it. A `style` object is written as
   Solid writes it: keys and values as given, so `fontSize` is not `font-size` and `width: 10` has no unit.
 - `on:`, `oncapture:`, `use:`, `prop:` and event handlers are not attributes; `attr:x` and `bool:x` are the attribute `x`.
 - Control flow is read only when imported from `solid-js`: a local component named `Show` is a child component.

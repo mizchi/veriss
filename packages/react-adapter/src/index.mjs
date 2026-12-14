@@ -14,7 +14,22 @@
 import { parse } from '@babel/parser';
 import postcss from 'postcss';
 import { product, merge, choose, conditionKey, analyzeStates, notCompiled, scopeEscapes, boundary, literalChoicesAgree, lowerNested, relocateSelectorWarnings, relocateFindings, authoredItems, listItems, itemsMisplaced } from 'veriss-adapter-core';
-import { loadModule, binding, styledTag, evaluateStyled, evaluateExpression, isUnknownValue, symbolOf, symbolInfo, styledClass, stableClass, TooManyVariants } from './styled-components.mjs';
+import { loadModule, binding, styledTag, evaluateStyled, evaluateExpression, isUnknownValue, symbolOf, symbolInfo, styledClass, stableClass, TooManyVariants, patternNames } from './styled-components.mjs';
+
+// The AST nodes under a node (its child nodes, recursively), position data skipped.
+const nodesOf = function* (node) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { for (const n of node) yield* nodesOf(n); return; }
+  if (typeof node.type !== 'string') return;
+  yield node;
+  for (const [k, v] of Object.entries(node)) if (!['loc', 'start', 'end', 'extra', 'leadingComments', 'trailingComments', 'innerComments'].includes(k)) yield* nodesOf(v);
+};
+// The names a function binds anywhere inside it: its parameters, declarations and those of the functions in it.
+const boundNames = fn => new Set([...nodesOf(fn)].flatMap(n => n.type === 'VariableDeclarator' ? patternNames(n.id)
+  : ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ClassDeclaration'].includes(n.type) ? [...(n.params ?? []).flatMap(patternNames), ...(n.type.endsWith('Declaration') && n.id ? [n.id.name] : [])]
+  : n.type === 'CatchClause' && n.param ? patternNames(n.param) : []));
+// The identifiers a node reads (over-approximated: every Identifier under it, property names included).
+const readsNames = (node, names) => [...nodesOf(node)].some(n => n.type === 'Identifier' && names.has(n.name));
 import { typeMembers, literalValues, isTextType } from './types.mjs';
 import { propLeak } from './dom-props.mjs';
 
@@ -102,7 +117,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   const empty = [{ html: '', choices: {} }];
   // Props typed as a union of string or number literals (status: 'Active' | 'Pending review'): their text is one of
   // those values, a state each (the choice is the prop's value).
-  let literalProps = new Map(), propsName = null, textProps = new Set(), componentEnv = null, staticVariants = () => null; const defaultProps = new Map();
+  let literalProps = new Map(), propsName = null, textProps = new Set(), componentEnv = null, componentBound = null, staticVariants = () => null; const defaultProps = new Map();
   const text = node => source.slice(node.start, node.end);
   // a condition's key; props.x (the parameter not destructured) is the prop x, as a destructured x would be
   const keyOf = node => { const { key, negate } = conditionKey(text(node)); const name = propsName && key.startsWith(`${propsName}.`) ? key.slice(propsName.length + 1) : null; return { key: name && /^[\w$]+$/.test(name) ? name : key, negate }; };
@@ -455,11 +470,17 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
           if (!p.computed) return split(k.name ?? k.value);
           if (k.type === 'StringLiteral') return split(k.value);
           if (k.type === 'TemplateLiteral' && !k.expressions.length) return split(k.quasis[0].value.cooked);
+          // a name the component binds itself shadows the module's: not read
+          if (k.type === 'Identifier' && (componentBound ??= boundNames(target.fn)).has(k.name)) return null;
           if (k.type === 'Identifier' && linaria.has(k.name)) return [linaria.get(k.name)];
           if (k.type === 'Identifier' && typeof constants.get(k.name) === 'string') return split(constants.get(k.name));
           return null;
         };
         if (value?.type !== 'ObjectExpression' || value.properties.some(p => p.type !== 'ObjectProperty' || !keyClasses(p))) { unknown('U_REACT_DYNAMIC_CLASS', `<${tag} classList${value ? `={${text(value)}}` : ''}> is not an object literal of class names`); continue; }
+        // a class in more than one key: Solid's SSR adds it per key in order, its DOM output toggles it per key; which wins
+        // is not modeled
+        const named = value.properties.flatMap(keyClasses);
+        if (new Set(named).size !== named.length) { unknown('U_REACT_DYNAMIC_CLASS', `<${tag} classList={${text(value)}}> names a class in more than one key`); continue; }
         for (const p of value.properties) {
           const names = keyClasses(p), v = p.value;
           const known = literalTruth(v), on = known !== undefined ? [known] : [true, false];
@@ -531,7 +552,9 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     // a function child's returned JSX: an expression body, or a block that is only const declarations and one return
     // (any other statement may return something else: not modeled)
     const fnBody = fn => fn.body.type !== 'BlockStatement' ? fn.body
-      : fn.body.body.every((st, i, all) => i === all.length - 1 ? st.type === 'ReturnStatement' : st.type === 'VariableDeclaration' && st.kind === 'const') ? fn.body.body.at(-1)?.argument : null;
+      : fn.body.body.every((st, i, all) => i === all.length - 1 ? st.type === 'ReturnStatement' : st.type === 'VariableDeclaration' && st.kind === 'const')
+        // (bindings the returned JSX reads are not evaluated in the callback's scope: not modeled)
+        && !readsNames(fn.body.body.at(-1)?.argument, new Set(fn.body.body.slice(0, -1).flatMap(st => st.declarations.flatMap(d => patternNames(d.id))))) ? fn.body.body.at(-1)?.argument : null;
     // the children: JSX, or one function child ((item) => JSX), whose returned JSX is what renders
     const content = (of = node) => {
       const fns = of.children.filter(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type));

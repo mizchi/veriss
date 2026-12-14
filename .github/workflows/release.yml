@@ -93,9 +93,13 @@ jobs:
             if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
               echo "$name@$version is already published"; continue
             fi
-            if ! npm view "$name" name > /dev/null 2>&1; then
-              echo "::notice::$name is not on npm yet: publish $name@$version by hand from this run's tarballs artifact."
-              continue
+            # Only npm's 404 means the package is new; any other failed lookup (network, rate limit) stops the job.
+            if ! lookup=$(npm view "$name" name 2>&1); then
+              if printf '%s' "$lookup" | grep -q 'code E404'; then
+                echo "::notice::$name is not on npm yet: publish $name@$version by hand from this run's tarballs artifact."
+                continue
+              fi
+              echo "::error::npm view $name failed: $lookup"; exit 1
             fi
             npm publish "./dist/$name-$version.tgz" --access public --ignore-scripts --tag "$tag"
           done
