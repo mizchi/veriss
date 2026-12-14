@@ -39,6 +39,13 @@ test('Dynamic, Portal and innerHTML are not modeled: Unknown', () => {
   for (const re of [/Dynamic/, /Portal/, /innerHTML/]) assert.ok(unknowns.some(u => re.test(u.message)), `${re}: ${JSON.stringify(unknowns)}`);
 });
 
+// The declarations of the plain class rules (no pseudo-class, no at-rule) that the first <tag> of the markup has.
+const applied = (html, css, tag) => {
+  const classes = (new RegExp(`<${tag}[^>]* class="([^"]*)"`).exec(html)?.[1] ?? '').split(/\s+/).filter(Boolean);
+  const flat = css.replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*[^}]*\}/g, '').replace(/\s+/g, '');
+  return new Set([...flat.matchAll(/\.([\w-]+)\{([^}]*)\}/g)].filter(m => classes.includes(m[1])).flatMap(m => m[2].split(';').filter(Boolean)));
+};
+
 test('solid-styled-components: each state\'s structure and declarations are what its runtime renders', async () => {
   const {renderSolid} = await import('./ssr.mjs');
   const source = fixture('Styled.tsx');
@@ -50,10 +57,10 @@ test('solid-styled-components: each state\'s structure and declarations are what
     // solid-styled-components writes every prop on the element (wide="true"); the adapter leaves out what is not HTML
     const strip = html => shape(html).replace(/ class="[^"]*"/g, '').replace(/ wide="[^"]*"/g, '');
     assert.equal(strip(s.html), strip(real.html), JSON.stringify(s.choices));
-    // the button's width in this state is the runtime's
-    const width = s.choices.wide ? '600px' : '100px';
-    assert.match(real.css, new RegExp(`width:${width}`));
-    assert.match(css.replace(/\s+/g, ''), new RegExp(`width:${width}`));
+    // the declarations that apply to the button in this state are the runtime's (class names differ, so each side's
+    // own classes on its button pick its own rules)
+    assert.deepEqual(applied(s.html, css, 'button'), applied(real.html, real.css, 'button'), JSON.stringify(s.choices));
+    assert.ok(applied(s.html, css, 'button').has(`width:${s.choices.wide ? '600px' : '100px'}`), JSON.stringify(s.choices));
   }
 });
 
