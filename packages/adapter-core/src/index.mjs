@@ -351,7 +351,7 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
 
 // The markup is the adapter's expansion, not the DOM the framework renders (its text nodes, comments and anchors
 // differ): analyzeHTML is told so (expandedMarkup), and no text in it is taken as one text node.
-function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = [] }, { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, ...options } = {}) {
+function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, ...options } = {}) {
   // (file and compose: the component's path and whether to expand the child components it imports, which adapters
   // read; not layout options.)
   // unmeasured: text boxes (markers the analysis laid out as text) left at the assumed size; null until fonts were reported.
@@ -432,7 +432,8 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     if (report.selectors) report = { ...report, selectors: ownSelectors(report.selectors) };
     report = namedMarkers(report, html, name, rootClass);
     analyzed.set(state, wrap(html, { rootClass }));
-    return { choices: state.choices, html: state.html, report, ...(state.alike ? { alike: state.alike } : {}) };
+    // (analysedHtml: the component's markup as analysed, where box paths are counted, when it differs from html.)
+    return { choices: state.choices, html: state.html, report, ...(html !== state.html ? { analysedHtml: html } : {}), ...(state.alike ? { alike: state.alike } : {}) };
   });
   if (measuredTexts) assumptions = [...assumptions, `${measuredTexts} text box(es) measured with the given font files (${Object.keys(fonts).join(', ')}): their widths and line breaks are derived, not assumed`];
   const assumedLeft = unmeasured ?? assumedTexts - measuredTexts;
@@ -513,7 +514,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   // data-noshift contracts the component declares on its own elements, compared between its states.
   let finalStatus = [...grouped.values()].some(f => /^E_SCOPE_/.test(f.code)) ? 'violated' : unmeasurable.size && status === 'verified' ? 'unknown' : status, allUnknowns = unknowns;
   if (results.some(r => /data-noshift/.test(r.html))) {
-    const shift = noShift(results.map((r, i) => ({ ...r, analyzed: analyzed.get(states[i]) })), { wrap, name, viewport: options.viewport, held: childChoices });
+    const shift = noShift(results.map((r, i) => ({ ...r, analyzed: analyzed.get(states[i]) })), { wrap, name, viewport: options.viewport, owners: childChoices });
     for (const f of shift.findings) grouped.set(`${f.code}\u0000${f.box}`, f);
     if (shift.findings.length) finalStatus = 'violated';
     else if (shift.unknowns.length && finalStatus === 'verified') finalStatus = 'unknown';

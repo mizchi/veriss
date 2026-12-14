@@ -62,8 +62,11 @@ scopes it (`data-v-<id>` on each component's elements and selectors, the parent'
 parent's scoped `.card` then lays out `<BookCard class="card">`'s root, and does not reach the child's own elements.
 A finding on a child's element is reported at the child's tag, with the child's file and line
 (`(inside BookCard.vue:14)`). A package import, a component that imports itself, a child that does not compile, and
-more than 4 levels stay `U_VUE_COMPONENT`. A class on a child with more than one root, and a `style` or bound
-class on the tag, are `U_VUE_FALLTHROUGH`. The states multiply, so a composed check takes longer
+more than 4 levels stay `U_VUE_COMPONENT`. The static `class` and attributes on the tag go to a single root, as
+Vue passes them (on through a child whose root is another child, and not to a child with `inheritAttrs: false` or a
+prop of that name). Attributes on a child with more than one root, bound attributes (`:class`, `:style`, `:id`) and
+directives (`v-show`) on the tag are `U_VUE_FALLTHROUGH`. Two tags of one child take their states apart (`Toggle`,
+`Toggle#2`), and a `data-noshift` contract compares only the states of the component that declares it. The states multiply, so a composed check takes longer
 ([ADR 0022](../../docs/adr/0022-component-composition.md)).
 
 ## Unknown

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {lint} from 'veriss-adapter-core';
-import {analyzeVue} from '../src/index.mjs';
+import {analyzeVue, expandVue} from '../src/index.mjs';
 
 // A child component imported from a .vue file is checked inside its parent: its markup and its scoped CSS take the
 // place of the tag, scoped as Vue scopes them (ADR 0022).
@@ -73,4 +73,64 @@ test('an Unknown inside a child is placed at the child\'s tag, with the child\'s
   const {out} = check('ScopedTitle.vue', {assumeText: false});
   const inside = out.filter(f => /^U_LAYOUT/.test(f.code) && /inside Card\.vue:\d+/.test(f.message));
   assert.ok(inside.length && inside.every(f => f.line === 7), JSON.stringify(out.filter(f => /^U_LAYOUT/.test(f.code))));
+});
+
+// Review of #205 (CodeRabbit).
+
+const has = (out, code, re = /./) => out.some(f => f.code === code && re.test(f.message));
+
+test('a child\'s own data-noshift contract still compares the child\'s own states', () => {
+  assert.ok(has(check('UsesChildShift.vue').out, 'E_LAYOUT_NOSHIFT'), 'the child\'s open moves its anchor');
+});
+
+test('a child\'s place is found in the markup as analysed (after text runs are wrapped)', () => {
+  const {out} = check('UsesWideLead.vue');
+  assert.ok(out.some(f => f.code === 'E_LAYOUT_ITEM_SIZE' && /inside WideLead\.vue:4/.test(f.message)), JSON.stringify(out.filter(f => f.severity !== 'info')));
+});
+
+test('data-noshift-on pairs the choices a merged state stands for, with the held ones', () => {
+  assert.ok(has(check('NoShiftOn.vue').out, 'E_LAYOUT_NOSHIFT'), 'a moves the anchor through the spacer');
+});
+
+test('a child whose scoped style does not compile is not composed', () => {
+  const {out} = check('UsesBadStyle.vue');
+  assert.ok(has(out, 'U_VUE_COMPONENT', /<BadStyle>/), JSON.stringify(out.filter(f => /^U_VUE/.test(f.code))));
+});
+
+test('data-noshift on a composed child\'s tag is still E_SCOPE_CONTRACT', () => {
+  assert.ok(has(check('ContractOnTag.vue').out, 'E_SCOPE_CONTRACT'));
+});
+
+test('a class falls through a child whose root is another child, to that child\'s root', () => {
+  assert.ok(has(check('UsesWrapper.vue').out, 'E_LAYOUT_ITEM_SIZE'));
+});
+
+test('a class on a child with two roots is applied to neither (Unknown)', () => {
+  const {out} = check('UsesFrag.vue');
+  assert.ok(!has(out, 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(out.filter(f => f.severity !== 'info')));
+  assert.ok(has(out, 'U_VUE_FALLTHROUGH', /Frag/));
+});
+
+test('a class is not passed to a child with inheritAttrs: false or a class prop', () => {
+  assert.ok(!has(check('UsesNoInherit.vue').out, 'E_LAYOUT_ITEM_SIZE'));
+});
+
+test('a static attribute falls through to the child\'s root; v-show on the tag is Unknown', () => {
+  const {out} = check('UsesId.vue');
+  assert.ok(has(out, 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(out.filter(f => f.severity !== 'info')));
+  assert.ok(has(out, 'U_VUE_FALLTHROUGH', /v-show/));
+});
+
+test('a child\'s contract error is the parent\'s error', () => {
+  assert.ok(has(check('UsesBadContract.vue').out, 'E_CONTRACT_SYNTAX'));
+});
+
+test('two instances of a child take their choices apart', () => {
+  const file = path('TwoToggles.vue');
+  const {states} = expandVue(readFileSync(file, 'utf8'), {file, composeChildren: true});
+  assert.equal(new Set(states.map(s => s.html)).size, 4);
+});
+
+test('a parent state without a stateful child is still compared with one that has it', () => {
+  assert.ok(has(check('AbsentChild.vue').out, 'E_LAYOUT_NOSHIFT'));
 });

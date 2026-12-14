@@ -156,7 +156,7 @@ async function lintMatrix({files, adapters, options, opt, matrix}) {
     const branches = chosen.map(({id, ua, reset}) => {
       const sheet = m.resetById(reset);
       let result;
-      try { result = analyze(source, {...options, ua, reset: sheet.css ? [{css: sheet.css, file: `reset:${reset}`}] : [], ...(opt.css ? {css: readFileSync(opt.css, 'utf8')} : {})}); }
+      try { result = analyze(source, {...options, file: resolve(file), ua, reset: sheet.css ? [{css: sheet.css, file: `reset:${reset}`}] : [], ...(opt.css ? {css: readFileSync(opt.css, 'utf8')} : {})}); }
       catch (error) { return {id, ua, reset, status: 'unknown', undecided: true, reason: `the checker failed on this branch: ${error?.message ?? error}`, messages: []}; }
       const messages = suppress(lint(withoutReset(result), {file, source, profile: opt.profile}), opt.off);
       // Undecided when the analysis has an Unknown, whatever its status: a violated result (an undeclared image size)

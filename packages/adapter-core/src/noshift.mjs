@@ -14,7 +14,7 @@ function marked(html, name) {
     const kids = (node.childNodes ?? []).filter(n => n.tagName && !(node.tagName === 'html' && n.tagName === 'head'));
     kids.forEach((child, i) => {
       const p = `${path}/${i}`, key = attr(child, 'data-noshift');
-      if (key !== undefined) out.set(key || p, { path: p, on: (attr(child, 'data-noshift-on') ?? '').split(/\s+/).filter(Boolean), label: `[data-noshift="${key}"]` });
+      if (key !== undefined) out.set(key || p, { path: p, owner: attr(child, 'data-veriss-owner') ?? '', on: (attr(child, 'data-noshift-on') ?? '').split(/\s+/).filter(Boolean), label: `[data-noshift="${key}"]` });
       walk(child.tagName === 'template' ? child.content : child, p);
     });
   };
@@ -41,10 +41,20 @@ const describe = choices => Object.keys(choices).length ? `{${Object.entries(cho
 const sides = { inlineStart: 'left', blockStart: 'top', inlineSize: 'width', blockSize: 'height' };
 
 /** Findings and Unknowns of the data-noshift contracts over analysed states ({choices, html, report}). */
-// held: choices of composed child components (ADR 0022). A contract is the component's promise about its own states,
-// so two states are compared only where they agree on those (any of the choices a state stands for: alike).
-export function noShift(results, { wrap, name, viewport, held = [] }) {
-  const agree = (A, B) => !held.length || [A.choices, ...(A.alike ?? [])].some(a => [B.choices, ...(B.alike ?? [])].some(b => held.every(k => a[k] === b[k])));
+// owners: for each choice of a composed child component (ADR 0022), the child instance it belongs to ('Card', 'Card.Tag');
+// the top component's own choices are not listed. A contract is its component's promise about its own states (the
+// element's data-veriss-owner, none for the top component's): two states are compared only where every other
+// component's choices agree, a choice of a child absent from one of them agreeing with any. A merged state stands for
+// the choices in alike too: a pair is compared when any of their choices meet the conditions.
+export function noShift(results, { wrap, name, viewport, owners = {} }) {
+  const ownerOf = k => owners[k] ?? '';
+  const pair = (A, B, owner, on) => {
+    for (const a of [A.choices, ...(A.alike ?? [])]) for (const b of [B.choices, ...(B.alike ?? [])]) {
+      if (on.length && !differsOnlyIn(a, b, on)) continue;
+      if (Object.keys({ ...a, ...b }).every(k => ownerOf(k) === owner || a[k] === b[k] || (k in owners && (a[k] === undefined || b[k] === undefined)))) return [a, b];
+    }
+    return null;
+  };
   const findings = [], unknowns = [];
   // The paths are counted in the markup as analysed (r.analyzed: text runs wrapped in spans), as the report's are.
   const states = results.map(r => ({ ...r, marks: marked(r.analyzed ?? wrap(r.html), name) }));
@@ -54,8 +64,8 @@ export function noShift(results, { wrap, name, viewport, held = [] }) {
     let broken = null, unknown = null;
     for (let i = 0; i < holding.length && !broken; i++) for (let j = i + 1; j < holding.length && !broken; j++) {
       const A = holding[i], B = holding[j], on = [...new Set([...A.marks.get(key).on, ...B.marks.get(key).on])];
-      if (on.length && !differsOnlyIn(A.choices, B.choices, on)) continue;
-      if (!agree(A, B)) continue;
+      const met = pair(A, B, A.marks.get(key).owner, on);
+      if (!met) continue;
       const rows = s => (s.report.sizes ?? []).filter(r => r.path === s.marks.get(key).path && r.rect);
       const ra = rows(A), rb = rows(B);
       if (!ra.length || !rb.length || !covers(ra, viewport) || !covers(rb, viewport) || [A, B].some(s => s.report.status === 'unknown' || (s.report.diagnostics ?? []).some(d => d.severity === 'unknown'))) { unknown ??= { A, B }; continue; }
@@ -64,14 +74,14 @@ export function noShift(results, { wrap, name, viewport, held = [] }) {
         const moved = Object.keys(sides).find(k => !same(x.rect[k], y.rect[k]));
         if (!moved) continue;
         const width = mid(x.range, y.range), height = x.heightRange && y.heightRange ? mid(x.heightRange, y.heightRange) : (viewport?.height?.min ?? 0);
-        broken = { A, B, moved, width, height, a: at(x.rect[moved], width, height), b: at(y.rect[moved], width, height) };
+        broken = { A, B, met, moved, width, height, a: at(x.rect[moved], width, height), b: at(y.rect[moved], width, height) };
       }
     }
     const label = holding[0].marks.get(key).label;
     if (broken) {
       const r = v => Math.round(v * 100) / 100;
-      findings.push({ code: 'E_LAYOUT_NOSHIFT', severity: 'error', box: label, path: broken.A.marks.get(key).path, rule: 'noshift', states: [broken.A.choices, broken.B.choices], html: broken.A.html,
-        message: `${label} moves between ${describe(broken.A.choices)} and ${describe(broken.B.choices)}: at ${r(broken.width)}px wide its ${sides[broken.moved]} is ${r(broken.a)}px, then ${r(broken.b)}px (a layout shift its data-noshift contract rules out)` });
+      findings.push({ code: 'E_LAYOUT_NOSHIFT', severity: 'error', box: label, path: broken.A.marks.get(key).path, rule: 'noshift', states: broken.met, html: broken.A.html,
+        message: `${label} moves between ${describe(broken.met[0])} and ${describe(broken.met[1])}: at ${r(broken.width)}px wide its ${sides[broken.moved]} is ${r(broken.a)}px, then ${r(broken.b)}px (a layout shift its data-noshift contract rules out)` });
     } else if (unknown) unknowns.push({ code: 'U_LAYOUT_NOSHIFT', message: `${label}: its box is not known in ${describe(unknown.A.choices)} or ${describe(unknown.B.choices)}, so its data-noshift contract is not checked` });
   }
   // A contract on another component's tag: the boundary comment carries it.
