@@ -10,7 +10,7 @@ export interface PageSnapshot {
   css: string;
   /** Where each part of css came from: `source` is the sheet's own text, `cssom` its rules as the browser serialized them (declarations it rejected are gone). */
   sheets: { origin: 'style' | 'link' | 'adopted' | 'import'; href?: string; media?: string; text: 'source' | 'cssom' }[];
-  /** Loaded images' natural sizes by the src (or srcset candidate) as written: the analysis's images option. */
+  /** Loaded images' natural sizes by the src as written (imgs with a plain src only; at most 1024): the analysis's images option. */
   images: Record<string, { width: number; height: number }>;
   /** What the snapshot cannot carry over; analyzePage reports each as U_ADAPTER_PAGE (Unknown). */
   problems: string[];

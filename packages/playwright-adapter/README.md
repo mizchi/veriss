@@ -31,7 +31,9 @@ What the snapshot takes, all in one task (no await in between, so the CSS and th
 - The document as HTML, with the current value of text fields and `checked` written back as attributes. A select's
   choice is written back (`selected`) only when it differs from what the markup alone gives, so `:default` keeps
   matching what it did. A written-back `checked` or `selected` that changes what a selector matches is Unknown (below).
-- Loaded images' natural sizes (`images`, by the `src` or `srcset` candidate as written), passed to the analysis.
+- Loaded images' natural sizes (`images`, by the `src` as written), passed to the analysis after the caller's
+  `options.images`, up to 1024. Only an img with a plain `src`: through `srcset` or `picture` the browser divides the
+  size by the candidate's density. A `src` read at two sizes is left out, and so Unknown.
   The head's elements other than `meta` and `title` are left out. In the body, `script`, `style`, `link`, `noscript`
   and `template` are each replaced by an empty `<template>`, so `:nth-child` and the sibling combinators count what the
   browser counted (as `tools/corpus/capture.mjs` and vlmkit's veriss bridge do).
