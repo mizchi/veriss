@@ -170,17 +170,18 @@ async function capture() {
   // Loaded images' natural sizes by the src as written (the analysis's images option), at most 1024 (its bound). Only
   // an img with a plain src: through srcset or picture, naturalWidth is divided by the chosen candidate's density, not
   // the file's size. A src read at two sizes, and an image past the bound, is a problem.
-  const images = {}, conflicting = new Set();
-  let past = 0;
+  // Every src's sizes are gathered first and the bound applied after, so a conflict is seen past the bound too.
+  const sizes = new Map(), conflicting = new Set();
   for (const img of document.images) {
     const src = img.getAttribute('src');
-    if (src === null || img.hasAttribute('srcset') || img.parentElement?.localName === 'picture' || !img.complete || !(img.naturalWidth > 0) || !(img.naturalHeight > 0) || conflicting.has(src)) continue;
-    const size = {width: img.naturalWidth, height: img.naturalHeight};
-    if (Object.hasOwn(images, src)) { if (images[src].width !== size.width || images[src].height !== size.height) { delete images[src]; conflicting.add(src); } continue; }
-    if (Object.keys(images).length < 1024) images[src] = size; else past++;
+    if (src === null || img.hasAttribute('srcset') || img.parentElement?.localName === 'picture' || !img.complete || !(img.naturalWidth > 0) || !(img.naturalHeight > 0)) continue;
+    const size = {width: img.naturalWidth, height: img.naturalHeight}, seen = sizes.get(src);
+    if (!seen) sizes.set(src, size);
+    else if (seen.width !== size.width || seen.height !== size.height) conflicting.add(src);
   }
+  for (const src of conflicting) { sizes.delete(src); problems.push(`the image ${src} is loaded at two natural sizes, so its file is not known`); }
+  const images = Object.fromEntries([...sizes].slice(0, 1024)), past = sizes.size - Object.keys(images).length;
   if (past) problems.push(`${past} loaded image${past > 1 ? 's' : ''} past the images option's bound of 1024`);
-  for (const src of conflicting) problems.push(`the image ${src} is loaded at two natural sizes, so its file is not known`);
 
   // A sheet whose rules equal what its source text parses to is passed as that text: the CSSOM drops the declarations
   // the browser rejects, and the analysis reports those as mistakes. A sheet a script changed (CSS-in-JS inserting
