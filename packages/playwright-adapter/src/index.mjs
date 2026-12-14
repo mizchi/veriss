@@ -20,6 +20,23 @@ export async function analyzePage(page, options) {
   return analyzeInput(tree, {...options, css: snapshot.css, ...(Object.keys(images).length ? {images} : {})}, [...diagnostics, ...problems]);
 }
 
+/**
+ * The component checkers' check (veriss-adapter-core's analyzeStates) over the live page: the body is the one state,
+ * the rest of the document its page. Text is assumed (assumeText) or measured (textMetrics, fonts) there, which
+ * analyzePage does not do. Needs veriss-adapter-core.
+ */
+export async function checkPage(page, options = {}) {
+  if (Object.hasOwn(options, 'css')) throw new TypeError('checkPage reads the css from the page: leave out the css option');
+  const {analyzeStates} = await import('veriss-adapter-core');
+  const snapshot = await snapshotPage(page);
+  const open = /<body\b[^>]*>/.exec(snapshot.html), close = snapshot.html.lastIndexOf('</body>');
+  const before = snapshot.html.slice(0, open.index + open[0].length), after = snapshot.html.slice(close);
+  const images = {...snapshot.images, ...options.images};
+  return analyzeStates(
+    {states: [{html: snapshot.html.slice(before.length, close), choices: {}}], css: snapshot.css, unknowns: snapshot.problems.map(message => ({code: 'U_ADAPTER_PAGE', message}))},
+    {...options, page: body => before + body + after, ...(Object.keys(images).length ? {images} : {})});
+}
+
 // Runs in the page (serialized by page.evaluate): it may use nothing from this module.
 async function capture() {
   const problems = [], sheets = [], css = [];

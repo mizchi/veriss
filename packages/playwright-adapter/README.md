@@ -16,6 +16,12 @@ report.status;                                        // verified | violated | u
 const {html, css, sheets} = await snapshotPage(page); // the input, e.g. for tools/blocker-weights.mjs
 ```
 
+`analyzePage` returns the core's report (as `analyzeHTML`), where any text without a size contract is Unknown.
+`checkPage(page, options)` runs the component checkers' check (`veriss-adapter-core`'s `analyzeStates`, an optional
+peer) with the body as the one state, so `assumeText`, `textMetrics` and `fonts` work as in `veriss-vue` and the others.
+Its result has `status`, `findings` and `unknowns`; the core's own Unknowns are in `states[0].report.diagnostics`.
+[examples/styled-components-app](../../examples/styled-components-app/README.md) runs it on a styled-components page.
+
 What the snapshot takes:
 
 - Stylesheets in cascade order (`<style>`, `<link>`, then `document.adoptedStyleSheets`), a `media` attribute as

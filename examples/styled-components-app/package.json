@@ -1,0 +1,20 @@
+{
+  "name": "veriss-example-styled-components-app",
+  "private": true,
+  "type": "module",
+  "description": "A React page styled with styled-components (production build: rules inserted through the CSSOM), checked in Playwright with veriss-playwright.",
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "dependencies": {
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
+    "styled-components": "6.1.19"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.64.1",
+    "veriss": "workspace:*",
+    "veriss-playwright": "workspace:*"
+  }
+}
