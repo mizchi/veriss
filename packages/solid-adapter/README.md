@@ -4,7 +4,8 @@ Checks [Solid](https://www.solidjs.com/) components with `veriss`: every branch 
 `<For>`, `<Index>`, `<Switch>` / `<Match>` from `solid-js`, `cond && …`, `a ? b : c`), every state over a range of
 viewport widths. Styles come from plain `class` strings with an external stylesheet, `classList`, `style` objects,
 and [solid-styled-components](https://github.com/solidjs/solid-styled-components) (`styled('tag')`, `styled.tag`,
-`css` at the module level and in the JSX). It is the React adapter's JSX expansion (`veriss-react`) read in Solid's dialect; there is one
+`css` at the module level and in the JSX), and vanilla-extract `.css.ts` modules (with `file` and `resolveModule`,
+as in `veriss-react`). It is the React adapter's JSX expansion (`veriss-react`) read in Solid's dialect; there is one
 implementation ([ADR 0023](../../docs/adr/0023-solid-adapter.md)). Solid 1.x is the target.
 
 ```sh

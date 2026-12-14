@@ -21,6 +21,14 @@ argument winning (StyleX's rule, independent of definition order), including con
 `':hover'`, `'@media …'`). Each element state gets one class with its merged declarations.
 **Linaria**: `css```, `styled.tag``` become a class per template in definition order; `&` nesting and `@media`
 blocks are flattened.
+**vanilla-extract** (with `file` and `resolveModule`): the `.css.ts` modules a component imports are read
+statically, never run. `style()`, `style([...])` compositions, `styleVariants()` and `globalStyle()` on a class of
+these modules are evaluated over values the modules determine (literals, constants, other `.css.ts` modules' exports),
+and the CSS is made by vanilla-extract's own `transformCss` (loaded from the project that uses it), so
+its property names, px units and `@media` order are its own. `styles.root`, `width[props.size]` (a literal-union
+prop picks the variant per state) are classes. A declaration whose value is not known (`vars.*` from `createTheme`,
+`createVar`) is left out and reported (`U_VANILLA_EXTRACT`), as are the other APIs (`recipe`, `keyframes`,
+`fontFace`) and a `globalStyle` on no class of these modules.
 
 **styled-components** (imported from `styled-components`): a `styled.tag` / `styled(Styled)` template is evaluated
 for the props each element passes. An element gets a stable class per component (`sc-Name-<hash of its module>`, what `${Other}` selectors
