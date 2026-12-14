@@ -15,8 +15,8 @@ export async function analyzePage(page, options) {
   if (!options || Object.hasOwn(options, 'css')) throw new TypeError('analyzePage reads the css from the page: leave out the css option');
   const snapshot = await snapshotPage(page);
   const {tree, diagnostics} = htmlBoxTree(snapshot.html);
-  const problems = snapshot.problems.map(message => ({code: 'U_ADAPTER_PAGE', severity: 'unknown', message}));
-  const images = imagesFor(snapshot, options);
+  const {images, left} = imagesFor(snapshot, options);
+  const problems = [...snapshot.problems, ...left].map(message => ({code: 'U_ADAPTER_PAGE', severity: 'unknown', message}));
   return analyzeInput(tree, {...options, css: snapshot.css, ...(Object.keys(images).length ? {images} : {})}, [...diagnostics, ...problems]);
 }
 
@@ -29,24 +29,29 @@ export async function checkPage(page, options = {}) {
   if (Object.hasOwn(options, 'css')) throw new TypeError('checkPage reads the css from the page: leave out the css option');
   const {analyzeStates} = await import('veriss-adapter-core');
   const snapshot = await snapshotPage(page);
-  const open = /<body\b[^>]*>/.exec(snapshot.html), close = snapshot.html.lastIndexOf('</body>');
-  const before = snapshot.html.slice(0, open.index + open[0].length), after = snapshot.html.slice(close);
-  const images = imagesFor(snapshot, options);
-  const problems = [...snapshot.problems];
+  if (!snapshot.body) throw new TypeError('checkPage needs a page with a body');
+  const [start, end] = snapshot.body;
+  const before = snapshot.html.slice(0, start), after = snapshot.html.slice(end);
+  const {images, left} = imagesFor(snapshot, options);
+  const problems = [...snapshot.problems, ...left];
   // assumeText marks the elements with text by adding classes (__text0, …): a selector on the class attribute, or on
   // a class of that form, could then match otherwise than in the page.
   if (options.assumeText && /\[\s*class\b|\.__(?:text|ph)\d/i.test(snapshot.css)) problems.push('the CSS has a selector on the class attribute (or a __text/__ph class), and assumeText marks text elements with classes, so it could match otherwise than in the page');
   return analyzeStates(
-    {states: [{html: snapshot.html.slice(before.length, close), choices: {}}], css: snapshot.css, unknowns: problems.map(message => ({code: 'U_ADAPTER_PAGE', message}))},
+    {states: [{html: snapshot.html.slice(start, end), choices: {}}], css: snapshot.css, unknowns: problems.map(message => ({code: 'U_ADAPTER_PAGE', message}))},
     {...options, page: body => before + body + after, ...(Object.keys(images).length ? {images} : {})});
 }
 
-// The images option: the caller's sizes first, then the page's up to the option's bound of 1024 (an image left out is
-// Unknown in the analysis, as one whose file is not known).
+// The images option: the caller's sizes first, then the page's up to the option's bound of 1024. An image left out is
+// a problem: with its size fixed by the CSS the analysis would not miss its file, and would skip the ratio check.
 function imagesFor(snapshot, options) {
   const images = {...options.images};
-  for (const [src, size] of Object.entries(snapshot.images ?? {})) if (!Object.hasOwn(images, src) && Object.keys(images).length < 1024) images[src] = size;
-  return images;
+  let left = 0;
+  for (const [src, size] of Object.entries(snapshot.images ?? {})) {
+    if (Object.hasOwn(images, src)) continue;
+    if (Object.keys(images).length < 1024) images[src] = size; else left++;
+  }
+  return {images, left: left ? [`${left} image${left > 1 ? 's' : ''} of the page left out of the images option (its bound is 1024 with the caller's)`] : []};
 }
 
 // Runs in the page (serialized by page.evaluate): it may use nothing from this module.
@@ -150,18 +155,32 @@ async function capture() {
     if (!same) problems.push(`the selector ${selector} matches other elements in the snapshot than in the page (scripts, styles and links replaced by empty templates, form state written back as attributes)`);
   }
   const html = `<!doctype html>${root.outerHTML}`;
+  // Where the body's content is in html, from the DOM: a <body> written in a comment or an attribute is text.
+  // Serialization is per node, so the children before the body serialize alone as they do in place.
+  let body = null;
+  const bodyEl = [...root.children].find(e => e.localName === 'body');
+  if (bodyEl) {
+    const prefix = root.cloneNode(false);
+    for (const n of root.childNodes) { if (n === bodyEl) break; prefix.append(n.cloneNode(true)); }
+    const open = (e, inner) => e.outerHTML.length - inner.length - `</${e.localName}>`.length;
+    const inner = bodyEl.innerHTML, start = '<!doctype html>'.length + open(root, root.innerHTML) + prefix.innerHTML.length + open(bodyEl, inner);
+    body = [start, start + inner.length];
+  }
 
   // Loaded images' natural sizes by the src as written (the analysis's images option), at most 1024 (its bound). Only
   // an img with a plain src: through srcset or picture, naturalWidth is divided by the chosen candidate's density, not
-  // the file's size. A src read at two sizes is left out (Unknown in the analysis).
+  // the file's size. A src read at two sizes, and an image past the bound, is a problem.
   const images = {}, conflicting = new Set();
+  let past = 0;
   for (const img of document.images) {
     const src = img.getAttribute('src');
     if (src === null || img.hasAttribute('srcset') || img.parentElement?.localName === 'picture' || !img.complete || !(img.naturalWidth > 0) || !(img.naturalHeight > 0) || conflicting.has(src)) continue;
     const size = {width: img.naturalWidth, height: img.naturalHeight};
     if (Object.hasOwn(images, src)) { if (images[src].width !== size.width || images[src].height !== size.height) { delete images[src]; conflicting.add(src); } continue; }
-    if (Object.keys(images).length < 1024) images[src] = size;
+    if (Object.keys(images).length < 1024) images[src] = size; else past++;
   }
+  if (past) problems.push(`${past} loaded image${past > 1 ? 's' : ''} past the images option's bound of 1024`);
+  for (const src of conflicting) problems.push(`the image ${src} is loaded at two natural sizes, so its file is not known`);
 
   // A sheet whose rules equal what its source text parses to is passed as that text: the CSSOM drops the declarations
   // the browser rejects, and the analysis reports those as mistakes. A sheet a script changed (CSS-in-JS inserting
@@ -198,5 +217,5 @@ async function capture() {
     const body = await text(entry);
     css.push(entry.media && entry.media !== 'all' ? `@media ${entry.media}{\n${body}\n}` : body);
   }
-  return {html, css: css.join('\n'), sheets, images, problems};
+  return {html, body, css: css.join('\n'), sheets, images, problems};
 }
