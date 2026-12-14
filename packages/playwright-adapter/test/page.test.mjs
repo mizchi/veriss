@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as playwright from 'playwright';
-import {analyzePage, snapshotPage} from '../src/index.mjs';
+import {analyzePage, checkPage, snapshotPage} from '../src/index.mjs';
 
 // The snapshot reads the CSSOM, whose serialization differs between engines: every installed engine runs every case.
 // VERISS_PLAYWRIGHT_ENGINES (CI) names the engines that must run: one of them failing to launch fails the run.
@@ -210,3 +210,20 @@ test3('a page in quirks mode (no doctype) is Unknown; the analysis assumes stand
     assert.ok(report.diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /quirks/.test(d.message)), JSON.stringify(report.diagnostics));
   } finally { await page.close(); }
 });
+
+test3('checkPage gives the component checkers\' result, with the text assumed (assumeText) instead of Unknown', {skip}, () => withPage(
+  `<style>${base}.a{height:auto}</style><body><p class="a">Hello</p><div class="w" style="width:400px;height:10px"></div></body>`,
+  async page => {
+    assert.equal((await analyzePage(page, options)).status, 'unknown');
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.equal(result.status, 'violated', JSON.stringify(result.unknowns));
+    assert.ok(result.findings.some(f => f.code === 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(result.findings.map(f => f.code)));
+  }));
+
+test3('checkPage reports what the snapshot cannot carry over as Unknown', {skip}, () => withPage(
+  `<style>${base}.a{height:auto}</style><body><p class="a">Hello</p><dialog>x</dialog><script>document.querySelector('dialog').showModal()</script></body>`,
+  async page => {
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.equal(result.status, 'unknown');
+    assert.ok(result.unknowns.some(u => u.code === 'U_ADAPTER_PAGE' && /top layer/.test(u.message)), JSON.stringify(result.unknowns));
+  }));
