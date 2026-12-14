@@ -134,3 +134,13 @@ test('two instances of a child take their choices apart', () => {
 test('a parent state without a stateful child is still compared with one that has it', () => {
   assert.ok(has(check('AbsentChild.vue').out, 'E_LAYOUT_NOSHIFT'));
 });
+
+test('a class on a child whose props are not read is Unknown, not passed to its root', () => {
+  const {out} = check('UsesOpaque.vue');
+  assert.ok(!has(out, 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(out.filter(f => f.severity !== 'info')));
+  assert.ok(has(out, 'U_VUE_FALLTHROUGH', /OpaqueProps/), JSON.stringify(out.filter(f => /^U_VUE/.test(f.code))));
+});
+
+test('v-bind of an object on a child\'s tag is Unknown (what it passes is not read)', () => {
+  assert.ok(has(check('UsesOpaque.vue').out, 'U_VUE_FALLTHROUGH', /v-bind/));
+});

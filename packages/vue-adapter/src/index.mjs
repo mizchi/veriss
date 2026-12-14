@@ -156,12 +156,13 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     if (facts.inherit === null && given.length) unknown('U_VUE_FALLTHROUGH', `${name}: whether it inherits the attributes on its tag (${given.join(', ')}) is not read (inheritAttrs is not a literal)`);
     const inherits = facts.inherit === true;
     const isProp = n => facts.props?.has(tagKey(n.replace(/^:/, '')));
-    if (inherits && facts.props === null && (r.attrs.length || r.bound.length)) unknown('U_VUE_FALLTHROUGH', `${name}: its props are not read, so which attributes on its tag fall through to its root is not known`);
+    if (inherits && facts.props === null && (r.classes.length || r.attrs.length || r.bound.length)) unknown('U_VUE_FALLTHROUGH', `${name}: its props are not read, so which attributes on its tag fall through to its root is not known`);
     const attrs = inherits && facts.props !== null ? r.attrs.filter(([n]) => !isProp(n)) : [];
     const bound = inherits && facts.props !== null ? r.bound.filter(n => !isProp(n)) : [];
     if (bound.length) unknown('U_VUE_FALLTHROUGH', `${name}: the bound attributes on its tag (${bound.map(n => `:${n}`).join(', ')}) fall through to its root, which is not modeled`);
     for (const d of r.directives) unknown('U_VUE_FALLTHROUGH', `${name}: v-${d} on its tag applies to its root, which is not modeled`);
-    return { classes: inherits && !isProp('class') ? r.classes : [], attrs, scopes: r.scopes };
+    // (props not read: whether class is one of them is not known, so it is not passed)
+    return { classes: inherits && facts.props !== null && !isProp('class') ? r.classes : [], attrs, scopes: r.scopes };
   })();
   // Props typed as literal unions (defineProps<{ status: 'Active' | 'Pending' }>()): their text is each value.
   // Props with a literal default (withDefaults(defineProps<…>(), { label: 'Save' }), or defineProps({ label: { default:
@@ -357,7 +358,9 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     const classes = statics.filter(p => p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
     const attrs = statics.filter(p => !['class', 'key', 'data-noshift', 'data-noshift-on'].includes(p.name)).map(p => [p.name, p.value ? p.value.content : null]);
     const bound = tagNode.props.filter(p => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content && p.arg.content !== 'key').map(p => p.arg.content);
-    const directives = tagNode.props.filter(p => p.type === DIRECTIVE && !['if', 'else-if', 'else', 'for', 'on', 'model', 'bind', 'slot', 'once', 'memo'].includes(p.name)).map(p => p.name);
+    // v-bind="obj" passes the object's keys, which are not read: Unknown like the other directives on the tag
+    const spread = tagNode.props.some(p => p.type === DIRECTIVE && p.name === 'bind' && !p.arg);
+    const directives = tagNode.props.filter(p => p.type === DIRECTIVE && !['if', 'else-if', 'else', 'for', 'on', 'model', 'bind', 'slot', 'once', 'memo'].includes(p.name)).map(p => p.name).concat(spread ? ['bind'] : []);
     // An instance's choices are its own: two tags of one component are named apart (Toggle, Toggle#2); the items of a
     // v-for are one tag, and take the same choices (as for elements).
     if (!instances.has(tagNode)) instances.set(tagNode, [...instances.keys()].filter(n => n.tag === tagNode.tag).length + 1);
