@@ -30,7 +30,8 @@ const hash = text => { let h = 5381; for (const c of text) h = ((h * 33) ^ c.cha
  * styled by name, and its css returns a class name (read as a Linaria-style class, not a fragment): flavor 'goober'.
  */
 export function styledImports(ast) {
-  const names = { styled: null, css: null, keyframes: null, createGlobalStyle: null, flavor: null };
+  // (cssClass: goober's css, which returns a class name, where it is evaluated: in the JSX too)
+  const names = { styled: null, css: null, keyframes: null, createGlobalStyle: null, flavor: null, cssClass: null };
   for (const stmt of ast.program.body) {
     if (stmt.type === 'ImportDeclaration' && stmt.source.value === 'solid-styled-components') {
       names.flavor = 'goober';
@@ -39,6 +40,7 @@ export function styledImports(ast) {
         if (imported === 'styled') names.styled = s.local.name;
         else if (imported === 'keyframes') names.keyframes = s.local.name;
         else if (imported === 'createGlobalStyles') names.createGlobalStyle = s.local.name;
+        else if (imported === 'css') names.cssClass = s.local.name;
       }
       continue;
     }

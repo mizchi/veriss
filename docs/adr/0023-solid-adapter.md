@@ -26,7 +26,10 @@ Solid のコンポーネントは JSX で書くが、React と DOM への出し�
   ほかの場所に出るので Unknown。
 - **solid-styled-components**: styled-components の評価器で読む。`styled` は名前付きの import、`styled('tag')` と
   `styled.tag` の両方、`createGlobalStyles` を受け付ける。`css` は class 名を返す(styled-components の断片ではない)ので、
-  module の最上位の `css` は Linaria の class と同じ読み方になる。styled-components と挙動が違って確かめていないものは推測
+  module の最上位の `css` は Linaria の class と同じ読み方になる。JSX の中に書いた `css` は描くたびに評価されるので
+  (Linaria のビルド時の評価とは違う)、差し込む値(module の定数、リテラル、リテラルの union の props、それらの条件)の
+  組ごとに class を作り、値ごとの状態にする。ほかの値を差し込むものは Unknown。solid-styled-components から import した
+  `css` だけをこう読み、Linaria の `css` を JSX の中に書いたものは今までどおり Unknown。styled-components と挙動が違って確かめていないものは推測
   しない。`${Other}`(goober のコンポーネントはセレクターにならない)と `styled(Component)`(クラスの順序を測っていない)は Unknown。
 
 ## 確かめ方
@@ -38,7 +41,6 @@ Solid のコンポーネントは JSX で書くが、React と DOM への出し�
 ## 見送ったもの
 
 - Solid 2.0(制御フローとクラスの書き方が変わる)。
-- JSX の中に直接書いた `class={css\`…\`}`(今は動的なクラスとして Unknown)。
 - `style` の camelCase のキー(Solid はそのまま書き、ブラウザーが捨てる)を警告にすること。今は未対応のプロパティとして
   `U_LAYOUT_CSS` になる。警告にするには 3 ブラウザーの実測と e2e が要る。
 - `<Suspense>` と `<ErrorBoundary>` の分岐(今は子コンポーネントの境界)。

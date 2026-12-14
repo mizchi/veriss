@@ -129,6 +129,47 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       : leak.kind === 'boolean' ? 'pass a string, or undefined to leave it out' : `remove it, or name it data-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`;
     return `<${styledName ?? tag} ${key}>: ${what}. ${fix[0].toUpperCase()}${fix.slice(1)}`;
   };
+  // Interpolations Linaria evaluates at build time from the module: constants (strings, numbers, object members), a
+  // css`` class (its bare name, as Linaria inserts it) and a styled component (.its-class). Others (functions of props,
+  // imports) are Unknown (undefined).
+    const evaluate = node => {
+      if (node.type === 'Identifier') {
+        if (constants.has(node.name) && ['string', 'number'].includes(typeof constants.get(node.name))) return String(constants.get(node.name));
+        if (linaria.has(node.name)) return linaria.get(node.name);
+        if (styled.has(node.name)) return `.${styled.get(node.name).className}`;
+        return undefined;
+      }
+      if (node.type === 'MemberExpression') {
+        const path = [];
+        let n = node;
+        while (n.type === 'MemberExpression') { const key = !n.computed ? n.property.name : n.property.type === 'StringLiteral' || n.property.type === 'NumericLiteral' ? n.property.value : undefined; if (key === undefined) return undefined; path.unshift(key); n = n.object; }
+        if (n.type !== 'Identifier' || !constants.has(n.name)) return undefined;
+        let value = constants.get(n.name);
+        for (const key of path) { if (value === null || typeof value !== 'object' || !Object.hasOwn(value, key)) return undefined; value = value[key]; }
+        return ['string', 'number'].includes(typeof value) ? String(value) : undefined;
+      }
+      const value = literal(node);
+      return ['string', 'number'].includes(typeof value) ? String(value) : undefined;
+    };
+  // A css`` template's rules under className, with the source line of each of its lines; false when its CSS cannot be read.
+  const cssClass = (name, quasi, parts, className) => {
+    const body = quasi.quasis.map((q, i) => q.value.cooked + (parts[i] ?? '')).join('');
+    // The source line of each line of the body: a line break in the template is one in the source; an
+    // interpolation's value (one line) stands where the source's ${…} was, which may span lines.
+    const bodyLines = [];
+    if (quasi.quasis[0]?.loc) {
+      let line = quasi.quasis[0].loc.start.line; bodyLines.push(line);
+      quasi.quasis.forEach((q, i) => {
+        for (const c of String(q.value.cooked ?? q.value.raw)) if (c === '\n') bodyLines.push(++line);
+        if (i < parts.length) { for (const c of parts[i]) if (c === '\n') bodyLines.push(line); line = quasi.quasis[i + 1].loc.start.line; }
+      });
+    }
+    // CSS postcss cannot read (an unclosed block) is Unknown, as a styled-components template's is (U_STYLED_CSS):
+    // the class is kept on its elements with no rules.
+    try { cssText.push(linariaRules(className, body, bodyLines, linariaLines)); }
+    catch (error) { if (error?.name !== 'CssSyntaxError') throw error; unknown('U_LINARIA_CSS', `${name}: its CSS cannot be read (${error.reason})`); return false; }
+    return true;
+  };
   for (const stmt of ast.program.body) {
     const decls = stmt.type === 'VariableDeclaration' ? stmt.declarations : stmt.type === 'ExportNamedDeclaration' && stmt.declaration?.type === 'VariableDeclaration' ? stmt.declaration.declarations : [];
     for (const d of decls) {
@@ -146,44 +187,11 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
         // Interpolations Linaria evaluates at build time from the module: constants (strings, numbers, object
         // members), a css`` class (its bare name, as Linaria inserts it) and a styled component (.its-class). Others
         // (functions of props, imports) are Unknown.
-        const evaluate = node => {
-          if (node.type === 'Identifier') {
-            if (constants.has(node.name) && ['string', 'number'].includes(typeof constants.get(node.name))) return String(constants.get(node.name));
-            if (linaria.has(node.name)) return linaria.get(node.name);
-            if (styled.has(node.name)) return `.${styled.get(node.name).className}`;
-            return undefined;
-          }
-          if (node.type === 'MemberExpression') {
-            const path = [];
-            let n = node;
-            while (n.type === 'MemberExpression') { const key = !n.computed ? n.property.name : n.property.type === 'StringLiteral' || n.property.type === 'NumericLiteral' ? n.property.value : undefined; if (key === undefined) return undefined; path.unshift(key); n = n.object; }
-            if (n.type !== 'Identifier' || !constants.has(n.name)) return undefined;
-            let value = constants.get(n.name);
-            for (const key of path) { if (value === null || typeof value !== 'object' || !Object.hasOwn(value, key)) return undefined; value = value[key]; }
-            return ['string', 'number'].includes(typeof value) ? String(value) : undefined;
-          }
-          const value = literal(node);
-          return ['string', 'number'].includes(typeof value) ? String(value) : undefined;
-        };
         const parts = init.quasi.expressions.map(evaluate);
         const failed = init.quasi.expressions.find((e, i) => parts[i] === undefined);
         if (failed) { unknown('U_LINARIA_INTERPOLATION', `${name}: the interpolation \${${text(failed)}} in a Linaria template is not a module constant or class`); continue; }
-        const body = init.quasi.quasis.map((q, i) => q.value.cooked + (parts[i] ?? '')).join('');
         const className = `lx-${name}`;
-        // The source line of each line of the body: a line break in the template is one in the source; an
-        // interpolation's value (one line) stands where the source's ${…} was, which may span lines.
-        const bodyLines = [];
-        if (init.quasi.quasis[0]?.loc) {
-          let line = init.quasi.quasis[0].loc.start.line; bodyLines.push(line);
-          init.quasi.quasis.forEach((q, i) => {
-            for (const c of String(q.value.cooked ?? q.value.raw)) if (c === '\n') bodyLines.push(++line);
-            if (i < parts.length) { for (const c of parts[i]) if (c === '\n') bodyLines.push(line); line = init.quasi.quasis[i + 1].loc.start.line; }
-          });
-        }
-        // CSS postcss cannot read (an unclosed block) is Unknown, as a styled-components template's is (U_STYLED_CSS):
-        // the class is kept on its elements with no rules.
-        try { cssText.push(linariaRules(className, body, bodyLines, linariaLines)); }
-        catch (error) { if (error?.name !== 'CssSyntaxError') throw error; unknown('U_LINARIA_CSS', `${name}: its CSS cannot be read (${error.reason})`); }
+        if (!cssClass(name, init.quasi, parts, className)) continue;
         if (text(init.tag) === 'css') linaria.set(name, className);
         else styled.set(name, { tag: init.tag.type === 'MemberExpression' ? init.tag.property.name : literal(init.tag.arguments[0]), className });
       }
@@ -238,6 +246,15 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     return [{ refs: [], choices: {} }];
   };
   // A className expression: class-list variants (strings, Linaria classes, ternaries, &&, cx/clsx/classNames calls).
+  // An inline css``'s classes (false: its CSS could not be read), and the values of an interpolation that is a
+  // condition of values the component determines (wide ? '600px' : '100px'), each under its condition.
+  const inlineClasses = new Map();
+  const interpolationVariants = e => {
+    if (e.type !== 'ConditionalExpression') return null;
+    const branch = (n, held) => { const v = evaluate(n); const list = v !== undefined ? [{ v, choices: {} }] : staticVariants(n) ?? interpolationVariants(n); return list?.map(r => ({ v: r.v, choices: merge(r.choices, choice(e.test, held)) })).filter(r => r.choices) ?? null; };
+    const yes = branch(e.consequent, true), no = branch(e.alternate, false);
+    return yes && no ? [...yes, ...no] : null;
+  };
   const classVariants = node => {
     if (!node) return [{ classes: [], choices: {} }];
     if (node.type === 'StringLiteral') return [{ classes: node.value.split(/\s+/).filter(Boolean), choices: {} }];
@@ -255,6 +272,20 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     if (node.type === 'NullLiteral' || (node.type === 'BooleanLiteral' && !node.value) || (node.type === 'Identifier' && node.name === 'undefined')) return [{ classes: [], choices: {} }];
     if (node.type === 'LogicalExpression' && node.operator === '&&') return [...classVariants(node.right).map(v => ({ ...v, choices: merge(v.choices, choice(node.left, true)) })), { classes: [], choices: choice(node.left, false) }].filter(v => v.choices);
     if (node.type === 'ConditionalExpression') return [...classVariants(node.consequent).map(v => ({ ...v, choices: merge(v.choices, choice(node.test, true)) })), ...classVariants(node.alternate).map(v => ({ ...v, choices: merge(v.choices, choice(node.test, false)) }))].filter(v => v.choices);
+    // solid-styled-components' css`` written in the JSX (evaluated at render, unlike Linaria's at build time): a class
+    // per CSS text, its interpolations module constants or values the component determines (literals, literal-union
+    // props, conditions of them), each value a state.
+    if (node.type === 'TaggedTemplateExpression' && node.tag.type === 'Identifier' && node.tag.name === sc.names.cssClass) {
+      const values = node.quasi.expressions.map(e => { const v = evaluate(e); return v !== undefined ? [{ v, choices: {} }] : staticVariants(e) ?? interpolationVariants(e); });
+      const failed = node.quasi.expressions.find((e, i) => !values[i]);
+      if (failed) { unknown('U_LINARIA_INTERPOLATION', `css\`…\` at line ${node.loc?.start.line}: the interpolation \${${text(failed)}} is not a module constant or a value the component determines`); return [{ classes: [], choices: {} }]; }
+      const combos = values.reduce((acc, list) => acc.flatMap(a => list.map(r => { const choices = merge(a.choices, r.choices); return choices && { vs: [...a.vs, String(r.v)], choices }; }).filter(Boolean)), [{ vs: [], choices: {} }]);
+      return combos.map(({ vs, choices }) => {
+        const className = `lx-inline-${hash(node.quasi.quasis.map((q, i) => q.value.cooked + (vs[i] ?? '')).join(''))}`;
+        if (!inlineClasses.has(className)) inlineClasses.set(className, cssClass(`css\`…\` at line ${node.loc?.start.line}`, node.quasi, vs, className));
+        return { classes: inlineClasses.get(className) ? [className] : [], choices };
+      });
+    }
     if (node.type === 'CallExpression' && ['cx', 'clsx', 'classNames', 'classnames'].includes(text(node.callee))) {
       return node.arguments.reduce((acc, arg) => {
         const parts = arg.type === 'ObjectExpression' ? arg.properties.reduce((a, p) => a.flatMap(l => {
@@ -704,7 +735,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   const rendered = new Set(states.flatMap(st => [...st.html.matchAll(/ class="([^"]*)"/g)].flatMap(m => m[1].split(' '))));
   const live = [...scBlocks.entries()].filter(([cls]) => rendered.has(cls)).map(([, b]) => b);
   const lowered = live.length && !inject ? lowerNested(live) : null;
-  const owned = [...linaria.values(), ...[...styled.values()].map(v => v.className), ...scBlocks.keys(), ...scOwned];
+  const owned = [...linaria.values(), ...[...inlineClasses].filter(([, read]) => read).map(([c]) => c), ...[...styled.values()].map(v => v.className), ...scBlocks.keys(), ...scOwned];
   const scope = owned.length || globalEscapes.length ? { mode: 'global', owned, escapes: [...scopeEscapes(linariaCSS, ['global']), ...globalEscapes] } : undefined;
   // styled-components keyframes`` rules (after the lowered rules, so their line map is unchanged)
   const keyframeRules = inject ? [] : [...keyframes].map(([name, text]) => `@keyframes ${name}{${text.replace(/\s*\n\s*/g, ' ').trim()}}`);

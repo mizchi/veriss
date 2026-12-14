@@ -4,7 +4,7 @@ Checks [Solid](https://www.solidjs.com/) components with `veriss`: every branch 
 `<For>`, `<Index>`, `<Switch>` / `<Match>` from `solid-js`, `cond && …`, `a ? b : c`), every state over a range of
 viewport widths. Styles come from plain `class` strings with an external stylesheet, `classList`, `style` objects,
 and [solid-styled-components](https://github.com/solidjs/solid-styled-components) (`styled('tag')`, `styled.tag`,
-module-level `css`). It is the React adapter's JSX expansion (`veriss-react`) read in Solid's dialect; there is one
+`css` at the module level and in the JSX). It is the React adapter's JSX expansion (`veriss-react`) read in Solid's dialect; there is one
 implementation ([ADR 0023](../../docs/adr/0023-solid-adapter.md)). Solid 1.x is the target.
 
 ```sh
@@ -37,11 +37,13 @@ console.log(formatText(lint(result, {file: 'Card.tsx', source})));
   `<For>` and `<Index>` take 0, 1 and 2 items (`fallback` at 0); `<Switch>` takes the first `<Match>` that holds, or
   its `fallback`.
 - solid-styled-components: a `${prop => …}` interpolation is evaluated per state, as for styled-components in
-  `veriss-react`.
+  `veriss-react`. A `css` written in the JSX (`class={css`width: ${props.wide ? '600px' : '100px'};`}`) is a class
+  per value of its interpolations: module constants, literals, literal-union props and conditions of them. Anything
+  else interpolated there is Unknown.
 
 ## Not checked (Unknown)
 
 `<Dynamic>` and `<Portal>`, `innerHTML` / `textContent`, a `class` or `style` that is not a literal or a condition of
-literals, `class={css\`…\`}` written inline, `${Other}` selectors and `styled(Component)` with solid-styled-components,
+literals, a `css` in the JSX interpolating a value not known statically, `${Other}` selectors and `styled(Component)` with solid-styled-components,
 and child components (checked in their own files). Each is reported as an Unknown (`U_SOLID_*`, `U_STYLED_*`), never as
 a pass.
