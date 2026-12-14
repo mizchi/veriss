@@ -22,6 +22,7 @@ Unknown is never turned into success: what the model does not cover is reported 
 | `veriss-vue` | `packages/vue-adapter` | Vue 3 SFC, with the `veriss-vue` CLI |
 | `veriss-svelte` | `packages/svelte-adapter` | Svelte 5, with the `veriss-svelte` CLI |
 | `veriss-linaria` | `packages/linaria` | Linaria (`css`` ` and `styled.tag`` `) through `veriss-react`, with the `veriss-linaria` CLI |
+| `veriss-playwright` | `packages/playwright-adapter` | a live page in Playwright after its scripts ran (rendered DOM, CSS-in-JS rules in the CSSOM); not published yet |
 
 Users: [mizchi/isle](https://github.com/mizchi/isle) checks its components' layout contracts with `veriss`.
 

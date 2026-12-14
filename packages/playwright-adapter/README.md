@@ -1,0 +1,48 @@
+# veriss-playwright
+
+Analyse a page with `veriss` after its scripts ran: the DOM a framework rendered and the rules CSS-in-JS
+inserted through the CSSOM. The page is read once (a snapshot) and analysed statically, over the whole viewport range,
+the same as `analyzeHTML`.
+
+```js
+import {chromium} from 'playwright';
+import {analyzePage, snapshotPage} from 'veriss-playwright';
+
+const page = await (await chromium.launch()).newPage();
+await page.goto('http://localhost:5173/');            // or page.setContent(html)
+await page.waitForSelector('#app > *');               // wait for what "initialized" means for the page
+const report = await analyzePage(page, {name: 'Page', viewport: {min: 320, max: 1440, height: {min: 600, max: 900}}, accessibility: true, integrity: true});
+report.status;                                        // verified | violated | unknown
+const {html, css, sheets} = await snapshotPage(page); // the input, e.g. for tools/blocker-weights.mjs
+```
+
+What the snapshot takes, all in one task (no await in between, so the CSS and the HTML are of one moment):
+
+- Stylesheets in cascade order (`<style>`, `<link>`, then `document.adoptedStyleSheets`), a `media` attribute as
+  `@media`. A sheet whose rules equal what its own text parses to is passed as that text, so declarations the browser
+  rejected are still reported as CSS mistakes. A sheet a script changed is passed as the CSSOM's serialization
+  (`sheets[i].text === 'cssom'`): the rejected declarations of that sheet are gone and are not reported.
+- The document as HTML, with the current value of text fields, `checked` and `selected` written back as attributes.
+  The head's elements other than `meta` and `title` are left out. In the body, `script`, `style`, `link`, `noscript`
+  and `template` are each replaced by an empty `<template>`, so `:nth-child` and the sibling combinators count what the
+  browser counted (as `tools/corpus/capture.mjs` and vlmkit's veriss bridge do).
+
+Unknown (`U_ADAPTER_PAGE`):
+
+- A stylesheet the page cannot read (another origin without CORS)
+- An open shadow root (closed ones cannot be seen from the page and are not detected)
+- The top layer: a modal dialog, an open popover, a full-screen element
+- A file input holding files
+- A page in quirks or limited-quirks mode (the analysis assumes standards mode)
+- A `script`, `style`, … in the body that the page's CSS renders (`script { display: block }`)
+- A selector whose matches differ between the page and the snapshot: every selector is matched in the page and in the
+  snapshot (as its document's root), so the replacements (`script + .a`) and the written-back form state
+  (`input[value=typed]`) are both caught. `:hover`, `:focus`, `:target` and the like are taken as matching on both sides
+  (the analysis takes those states itself); pseudo-elements count as their element.
+
+Compared with `tools/corpus/capture.mjs` (the same snapshot as vlmkit's bridge), this adapter also reads the rules a
+script inserted through the CSSOM and the adopted stylesheets, writes form state back, and reports what it cannot carry
+over as Unknown. It does not record the loaded images' natural sizes.
+
+Checks: `test/page.test.mjs`, in every installed engine (Chromium, Firefox, WebKit). In CI it runs in the e2e job's
+Playwright container, one engine per job (`VERISS_PLAYWRIGHT_ENGINES`; an engine that fails to launch fails the run).
