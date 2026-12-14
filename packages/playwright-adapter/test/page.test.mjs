@@ -260,3 +260,48 @@ test3('an @import supports() declaration condition is wrapped in parentheses', {
   assert.match(css, /@supports \(display: grid\)\s*\{/, css);
   assert.ok(codes(await analyzePage(page, options)).includes('E_LAYOUT_ITEM_SIZE'));
 }));
+
+test('page images left out at the option\'s bound of 1024 are Unknown, not dropped silently', async () => {
+  const images = Object.fromEntries(Array.from({length: 1024}, (_, i) => [`p${i}.png`, {width: 1, height: 1}]));
+  const page = {evaluate: async () => ({html: '<!doctype html><html lang="en"><body></body></html>', css: '', sheets: [], images, problems: []})};
+  const report = await analyzePage(page, {...options, images: {'mine.png': {width: 2, height: 2}}});
+  assert.ok(report.diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /1 image/.test(d.message)), JSON.stringify(report.diagnostics));
+  const all = await analyzePage(page, options);
+  assert.ok(!all.diagnostics.some(d => d.code === 'U_ADAPTER_PAGE'), JSON.stringify(all.diagnostics));
+});
+
+test3('a page with more loaded images than the bound of 1024 is Unknown', {skip}, () => withPage(
+  `<style>${base}</style><body>${Array.from({length: 1025}, (_, i) => `<img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3C!--${i}--%3E%3C/svg%3E">`).join('')}</body>`,
+  async page => {
+    await page.waitForFunction(() => [...document.images].every(i => i.complete));
+    const {images, problems} = await snapshotPage(page);
+    assert.equal(Object.keys(images).length, 1024);
+    assert.ok(problems.some(p => /^1 loaded image past/.test(p)), JSON.stringify(problems));
+  }));
+
+test3('checkPage takes the body from the document, not from a <body> written in a comment', {skip}, () => withPage(
+  `<head><!-- <body> --><style>${base}.a{height:auto}</style></head><body><p class="a">Hello</p><div class="w" style="width:400px;height:10px"></div></body>`,
+  async page => {
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.equal(result.status, 'violated', JSON.stringify(result.unknowns));
+    assert.ok(result.findings.some(f => f.code === 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(result.findings.map(f => f.code)));
+  }));
+
+test3('the bound of 1024 is applied after conflicting srcs are dropped, so an image that fits is not reported past it', {skip}, () => withSite({
+  // a.svg fills the bound with 1023 others; x.svg comes after it. A base changed afterwards loads a.svg as written
+  // from another file at another size: a.svg is dropped, and x.svg fits.
+  '': ['text/html', `<style>${base}</style><body><img alt="" src="a.svg">${Array.from({length: 1023}, (_, i) => `<img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3C!--${i}--%3E%3C/svg%3E">`).join('')}<img alt="" src="x.svg"></body>`],
+  'a.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"></svg>'],
+  'd/a.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"></svg>'],
+  'x.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="3"></svg>'],
+}, async page => {
+  await page.waitForFunction(() => [...document.images].every(i => i.complete));
+  await page.evaluate(() => new Promise(resolve => {
+    const b = document.createElement('base'); b.href = 'http://a.test/d/'; document.head.append(b);
+    const img = new Image(); img.alt = ''; img.onload = resolve; img.src = 'a.svg'; document.body.append(img);
+  }));
+  const {images, problems} = await snapshotPage(page);
+  assert.ok(problems.some(p => /a\.svg is loaded at two natural sizes/.test(p)), JSON.stringify(problems));
+  assert.ok(!problems.some(p => /past the images option/.test(p)), JSON.stringify(problems));
+  assert.deepEqual(images['x.svg'], {width: 3, height: 3});
+}));

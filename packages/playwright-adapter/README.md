@@ -33,7 +33,7 @@ What the snapshot takes, all in one task (no await in between, so the CSS and th
   matching what it did. A written-back `checked` or `selected` that changes what a selector matches is Unknown (below).
 - Loaded images' natural sizes (`images`, by the `src` as written), passed to the analysis after the caller's
   `options.images`, up to 1024. Only an img with a plain `src`: through `srcset` or `picture` the browser divides the
-  size by the candidate's density. A `src` read at two sizes is left out, and so Unknown.
+  size by the candidate's density. A `src` read at two sizes, and an image past the bound, is Unknown (below).
   The head's elements other than `meta` and `title` are left out. In the body, `script`, `style`, `link`, `noscript`
   and `template` are each replaced by an empty `<template>`, so `:nth-child` and the sibling combinators count what the
   browser counted (as `tools/corpus/capture.mjs` and vlmkit's veriss bridge do).
@@ -44,6 +44,9 @@ Unknown (`U_ADAPTER_PAGE`):
 - An open shadow root (closed ones cannot be seen from the page and are not detected)
 - The top layer: a modal dialog, an open popover, a full-screen element
 - A file input holding files
+- A loaded image whose natural size is not passed: one past the images option's bound of 1024, or a `src` read at
+  two sizes. With its size fixed by the CSS, the analysis would otherwise not notice the missing file and would skip
+  the ratio check
 - A page in quirks or limited-quirks mode (the analysis assumes standards mode)
 - A `script`, `style`, … in the body that the page's CSS renders (`script { display: block }`)
 - A selector whose matches differ between the page and the snapshot: every selector is matched in the page and in the
