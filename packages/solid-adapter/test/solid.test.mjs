@@ -101,6 +101,7 @@ test('lint: an inline css`` too wide for its column is an error at its line', ()
 test('an inline css`` interpolating what is not known statically is Unknown', () => {
   const {unknowns} = expandSolid(`import { css } from 'solid-styled-components';\nexport default function C(props) { return <div class={css\`width: \${props.w}px;\`}>x</div>; }`);
   assert.ok(unknowns.some(u => /props\.w/.test(u.message)), JSON.stringify(unknowns));
+});
 
 // Review of #206 (CodeRabbit): each case against what Solid renders.
 const matchesSolid = async (source, label) => {
