@@ -9,11 +9,19 @@ export interface PageSnapshot {
   /** Every readable stylesheet in cascade order (the document's, then the adopted ones), one string. */
   css: string;
   /** Where each part of css came from: `source` is the sheet's own text, `cssom` its rules as the browser serialized them (declarations it rejected are gone). */
-  sheets: { origin: 'style' | 'link' | 'adopted'; href?: string; media?: string; text: 'source' | 'cssom' }[];
+  sheets: { origin: 'style' | 'link' | 'adopted' | 'import'; href?: string; media?: string; text: 'source' | 'cssom' }[];
+  /** Loaded images' natural sizes by the src as written (imgs with a plain src only; at most 1024): the analysis's images option. */
+  images: Record<string, { width: number; height: number }>;
   /** What the snapshot cannot carry over; analyzePage reports each as U_ADAPTER_PAGE (Unknown). */
   problems: string[];
 }
 
 export function snapshotPage(page: PageLike): Promise<PageSnapshot>;
-/** analyzeHTML over the page as it stands now (after its scripts ran). The css comes from the page. */
+/** analyzeHTML over the page as it stands now (after its scripts ran). The css and images come from the page (options.images wins per src). */
+/**
+ * The component checkers' check (veriss-adapter-core's analyzeStates) over the page: the body is the one state.
+ * Text is assumed (assumeText) or measured (textMetrics, fonts) there. Needs veriss-adapter-core. The result is
+ * analyzeStates': status, findings, unknowns (U_ADAPTER_PAGE among them), coverage, states[].report.
+ */
+export function checkPage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<Record<string, any>>;
 export function analyzePage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<LayoutSummary>;

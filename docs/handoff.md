@@ -68,7 +68,11 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
   CSSOM に入った規則(CSS-in-JS の `insertRule`)・adopted stylesheet を取り出して `analyzeInput` に渡す。元の text と CSSOM が
   一致する sheet は text を渡す(ブラウザーが捨てた宣言も誤りとして報告できる)。body の script などは `tools/corpus/capture.mjs` と
   同じく空の template に置き換える。読めない sheet・shadow root・top layer・置き換えで照合が変わる selector は `U_ADAPTER_PAGE`
-  (Unknown)。閉じた shadow root は page から見えず検出できない。テストは CI の e2e ジョブで 1 エンジンずつ回す
+  (Unknown)。閉じた shadow root は page から見えず検出できない。テストは CI の e2e ジョブで 1 エンジンずつ回す。
+  `tools/corpus/capture.mjs` もこれで取る(vlmkit のページは http で配る。`file:` だと stylesheet を page から読めない)。
+  文字を含むページは `checkPage`(adapter-core の `analyzeStates`、`assumeText` / `textMetrics`)。styled-components の本番 build
+  (`examples/styled-components-app`)は取り出しは完全だが、core の `repeat(auto-fill, minmax(200px, 1fr))`(`U_LAYOUT_GEOMETRY`)と、
+  その次の文字幅(`U_LAYOUT_INTRINSIC` / `U_LAYOUT_FLEX`)で止まる
 - **実験**: [experiments/style-language/](../experiments/style-language/README.md)(ADR-0014・0015 の構文案 A〜E と、今の veriss での扱い)
 
 ## 始め方

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as playwright from 'playwright';
-import {analyzePage, snapshotPage} from '../src/index.mjs';
+import {analyzePage, checkPage, snapshotPage} from '../src/index.mjs';
 
 // The snapshot reads the CSSOM, whose serialization differs between engines: every installed engine runs every case.
 // VERISS_PLAYWRIGHT_ENGINES (CI) names the engines that must run: one of them failing to launch fails the run.
@@ -111,6 +111,54 @@ test3('a modal dialog (the top layer) is Unknown', {skip}, () => withPage(
   `<style>${base}</style><body><div class="a"></div><dialog>x</dialog><script>document.querySelector('dialog').showModal()</script></body>`,
   async page => assert.ok((await analyzePage(page, options)).diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /top layer/.test(d.message)))));
 
+// A page served from http://a.test/ (relative URLs, same origin) with the given files.
+async function withSite(files, run) {
+  const page = await browser.newPage();
+  try {
+    for (const [path, [contentType, body]] of Object.entries(files)) await page.route(`http://a.test/${path}`, route => route.fulfill({contentType, body: contentType === 'text/html' ? `<!doctype html>${body}` : body}));
+    await page.goto('http://a.test/');
+    return await run(page);
+  } finally { await page.close(); }
+}
+
+test3('the rules of an @import target are analysed in its place, inside its media condition', {skip}, () => withSite({
+  '': ['text/html', `<style>@import url(i.css);@import url(m.css) (max-width: 1px);${base}</style><body><div class="a"></div></body>`],
+  'i.css': ['text/css', '.a{width:400px}'],
+  'm.css': ['text/css', '.a{color:red}'],
+}, async page => {
+  const report = await analyzePage(page, options);
+  assert.ok(codes(report).includes('E_LAYOUT_ITEM_SIZE'), codes(report).join());
+  const {css} = await snapshotPage(page);
+  const imported = css.search(/\.a\s*\{\s*width:\s*400px/);
+  assert.ok(imported >= 0 && imported < css.indexOf('grid-template-columns'), css);
+  assert.match(css, /@media \(max-width: 1px\)\s*\{\s*\.a\s*\{\s*color:\s*red;?\s*\}/);
+}));
+
+test3('a loaded image\'s natural size is passed to the analysis (its height is then known)', {skip}, () => withSite({
+  '': ['text/html', `<style>${base}img{display:block;width:200px}</style><body><img src="x.svg" alt="x"></body>`],
+  'x.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"></svg>'],
+}, async page => {
+  await page.waitForFunction(() => document.images[0].complete);
+  assert.deepEqual((await snapshotPage(page)).images, {'x.svg': {width: 40, height: 20}});
+  const report = await analyzePage(page, options);
+  assert.ok(!codes(report).includes('U_LAYOUT_IMAGE'), JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown')));
+}));
+
+test3('a selector list with bare pseudo-elements (*, ::before, ::after) is matched as their elements', {skip}, () => withPage(
+  `<style>${base}*, ::before, ::after{box-sizing:border-box}</style><body><div class="a"></div><script>void 0</script></body>`,
+  async page => assert.deepEqual((await snapshotPage(page)).problems, [])));
+
+test3('an svg title is kept (it names the image); only the body\'s HTML title would be replaced', {skip}, () => withPage(
+  `<style>${base}</style><body><svg role="img" aria-labelledby="t" width="10" height="10"><title id="t">Logo</title></svg></body>`,
+  async page => assert.match((await snapshotPage(page)).html, /<svg[^>]*><title id="t">Logo<\/title><\/svg>/)));
+
+test3('a select left at its default choice gets no selected attribute; a changed one is written back', {skip}, () => withPage(
+  `<style>${base}</style><body><select aria-label="a"><option>x</option><option>y</option></select><select aria-label="b"><option>x</option><option>y</option></select><script>document.querySelectorAll('select')[1].value='y'</script></body>`,
+  async page => {
+    const {html} = await snapshotPage(page);
+    assert.match(html, /<select aria-label="a"><option>x<\/option><option>y<\/option><\/select>/);
+    assert.match(html, /<select aria-label="b"><option>x<\/option><option selected="">y<\/option><\/select>/);
+  }));
 // Review of #199 (CodeRabbit): each case below was a wrong snapshot without a diagnostic.
 
 test3('the CSS and the HTML are of one moment: a change made while a stylesheet is fetched again is not mixed in', {skip}, async () => {
@@ -162,3 +210,53 @@ test3('a page in quirks mode (no doctype) is Unknown; the analysis assumes stand
     assert.ok(report.diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /quirks/.test(d.message)), JSON.stringify(report.diagnostics));
   } finally { await page.close(); }
 });
+
+test3('checkPage gives the component checkers\' result, with the text assumed (assumeText) instead of Unknown', {skip}, () => withPage(
+  `<style>${base}.a{height:auto}</style><body><p class="a">Hello</p><div class="w" style="width:400px;height:10px"></div></body>`,
+  async page => {
+    assert.equal((await analyzePage(page, options)).status, 'unknown');
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.equal(result.status, 'violated', JSON.stringify(result.unknowns));
+    assert.ok(result.findings.some(f => f.code === 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(result.findings.map(f => f.code)));
+  }));
+
+test3('checkPage reports what the snapshot cannot carry over as Unknown', {skip}, () => withPage(
+  `<style>${base}.a{height:auto}</style><body><p class="a">Hello</p><dialog>x</dialog><script>document.querySelector('dialog').showModal()</script></body>`,
+  async page => {
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.equal(result.status, 'unknown');
+    assert.ok(result.unknowns.some(u => u.code === 'U_ADAPTER_PAGE' && /top layer/.test(u.message)), JSON.stringify(result.unknowns));
+  }));
+
+// Review of #200 (CodeRabbit).
+
+test('the caller\'s images come first and the page\'s are added up to the option\'s bound of 1024', async () => {
+  const images = Object.fromEntries(Array.from({length: 1024}, (_, i) => [`p${i}.png`, {width: 1, height: 1}]));
+  const page = {evaluate: async () => ({html: '<!doctype html><html lang="en"><body></body></html>', css: '', sheets: [], images, problems: []})};
+  const report = await analyzePage(page, {...options, images: {'mine.png': {width: 2, height: 2}}});
+  assert.ok(report.status, 'no throw');
+});
+
+test3('checkPage with assumeText is Unknown when a selector reads the class attribute (the text markers add classes)', {skip}, () => withPage(
+  `<style>${base}div:not([class]){width:400px;height:20px}</style><body><div>Hello</div></body>`,
+  async page => {
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.ok(result.unknowns.some(u => u.code === 'U_ADAPTER_PAGE' && /class attribute/.test(u.message)), JSON.stringify(result.unknowns));
+  }));
+
+test3('an image drawn at 2x through srcset does not give the file its halved size', {skip}, () => withSite({
+  '': ['text/html', `<style>${base}img{display:block;width:200px}</style><body><img srcset="x.svg 2x" alt="a"><img src="x.svg" alt="b"></body>`],
+  'x.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"></svg>'],
+}, async page => {
+  await page.waitForFunction(() => [...document.images].every(i => i.complete));
+  assert.deepEqual((await snapshotPage(page)).images, {'x.svg': {width: 40, height: 20}});
+}));
+
+test3('an @import supports() declaration condition is wrapped in parentheses', {skip}, () => withSite({
+  '': ['text/html', `<style>@import url(i.css) supports(display: grid);${base}</style><body><div class="a"></div></body>`],
+  'i.css': ['text/css', '.a{width:400px}'],
+}, async page => {
+  const {css} = await snapshotPage(page);
+  assert.match(css, /@supports \(display: grid\)\s*\{/, css);
+  assert.ok(codes(await analyzePage(page, options)).includes('E_LAYOUT_ITEM_SIZE'));
+}));

@@ -12,11 +12,13 @@
     }
   },
   "peerDependencies": {
-    "veriss": "^0.2.0"
+    "veriss": "^0.2.0",
+    "veriss-adapter-core": "^0.2.0"
   },
   "devDependencies": {
     "playwright": "1.64.1",
-    "veriss": "workspace:*"
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*"
   },
   "engines": {
     "node": ">=24"
@@ -28,5 +30,10 @@
     "type": "git",
     "url": "git+https://github.com/mizchi/veriss.git",
     "directory": "packages/playwright-adapter"
+  },
+  "peerDependenciesMeta": {
+    "veriss-adapter-core": {
+      "optional": true
+    }
   }
 }

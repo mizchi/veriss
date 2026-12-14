@@ -216,6 +216,31 @@ importers:
         specifier: workspace:*
         version: link:../../packages/react-adapter
 
+  examples/styled-components-app:
+    dependencies:
+      react:
+        specifier: 19.1.10
+        version: 19.1.10
+      react-dom:
+        specifier: 19.1.10
+        version: 19.1.10(react@19.1.10)
+      styled-components:
+        specifier: 6.1.19
+        version: 6.1.19(react-dom@19.1.10(react@19.1.10))(react@19.1.10)
+    devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      playwright:
+        specifier: 1.64.1
+        version: 1.64.1
+      veriss:
+        specifier: workspace:*
+        version: link:../../packages/veriss
+      veriss-playwright:
+        specifier: workspace:*
+        version: link:../../packages/playwright-adapter
+
   examples/svelte:
     devDependencies:
       veriss:
@@ -319,6 +344,9 @@ importers:
       veriss:
         specifier: workspace:*
         version: link:../veriss
+      veriss-adapter-core:
+        specifier: workspace:*
+        version: link:../adapter-core
 
   packages/react-adapter:
     dependencies:
