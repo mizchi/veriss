@@ -305,3 +305,20 @@ test3('the bound of 1024 is applied after conflicting srcs are dropped, so an im
   assert.ok(!problems.some(p => /past the images option/.test(p)), JSON.stringify(problems));
   assert.deepEqual(images['x.svg'], {width: 3, height: 3});
 }));
+
+// Issue #203.
+
+test3('checkPage gives text directly in the body the assumed text contract', {skip}, () => withPage(
+  `<style>${base}</style><body>Hello</body>`,
+  async page => {
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.equal(result.status, 'verified', JSON.stringify(result.states[0].report.diagnostics.filter(d => d.severity === 'unknown')));
+  }));
+
+test3('the body keeps its own class and attributes beside the text marker', {skip}, () => withPage(
+  `<style>${base}.wide{width:400px}</style><body data-q=' class=' class="wide" data-r='a"b'>Hello</body>`,
+  async page => {
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.equal(result.status, 'violated', JSON.stringify(result.states[0].report.diagnostics.filter(d => d.severity !== 'info')));
+    assert.ok(result.findings.some(f => f.code === 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(result.findings.map(f => f.code)));
+  }));
