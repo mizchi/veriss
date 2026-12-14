@@ -22,61 +22,52 @@ export async function analyzePage(page, options) {
 
 // Runs in the page (serialized by page.evaluate): it may use nothing from this module.
 async function capture() {
-  const problems = [], sheets = [], css = [];
+  const problems = [], sheets = [];
   const rulesText = rules => [...rules].map(r => r.cssText).join('\n');
+  const label = e => `${e.localName}${e.id ? `#${e.id}` : ''}${[...e.classList].map(c => `.${c}`).join('')}`;
+  // Everything is read in this one task, with no await in between, so the CSS and the HTML are of one moment. Only
+  // the source texts of sheets are fetched afterwards, and they are compared with the rules saved here.
 
-  // Stylesheets, in cascade order (the document's, then the adopted ones). A sheet whose rules equal what its source
-  // text parses to is passed as that text: the CSSOM drops the declarations the browser rejects, and the analysis
-  // reports those as mistakes. A sheet a script changed (CSS-in-JS inserting rules) is passed as its rules' text.
-  async function sourceText(sheet) {
-    let text;
-    if (sheet.ownerNode?.localName === 'style') text = sheet.ownerNode.textContent;
-    else if (sheet.href) try { const response = await fetch(sheet.href); if (response.ok) text = await response.text(); } catch {}
-    if (text === undefined) return undefined;
-    const probe = new CSSStyleSheet();
-    // replaceSync leaves out @import, so a sheet with one is compared unequal and passed as its rules' text.
-    try { probe.replaceSync(text); } catch { return undefined; }
-    return rulesText(probe.cssRules) === rulesText(sheet.cssRules) ? text : undefined;
-  }
-  const readable = [];
-  const unreadable = sheet => problems.push(`the stylesheet ${sheet.href ?? '(inline)'} cannot be read from the page (another origin without CORS)`);
-  // A sheet's text with its @import targets inlined where they stand (each inside its supports, media and layer
-  // conditions), so their rules keep their place in the cascade. A sheet with an @import is passed as its rules' text.
-  async function sheetText(sheet, origin) {
-    try { void sheet.cssRules; } catch { unreadable(sheet); return null; }
-    readable.push(sheet);
-    const imports = [...sheet.cssRules].some(r => r instanceof CSSImportRule);
-    const source = imports ? undefined : await sourceText(sheet);
-    let text = source;
-    if (text === undefined) {
-      const parts = [];
-      for (const rule of sheet.cssRules) {
-        if (!(rule instanceof CSSImportRule)) { parts.push(rule.cssText); continue; }
-        // A target that failed to load has no rules, as in the browser.
-        if (!rule.styleSheet) continue;
-        let inner = await sheetText(rule.styleSheet, 'import');
-        if (inner === null) continue;
-        if (rule.layerName !== null) inner = `@layer${rule.layerName ? ` ${rule.layerName}` : ''}{\n${inner}\n}`;
-        if (rule.media.mediaText && rule.media.mediaText !== 'all') inner = `@media ${rule.media.mediaText}{\n${inner}\n}`;
-        if (rule.supportsText) inner = `@supports ${rule.supportsText}{\n${inner}\n}`;
-        parts.push(inner);
-      }
-      text = parts.join('\n');
+  // The rendering mode: the analysis assumes standards mode (as analyzeHTML's checkDoctype). Quirks mode is
+  // compatMode BackCompat; limited-quirks mode is the doctypes HTML §13.2.6.2 lists, which compatMode does not tell.
+  const doctype = document.doctype;
+  const limitedQuirks = doctype && (/^-\/\/W3C\/\/DTD XHTML 1\.0 (?:Frameset|Transitional)\/\//i.test(doctype.publicId)
+    || (doctype.systemId && /^-\/\/W3C\/\/DTD HTML 4\.01 (?:Frameset|Transitional)\/\//i.test(doctype.publicId)));
+  if (document.compatMode === 'BackCompat' || limitedQuirks)
+    problems.push(`the page is rendered in ${limitedQuirks ? 'limited-quirks' : 'quirks'} mode (${doctype ? 'its doctype' : 'no doctype'}), and the analysis assumes standards mode`);
+
+  // Stylesheets, in cascade order (the document's, then the adopted ones), as their rules stand now. An @import
+  // target is saved in its place (with its supports, media and layer conditions), so its rules keep their place in
+  // the cascade; a sheet with an @import is passed as its rules' text.
+  const selectors = new Set();
+  function save(sheet, origin) {
+    let rules;
+    try { rules = [...sheet.cssRules]; } catch { problems.push(`the stylesheet ${sheet.href ?? '(inline)'} cannot be read from the page (another origin without CORS)`); return null; }
+    const parts = [];
+    for (const rule of rules) {
+      if (rule.selectorText) selectors.add(rule.selectorText);
+      (function collect(r) { for (const c of r.cssRules ?? []) { if (c.selectorText) selectors.add(c.selectorText); collect(c); } })(rule);
+      if (!(rule instanceof CSSImportRule)) { parts.push(rule.cssText); continue; }
+      // A target that failed to load has no rules, as in the browser.
+      const target = rule.styleSheet && save(rule.styleSheet, 'import');
+      if (target) parts.push({target, layer: rule.layerName, media: rule.media.mediaText, supports: rule.supportsText});
     }
-    sheets.push({origin, ...(sheet.href ? {href: sheet.href} : {}), ...(sheet.media.mediaText && sheet.media.mediaText !== 'all' ? {media: sheet.media.mediaText} : {}), text: source === undefined ? 'cssom' : 'source'});
-    return text;
+    return {origin, href: sheet.href, media: sheet.media.mediaText, rules: rulesText(rules), parts,
+      own: !parts.some(p => typeof p !== 'string') && sheet.ownerNode?.localName === 'style' ? sheet.ownerNode.textContent : undefined,
+      imports: parts.some(p => typeof p !== 'string')};
   }
+  const saved = [];
   for (const [sheet, origin] of [...[...document.styleSheets].map(s => [s, s.href ? 'link' : 'style']), ...document.adoptedStyleSheets.map(s => [s, 'adopted'])]) {
     if (sheet.disabled) continue;
-    const text = await sheetText(sheet, origin), media = sheet.media.mediaText;
-    if (text !== null) css.push(media && media !== 'all' ? `@media ${media}{\n${text}\n}` : text);
+    const entry = save(sheet, origin);
+    if (entry) saved.push(entry);
   }
 
   // The document, with what the live elements hold outside their attributes written back as attributes.
   const out = document.implementation.createHTMLDocument('');
   const root = out.importNode(document.documentElement, true);
   const live = [document.documentElement, ...document.documentElement.querySelectorAll('*')], copy = [root, ...root.querySelectorAll('*')];
-  const label = e => `${e.localName}${e.id ? `#${e.id}` : ''}${[...e.classList].map(c => `.${c}`).join('')}`;
+  const indexOf = new Map(copy.map((e, i) => [e, i]));
   live.forEach((e, i) => {
     const c = copy[i];
     if (e.shadowRoot) problems.push(`${label(e)} has a shadow root: its tree and styles are not in the snapshot`);
@@ -102,34 +93,35 @@ async function capture() {
 
   // Elements with no boxes that the analysis does not take (the stylesheets are passed as css). In the head they are
   // left out; in the body each is replaced by an empty <template>, so :nth-child and the sibling combinators count
-  // what the browser counted. A type or attribute selector can still match differently (script + .a), so every
-  // selector is matched before and after, and a selector whose matches among the kept elements differ is Unknown.
-  const before = root.cloneNode(true), beforeAll = [before, ...before.querySelectorAll('*')];
+  // what the browser counted. One the page's CSS renders (script { display: block }) would lose its box: Unknown.
+  // An svg <title> is not one of them: it names its image.
   const removed = new Set([...root.querySelectorAll('script, style, link, noscript, template, meta:not(head > meta), base, title:not(head > title)'), ...(root.querySelector('head')?.children ?? [])].filter(e => e.namespaceURI === 'http://www.w3.org/1999/xhtml' || e.localName !== 'title').filter(e => !(e.parentElement?.localName === 'head' && ['meta', 'title'].includes(e.localName))));
   const kept = copy.map((e, i) => [e, i]).filter(([e]) => ![...removed].some(r => r === e || r.contains(e))).map(([, i]) => i);
   const placeholders = new Set();
   for (const e of removed) {
     if (e.parentElement?.localName === 'head') { e.remove(); continue; }
+    const display = getComputedStyle(live[indexOf.get(e)]).display;
+    if (display !== 'none') problems.push(`${label(e)} renders a box (display: ${display}), which the snapshot replaces by an empty template`);
     const placeholder = out.createElement('template');
     placeholders.add(placeholder);
     e.replaceWith(placeholder);
   }
-  if (removed.size) {
-    const after = [root, ...root.querySelectorAll('*')].filter(e => !placeholders.has(e));
-    const selectors = new Set();
-    (function collect(rules) { for (const r of rules) { if (r.selectorText) selectors.add(r.selectorText); if (r.cssRules) collect(r.cssRules); if (r.styleSheet) try { collect(r.styleSheet.cssRules); } catch {} } })(readable.flatMap(s => [...s.cssRules]));
-    for (const selector of selectors) {
-      // Pseudo-elements are boxes of their element: the element's match is what counts. :is(*) stands in for one, so a
-      // bare ::before (in *, ::before, ::after) stays a selector.
-      const plain = selector.replace(/::[\w-]+(?:\([^)]*\))?|:(?:before|after|first-line|first-letter)\b/g, ':is(*)');
-      let same;
-      try {
-        const test = e => e.matches(plain);
-        same = kept.every((i, k) => test(beforeAll[i]) === test(after[k]));
-      } catch { problems.push(`the selector ${selector} cannot be matched to check what leaving out the page's scripts and styles changes`); continue; }
-      if (!same) problems.push(`the selector ${selector} matches other elements once the page's scripts, styles and links are replaced by empty templates`);
-    }
+  out.replaceChild(root, out.documentElement);
+
+  // Every selector is matched in the page and in the snapshot (as its document's root, so :root holds): one whose
+  // matches among the kept elements differ (script + .a, input[value=typed] after a written-back value) is Unknown.
+  // A pseudo-element counts as its element (:is(*) stands in for it, so a bare ::before stays a selector), and the
+  // states a user brings about (hover, focus, target) are left to the analysis, which takes them as states.
+  const after = [root, ...root.querySelectorAll('*')].filter(e => !placeholders.has(e));
+  for (const selector of selectors) {
+    const plain = selector.replace(/::[\w-]+(?:\([^)]*\))?|:(?:before|after|first-line|first-letter)(?![\w-])|:(?:hover|active|focus-visible|focus-within|focus|target-within|target|visited)(?![\w-])/g, ':is(*)');
+    let same;
+    try { same = kept.every((i, k) => live[i].matches(plain) === after[k].matches(plain)); }
+    catch { problems.push(`the selector ${selector} cannot be matched to check that the snapshot matches it as the page does`); continue; }
+    if (!same) problems.push(`the selector ${selector} matches other elements in the snapshot than in the page (scripts, styles and links replaced by empty templates, form state written back as attributes)`);
   }
+  const html = `<!doctype html>${root.outerHTML}`;
+
   // Loaded images' natural sizes by the src as written (the analysis's images option): an img with a srcset, or in a
   // picture, by the candidate the browser chose. At most 1024 (the option's bound).
   const images = {};
@@ -143,5 +135,40 @@ async function capture() {
     for (const list of lists) for (const candidate of String(list ?? '').split(',')) { const url = candidate.trim().split(/\s+/)[0]; if (url && resolved(url) === img.currentSrc) put(url, img); }
     if (src !== null && resolved(src) === img.currentSrc) put(src, img);
   }
-  return {html: `<!doctype html>${root.outerHTML}`, css: css.join('\n'), sheets, images, problems};
+
+  // A sheet whose rules equal what its source text parses to is passed as that text: the CSSOM drops the declarations
+  // the browser rejects, and the analysis reports those as mistakes. A sheet a script changed (CSS-in-JS inserting
+  // rules), with an @import, or whose text cannot be had, is passed as the rules saved above.
+  async function text(entry) {
+    let source;
+    if (!entry.imports) {
+      let own = entry.own;
+      if (own === undefined && entry.href) try { const response = await fetch(entry.href); if (response.ok) own = await response.text(); } catch {}
+      if (own !== undefined) {
+        const probe = new CSSStyleSheet();
+        try { probe.replaceSync(own); if (rulesText(probe.cssRules) === entry.rules) source = own; } catch {}
+      }
+    }
+    let body = source;
+    if (body === undefined) {
+      const parts = [];
+      for (const part of entry.parts) {
+        if (typeof part === 'string') { parts.push(part); continue; }
+        let inner = await text(part.target);
+        if (part.layer !== null) inner = `@layer${part.layer ? ` ${part.layer}` : ''}{\n${inner}\n}`;
+        if (part.media && part.media !== 'all') inner = `@media ${part.media}{\n${inner}\n}`;
+        if (part.supports) inner = `@supports ${part.supports}{\n${inner}\n}`;
+        parts.push(inner);
+      }
+      body = parts.join('\n');
+    }
+    sheets.push({origin: entry.origin, ...(entry.href ? {href: entry.href} : {}), ...(entry.media && entry.media !== 'all' ? {media: entry.media} : {}), text: source === undefined ? 'cssom' : 'source'});
+    return body;
+  }
+  const css = [];
+  for (const entry of saved) {
+    const body = await text(entry);
+    css.push(entry.media && entry.media !== 'all' ? `@media ${entry.media}{\n${body}\n}` : body);
+  }
+  return {html, css: css.join('\n'), sheets, images, problems};
 }

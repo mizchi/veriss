@@ -16,7 +16,7 @@ report.status;                                        // verified | violated | u
 const {html, css, sheets} = await snapshotPage(page); // the input, e.g. for tools/blocker-weights.mjs
 ```
 
-What the snapshot takes:
+What the snapshot takes, all in one task (no await in between, so the CSS and the HTML are of one moment):
 
 - Stylesheets in cascade order (`<style>`, `<link>`, then `document.adoptedStyleSheets`), a `media` attribute as
   `@media`. An `@import` target is inlined where it stands, inside its `supports`, `media` and `layer` conditions. A sheet whose rules equal what its own text parses to is passed as that text, so declarations the browser
@@ -24,7 +24,7 @@ What the snapshot takes:
   (`sheets[i].text === 'cssom'`): the rejected declarations of that sheet are gone and are not reported.
 - The document as HTML, with the current value of text fields and `checked` written back as attributes. A select's
   choice is written back (`selected`) only when it differs from what the markup alone gives, so `:default` keeps
-  matching what it did. A written-back `checked` or `selected` does change `:default`; that is not reported.
+  matching what it did. A written-back `checked` or `selected` that changes what a selector matches is Unknown (below).
 - Loaded images' natural sizes (`images`, by the `src` or `srcset` candidate as written), passed to the analysis.
   The head's elements other than `meta` and `title` are left out. In the body, `script`, `style`, `link`, `noscript`
   and `template` are each replaced by an empty `<template>`, so `:nth-child` and the sibling combinators count what the
@@ -36,7 +36,12 @@ Unknown (`U_ADAPTER_PAGE`):
 - An open shadow root (closed ones cannot be seen from the page and are not detected)
 - The top layer: a modal dialog, an open popover, a full-screen element
 - A file input holding files
-- A selector whose matches change with those replacements (`script + .a`); every selector is matched before and after
+- A page in quirks or limited-quirks mode (the analysis assumes standards mode)
+- A `script`, `style`, … in the body that the page's CSS renders (`script { display: block }`)
+- A selector whose matches differ between the page and the snapshot: every selector is matched in the page and in the
+  snapshot (as its document's root), so the replacements (`script + .a`) and the written-back form state
+  (`input[value=typed]`) are both caught. `:hover`, `:focus`, `:target` and the like are taken as matching on both sides
+  (the analysis takes those states itself); pseudo-elements count as their element.
 
 `tools/corpus/capture.mjs` takes its snapshots with `snapshotPage`. On the 31 vlmkit pages it gives the same css and
 images as the earlier CDP capture (`CSS.getStyleSheetText`), and the same html but for one page whose module scripts
