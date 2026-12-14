@@ -322,3 +322,10 @@ test3('the body keeps its own class and attributes beside the text marker', {ski
     assert.equal(result.status, 'violated', JSON.stringify(result.states[0].report.diagnostics.filter(d => d.severity !== 'info')));
     assert.ok(result.findings.some(f => f.code === 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(result.findings.map(f => f.code)));
   }));
+
+test3('an attribute name holding U+00A0 before class is not read as the class attribute', {skip}, () => withPage(
+  `<style>${base}.wide{width:400px}</style><body a class="q" class="wide">Hello</body>`,
+  async page => {
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.ok(result.findings.some(f => f.code === 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(result.findings.map(f => f.code)));
+  }));

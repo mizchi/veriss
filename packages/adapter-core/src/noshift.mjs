@@ -43,7 +43,8 @@ const sides = { inlineStart: 'left', blockStart: 'top', inlineSize: 'width', blo
 /** Findings and Unknowns of the data-noshift contracts over analysed states ({choices, html, report}). */
 export function noShift(results, { wrap, name, viewport }) {
   const findings = [], unknowns = [];
-  const states = results.map(r => ({ ...r, marks: marked(wrap(r.html), name) }));
+  // The paths are counted in the markup as analysed (r.analyzed: text runs wrapped in spans), as the report's are.
+  const states = results.map(r => ({ ...r, marks: marked(r.analyzed ?? wrap(r.html), name) }));
   const keys = new Set(states.flatMap(s => [...s.marks.keys()]));
   for (const key of keys) {
     const holding = states.filter(s => s.marks.has(key));

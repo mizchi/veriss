@@ -47,7 +47,8 @@ export async function checkPage(page, options = {}) {
 // The serializer writes each attribute as name="value" with " escaped (&quot;): read in order from the tag name, the
 // attributes are exact (a value holding class= is inside its quotes), and the class is added to the class attribute.
 function withClass(open, name) {
-  const attr = /\s+([^\s=>]+)(?:="([^"]*)")?/y;
+  // HTML's white space is ASCII only (\s would also split at U+00A0, which is part of an attribute name).
+  const attr = /[ \t\n\f\r]+([^ \t\n\f\r=>]+)(?:="([^"]*)")?/y;
   attr.lastIndex = '<body'.length;
   for (let m; (m = attr.exec(open));) if (m[1] === 'class') return `${open.slice(0, m.index)} class="${m[2] ? `${m[2]} ` : ''}${name}"${open.slice(attr.lastIndex)}`;
   return open.replace(/^<body/, `<body class="${name}"`);
