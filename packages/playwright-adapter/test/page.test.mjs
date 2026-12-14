@@ -110,3 +110,52 @@ test3('an open shadow root is Unknown (its tree and styles are not in the snapsh
 test3('a modal dialog (the top layer) is Unknown', {skip}, () => withPage(
   `<style>${base}</style><body><div class="a"></div><dialog>x</dialog><script>document.querySelector('dialog').showModal()</script></body>`,
   async page => assert.ok((await analyzePage(page, options)).diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /top layer/.test(d.message)))));
+
+// A page served from http://a.test/ (relative URLs, same origin) with the given files.
+async function withSite(files, run) {
+  const page = await browser.newPage();
+  try {
+    for (const [path, [contentType, body]] of Object.entries(files)) await page.route(`http://a.test/${path}`, route => route.fulfill({contentType, body}));
+    await page.goto('http://a.test/');
+    return await run(page);
+  } finally { await page.close(); }
+}
+
+test3('the rules of an @import target are analysed in its place, inside its media condition', {skip}, () => withSite({
+  '': ['text/html', `<style>@import url(i.css);@import url(m.css) (max-width: 1px);${base}</style><body><div class="a"></div></body>`],
+  'i.css': ['text/css', '.a{width:400px}'],
+  'm.css': ['text/css', '.a{color:red}'],
+}, async page => {
+  const report = await analyzePage(page, options);
+  assert.ok(codes(report).includes('E_LAYOUT_ITEM_SIZE'), codes(report).join());
+  const {css} = await snapshotPage(page);
+  const imported = css.search(/\.a\s*\{\s*width:\s*400px/);
+  assert.ok(imported >= 0 && imported < css.indexOf('grid-template-columns'), css);
+  assert.match(css, /@media \(max-width: 1px\)\s*\{\s*\.a\s*\{\s*color:\s*red;?\s*\}/);
+}));
+
+test3('a loaded image\'s natural size is passed to the analysis (its height is then known)', {skip}, () => withSite({
+  '': ['text/html', `<style>${base}img{display:block;width:200px}</style><body><img src="x.svg" alt="x"></body>`],
+  'x.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"></svg>'],
+}, async page => {
+  await page.waitForFunction(() => document.images[0].complete);
+  assert.deepEqual((await snapshotPage(page)).images, {'x.svg': {width: 40, height: 20}});
+  const report = await analyzePage(page, options);
+  assert.ok(!codes(report).includes('U_LAYOUT_IMAGE'), JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown')));
+}));
+
+test3('a selector list with bare pseudo-elements (*, ::before, ::after) is matched as their elements', {skip}, () => withPage(
+  `<style>${base}*, ::before, ::after{box-sizing:border-box}</style><body><div class="a"></div><script>void 0</script></body>`,
+  async page => assert.deepEqual((await snapshotPage(page)).problems, [])));
+
+test3('an svg title is kept (it names the image); only the body\'s HTML title would be replaced', {skip}, () => withPage(
+  `<style>${base}</style><body><svg role="img" aria-labelledby="t" width="10" height="10"><title id="t">Logo</title></svg></body>`,
+  async page => assert.match((await snapshotPage(page)).html, /<svg[^>]*><title id="t">Logo<\/title><\/svg>/)));
+
+test3('a select left at its default choice gets no selected attribute; a changed one is written back', {skip}, () => withPage(
+  `<style>${base}</style><body><select aria-label="a"><option>x</option><option>y</option></select><select aria-label="b"><option>x</option><option>y</option></select><script>document.querySelectorAll('select')[1].value='y'</script></body>`,
+  async page => {
+    const {html} = await snapshotPage(page);
+    assert.match(html, /<select aria-label="a"><option>x<\/option><option>y<\/option><\/select>/);
+    assert.match(html, /<select aria-label="b"><option>x<\/option><option selected="">y<\/option><\/select>/);
+  }));
