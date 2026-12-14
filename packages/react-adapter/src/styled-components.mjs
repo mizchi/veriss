@@ -205,7 +205,7 @@ export function declaredValues(dynamicValues, key) {
 }
 
 // the names a binding pattern declares
-function patternNames(p) {
+export function patternNames(p) {
   if (!p) return [];
   if (p.type === 'Identifier') return [p.name];
   if (p.type === 'AssignmentPattern') return patternNames(p.left);

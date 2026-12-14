@@ -174,3 +174,26 @@ test('a classList key computed from what is not known statically is Unknown', ()
   const {unknowns} = expandSolid(`export default function C(props) { return <i classList={{ [props.name]: true }} />; }`);
   assert.ok(unknowns.some(u => /classList/.test(u.message)), JSON.stringify(unknowns));
 });
+
+// Review of #206, second round.
+test('a class named by more than one classList key is Unknown (Solid\'s SSR and DOM output need not agree on it)', () => {
+  for (const list of [`{ [A]: true, [B]: false }`, `{ 'a b': true, a: false }`]) {
+    const {unknowns} = expandSolid(`const A = 'wide', B = 'wide';\nexport default function C() { return <i classList={${list}} />; }`);
+    assert.ok(unknowns.some(u => /classList/.test(u.message)), list + ' ' + JSON.stringify(unknowns));
+  }
+  const {states, unknowns} = expandSolid(`export default function C(props) { return <i classList={{ a: props.a, b: props.b }} />; }`);
+  assert.deepEqual(unknowns, []);
+  assert.equal(states.length, 4);
+});
+
+test('a computed classList key named by a binding inside the component is Unknown, not the module binding it shadows', () => {
+  const {unknowns} = expandSolid(`const K = 'wide';\nexport default function C() { const K = 'narrow'; return <i classList={{ [K]: true }} />; }`);
+  assert.ok(unknowns.some(u => /classList/.test(u.message)), JSON.stringify(unknowns));
+});
+
+test('a function child whose const bindings its JSX reads is Unknown; one that does not read them is expanded', async () => {
+  const reads = expandSolid(`import { Show } from 'solid-js';\nexport default function C(props) { return <Show when={props.v}>{() => { const on = props.a; return <i classList={{ x: on }} />; }}</Show>; }`);
+  assert.ok(reads.unknowns.some(u => /function child/.test(u.message)), JSON.stringify(reads.unknowns));
+  const {unknowns} = await matchesSolid(`import { Show } from 'solid-js';\nexport default function C(props) { return <Show when={props.v}>{() => { const unused = 1; return <i />; }}</Show>; }`, 'unused const');
+  assert.deepEqual(unknowns, []);
+});
