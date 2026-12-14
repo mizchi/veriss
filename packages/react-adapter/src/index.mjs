@@ -118,6 +118,8 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   const text = node => source.slice(node.start, node.end);
   // a condition's key; props.x (the parameter not destructured) is the prop x, as a destructured x would be
   const keyOf = node => { const { key, negate } = conditionKey(text(node)); const name = propsName && key.startsWith(`${propsName}.`) ? key.slice(propsName.length + 1) : null; return { key: name && /^[\w$]+$/.test(name) ? name : key, negate }; };
+  // JavaScript's truthiness of a literal (0, '', null, false are false), or undefined when the value is not a literal
+  const literalTruth = node => ['BooleanLiteral', 'NumericLiteral', 'StringLiteral'].includes(node?.type) ? Boolean(node.value) : node?.type === 'NullLiteral' || (node?.type === 'Identifier' && node.name === 'undefined') ? false : undefined;
   const choice = (node, value) => { const { key, negate } = keyOf(node); return choose(key, value !== negate); };
 
   // Module-level styles: stylex.create objects, Linaria css`` classes and styled components.
@@ -481,7 +483,15 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       if (solid) {
         // on:/oncapture: listeners, use: directives and prop: properties are no attributes; attr:x is the attribute x
         if (/^(?:on|oncapture|use|prop):/.test(key) || (/^on/.test(key) && a.value?.type === 'JSXExpressionContainer')) continue;
-        if (/^(?:attr|bool):/.test(key)) key = key.slice(key.indexOf(':') + 1);
+        // bool:x is present while its value is truthy (no value written), absent otherwise
+        if (key.startsWith('bool:')) {
+          const name = key.slice(5), value = a.value?.type === 'JSXExpressionContainer' ? a.value.expression : a.value;
+          const known = value ? literalTruth(value) : true;
+          if (known !== undefined) { if (known) statics.push(` ${name}`); }
+          else attrLists.push([true, false].map(v => ({ html: v ? ` ${name}` : '', choices: choice(value, v) })));
+          continue;
+        }
+        if (key.startsWith('attr:')) key = key.slice(5);
         if (['innerHTML', 'textContent', 'innerText'].includes(key)) { unknown('U_REACT_HTML', `<${tag} ${key}> replaces its content with what is not known statically`); continue; }
       }
       // a styled component's transient props ($x) style it and never reach the DOM
@@ -501,11 +511,12 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       const value = a.value?.type === 'JSXExpressionContainer' ? a.value.expression : a.value;
       if (solid && key === 'classList') {
         // { name: condition }: each name (several when it has spaces) is present while its condition holds
-        if (value?.type !== 'ObjectExpression' || value.properties.some(p => p.type !== 'ObjectProperty' || p.computed)) { unknown('U_REACT_DYNAMIC_CLASS', `classList={${text(value)}} is not an object literal of class names`); continue; }
+        if (value?.type !== 'ObjectExpression' || value.properties.some(p => p.type !== 'ObjectProperty' || p.computed)) { unknown('U_REACT_DYNAMIC_CLASS', `<${tag} classList${value ? `={${text(value)}}` : ''}> is not an object literal of class names`); continue; }
         for (const p of value.properties) {
           const names = String(p.key.name ?? p.key.value).split(/\s+/).filter(Boolean), v = p.value;
-          const on = v.type === 'BooleanLiteral' ? [v.value] : [true, false];
-          classLists = classLists.flatMap(l => on.map(o => { const choices = v.type === 'BooleanLiteral' ? l.choices : merge(l.choices, choice(v, o)); return choices && { classes: o ? [...l.classes, ...names] : l.classes, choices }; })).filter(Boolean);
+          const known = literalTruth(v), on = known !== undefined ? [known] : [true, false];
+          classLists = classLists.flatMap(l => on.map(o => { const choices = known !== undefined ? l.choices : merge(l.choices, choice(v, o)); return choices && { classes: o ? [...l.classes, ...names] : l.classes, choices }; })).filter(Boolean);
+          if (classLists.length > maxStates) { limit.onLimit(maxStates); classLists = classLists.slice(0, maxStates); }
         }
         continue;
       }
@@ -569,16 +580,20 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   function flow(node, kind) {
     const prop = name => { const a = node.openingElement.attributes.find(a => a.type === 'JSXAttribute' && a.name?.name === name); return a ? (a.value?.type === 'JSXExpressionContainer' ? a.value.expression : a.value ?? { type: 'BooleanLiteral', value: true }) : undefined; };
     const fallback = () => { const f = prop('fallback'); return f === undefined ? empty : expression(f); };
-    const fnBody = fn => fn.body.type === 'BlockStatement' ? fn.body.body.filter(st => st.type === 'ReturnStatement').at(-1)?.argument : fn.body;
+    // a function child's returned JSX: an expression body, or a block that is only const declarations and one return
+    // (any other statement may return something else: not modeled)
+    const fnBody = fn => fn.body.type !== 'BlockStatement' ? fn.body
+      : fn.body.body.every((st, i, all) => i === all.length - 1 ? st.type === 'ReturnStatement' : st.type === 'VariableDeclaration' && st.kind === 'const') ? fn.body.body.at(-1)?.argument : null;
     // the children: JSX, or one function child ((item) => JSX), whose returned JSX is what renders
-    const content = () => {
-      const fns = node.children.filter(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type));
-      if (!fns.length) return children(node.children);
+    const content = (of = node) => {
+      const fns = of.children.filter(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type));
+      if (!fns.length) return children(of.children);
       const body = fnBody(fns[0].expression);
-      if (fns.length > 1 || !body) { unknown('U_REACT_EXPRESSION', `<${kind}>: its function child does not return JSX directly`); return empty; }
+      if (fns.length > 1 || !body) { unknown('U_REACT_EXPRESSION', `<${of.openingElement.name.name}>: its function child does more than return JSX (statements other than const and one return); it is not modeled`); return empty; }
       return expression(body.type === 'ParenthesizedExpression' ? body.expression : body);
     };
-    const when = (list, test, held) => list.map(v => ({ html: v.html, choices: merge(v.choices, choice(test, held)) })).filter(v => v.choices);
+    // a when known statically (a literal) keeps or drops the branch; otherwise it is a condition
+    const when = (list, test, held) => { const known = literalTruth(test); return known !== undefined ? (known === held ? list : []) : list.map(v => ({ html: v.html, choices: merge(v.choices, choice(test, held)) })).filter(v => v.choices); };
     if (kind === 'Dynamic') { unknown('U_REACT_COMPONENT', '<Dynamic>: the component it renders is chosen at run time; its markup is not known here'); return [{ html: boundary('component', 'Dynamic'), choices: {} }]; }
     if (kind === 'Portal') { unknown('U_REACT_PORTAL', '<Portal>: its content is rendered elsewhere in the document, not here; it is not checked'); return empty; }
     if (kind === 'Show') {
@@ -603,7 +618,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       if (tests.some(t => !t)) { unknown('U_REACT_EXPRESSION', '<Match> without when'); return empty; }
       const out = [];
       matches.forEach((m, i) => {
-        let list = when(children(m.children), tests[i], true);
+        let list = when(content(m), tests[i], true);
         for (const t of tests.slice(0, i)) list = when(list, t, false);
         out.push(...list);
       });

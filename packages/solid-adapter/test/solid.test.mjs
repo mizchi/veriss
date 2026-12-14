@@ -112,3 +112,48 @@ test('vanilla-extract classes in a Solid component: the full tool is too wide in
   const errors = lint(result, {file: 'Toolbar.tsx', source}).filter(f => f.severity === 'error');
   assert.ok(errors.length && errors.every(f => f.line === 8 && /full=true/.test(f.states)), JSON.stringify(errors));
 });
+
+// Review of #206 (CodeRabbit): each case against what Solid renders.
+const matchesSolid = async (source, label) => {
+  const {renderSolid} = await import('./ssr.mjs');
+  const {states, unknowns} = expandSolid(source);
+  for (const s of states) assert.equal(shape(s.html), shape((await renderSolid(source, propsOf(s.choices))).html), `${label} ${JSON.stringify(s.choices)}`);
+  return {states, unknowns};
+};
+
+test('bool: attributes are present or absent by truthiness, never written as "false"', async () => {
+  const {states} = await matchesSolid(`export default function C(props) { return <p bool:data-a={false} bool:data-b={true} bool:data-c={props.on} />; }`, 'bool:');
+  assert.equal(states.length, 2);
+});
+
+test('classList values known statically are judged by JavaScript truthiness', async () => {
+  const {states} = await matchesSolid(`export default function C() { return <i classList={{ z: 0, e: '', n: null, s: 'yes', o: 1 }} />; }`, 'classList');
+  assert.equal(states.length, 1);
+});
+
+test('a classList with no value is Unknown, not a crash', () => {
+  const {unknowns} = expandSolid(`export default function C() { return <i classList />; }`);
+  assert.ok(unknowns.some(u => /classList/.test(u.message)), JSON.stringify(unknowns));
+});
+
+test('a classList of many conditions stops at maxStates, said so', () => {
+  const conds = Array.from({length: 10}, (_, i) => `c${i}: props.c${i}`).join(', ');
+  const {states, unknowns} = expandSolid(`export default function C(props) { return <i classList={{ ${conds} }} />; }`, {maxStates: 16});
+  assert.ok(states.length <= 16, String(states.length));
+  assert.ok(unknowns.some(u => /STATES/.test(u.code)), JSON.stringify(unknowns));
+});
+
+test('a function child with more than a single return is Unknown, not one branch of it', () => {
+  const {unknowns} = expandSolid(`import { Show } from 'solid-js';\nexport default function C(props) { return <Show when={props.v}>{(v) => { if (props.wide) return <b />; return <i />; }}</Show>; }`);
+  assert.ok(unknowns.some(u => /function child/.test(u.message)), JSON.stringify(unknowns));
+});
+
+test('a when known statically keeps only the branch that renders', async () => {
+  const {states} = await matchesSolid(`import { Show, Switch, Match } from 'solid-js';\nexport default function C() { return <div><Show when={false} fallback={<b>fb</b>}><b>never</b></Show><Switch fallback={<s />}><Match when={0}><u /></Match><Match when={true}><i /></Match></Switch></div>; }`, 'when');
+  assert.equal(states.length, 1);
+});
+
+test('a Match takes a function child as Show does', async () => {
+  const {unknowns} = await matchesSolid(`import { Switch, Match } from 'solid-js';\nexport default function C(props) { return <Switch><Match when={props.on}>{(v) => <u>m</u>}</Match></Switch>; }`, 'Match');
+  assert.deepEqual(unknowns, []);
+});
