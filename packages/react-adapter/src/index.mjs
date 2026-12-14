@@ -449,9 +449,19 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       const value = a.value?.type === 'JSXExpressionContainer' ? a.value.expression : a.value;
       if (solid && key === 'classList') {
         // { name: condition }: each name (several when it has spaces) is present while its condition holds
-        if (value?.type !== 'ObjectExpression' || value.properties.some(p => p.type !== 'ObjectProperty' || p.computed)) { unknown('U_REACT_DYNAMIC_CLASS', `<${tag} classList${value ? `={${text(value)}}` : ''}> is not an object literal of class names`); continue; }
+        // a computed key ([pinned]) names the classes its value is when that is known statically (a css`` class, a constant)
+        const keyClasses = p => {
+          const k = p.key, split = t => String(t).split(/\s+/).filter(Boolean);
+          if (!p.computed) return split(k.name ?? k.value);
+          if (k.type === 'StringLiteral') return split(k.value);
+          if (k.type === 'TemplateLiteral' && !k.expressions.length) return split(k.quasis[0].value.cooked);
+          if (k.type === 'Identifier' && linaria.has(k.name)) return [linaria.get(k.name)];
+          if (k.type === 'Identifier' && typeof constants.get(k.name) === 'string') return split(constants.get(k.name));
+          return null;
+        };
+        if (value?.type !== 'ObjectExpression' || value.properties.some(p => p.type !== 'ObjectProperty' || !keyClasses(p))) { unknown('U_REACT_DYNAMIC_CLASS', `<${tag} classList${value ? `={${text(value)}}` : ''}> is not an object literal of class names`); continue; }
         for (const p of value.properties) {
-          const names = String(p.key.name ?? p.key.value).split(/\s+/).filter(Boolean), v = p.value;
+          const names = keyClasses(p), v = p.value;
           const known = literalTruth(v), on = known !== undefined ? [known] : [true, false];
           classLists = classLists.flatMap(l => on.map(o => { const choices = known !== undefined ? l.choices : merge(l.choices, choice(v, o)); return choices && { classes: o ? [...l.classes, ...names] : l.classes, choices }; })).filter(Boolean);
           if (classLists.length > maxStates) { limit.onLimit(maxStates); classLists = classLists.slice(0, maxStates); }

@@ -12,6 +12,8 @@ npm install -D veriss-solid
 npx veriss-solid --viewport 320-1280 src/**/*.tsx
 ```
 
+[examples/solid](../../examples/solid/README.md) has mistakes and their fixes, checked in the repository's tests.
+
 ```
 Styled.tsx:21  error    E_LAYOUT_ITEM_SIZE  .sc-Button-10han5o.sc-Button-1tv96n8 requires 600px but receives 460px on inline axis at viewport 460px × 690px  [wide=true]
     fix: give the box room (a flexible track, max-width: 100%, min-width: 0) or let it shrink
@@ -30,7 +32,9 @@ console.log(formatText(lint(result, {file: 'Card.tsx', source})));
 
 ## How Solid is read
 
-- `class` and `classList={{ name: cond }}` (a name with spaces is several classes). A `style` object is written as
+- `class` and `classList={{ name: cond }}` (a name with spaces is several classes). A computed key names the class its
+  value is when that is known: `classList={{ [pinned]: cond }}` with `pinned` a `css` class or a string constant; any
+  other computed key is Unknown. A `style` object is written as
   Solid writes it: keys and values as given, so `fontSize` is not `font-size` and `width: 10` has no unit.
 - `on:`, `oncapture:`, `use:`, `prop:` and event handlers are not attributes; `attr:x` and `bool:x` are the attribute `x`.
 - Control flow is read only when imported from `solid-js`: a local component named `Show` is a child component.

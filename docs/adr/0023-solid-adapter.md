@@ -16,7 +16,8 @@ Solid のコンポーネントは JSX で書くが、React と DOM への出し�
 - **一つの実装**: React の JSX 展開(`expandReact`)に `jsx: 'solid'` を足し、Solid の方言で読む。`veriss-solid` は linaria と
   同じく、その入口に名前を付ける package にする。Unknown の code は `U_REACT_*` を `U_SOLID_*` と言い換える。
 - **属性**: `class` は `className` と同じに読む。`classList={{ name: cond }}` は名前ごとに条件の状態にする(空白を含む名前は
-  複数のクラス)。`style` のオブジェクトは Solid と同じくキーと値をそのまま書く。`on:` / `oncapture:` / `use:` / `prop:` と、
+  複数のクラス)。計算キー(`[pinned]`)は、値が静的に分かるとき(`css` の class、文字列の定数)だけその class にし、
+  ほかは Unknown。`style` のオブジェクトは Solid と同じくキーと値をそのまま書く。`on:` / `oncapture:` / `use:` / `prop:` と、
   式を渡した `on…` は属性にしない。`attr:x` と `bool:x` は属性 `x`。`innerHTML` / `textContent` / `innerText` は中身が静的に
   分からないので Unknown。React に固有の規則(prop の DOM への漏れの警告、`size` などを 1 以上の数のときだけ書く規則)は当てない。
 - **制御フロー**: `solid-js`(と `solid-js/web`)から import した名前だけを制御フローとして展開する。同じ名前のローカルな
