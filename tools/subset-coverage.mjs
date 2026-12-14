@@ -308,7 +308,10 @@ function boundTree(htmlRoot) {
   return cut;
 }
 
-function analyze(body, css, wrap, viewport, images) {
+// problems: what the capture could not carry over (snapshotPage). Each is a page-level Unknown, charged ahead of the
+// analysis's own, so a page with any is never counted as decided.
+function analyze(body, css, wrap, viewport, images, problems = []) {
+  if (problems.length) return {status: 'unknown', diagnostics: problems.map(message => ({code: 'U_ADAPTER_PAGE', severity: 'unknown', message}))};
   try {
     const result = analyzeStates({states: [{html: body}], css}, {name: 'P', page: wrap, viewport: {min: viewport.width, max: viewport.width, height: {min: viewport.height, max: viewport.height}},
       ...(images && Object.keys(images).length ? {images} : {}), // The snapshot was rendered by Chromium with its UA sheet (body margin 8px, p margins, controls): its profile.
@@ -343,7 +346,7 @@ async function peel(snapshot, viewport, page, total) {
   if (serializeBody().length > 1_000_000 || css.length > 1_000_000) { charge('BOUND more than 1 MB of HTML or CSS after cutting', [...Array(total).keys()], 'bound'); return {status: 'unknown', steps, charges, decided: total - blocked.size, note: 'over the size bound'}; }
   const began = performance.now();
   for (; steps < maxSteps && performance.now() - began < budget; steps++) {
-    const r = analyze(serializeBody(), css, wrap, viewport, snapshot.images);
+    const r = analyze(serializeBody(), css, wrap, viewport, snapshot.images, snapshot.problems);
     const unknown = r.diagnostics.filter(d => d.severity === 'unknown');
     if (!unknown.length) { status = r.status; break; }
     let progressed = false;

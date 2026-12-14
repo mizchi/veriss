@@ -66,7 +66,8 @@ async function capture(browser, source) {
   const elements = await page.evaluate('document.body ? document.body.querySelectorAll("*").length + 1 : 0');
   await context.close();
   return {
-    snapshot: {html, css, images},
+    // problems go into the snapshot too: tools/subset-coverage.mjs analyses a page with any as Unknown.
+    snapshot: {html, css, images, ...(problems.length ? {problems} : {})},
     meta: {status: response?.status() ?? null, finalUrl: page.url(), sheets, problems,
       htmlBytes: html.length, cssBytes: css.length, elements, images: Object.keys(images).length},
   };
@@ -82,7 +83,8 @@ if (sources.some(s => !s.public) && !existsSync(join(vlmkit, 'examples/sites')))
 // and its own stylesheets' rules cannot be read from the page (snapshotPage would report them as Unknown).
 const types = {'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.woff2': 'font/woff2', '.json': 'application/json'};
 const server = createServer((request, response) => {
-  const file = resolve(vlmkit, '.' + decodeURIComponent(new URL(request.url, 'http://x').pathname));
+  let file;
+  try { file = resolve(vlmkit, '.' + decodeURIComponent(new URL(request.url, 'http://x').pathname)); } catch { response.writeHead(400).end(); return; }
   if (!file.startsWith(vlmkit + '/') || !existsSync(file)) { response.writeHead(404).end(); return; }
   try { response.writeHead(200, {'content-type': types[extname(file).toLowerCase()] ?? 'application/octet-stream'}).end(readFileSync(file)); }
   catch { response.writeHead(404).end(); }

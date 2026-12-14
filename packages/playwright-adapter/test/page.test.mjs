@@ -227,3 +227,36 @@ test3('checkPage reports what the snapshot cannot carry over as Unknown', {skip}
     assert.equal(result.status, 'unknown');
     assert.ok(result.unknowns.some(u => u.code === 'U_ADAPTER_PAGE' && /top layer/.test(u.message)), JSON.stringify(result.unknowns));
   }));
+
+// Review of #200 (CodeRabbit).
+
+test('the caller\'s images come first and the page\'s are added up to the option\'s bound of 1024', async () => {
+  const images = Object.fromEntries(Array.from({length: 1024}, (_, i) => [`p${i}.png`, {width: 1, height: 1}]));
+  const page = {evaluate: async () => ({html: '<!doctype html><html lang="en"><body></body></html>', css: '', sheets: [], images, problems: []})};
+  const report = await analyzePage(page, {...options, images: {'mine.png': {width: 2, height: 2}}});
+  assert.ok(report.status, 'no throw');
+});
+
+test3('checkPage with assumeText is Unknown when a selector reads the class attribute (the text markers add classes)', {skip}, () => withPage(
+  `<style>${base}div:not([class]){width:400px;height:20px}</style><body><div>Hello</div></body>`,
+  async page => {
+    const result = await checkPage(page, {...options, assumeText: true});
+    assert.ok(result.unknowns.some(u => u.code === 'U_ADAPTER_PAGE' && /class attribute/.test(u.message)), JSON.stringify(result.unknowns));
+  }));
+
+test3('an image drawn at 2x through srcset does not give the file its halved size', {skip}, () => withSite({
+  '': ['text/html', `<style>${base}img{display:block;width:200px}</style><body><img srcset="x.svg 2x" alt="a"><img src="x.svg" alt="b"></body>`],
+  'x.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"></svg>'],
+}, async page => {
+  await page.waitForFunction(() => [...document.images].every(i => i.complete));
+  assert.deepEqual((await snapshotPage(page)).images, {'x.svg': {width: 40, height: 20}});
+}));
+
+test3('an @import supports() declaration condition is wrapped in parentheses', {skip}, () => withSite({
+  '': ['text/html', `<style>@import url(i.css) supports(display: grid);${base}</style><body><div class="a"></div></body>`],
+  'i.css': ['text/css', '.a{width:400px}'],
+}, async page => {
+  const {css} = await snapshotPage(page);
+  assert.match(css, /@supports \(display: grid\)\s*\{/, css);
+  assert.ok(codes(await analyzePage(page, options)).includes('E_LAYOUT_ITEM_SIZE'));
+}));

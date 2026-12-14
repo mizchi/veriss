@@ -16,7 +16,7 @@ export async function analyzePage(page, options) {
   const snapshot = await snapshotPage(page);
   const {tree, diagnostics} = htmlBoxTree(snapshot.html);
   const problems = snapshot.problems.map(message => ({code: 'U_ADAPTER_PAGE', severity: 'unknown', message}));
-  const images = {...snapshot.images, ...options.images};
+  const images = imagesFor(snapshot, options);
   return analyzeInput(tree, {...options, css: snapshot.css, ...(Object.keys(images).length ? {images} : {})}, [...diagnostics, ...problems]);
 }
 
@@ -31,10 +31,22 @@ export async function checkPage(page, options = {}) {
   const snapshot = await snapshotPage(page);
   const open = /<body\b[^>]*>/.exec(snapshot.html), close = snapshot.html.lastIndexOf('</body>');
   const before = snapshot.html.slice(0, open.index + open[0].length), after = snapshot.html.slice(close);
-  const images = {...snapshot.images, ...options.images};
+  const images = imagesFor(snapshot, options);
+  const problems = [...snapshot.problems];
+  // assumeText marks the elements with text by adding classes (__text0, …): a selector on the class attribute, or on
+  // a class of that form, could then match otherwise than in the page.
+  if (options.assumeText && /\[\s*class\b|\.__(?:text|ph)\d/i.test(snapshot.css)) problems.push('the CSS has a selector on the class attribute (or a __text/__ph class), and assumeText marks text elements with classes, so it could match otherwise than in the page');
   return analyzeStates(
-    {states: [{html: snapshot.html.slice(before.length, close), choices: {}}], css: snapshot.css, unknowns: snapshot.problems.map(message => ({code: 'U_ADAPTER_PAGE', message}))},
+    {states: [{html: snapshot.html.slice(before.length, close), choices: {}}], css: snapshot.css, unknowns: problems.map(message => ({code: 'U_ADAPTER_PAGE', message}))},
     {...options, page: body => before + body + after, ...(Object.keys(images).length ? {images} : {})});
+}
+
+// The images option: the caller's sizes first, then the page's up to the option's bound of 1024 (an image left out is
+// Unknown in the analysis, as one whose file is not known).
+function imagesFor(snapshot, options) {
+  const images = {...options.images};
+  for (const [src, size] of Object.entries(snapshot.images ?? {})) if (!Object.hasOwn(images, src) && Object.keys(images).length < 1024) images[src] = size;
+  return images;
 }
 
 // Runs in the page (serialized by page.evaluate): it may use nothing from this module.
@@ -139,18 +151,16 @@ async function capture() {
   }
   const html = `<!doctype html>${root.outerHTML}`;
 
-  // Loaded images' natural sizes by the src as written (the analysis's images option): an img with a srcset, or in a
-  // picture, by the candidate the browser chose. At most 1024 (the option's bound).
-  const images = {};
-  const resolved = url => { try { return new URL(url, document.baseURI).href; } catch { return null; } };
-  const put = (key, img) => { if (key && !Object.hasOwn(images, key) && Object.keys(images).length < 1024) images[key] = {width: img.naturalWidth, height: img.naturalHeight}; };
+  // Loaded images' natural sizes by the src as written (the analysis's images option), at most 1024 (its bound). Only
+  // an img with a plain src: through srcset or picture, naturalWidth is divided by the chosen candidate's density, not
+  // the file's size. A src read at two sizes is left out (Unknown in the analysis).
+  const images = {}, conflicting = new Set();
   for (const img of document.images) {
-    if (!img.complete || !(img.naturalWidth > 0) || !(img.naturalHeight > 0)) continue;
-    const src = img.getAttribute('src'), picture = img.parentElement?.localName === 'picture';
-    if (src !== null && !img.getAttribute('srcset') && !picture) { put(src, img); continue; }
-    const lists = [img.getAttribute('srcset'), ...(picture ? [...img.parentElement.querySelectorAll('source')].map(s => s.getAttribute('srcset')) : [])];
-    for (const list of lists) for (const candidate of String(list ?? '').split(',')) { const url = candidate.trim().split(/\s+/)[0]; if (url && resolved(url) === img.currentSrc) put(url, img); }
-    if (src !== null && resolved(src) === img.currentSrc) put(src, img);
+    const src = img.getAttribute('src');
+    if (src === null || img.hasAttribute('srcset') || img.parentElement?.localName === 'picture' || !img.complete || !(img.naturalWidth > 0) || !(img.naturalHeight > 0) || conflicting.has(src)) continue;
+    const size = {width: img.naturalWidth, height: img.naturalHeight};
+    if (Object.hasOwn(images, src)) { if (images[src].width !== size.width || images[src].height !== size.height) { delete images[src]; conflicting.add(src); } continue; }
+    if (Object.keys(images).length < 1024) images[src] = size;
   }
 
   // A sheet whose rules equal what its source text parses to is passed as that text: the CSSOM drops the declarations
@@ -174,7 +184,8 @@ async function capture() {
         let inner = await text(part.target);
         if (part.layer !== null) inner = `@layer${part.layer ? ` ${part.layer}` : ''}{\n${inner}\n}`;
         if (part.media && part.media !== 'all') inner = `@media ${part.media}{\n${inner}\n}`;
-        if (part.supports) inner = `@supports ${part.supports}{\n${inner}\n}`;
+        // supportsText is the condition without supports()' parentheses (display: grid): wrapped again.
+        if (part.supports) inner = `@supports (${part.supports}){\n${inner}\n}`;
         parts.push(inner);
       }
       body = parts.join('\n');
