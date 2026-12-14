@@ -102,3 +102,13 @@ test('an inline css`` interpolating what is not known statically is Unknown', ()
   const {unknowns} = expandSolid(`import { css } from 'solid-styled-components';\nexport default function C(props) { return <div class={css\`width: \${props.w}px;\`}>x</div>; }`);
   assert.ok(unknowns.some(u => /props\.w/.test(u.message)), JSON.stringify(unknowns));
 });
+
+test('vanilla-extract classes in a Solid component: the full tool is too wide in its <Show> branch', async () => {
+  const {fileURLToPath} = await import('node:url');
+  const {nodeModuleResolver} = await import('veriss-react/resolve-node');
+  const file = fileURLToPath(new URL('../fixtures/vanilla/Toolbar.tsx', import.meta.url)), source = readFileSync(file, 'utf8');
+  const result = analyzeSolid(source, {file, resolveModule: nodeModuleResolver(), pageCSS, viewport, assumeText: true, sourceLines: true});
+  assert.deepEqual(result.unknowns, []);
+  const errors = lint(result, {file: 'Toolbar.tsx', source}).filter(f => f.severity === 'error');
+  assert.ok(errors.length && errors.every(f => f.line === 8 && /full=true/.test(f.states)), JSON.stringify(errors));
+});

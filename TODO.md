@@ -397,5 +397,6 @@ engine から独立した Z3 の仕様で、engine(範囲全体で UNSAT)と 3 �
 
 - `style` の camelCase のキーを警告にする(Solid はそのまま書き、ブラウザーが捨てる)。3 ブラウザーの実測と e2e を置く。
 - solid-styled-components の `styled(Component)` のクラスの順序を実物で測り、合えば展開する。
+- vanilla-extract([ADR-0024](docs/adr/0024-vanilla-extract.md)): `createTheme` の値、`recipe()`、CLI で `nodeModuleResolver` を既定にする(#205 の後)。
 - `<Suspense>` / `<ErrorBoundary>` の分岐。Solid 2.0 の書き方(版を見て切り替える)。
 - 例アプリ(`examples/solid-app`)と、`tests/examples.test.mjs`・`tests/checker-packages.test.mjs`・release への登録。
