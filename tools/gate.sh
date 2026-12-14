@@ -53,12 +53,12 @@ unit() { # <label> <dir>: node --test in <dir>, print its fail count
 pids=()
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 unit root . 'tests/*.test.mjs' > "$out/root" & pids+=($!)
-for p in veriss adapter-core react-adapter vue-adapter linaria; do
+for p in veriss adapter-core react-adapter vue-adapter linaria solid-adapter; do
   unit "$p" "packages/$p" 'test/*.test.mjs' > "$out/$p" & pids+=($!)
 done
 for pid in "${pids[@]}"; do wait "$pid" || bad=1; done
 unit svelte-adapter packages/svelte-adapter 'test/*.test.mjs' > "$out/svelte-adapter" || bad=1
-cat "$out/root"; for p in veriss adapter-core react-adapter vue-adapter svelte-adapter linaria; do cat "$out/$p"; done
+cat "$out/root"; for p in veriss adapter-core react-adapter vue-adapter svelte-adapter linaria solid-adapter; do cat "$out/$p"; done
 if [ "$mode" = fast ]; then
   [ $bad = 0 ] && echo "unit tests pass; the e2e and the eval run on the pull request (ci.yml)"
   exit $bad

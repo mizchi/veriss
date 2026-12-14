@@ -1,0 +1,47 @@
+{
+  "name": "veriss-solid",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Solid (JSX) component checker for veriss, with solid-styled-components: a CLI and an API over veriss-react.",
+  "license": "MIT",
+  "bin": {
+    "veriss-solid": "./bin/veriss-solid.mjs"
+  },
+  "exports": {
+    ".": {
+      "import": "./src/index.mjs"
+    }
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "veriss": "^0.2.0",
+    "veriss-adapter-core": "^0.2.0",
+    "veriss-react": "^0.2.0"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.7",
+    "babel-preset-solid": "1.9.19",
+    "esbuild": "0.28.2",
+    "solid-js": "1.9.21",
+    "solid-styled-components": "0.28.5",
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*",
+    "veriss-react": "workspace:*"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mizchi/veriss.git",
+    "directory": "packages/solid-adapter"
+  }
+}

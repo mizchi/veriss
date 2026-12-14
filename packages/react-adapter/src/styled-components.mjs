@@ -25,10 +25,23 @@ const isSym = v => v !== null && typeof v === 'object' && SYM in v;
 const one = v => [{ v, choices: {} }];
 const hash = text => { let h = 5381; for (const c of text) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 
-/** The names styled-components binds in the module: its default (styled) and css. */
+/**
+ * The names styled-components binds in the module: its default (styled) and css. solid-styled-components (goober) binds
+ * styled by name, and its css returns a class name (read as a Linaria-style class, not a fragment): flavor 'goober'.
+ */
 export function styledImports(ast) {
-  const names = { styled: null, css: null, keyframes: null, createGlobalStyle: null };
+  const names = { styled: null, css: null, keyframes: null, createGlobalStyle: null, flavor: null };
   for (const stmt of ast.program.body) {
+    if (stmt.type === 'ImportDeclaration' && stmt.source.value === 'solid-styled-components') {
+      names.flavor = 'goober';
+      for (const s of stmt.specifiers) {
+        const imported = s.type === 'ImportSpecifier' ? s.imported.name ?? s.imported.value : null;
+        if (imported === 'styled') names.styled = s.local.name;
+        else if (imported === 'keyframes') names.keyframes = s.local.name;
+        else if (imported === 'createGlobalStyles') names.createGlobalStyle = s.local.name;
+      }
+      continue;
+    }
     if (stmt.type !== 'ImportDeclaration' || stmt.source.value !== 'styled-components') continue;
     for (const s of stmt.specifiers) {
       if (s.type === 'ImportDefaultSpecifier') names.styled = s.local.name;
@@ -154,7 +167,7 @@ export function loadModule({ file, source, ast }, resolveModule, cache = new Map
       }
     }
     if (stmt.type === 'ExportAllDeclaration' && !stmt.exported && stmt.exportKind !== 'type') stars.push(stmt.source.value);
-    if (stmt.type === 'ImportDeclaration' && stmt.source.value !== 'styled-components') {
+    if (stmt.type === 'ImportDeclaration' && stmt.source.value !== 'styled-components' && stmt.source.value !== 'solid-styled-components') {
       for (const sp of stmt.specifiers) imports.set(sp.local.name, { specifier: stmt.source.value, imported: sp.type === 'ImportNamespaceSpecifier' ? '*' : sp.type === 'ImportDefaultSpecifier' ? 'default' : sp.imported.name ?? sp.imported.value });
     }
     const decl = stmt.type === 'ExportNamedDeclaration' ? stmt.declaration : stmt;
@@ -266,7 +279,8 @@ export function evaluateStyled(def, props, ctx) {
   const src = node => cur().source.slice(node.start, node.end);
   const fromBinding = (b, name) => {
     if (!b) return one(unknownValue('U_STYLED_INTERPOLATION', `${name} is not a module constant, a styled component or a css fragment`));
-    if (b.kind === 'def') return one(`.${stableClass(b.def)}`);
+    // (solid-styled-components' components have no class a selector can name: ${Other} is not one)
+    if (b.kind === 'def') return cur().names.flavor === 'goober' ? one(unknownValue('U_STYLED_INTERPOLATION', `${name} is a solid-styled-components component, which is not a selector`)) : one(`.${stableClass(b.def)}`);
     if (b.kind === 'fragment') return inModule(b.fragment.mod, () => template(b.fragment.quasi));
     if (b.kind === 'const') return inModule(b.mod, () => ev(b.node));
     if (b.kind === 'ns') return one({ [NS]: b.mod });

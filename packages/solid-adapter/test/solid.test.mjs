@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {expandSolid, analyzeSolid} from '../src/index.mjs';
+import {lint} from 'veriss-adapter-core';
+
+const fixture = name => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
+const pageCSS = 'body { margin: 0; }';
+const viewport = {min: 320, max: 1280};
+// A state's choices as the props that render it: a condition on props.x is x; a list's item count is that many items.
+const propsOf = choices => Object.fromEntries(Object.entries(choices).map(([k, v]) => k.startsWith('#for ') ? [k.slice(5).replace(/^props\./, ''), Array.from({length: v}, () => '…')] : [k, v]));
+// The markup without what is not DOM (boundary comments, text-node separators), classes as a sorted set and style
+// declarations normalized: Solid writes `a:b;c:d`, the adapter `a: b; c: d`.
+const shape = html => html.replace(/<!--[^>]*-->/g, '').replace(/ class="([^"]*)"/g, (m, c) => ` class="${c.split(/\s+/).filter(Boolean).sort().join(' ')}"`)
+  .replace(/ style="([^"]*)"/g, (m, s) => ` style="${s.split(';').map(d => d.replace(/\s+/g, '')).filter(Boolean).join(';')}"`).replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim()
+  // attributes in any order (their order is not the layout's)
+  .replace(/<([a-z][\w-]*)((?:\s[^\s=>]+(?:="[^"]*")?)*)>/g, (m, tag, attrs) => `<${tag}${(attrs.match(/\s[^\s=>]+(?:="[^"]*")?/g) ?? []).sort().join('')}>`);
+
+test('every state of a Solid component has the markup Solid renders for those props', async () => {
+  const {renderSolid} = await import('./ssr.mjs');
+  const source = fixture('Panel.tsx');
+  const {states, unknowns} = expandSolid(source);
+  assert.deepEqual(unknowns, []);
+  // open × (0, 1, 2 items when open) × (busy, failed, neither): every branch is a state
+  assert.ok(states.length >= 12, String(states.length));
+  for (const s of states) {
+    const {html} = await renderSolid(source, propsOf(s.choices));
+    assert.equal(shape(s.html), shape(html), JSON.stringify(s.choices));
+  }
+});
+
+test('control flow is Solid\'s only when imported from solid-js: a local Show is a child component', () => {
+  const {unknowns} = expandSolid(`const Show = (p) => p.children;\nexport default function C(props) { return <div><Show when={props.a}><p>x</p></Show></div>; }`);
+  assert.ok(unknowns.some(u => /COMPONENT/.test(u.code) && /<Show>/.test(u.message)), JSON.stringify(unknowns));
+});
+
+test('Dynamic, Portal and innerHTML are not modeled: Unknown', () => {
+  const {unknowns} = expandSolid(`import { Dynamic, Portal } from 'solid-js/web';\nexport default function C(props) { return <div><Dynamic component={props.as} /><Portal><p>x</p></Portal><div innerHTML={props.html} /></div>; }`);
+  for (const re of [/Dynamic/, /Portal/, /innerHTML/]) assert.ok(unknowns.some(u => re.test(u.message)), `${re}: ${JSON.stringify(unknowns)}`);
+});
+
+test('solid-styled-components: each state\'s structure and declarations are what its runtime renders', async () => {
+  const {renderSolid} = await import('./ssr.mjs');
+  const source = fixture('Styled.tsx');
+  const {states, css, unknowns} = expandSolid(source);
+  assert.deepEqual(unknowns, []);
+  assert.equal(states.length, 2);
+  for (const s of states) {
+    const real = await renderSolid(source, propsOf(s.choices));
+    // solid-styled-components writes every prop on the element (wide="true"); the adapter leaves out what is not HTML
+    const strip = html => shape(html).replace(/ class="[^"]*"/g, '').replace(/ wide="[^"]*"/g, '');
+    assert.equal(strip(s.html), strip(real.html), JSON.stringify(s.choices));
+    // the button's width in this state is the runtime's
+    const width = s.choices.wide ? '600px' : '100px';
+    assert.match(real.css, new RegExp(`width:${width}`));
+    assert.match(css.replace(/\s+/g, ''), new RegExp(`width:${width}`));
+  }
+});
+
+test('lint: a styled element too wide for its column is an error at its line', () => {
+  const source = fixture('Styled.tsx');
+  const result = analyzeSolid(source, {pageCSS, viewport, assumeText: true, sourceLines: true});
+  const out = lint(result, {file: 'Styled.tsx', source});
+  const errors = out.filter(f => f.severity === 'error');
+  assert.ok(errors.some(f => f.line === 21), JSON.stringify(errors));
+  assert.ok(!out.some(f => /^W_REACT_/.test(f.code)), 'no React-only warnings');
+});
+
+test('solid-styled-components: what its runtime does differently from styled-components is Unknown, not guessed', () => {
+  const base = expandSolid(`import { styled } from 'solid-styled-components';\nconst A = styled('div')\`height: 10px;\`;\nconst B = styled(A)\`height: 20px;\`;\nexport default function C() { return <B />; }`);
+  assert.ok(base.unknowns.some(u => /^U_STYLED/.test(u.code)), JSON.stringify(base.unknowns));
+  const ref = expandSolid(`import { styled } from 'solid-styled-components';\nconst A = styled('span')\`height: 10px;\`;\nconst B = styled('div')\`\${A} { color: red; }\`;\nexport default function C() { return <B><A /></B>; }`);
+  assert.ok(ref.unknowns.some(u => /^U_STYLED/.test(u.code)), JSON.stringify(ref.unknowns));
+});
