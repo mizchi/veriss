@@ -216,6 +216,21 @@ importers:
         specifier: workspace:*
         version: link:../../packages/react-adapter
 
+  examples/solid:
+    devDependencies:
+      veriss:
+        specifier: workspace:*
+        version: link:../../packages/veriss
+      veriss-adapter-core:
+        specifier: workspace:*
+        version: link:../../packages/adapter-core
+      veriss-react:
+        specifier: workspace:*
+        version: link:../../packages/react-adapter
+      veriss-solid:
+        specifier: workspace:*
+        version: link:../../packages/solid-adapter
+
   examples/styled-components-app:
     dependencies:
       react:

@@ -1,0 +1,31 @@
+src/broken/Banner.tsx:13  error    E_LAYOUT_ITEM_SIZE  .lx-banner.lx-pinned requires 480px but receives 400px on inline axis at viewport 400px × 690px (also: 1 box inside it reaches past the viewport)  [pinned=true]
+    fix: give the box room (a flexible track, max-width: 100%, min-width: 0) or let it shrink
+src/broken/Banner.tsx:13  error    E_LAYOUT_PAGE_OVERFLOW  .lx-banner.lx-pinned reaches past the viewport, so the page scrolls horizontally  [pinned=true]
+    fix: keep the box inside the viewport width
+src/broken/Banner.tsx:13  info     E_LAYOUT_PROTRUSION  outside the recommended rules: .lx-banner.lx-pinned sticks out of its parent body@Component/0 on the inline axis  [pinned=true]
+src/broken/Banner.tsx:13  info     E_A11Y_REFLOW  outside the recommended rules: .lx-banner.lx-pinned makes the page scroll horizontally at 320 CSS px  [pinned=true]
+src/broken/Banner.tsx:14  info     E_A11Y_REFLOW  outside the recommended rules: p@Component/0/0/0 makes the page scroll horizontally at 320 CSS px  [pinned=true]
+src/broken/Banner.tsx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
+src/broken/Banner.tsx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/Banner.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Banner.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/PlanGrid.tsx:14  error    E_LAYOUT_TRACKS  .sc-Grid-1m33wia.sc-Grid-1jot1rm requires 632px but receives 476px on inline axis at viewport 476px × 690px (also: 1 box inside it reaches past the viewport)
+    fix: use flexible tracks (minmax(0, 1fr)) or fewer columns at this width
+src/broken/PlanGrid.tsx:14  warning  W_LAYOUT_FIXED_TRACKS  .sc-Grid-1m33wia.sc-Grid-1jot1rm has grid-template-columns: repeat(3, 200px), only fixed px tracks, so it cannot shrink below their sum and overflows narrower containers. Use flexible tracks: repeat(N, minmax(0, 1fr)), or fewer columns under a media or container query
+    fix: use repeat(N, minmax(0, 1fr)) or fewer columns under a query
+src/broken/PlanGrid.tsx:14  info     W_A11Y_LIST_STYLE  outside the recommended rules: .sc-Grid-1m33wia.sc-Grid-1jot1rm has list-style-type: none; Safari/VoiceOver then drops its list semantics unless it has role="list"  [plans ×2]
+src/broken/PlanGrid.tsx:15  info     E_LAYOUT_PROTRUSION  outside the recommended rules: li@Component/0/0/1 sticks out of its parent .sc-Grid-1m33wia.sc-Grid-1jot1rm on the inline axis  [plans ×2]
+src/broken/PlanGrid.tsx:15  info     E_A11Y_REFLOW  outside the recommended rules: li@Component/0/0/1 makes the page scroll horizontally at 320 CSS px  [plans ×2]
+src/broken/PlanGrid.tsx  info     ASSUMPTION  <For each={props.plans}> is checked at 0, 2 items, all items taking the same branch choices
+src/broken/PlanGrid.tsx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
+src/broken/PlanGrid.tsx  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/PlanGrid.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/PlanGrid.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/Search.tsx:7  error    E_A11Y_LABEL  input@Component/0/0/0 has no label: add a visible <label>, aria-label, aria-labelledby or title (checked from the markup; the layout was not analysed)  [open=true]
+    fix: label the field
+src/broken/Search.tsx  info     U_LAYOUT_GEOMETRY  not checked: Checked form controls require appearance:none, display:block and explicit box-sizing/min-size/padding/border resets
+src/broken/Search.tsx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/Search.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Search.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+
+4 error(s), 1 warning(s), 19 not checked or assumed

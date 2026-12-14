@@ -1,0 +1,16 @@
+{
+  "name": "veriss-example-solid",
+  "private": true,
+  "type": "module",
+  "description": "Solid components, styled with solid-styled-components, checked with veriss-solid: each mistake in src/broken/ and its fix in src/fixed/.",
+  "scripts": {
+    "check": "veriss-solid src/fixed/*.tsx",
+    "check:broken": "veriss-solid src/broken/*.tsx"
+  },
+  "devDependencies": {
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*",
+    "veriss-react": "workspace:*",
+    "veriss-solid": "workspace:*"
+  }
+}

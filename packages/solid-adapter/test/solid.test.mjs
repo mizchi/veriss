@@ -164,3 +164,23 @@ test('a Match takes a function child as Show does', async () => {
   const {unknowns} = await matchesSolid(`import { Switch, Match } from 'solid-js';\nexport default function C(props) { return <Switch><Match when={props.on}>{(v) => <u>m</u>}</Match></Switch>; }`, 'Match');
   assert.deepEqual(unknowns, []);
 });
+
+test('a classList key computed from a css`` class or a constant names that class, as Solid renders it', async () => {
+  const source = `import { css } from 'solid-styled-components';\nconst tag = css\`display: block;\`;\nconst pinned = css\`width: 480px;\`;\nconst K = 'k';\nexport default function C(props) { return <span class={tag} classList={{ [pinned]: props.pinned, [K]: true }}>x</span>; }`;
+  const {renderSolid} = await import('./ssr.mjs');
+  const {states, css, unknowns} = expandSolid(source);
+  assert.deepEqual(unknowns, []);
+  assert.equal(states.length, 2);
+  for (const st of states) {
+    // the generated class names differ (goober's go…, the adapter's lx-…): the constant class and the declarations
+    // that apply to the span are compared
+    const real = await renderSolid(source, propsOf(st.choices));
+    assert.equal(/\bk\b/.test(st.html), /\bk\b/.test(real.html), JSON.stringify(st.choices));
+    assert.deepEqual(applied(st.html, css, 'span'), applied(real.html, real.css, 'span'), JSON.stringify(st.choices));
+  }
+});
+
+test('a classList key computed from what is not known statically is Unknown', () => {
+  const {unknowns} = expandSolid(`export default function C(props) { return <i classList={{ [props.name]: true }} />; }`);
+  assert.ok(unknowns.some(u => /classList/.test(u.message)), JSON.stringify(unknowns));
+});
