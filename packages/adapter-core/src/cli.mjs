@@ -11,6 +11,8 @@
 //   --default-colors light|none   assume the UA's black-on-white canvas (light preference, no dark color-scheme); none: Unknown
 //   --each-counts 0,2        item counts checked for {#each} / v-for / .map (default 0 and 2)
 //   --images <file.json>     the natural sizes of image files by src ({"/a.png": {"width": 120, "height": 30}})
+//   --compose                check each component with the child components it imports (relative .vue imports)
+//                            in place of their tags, scoped as the framework scopes them (veriss-vue; ADR 0022)
 //   --trust-image-attributes take an img's width/height attributes as its file's size where --images does not give it
 //                            (stated as an assumption); without it an img whose size depends on their ratio is not checked
 //   --ua chromium|firefox|webkit   the browser whose form-control UA styles the controls start from; several
@@ -46,7 +48,7 @@ import {lint, formatText} from './lint.mjs';
 // The options runLint knows: those that take a value, and the flags. Anything else starting with -- is a usage error,
 // never an option that takes the next argument (--image images.json would otherwise eat the file list's first entry).
 const valueOptions = ['viewport', 'height', 'page-css', 'css', 'profile', 'format', 'default-font-size', 'default-colors', 'each-counts', 'images', 'ua', 'suggest-reset', 'font', 'text-resize', 'resets', 'sample', 'seed', 'rule', 'config'];
-const flagOptions = ['no-assume-text', 'trust-image-attributes'];
+const flagOptions = ['no-assume-text', 'trust-image-attributes', 'compose'];
 const distance = (a, b) => {
   const row = Array.from({length: b.length + 1}, (_, j) => j);
   for (let i = 1; i <= a.length; i++) { let diagonal = row[0]; row[0] = i; for (let j = 1; j <= b.length; j++) { const above = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1)); diagonal = above; } }
@@ -63,6 +65,7 @@ export async function runLint({argv, adapters, name = 'css-lint'}) {
     const option = a.slice(2);
     if (option === 'no-assume-text') opt.assumeText = false;
     else if (option === 'trust-image-attributes') opt.trustImageAttributes = true;
+    else if (option === 'compose') opt.compose = true;
     else if (!valueOptions.includes(option)) {
       const close = nearest(option.split('=')[0]);
       return usage(`unknown option ${a}${close.d <= Math.max(2, Math.floor(close.known.length / 3)) ? `; did you mean --${close.known}?` : ''} (run with no files for the usage)`);
@@ -75,7 +78,7 @@ export async function runLint({argv, adapters, name = 'css-lint'}) {
     else opt[option.replace(/-(\w)/g, (m, c) => c.toUpperCase())] = args[++i];
   }
   try { opt.off = await rulesOff(opt); } catch (error) { return usage(error.message); }
-  if (!files.length && !opt.suggestReset) { console.error(`usage: ${name} [--viewport 320-1280] [--font Family=file.ttf] [--page-css file] [--css file] [--profile recommended|strict|all] [--ua chromium,firefox,webkit] [--resets none,modern-normalize,...|all [--sample N --seed S]] [--format text|json] <files>`); return 2; }
+  if (!files.length && !opt.suggestReset) { console.error(`usage: ${name} [--viewport 320-1280] [--font Family=file.ttf] [--page-css file] [--css file] [--profile recommended|strict|all] [--compose] [--ua chromium,firefox,webkit] [--resets none,modern-normalize,...|all [--sample N --seed S]] [--format text|json] <files>`); return 2; }
   if (opt.suggestReset) {
     const {suggestReset} = await import('veriss/src/layout/ua-reset.mjs');
     let r;
@@ -105,7 +108,7 @@ export async function runLint({argv, adapters, name = 'css-lint'}) {
   // The default page around a component: block flow (html and body are display: block), border-box, no UA margins.
   // With --resets the reset is the page's initial condition, so there is no default page CSS after it.
   const pageCSS = opt.pageCss ? opt.pageCss.map(file => readFileSync(file, 'utf8')).join('\n') : matrix ? '' : '*{box-sizing:border-box;margin:0}';
-  const options = {...(opt.defaultFontSize !== 'none' ? {defaultFontSize: Number(opt.defaultFontSize)} : {}), ...(opt.defaultColors !== 'none' ? {defaultColors: true} : {}), scrollIntent: 'css', ...(opt.ua ? (String(opt.ua).includes(',') ? {uas: String(opt.ua).split(',')} : {ua: opt.ua}) : {}), sourceLines: true, eachCounts: (opt.eachCounts ?? '0,2').split(',').map(Number), pageCSS, viewport: {...range(opt.viewport), height: range(opt.height)}, accessibility: true, integrity: true, selectors: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], ...(opt.assumeText ? {assumeText: true} : {}), ...(opt.images ? {images: JSON.parse(readFileSync(opt.images, 'utf8'))} : {}), ...(opt.trustImageAttributes ? {trustImageAttributes: true} : {})};
+  const options = {...(opt.defaultFontSize !== 'none' ? {defaultFontSize: Number(opt.defaultFontSize)} : {}), ...(opt.defaultColors !== 'none' ? {defaultColors: true} : {}), scrollIntent: 'css', ...(opt.ua ? (String(opt.ua).includes(',') ? {uas: String(opt.ua).split(',')} : {ua: opt.ua}) : {}), sourceLines: true, eachCounts: (opt.eachCounts ?? '0,2').split(',').map(Number), pageCSS, viewport: {...range(opt.viewport), height: range(opt.height)}, accessibility: true, integrity: true, selectors: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], ...(opt.assumeText ? {assumeText: true} : {}), ...(opt.images ? {images: JSON.parse(readFileSync(opt.images, 'utf8'))} : {}), ...(opt.trustImageAttributes ? {trustImageAttributes: true} : {}), ...(opt.compose ? {compose: true} : {})};
 
   // --font Family=file.ttf: the component's texts in that family are measured from the font file (widths, line breaks).
   if (opt.fonts) { const {loadTextMetrics} = await import('veriss/text/node'); options.textMetrics = await loadTextMetrics({fonts: opt.fonts}); options.fonts = opt.fonts; if (opt.textResize !== 'off') options.textResize = true; }
@@ -120,7 +123,8 @@ export async function runLint({argv, adapters, name = 'css-lint'}) {
     // A component that does not compile comes back as a result with compileErrors (E_ADAPTER_COMPILE). Any other
     // exception is the checker's failure on this file: a warning, and the other files are still linted.
     let result;
-    try { result = analyze(source, {...options, ...(opt.css ? {css: readFileSync(opt.css, 'utf8')} : {})}); }
+    // The file's path lets an adapter expand the child components it imports (veriss-vue).
+    try { result = analyze(source, {...options, file: resolve(file), ...(opt.css ? {css: readFileSync(opt.css, 'utf8')} : {})}); }
     catch (error) {
       all.push({file, severity: 'warning', code: 'W_LINT_ANALYSIS_FAILED', message: `the checker failed on this file, so nothing in it was checked: ${error?.message ?? error}`, fix: 'report it with the component (a bug in the checker, not in the component)'});
       continue;

@@ -41,7 +41,10 @@ const describe = choices => Object.keys(choices).length ? `{${Object.entries(cho
 const sides = { inlineStart: 'left', blockStart: 'top', inlineSize: 'width', blockSize: 'height' };
 
 /** Findings and Unknowns of the data-noshift contracts over analysed states ({choices, html, report}). */
-export function noShift(results, { wrap, name, viewport }) {
+// held: choices of composed child components (ADR 0022). A contract is the component's promise about its own states,
+// so two states are compared only where they agree on those (any of the choices a state stands for: alike).
+export function noShift(results, { wrap, name, viewport, held = [] }) {
+  const agree = (A, B) => !held.length || [A.choices, ...(A.alike ?? [])].some(a => [B.choices, ...(B.alike ?? [])].some(b => held.every(k => a[k] === b[k])));
   const findings = [], unknowns = [];
   // The paths are counted in the markup as analysed (r.analyzed: text runs wrapped in spans), as the report's are.
   const states = results.map(r => ({ ...r, marks: marked(r.analyzed ?? wrap(r.html), name) }));
@@ -52,6 +55,7 @@ export function noShift(results, { wrap, name, viewport }) {
     for (let i = 0; i < holding.length && !broken; i++) for (let j = i + 1; j < holding.length && !broken; j++) {
       const A = holding[i], B = holding[j], on = [...new Set([...A.marks.get(key).on, ...B.marks.get(key).on])];
       if (on.length && !differsOnlyIn(A.choices, B.choices, on)) continue;
+      if (!agree(A, B)) continue;
       const rows = s => (s.report.sizes ?? []).filter(r => r.path === s.marks.get(key).path && r.rect);
       const ra = rows(A), rb = rows(B);
       if (!ra.length || !rb.length || !covers(ra, viewport) || !covers(rb, viewport) || [A, B].some(s => s.report.status === 'unknown' || (s.report.diagnostics ?? []).some(d => d.severity === 'unknown'))) { unknown ??= { A, B }; continue; }

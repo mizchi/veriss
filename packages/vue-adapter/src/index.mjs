@@ -6,7 +6,7 @@
 // Unknown (never verified): child components, <slot>, v-html, <component :is>, a dynamic :class or :style that is
 // not a literal shape, <style module>, and more states than maxStates. Scoped styles are unscoped (:deep(x) and
 // :slotted(x) become x, and a selector holding :global(x) becomes x, as Vue compiles it): analysed alone, a component's scoped selectors match its own elements.
-import { parse } from 'vue/compiler-sfc';
+import { parse, compileStyle } from 'vue/compiler-sfc';
 import { parseExpression, parse as parseScript } from '@babel/parser';
 import { product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree, authoredItems, listItems, itemsMisplaced } from 'veriss-adapter-core';
 
@@ -45,8 +45,46 @@ const globalOnly = prelude => {
 export const unscopeVueCSS = css => css.replace(/(^|[{};])([^{};]*:global\([^{};]*)(?=\{)/g, (m, before, prelude) => before + globalOnly(prelude))
   .replace(/\/\*[\s\S]*?\*\/|:(?:deep|slotted|global)\(([^()]*)\)/g, (m, inner) => inner ?? m);
 
-export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false } = {}) {
+// Composition (ADR 0022): a child component imported from a .vue file by a relative path is expanded in its place,
+// its elements and its scoped CSS scoped as Vue's compiler scopes them (data-v-<id> on every element, and on the
+// child's root the parent's id too), so a parent's scoped rule reaches the child's root through the class on its tag
+// and no further. node:fs and node:path are read only where they exist (Node), so the adapter still loads elsewhere.
+const node = name => globalThis.process?.getBuiltinModule?.(name);
+const MAX_DEPTH = 4;
+const scopeIdOf = file => { let h = 2166136261; for (const c of file) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
+const tagKey = name => name.replace(/-/g, '').toLowerCase();
+// The relative .vue imports of <script setup>, by the tag that names them (PascalCase or kebab-case).
+function vueImports(script, file) {
+  const path = node('node:path'), fs = node('node:fs');
+  if (!script || !file || !path || !fs) return new Map();
+  let body;
+  try { body = parseScript(script.content, { sourceType: 'module', plugins: ['typescript'] }).program.body; } catch { return new Map(); }
+  const out = new Map();
+  for (const d of body) {
+    if (d.type !== 'ImportDeclaration' || !/^\.\.?\/.*\.vue$/.test(d.source.value)) continue;
+    const local = d.specifiers.find(x => x.type === 'ImportDefaultSpecifier')?.local.name;
+    if (local) out.set(tagKey(local), path.resolve(path.dirname(file), d.source.value));
+  }
+  return out;
+}
+// A component's CSS: unscoped when it is checked alone, scoped as Vue compiles it (lines kept) when composed.
+const componentCSS = (descriptor, id) => descriptor.styles.filter(s => !s.module).map(s => id && s.scoped
+  ? compileStyle({ source: s.content, filename: 'component.vue', id: `data-v-${id}`, scoped: true, trim: false }).code
+  : id ? s.content : unscopeVueCSS(s.content)).join('\n');
+
+export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, file, compose, composeChildren = false } = {}) {
   const { descriptor, errors } = parse(source);
+  // compose: {stack (the files above), at (the top component's line of the tag), root: {classes, scope}} when this
+  // component is expanded inside another.
+  // Opt-in (composeChildren): a composed page multiplies the states, and each takes as long as the larger page does.
+  const imports = composeChildren ? vueImports(descriptor.scriptSetup, file) : new Map(), stack = [...(compose?.stack ?? []), file].filter(Boolean);
+  const pathMod = node('node:path'), fsMod = node('node:fs');
+  const resolvable = tag => { const target = imports.get(tagKey(tag)); return target && !stack.includes(target) && stack.length <= MAX_DEPTH && fsMod.existsSync(target) ? target : null; };
+  const findComponents = n => (n.children ?? []).flatMap(c => c.type === ELEMENT ? [...(c.tagType === COMPONENT ? [c.tag] : []), ...findComponents(c)] : []);
+  // Scoped for real when this component is inside another or holds one that is expanded; alone, as before.
+  const scopeId = compose || (descriptor.template && findComponents(descriptor.template.ast).some(resolvable)) ? scopeIdOf(file) : null;
+  const childCSS = [], childKeys = new Set();
+  const here = line => compose ? ` data-src-line="${compose.at}" data-src-in="${escapeAttr(`${pathMod.basename(file)}:${line}`)}"` : sourceLines ? ` data-src-line="${line}"` : '';
   const unknowns = [], assumptions = new Set(), templateErrors = [], forItems = new Map();
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
   // The SFC parser's errors (a missing end tag) mean it does not build: compile errors (E_ADAPTER_COMPILE in lint). The
@@ -56,7 +94,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   // A preprocessor's <style lang="scss|sass|less|stylus"> is read as it is written, as CSS, never compiled: what only the
   // preprocessor understands ($variables, mixins, @use) is not checked.
   for (const style of descriptor.styles) if (style.lang && !['css', 'postcss'].includes(style.lang)) unknown('U_VUE_STYLE_LANG', `<style lang="${style.lang}"> is read as plain CSS, not compiled: its ${style.lang} syntax ($variables, mixins, @use, nesting rules of its own) is not checked`);
-  const css = descriptor.styles.filter(s => !s.module).map(s => unscopeVueCSS(s.content)).join('\n');
+  const css = componentCSS(descriptor, scopeId);
   // Props typed as literal unions (defineProps<{ status: 'Active' | 'Pending' }>()): their text is each value.
   // Props with a literal default (withDefaults(defineProps<…>(), { label: 'Save' }), or defineProps({ label: { default:
   // 'Save' } })): the default (the prop left out) is a state of its own, beside placeholder text for any other value.
@@ -135,7 +173,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     return out;
   }
 
-  function element(node) {
+  function element(node, isRoot = false) {
     // items: <min>..<max> in its data-veriss attribute bounds the v-for element that is its whole content.
     const items = authoredItems(node.props.find(p => p.type === ATTRIBUTE && p.name === 'data-veriss')?.value?.content);
     if (items) {
@@ -145,7 +183,8 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     }
     // A class written on a child component's tag falls through to the child's root element, and that root carries this
     // component's scope attribute too: a scoped rule here for that class styles it (the boundary keeps the classes).
-    if (node.tagType === COMPONENT) { unknown('U_VUE_COMPONENT', `child component <${node.tag}>: its markup is analysed with that component, not here`); let rootClasses = node.props.filter(p => p.type === ATTRIBUTE && p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
+    if (node.tagType === COMPONENT && resolvable(node.tag)) { const child = composeChild(node, resolvable(node.tag)); if (child) return child; }
+    if (node.tagType === COMPONENT) { unknown('U_VUE_COMPONENT', imports.has(tagKey(node.tag)) && !resolvable(node.tag) && file && stack.includes(imports.get(tagKey(node.tag))) ? `child component <${node.tag}> imports itself (directly or through others): it is not expanded in itself` : `child component <${node.tag}>: its markup is analysed with that component, not here`); let rootClasses = node.props.filter(p => p.type === ATTRIBUTE && p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
       // A boundary holds at most 64 classes of at most 256 characters (veriss's tree limits): past that, none is kept
       // and the classes on the child's root are not checked (a truncated list would change which selectors match).
       if (rootClasses.length > 64 || rootClasses.some(c => c.length > 256)) { unknown('U_VUE_ROOT_CLASSES', `<${node.tag}> has ${rootClasses.length > 64 ? `${rootClasses.length} classes` : 'a class longer than 256 characters'} on its tag, more than a boundary holds: whether this component's selectors style the child's root is not checked`); rootClasses = []; }
@@ -184,7 +223,8 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
       for (const shown of show ? [true, false] : [null]) {
         const all = shown === null ? choices : merge(choices, exprChoice(show, shown)); if (!all) continue;
         const list = [...classes, ...c.classes];
-        own.push({ open: `<${node.tag}${list.length ? ` class="${escapeAttr(list.join(' '))}"` : ''}${statics.join('')}${a.html}${shown === false ? ' style="display: none"' : ''}${sourceLines ? ` data-src-line="${node.loc.start.line}"` : ''}>`, choices: all });
+        const rootOf = isRoot && compose?.root, all_ = rootOf ? [...list, ...rootOf.classes] : list;
+        own.push({ open: `<${node.tag}${all_.length ? ` class="${escapeAttr(all_.join(' '))}"` : ''}${statics.join('')}${a.html}${shown === false ? ' style="display: none"' : ''}${scopeId ? ` data-v-${scopeId}=""` : ''}${rootOf?.scope ? ` data-v-${rootOf.scope}=""` : ''}${here(node.loc.start.line)}>`, choices: all });
       }
     }
     if (node.tag === 'template' || node.tagType === TEMPLATE) return children(node.children);
@@ -205,7 +245,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     return counts.flatMap(n => body.map(v => ({ html: v.html.repeat(n), choices: merge(v.choices, choose(key, n)) }))).filter(v => v.choices);
   }
 
-  function children(nodes) {
+  function children(nodes, top = false) {
     const lists = [];
     const list = (nodes ?? []).filter(n => !(n.type === COMMENT) && !(n.type === TEXT && !n.content.trim()));
     for (let i = 0; i < list.length; i++) {
@@ -225,7 +265,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
         for (const b of chain) {
           const cond = b.props.find(p => p.type === DIRECTIVE && ['if', 'else-if'].includes(p.name));
           const taken = cond ? merge(earlier, exprChoice(cond.exp.content, true)) : earlier;
-          if (taken) for (const v of withFor(b, () => element(b))) { const choices = merge(v.choices, taken); if (choices) variants.push({ html: v.html, choices }); }
+          if (taken) for (const v of withFor(b, () => element(b, top))) { const choices = merge(v.choices, taken); if (choices) variants.push({ html: v.html, choices }); }
           if (!cond) { earlier = null; break; }
           earlier = merge(earlier, exprChoice(cond.exp.content, false));
           if (!earlier) break;
@@ -234,12 +274,33 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
         lists.push(variants);
         continue;
       }
-      lists.push(withFor(n, () => element(n)));
+      lists.push(withFor(n, () => element(n, top)));
     }
     return product(lists, limit);
   }
 
-  const states = descriptor.template ? children(descriptor.template.ast.children).filter(v => literalChoicesAgree(v.choices, literalProps)).map(v => ({ html: v.html.trim(), choices: v.choices })) : [];
+  // The child's states in place of its tag, every choice named under the tag. A class on the tag falls through to the
+  // child's single root (Vue does not pass it to a fragment: then it is Unknown, as is any other attribute it would get).
+  function composeChild(tagNode, target) {
+    let source_;
+    try { source_ = fsMod.readFileSync(target, 'utf8'); } catch { return null; }
+    const classes = tagNode.props.filter(p => p.type === ATTRIBUTE && p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
+    const child = expandVue(source_, { maxStates, eachCounts, sourceLines, file: target, composeChildren, compose: { stack, at: compose?.at ?? tagNode.loc.start.line, root: { classes, scope: scopeId } } });
+    const name = `<${tagNode.tag}> (${pathMod.basename(target)})`;
+    if (child.compileErrors.length || !child.states.length) return null;
+    if (classes.length && !child.singleRoot) unknown('U_VUE_FALLTHROUGH', `${name} has more than one root element, so the class on its tag (${classes.join(' ')}) is not passed to it`);
+    if (tagNode.props.some(p => (p.type === ATTRIBUTE && p.name === 'style') || (p.type === DIRECTIVE && p.name === 'bind' && ['class', 'style'].includes(p.arg?.content))))
+      unknown('U_VUE_FALLTHROUGH', `${name}: a style or bound class on its tag falls through to its root, which is not modeled`);
+    for (const u of child.unknowns) unknown(u.code, `${name}: ${u.message}`);
+    for (const a of child.assumptions) assumptions.add(a);
+    childCSS.push(...child.childCSS, child.css);
+    for (const k of [...child.childKeys, ...child.states.flatMap(s => Object.keys(s.choices))]) childKeys.add(`${tagNode.tag}.${k}`);
+    assumptions.add(`child components are checked with every state of their own (the props passed to them do not narrow it)`);
+    return child.states.map(s => ({ html: s.html, choices: Object.fromEntries(Object.entries(s.choices).map(([k, v]) => [`${tagNode.tag}.${k}`, v])) }));
+  }
+  const top = descriptor.template ? descriptor.template.ast.children.filter(n => n.type === ELEMENT) : [];
+  const singleRoot = top.length >= 1 && top.every((n, i) => i === 0 ? !n.props.some(p => p.type === DIRECTIVE && p.name === 'for') : n.props.some(p => p.type === DIRECTIVE && ['else-if', 'else'].includes(p.name)));
+  const states = descriptor.template ? children(descriptor.template.ast.children, true).filter(v => literalChoicesAgree(v.choices, literalProps)).map(v => ({ html: v.html.trim(), choices: v.choices })) : [];
   if (!descriptor.template) unknown('U_VUE_TEMPLATE', 'the SFC has no <template>');
   // <style scoped> hashes the styled element of each selector, not its ancestors; :deep, :slotted and :global reach past
   // the component (E_SCOPE_ESCAPE). A plain <style> is global CSS: its selectors are not pinned to this component.
@@ -248,12 +309,20 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   let line = 1;
   const ranges = sheets.map(s => { const lines = unscopeVueCSS(s.content).split('\n').length, range = { mode: s.scoped ? 'scoped' : 'global', from: line, to: line + lines - 1 }; line += lines; return range; });
   const scope = { mode: sheets.every(s => s.scoped) ? 'scoped' : 'global', owned: [], escapes: sheets.flatMap(s => scopeEscapes(s.content, ['deep', 'slotted', 'global'])), ...(new Set(ranges.map(r => r.mode)).size > 1 ? { sheets: ranges } : {}) };
-  return { states, css, unknowns, assumptions: [...assumptions], scope, compileErrors, templateErrors };
+  // Composed, the children's choices multiply the states, and many give the same markup (a list of 0 items, whatever
+  // its item's choices): one analysis each. (Alone, every state is kept, as before.)
+  // (Each kept state lists the choices of the states it stands for, alike: data-noshift pairs states by them.)
+  const byHtml = new Map();
+  for (const st of states) { const kept = byHtml.get(st.html); if (kept) kept.alike.push(st.choices); else byHtml.set(st.html, { ...st, alike: [] }); }
+  const out = scopeId ? [...byHtml.values()].map(({ alike, ...st }) => alike.length ? { ...st, alike } : st) : states;
+  return { states: out, css, unknowns, assumptions: [...assumptions], scope, compileErrors, templateErrors, childCSS, singleRoot, childKeys: [...childKeys] };
 }
 
 /** Analyse every template state of a Vue SFC (options: veriss options, pageCSS, page, maxStates, eachCounts). */
-export function analyzeVue(source, { maxStates, eachCounts, sourceLines, ...options } = {}) {
-  const { compileErrors, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines });
-  const result = analyzeStates(expanded, options);
+export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, compose = false, ...options } = {}) {
+  const { compileErrors, childCSS, singleRoot, childKeys, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines, file, composeChildren: compose });
+  // The children's CSS is loaded before the parent's (Vite injects a module's styles as it is imported): it is CSS of the
+  // page around this component, not the component's own (its selectors are the children's to check).
+  const result = analyzeStates(childKeys.length ? { ...expanded, childChoices: childKeys } : expanded, childCSS.length ? { ...options, pageCSS: `${options.pageCSS ?? ''}\n${childCSS.join('\n')}` } : options);
   return compileErrors.length ? { ...result, status: 'violated', compileErrors } : result;
 }

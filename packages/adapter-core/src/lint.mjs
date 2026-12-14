@@ -214,6 +214,9 @@ const nodeAt = (html, path) => {
   return node;
 };
 const lineAt = (html, path) => { const line = nodeAt(html, path)?.attrs?.find(a => a.name === 'data-src-line')?.value; return line ? Number(line) : undefined; };
+// A box of a child component expanded in place (ADR 0022) is reported at the child's tag; data-src-in names the
+// child's file and line, which the message adds.
+const located = f => { const where = nodeAt(f.html, f.path)?.attrs?.find(a => a.name === 'data-src-in')?.value; return where ? `${f.message} (inside ${where})` : f.message; };
 // A fix that depends on the element: a table's columns are sized by its cells, not by grid tracks.
 // The spec tier: WAI-ARIA / HTML conformance errors in the markup alone. No rendering shows them (Chromium draws a
 // switch without aria-checked like any other), so no browser oracle confirms them: they are warnings tagged
@@ -287,7 +290,7 @@ const selectorLineOf = (source, selector) => {
 // they are left out unless page: true.
 const pageRules = new Set(['W_A11Y_PAGE_H1', 'W_A11Y_NO_MAIN', 'W_A11Y_MULTIPLE_MAIN', 'W_A11Y_REGION', 'W_A11Y_BYPASS', 'W_A11Y_LANDMARK_TOP_LEVEL', 'W_A11Y_DUPLICATE_LANDMARK']);
 // Messages as an author reads them: the adapter's internal text markers removed, exact fractions as px decimals.
-const readable = message => message.replace(/\.__(?:text|ph)\d+/g, '').replace(/(\d+)\/(\d+)(?=px)/g, (m, a, b) => String(Math.round(Number(a) / Number(b) * 100) / 100));
+const readable = message => message.replace(/\.__(?:text|ph)\d+|\[data-v-[0-9a-f]{8}\]/g, '').replace(/(\d+)\/(\d+)(?=px)/g, (m, a, b) => String(Math.round(Number(a) / Number(b) * 100) / 100));
 // A compile error's fix. Svelte rejects an element the HTML parser would close early (`</p>` after a <div> inside it:
 // element_invalid_closing_tag_autoclosed), naming the two tags; the fix is the content model. Otherwise the compiler's
 // own message is the instruction.
@@ -335,25 +338,25 @@ export function lint(result, { file = '<component>', source = '', profile = 'rec
     if (f.atRoot && !page) {
       const box = cleanLabel(f.box), firstClass = /\.([\w-]+)/.exec(box)?.[1];
       out.push({ file, line: f.line ?? lineAt(f.html, f.path) ?? lineOf(source, firstClass ? firstClass : box), severity: 'info', code: f.code,
-        message: `not checked: ${readable(f.message)} (at the component's root its parent is the caller's element, which decides this)`, states: describe(f.states, total) });
+        message: `not checked: ${readable(located(f))} (at the component's root its parent is the caller's element, which decides this)`, states: describe(f.states, total) });
       continue;
     }
     if (rules && !rules[f.code] && specRules[f.code] && f.severity === 'error') {
       const box = cleanLabel(f.box), firstClass = /\.([\w-]+)/.exec(box)?.[1];
       out.push({ file, line: f.line ?? lineAt(f.html, f.path) ?? lineOf(source, firstClass ? firstClass : box), severity: 'warning', tier: 'spec', code: f.code,
-        message: `spec: ${readable(f.message)} (a markup conformance error; the rendering does not show it)`, fix: specRules[f.code], states: describe(f.states, total) });
+        message: `spec: ${readable(located(f))} (a markup conformance error; the rendering does not show it)`, fix: specRules[f.code], states: describe(f.states, total) });
       continue;
     }
     if (rules && !rules[f.code]) {
       // Outside the rule set: still listed (as info), so nothing found disappears from the output.
       const box = cleanLabel(f.box), firstClass = /\.([\w-]+)/.exec(box)?.[1];
       out.push({ file, line: f.line ?? lineAt(f.html, f.path) ?? lineOf(source, firstClass ? firstClass : box), severity: 'info', code: f.code,
-        message: refusals.has(f.code) ? `not checked: ${box} and what is inside it (${readable(f.message)}; the analysis models grid and flex containers)` : `outside the ${profile} rules: ${readable(f.message)}`, states: describe(f.states, total) });
+        message: refusals.has(f.code) ? `not checked: ${box} and what is inside it (${readable(located(f))}; the analysis models grid and flex containers)` : `outside the ${profile} rules: ${readable(located(f))}`, states: describe(f.states, total) });
       continue;
     }
     const [severity, fix] = rules?.[f.code] ?? [f.severity === 'error' ? 'error' : 'warning'];
     const box = cleanLabel(f.box), firstClass = /\.([\w-]+)/.exec(box)?.[1];
-    out.push({ file, line: f.line ?? lineAt(f.html, f.path) ?? (f.rule === 'component-scope' ? selectorLineOf(source, f.selector) : undefined) ?? lineOf(source, firstClass ? firstClass : box), severity, code: f.code, message: readable(f.message) + inBrowsers(f), ...(f.browsers && result.browsers ? { browsers: f.browsers } : {}), ...(f.fix ?? fix ? { fix: f.fix ?? fixFor(f.code, fix, f.html, f.path, f.layout) } : {}), states: describe(f.states, total) });
+    out.push({ file, line: f.line ?? lineAt(f.html, f.path) ?? (f.rule === 'component-scope' ? selectorLineOf(source, f.selector) : undefined) ?? lineOf(source, firstClass ? firstClass : box), severity, code: f.code, message: readable(located(f)) + inBrowsers(f), ...(f.browsers && result.browsers ? { browsers: f.browsers } : {}), ...(f.fix ?? fix ? { fix: f.fix ?? fixFor(f.code, fix, f.html, f.path, f.layout) } : {}), states: describe(f.states, total) });
   }
   for (const w of result.selectors?.warnings ?? []) {
     if (rules && !rules[w.code]) continue;
@@ -364,11 +367,13 @@ export function lint(result, { file = '<component>', source = '', profile = 'rec
   for (const u of result.unknowns) out.push({ file, severity: 'info', code: u.code, message: `not checked: ${readable(u.message)}` });
   const seen = new Set();
   for (const s of result.states) for (const d of s.report.diagnostics.filter(d => d.severity === 'unknown')) {
-    const key = `${d.code} ${d.box}`; if (seen.has(key)) continue; seen.add(key);
+    // A box of a composed child: at the child's tag, with the child's file and line (ADR 0022).
+    const inside = nodeAt(s.html, d.path)?.attrs?.find(a => a.name === 'data-src-in')?.value;
+    const key = `${d.code} ${d.box} ${inside ?? ''}`; if (seen.has(key)) continue; seen.add(key);
     // An exception inside the analysis is the checker's failure, not a property of the component: a warning, so a
     // regression in the checker cannot hide among the not-checked lines.
     if (d.code === 'U_ADAPTER_ANALYSIS') { out.push({ file, severity: 'warning', code: 'W_LINT_ANALYSIS_FAILED', message: `the checker failed on this state, so nothing in it was checked: ${readable(d.message).replace(/^the analysis of this state failed: /, '')}`, fix: 'report it with the component (a bug in the checker, not in the component)', states: 'some states' }); continue; }
-    out.push({ file, line: lineOf(source, /\.([\w-]+)/.exec(cleanLabel(d.box))?.[1]), severity: 'info', code: d.code, message: `not checked: ${readable(d.message)}` });
+    out.push({ file, line: (inside ? lineAt(s.html, d.path) : undefined) ?? lineOf(source, /\.([\w-]+)/.exec(cleanLabel(d.box))?.[1]), severity: 'info', code: d.code, message: `not checked: ${readable(d.message)}${inside ? ` (inside ${inside})` : ''}` });
   }
   // States whose CSS errors stopped the layout analysis (no box was laid out): everything else in them is not checked.
   const blocked = result.states.filter(s => (s.report.diagnostics ?? []).some(d => /^E_CSS_/.test(d.code)) && !(s.report.sizes ?? []).length);

@@ -51,12 +51,24 @@ taking the same choices); the report's `coverage.assumptions` says so. `{{ expre
 - A child component's root element carries the parent's scope attribute too (Vue's attribute fallthrough). The class
   written on a child's tag (`<BookCard class="card">`) is kept on the boundary, so the parent's `.card` (or
   `.item > .card`) is a selector that may style that root, not an unmatched one. The child's layout is not known
-  here, so what the rule does to it is not checked in either file.
+  here, so what the rule does to it is not checked in either file, unless the child is composed (below).
 - `<style module>` is Unknown (`U_VUE_CSS_MODULE`): the class names come from `$style` at run time.
+
+## Child components (`--compose`)
+
+With `--compose` (`compose: true` and `file` in the API), a child imported from a relative `.vue` file in
+`<script setup>` is expanded in place of its tag, with every state of its own, and the CSS is scoped as Vue's compiler
+scopes it (`data-v-<id>` on each component's elements and selectors, the parent's id on the child's root too). The
+parent's scoped `.card` then lays out `<BookCard class="card">`'s root, and does not reach the child's own elements.
+A finding on a child's element is reported at the child's tag, with the child's file and line
+(`(inside BookCard.vue:14)`). A package import, a component that imports itself, a child that does not compile, and
+more than 4 levels stay `U_VUE_COMPONENT`. A class on a child with more than one root, and a `style` or bound
+class on the tag, are `U_VUE_FALLTHROUGH`. The states multiply, so a composed check takes longer
+([ADR 0022](../../docs/adr/0022-component-composition.md)).
 
 ## Unknown
 
-Child components (`U_VUE_COMPONENT`: check the child's file too), `<slot>`, `v-html`, `<component :is>`, a dynamic
+Child components (`U_VUE_COMPONENT`: check the child's file too, or compose it), `<slot>`, `v-html`, `<component :is>`, a dynamic
 `:class` that is not a literal string, object, array or conditional, a dynamic `:style`, `<style module>`, other
 directives (`v-custom`), and more states than `maxStates` (default 64).
 
