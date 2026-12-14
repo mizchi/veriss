@@ -23,36 +23,34 @@ export async function analyzePage(page, options) {
 async function capture() {
   const problems = [], sheets = [], css = [];
   const rulesText = rules => [...rules].map(r => r.cssText).join('\n');
+  const label = e => `${e.localName}${e.id ? `#${e.id}` : ''}${[...e.classList].map(c => `.${c}`).join('')}`;
+  // Everything is read in this one task, with no await in between, so the CSS and the HTML are of one moment. Only
+  // the source texts of linked sheets are fetched afterwards, and they are compared with the rules saved here.
 
-  // Stylesheets, in cascade order (the document's, then the adopted ones). A sheet whose rules equal what its source
-  // text parses to is passed as that text: the CSSOM drops the declarations the browser rejects, and the analysis
-  // reports those as mistakes. A sheet a script changed (CSS-in-JS inserting rules) is passed as its rules' text.
-  async function sourceText(sheet) {
-    let text;
-    if (sheet.ownerNode?.localName === 'style') text = sheet.ownerNode.textContent;
-    else if (sheet.href) try { const response = await fetch(sheet.href); if (response.ok) text = await response.text(); } catch {}
-    if (text === undefined) return undefined;
-    const probe = new CSSStyleSheet();
-    // replaceSync leaves out @import, so a sheet with one is compared unequal and passed as its rules' text.
-    try { probe.replaceSync(text); } catch { return undefined; }
-    return rulesText(probe.cssRules) === rulesText(sheet.cssRules) ? text : undefined;
-  }
-  const readable = [];
+  // The rendering mode: the analysis assumes standards mode (as analyzeHTML's checkDoctype). Quirks mode is
+  // compatMode BackCompat; limited-quirks mode is the doctypes HTML §13.2.6.2 lists, which compatMode does not tell.
+  const doctype = document.doctype;
+  const limitedQuirks = doctype && (/^-\/\/W3C\/\/DTD XHTML 1\.0 (?:Frameset|Transitional)\/\//i.test(doctype.publicId)
+    || (doctype.systemId && /^-\/\/W3C\/\/DTD HTML 4\.01 (?:Frameset|Transitional)\/\//i.test(doctype.publicId)));
+  if (document.compatMode === 'BackCompat' || limitedQuirks)
+    problems.push(`the page is rendered in ${limitedQuirks ? 'limited-quirks' : 'quirks'} mode (${doctype ? 'its doctype' : 'no doctype'}), and the analysis assumes standards mode`);
+
+  // Stylesheets, in cascade order (the document's, then the adopted ones), as their rules stand now.
+  const saved = [], selectors = new Set();
+  const collect = rules => { for (const r of rules) { if (r.selectorText) selectors.add(r.selectorText); if (r.cssRules) collect(r.cssRules); } };
   for (const [sheet, origin] of [...[...document.styleSheets].map(s => [s, s.href ? 'link' : 'style']), ...document.adoptedStyleSheets.map(s => [s, 'adopted'])]) {
     if (sheet.disabled) continue;
-    try { void sheet.cssRules; } catch { problems.push(`the stylesheet ${sheet.href ?? '(inline)'} cannot be read from the page (another origin without CORS)`); continue; }
-    readable.push(sheet);
-    const source = await sourceText(sheet);
-    const text = source ?? rulesText(sheet.cssRules), media = sheet.media.mediaText;
-    css.push(media && media !== 'all' ? `@media ${media}{\n${text}\n}` : text);
-    sheets.push({origin, ...(sheet.href ? {href: sheet.href} : {}), ...(media && media !== 'all' ? {media} : {}), text: source === undefined ? 'cssom' : 'source'});
+    let rules;
+    try { rules = [...sheet.cssRules]; } catch { problems.push(`the stylesheet ${sheet.href ?? '(inline)'} cannot be read from the page (another origin without CORS)`); continue; }
+    collect(rules);
+    saved.push({origin, href: sheet.href, media: sheet.media.mediaText, rules: rulesText(rules), own: sheet.ownerNode?.localName === 'style' ? sheet.ownerNode.textContent : undefined});
   }
 
   // The document, with what the live elements hold outside their attributes written back as attributes.
   const out = document.implementation.createHTMLDocument('');
   const root = out.importNode(document.documentElement, true);
   const live = [document.documentElement, ...document.documentElement.querySelectorAll('*')], copy = [root, ...root.querySelectorAll('*')];
-  const label = e => `${e.localName}${e.id ? `#${e.id}` : ''}${[...e.classList].map(c => `.${c}`).join('')}`;
+  const indexOf = new Map(copy.map((e, i) => [e, i]));
   live.forEach((e, i) => {
     const c = copy[i];
     if (e.shadowRoot) problems.push(`${label(e)} has a shadow root: its tree and styles are not in the snapshot`);
@@ -69,32 +67,49 @@ async function capture() {
 
   // Elements with no boxes that the analysis does not take (the stylesheets are passed as css). In the head they are
   // left out; in the body each is replaced by an empty <template>, so :nth-child and the sibling combinators count
-  // what the browser counted. A type or attribute selector can still match differently (script + .a), so every
-  // selector is matched before and after, and a selector whose matches among the kept elements differ is Unknown.
-  const before = root.cloneNode(true), beforeAll = [before, ...before.querySelectorAll('*')];
+  // what the browser counted. One the page's CSS renders (script { display: block }) would lose its box: Unknown.
   const removed = new Set([...root.querySelectorAll('script, style, link, noscript, template, meta:not(head > meta), base, title:not(head > title)'), ...(root.querySelector('head')?.children ?? [])].filter(e => !(e.parentElement?.localName === 'head' && ['meta', 'title'].includes(e.localName))));
   const kept = copy.map((e, i) => [e, i]).filter(([e]) => ![...removed].some(r => r === e || r.contains(e))).map(([, i]) => i);
   const placeholders = new Set();
   for (const e of removed) {
     if (e.parentElement?.localName === 'head') { e.remove(); continue; }
+    const display = getComputedStyle(live[indexOf.get(e)]).display;
+    if (display !== 'none') problems.push(`${label(e)} renders a box (display: ${display}), which the snapshot replaces by an empty template`);
     const placeholder = out.createElement('template');
     placeholders.add(placeholder);
     e.replaceWith(placeholder);
   }
-  if (removed.size) {
-    const after = [root, ...root.querySelectorAll('*')].filter(e => !placeholders.has(e));
-    const selectors = new Set();
-    (function collect(rules) { for (const r of rules) { if (r.selectorText) selectors.add(r.selectorText); if (r.cssRules) collect(r.cssRules); } })(readable.flatMap(s => [...s.cssRules]));
-    for (const selector of selectors) {
-      // Pseudo-elements are boxes of their element: the element's match is what counts.
-      const plain = selector.replace(/::[\w-]+(?:\([^)]*\))?|:(?:before|after|first-line|first-letter)\b/g, '');
-      let same;
-      try {
-        const test = e => e.matches(plain.trim() ? plain : '*');
-        same = kept.every((i, k) => test(beforeAll[i]) === test(after[k]));
-      } catch { problems.push(`the selector ${selector} cannot be matched to check what leaving out the page's scripts and styles changes`); continue; }
-      if (!same) problems.push(`the selector ${selector} matches other elements once the page's scripts, styles and links are replaced by empty templates`);
-    }
+  out.replaceChild(root, out.documentElement);
+
+  // Every selector is matched in the page and in the snapshot (as its document's root, so :root holds): one whose
+  // matches among the kept elements differ (script + .a, input[value=typed] after a written-back value) is Unknown.
+  // A pseudo-element counts as its element, and the states a user brings about (hover, focus, target) are left to the
+  // analysis, which takes them as states: each becomes :is(*) on both sides.
+  const after = [root, ...root.querySelectorAll('*')].filter(e => !placeholders.has(e));
+  for (const selector of selectors) {
+    const plain = selector.replace(/::[\w-]+(?:\([^)]*\))?|:(?:before|after|first-line|first-letter)(?![\w-])|:(?:hover|active|focus-visible|focus-within|focus|target-within|target|visited)(?![\w-])/g, ':is(*)');
+    let same;
+    try { same = kept.every((i, k) => live[i].matches(plain) === after[k].matches(plain)); }
+    catch { problems.push(`the selector ${selector} cannot be matched to check that the snapshot matches it as the page does`); continue; }
+    if (!same) problems.push(`the selector ${selector} matches other elements in the snapshot than in the page (scripts, styles and links replaced by empty templates, form state written back as attributes)`);
   }
-  return {html: `<!doctype html>${root.outerHTML}`, css: css.join('\n'), sheets, problems};
+  const html = `<!doctype html>${root.outerHTML}`;
+
+  // A sheet whose rules equal what its source text parses to is passed as that text: the CSSOM drops the declarations
+  // the browser rejects, and the analysis reports those as mistakes. A sheet a script changed (CSS-in-JS inserting
+  // rules), or whose text cannot be had, is passed as the rules saved above.
+  for (const entry of saved) {
+    let text = entry.own;
+    if (text === undefined && entry.href) try { const response = await fetch(entry.href); if (response.ok) text = await response.text(); } catch {}
+    let source;
+    if (text !== undefined) {
+      const probe = new CSSStyleSheet();
+      // replaceSync leaves out @import, so a sheet with one is compared unequal and passed as its rules' text.
+      try { probe.replaceSync(text); if (rulesText(probe.cssRules) === entry.rules) source = text; } catch {}
+    }
+    const body = source ?? entry.rules, media = entry.media && entry.media !== 'all' ? entry.media : undefined;
+    css.push(media ? `@media ${media}{\n${body}\n}` : body);
+    sheets.push({origin: entry.origin, ...(entry.href ? {href: entry.href} : {}), ...(media ? {media} : {}), text: source === undefined ? 'cssom' : 'source'});
+  }
+  return {html, css: css.join('\n'), sheets, problems};
 }

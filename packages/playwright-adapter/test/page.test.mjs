@@ -26,7 +26,7 @@ const base = '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1
 const options = {name: 'P', viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}};
 async function withPage(html, run) {
   const page = await browser.newPage();
-  try { await page.setContent(html); return await run(page); } finally { await page.close(); }
+  try { await page.setContent(`<!doctype html>${html}`); return await run(page); } finally { await page.close(); }
 }
 const codes = report => report.diagnostics.filter(d => d.severity !== 'info').map(d => d.code);
 const warnings = report => (report.layoutWarnings ?? []).map(w => w.code);
@@ -90,7 +90,7 @@ test3('a value typed into a field is kept as its value attribute', {skip}, () =>
 test3('a stylesheet the page cannot read (another origin) is Unknown', {skip}, async () => {
   const page = await browser.newPage();
   try {
-    await page.route('http://a.test/', route => route.fulfill({contentType: 'text/html', body: `<link rel="stylesheet" href="http://b.test/x.css"><style>${base}</style><body><div class="a"></div></body>`}));
+    await page.route('http://a.test/', route => route.fulfill({contentType: 'text/html', body: `<!doctype html><link rel="stylesheet" href="http://b.test/x.css"><style>${base}</style><body><div class="a"></div></body>`}));
     await page.route('http://b.test/x.css', route => route.fulfill({contentType: 'text/css', body: '.a{width:400px}'}));
     await page.goto('http://a.test/');
     const report = await analyzePage(page, options);
@@ -110,3 +110,55 @@ test3('an open shadow root is Unknown (its tree and styles are not in the snapsh
 test3('a modal dialog (the top layer) is Unknown', {skip}, () => withPage(
   `<style>${base}</style><body><div class="a"></div><dialog>x</dialog><script>document.querySelector('dialog').showModal()</script></body>`,
   async page => assert.ok((await analyzePage(page, options)).diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /top layer/.test(d.message)))));
+
+// Review of #199 (CodeRabbit): each case below was a wrong snapshot without a diagnostic.
+
+test3('the CSS and the HTML are of one moment: a change made while a stylesheet is fetched again is not mixed in', {skip}, async () => {
+  const page = await browser.newPage();
+  try {
+    // Held: the snapshot's own fetch of l.css (Firefox loads the sheet itself twice).
+    let fetches = 0, release;
+    const held = new Promise(r => { release = r; });
+    await page.route('http://a.test/', route => route.fulfill({contentType: 'text/html', body: `<!doctype html><style id="s">${base}</style><link rel="stylesheet" href="l.css"><body><div class="a"></div></body>`}));
+    await page.route('http://a.test/l.css', async route => { if (route.request().resourceType() === 'fetch' && ++fetches) await held; await route.fulfill({contentType: 'text/css', headers: {'cache-control': 'no-store'}, body: '.a{color:red}'}); });
+    await page.goto('http://a.test/');
+    const snapshot = snapshotPage(page);
+    while (fetches < 1) await new Promise(r => setTimeout(r, 10));
+    // While the snapshot waits for l.css: a rule and the class it styles, in one task.
+    await page.evaluate(() => { document.getElementById('s').sheet.insertRule('.b{width:400px}', 0); document.querySelector('.a').classList.add('b'); });
+    release();
+    const {html, css} = await snapshot;
+    assert.equal(/class="a b"/.test(html), /\.b\s*\{/.test(css), `html and css disagree:\n${html}\n${css}`);
+  } finally { await page.close(); }
+});
+
+test3('a written-back value that an attribute selector reads is Unknown', {skip}, () => withPage(
+  `<style>${base}.a{width:400px}input[value=typed]+.a{width:100px}</style><body><input value="old" aria-label="q" style="display:none"><div class="a"></div><script>document.querySelector('input').value='typed'</script></body>`,
+  async page => {
+    const {problems} = await snapshotPage(page);
+    assert.ok(problems.some(m => /input\[value="?typed"?\] \+ \.a/.test(m)), JSON.stringify(problems));
+  }));
+
+test3('a script the CSS renders (display: block) is Unknown, not replaced silently', {skip}, () => withPage(
+  `<style>${base}script{display:block;height:20px}</style><body><div class="a"></div><script>void 0</script></body>`,
+  async page => {
+    const {problems} = await snapshotPage(page);
+    assert.ok(problems.some(m => /script.*renders a box/.test(m)), JSON.stringify(problems));
+  }));
+
+test3('a selector that needs the document root (:root:has(script)) is matched as in the page', {skip}, () => withPage(
+  `<style>${base}:root:has(script) .a{width:400px}</style><body><div class="a"></div><script>void 0</script></body>`,
+  async page => {
+    const {problems} = await snapshotPage(page);
+    assert.ok(problems.some(m => /:root:has\(script\) \.a/.test(m)), JSON.stringify(problems));
+  }));
+
+test3('a page in quirks mode (no doctype) is Unknown; the analysis assumes standards mode', {skip}, async () => {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<style>${base}</style><body><div class="a"></div></body>`);
+    const report = await analyzePage(page, options);
+    assert.equal(report.status, 'unknown');
+    assert.ok(report.diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /quirks/.test(d.message)), JSON.stringify(report.diagnostics));
+  } finally { await page.close(); }
+});

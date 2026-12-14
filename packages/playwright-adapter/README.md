@@ -16,7 +16,7 @@ report.status;                                        // verified | violated | u
 const {html, css, sheets} = await snapshotPage(page); // the input, e.g. for tools/blocker-weights.mjs
 ```
 
-What the snapshot takes:
+What the snapshot takes, all in one task (no await in between, so the CSS and the HTML are of one moment):
 
 - Stylesheets in cascade order (`<style>`, `<link>`, then `document.adoptedStyleSheets`), a `media` attribute as
   `@media`. A sheet whose rules equal what its own text parses to is passed as that text, so declarations the browser
@@ -33,7 +33,12 @@ Unknown (`U_ADAPTER_PAGE`):
 - An open shadow root (closed ones cannot be seen from the page and are not detected)
 - The top layer: a modal dialog, an open popover, a full-screen element
 - A file input holding files
-- A selector whose matches change with those replacements (`script + .a`); every selector is matched before and after
+- A page in quirks or limited-quirks mode (the analysis assumes standards mode)
+- A `script`, `style`, … in the body that the page's CSS renders (`script { display: block }`)
+- A selector whose matches differ between the page and the snapshot: every selector is matched in the page and in the
+  snapshot (as its document's root), so the replacements (`script + .a`) and the written-back form state
+  (`input[value=typed]`) are both caught. `:hover`, `:focus`, `:target` and the like are taken as matching on both sides
+  (the analysis takes those states itself); pseudo-elements count as their element.
 
 Compared with `tools/corpus/capture.mjs` (the same snapshot as vlmkit's bridge), this adapter also reads the rules a
 script inserted through the CSSOM and the adopted stylesheets, writes form state back, and reports what it cannot carry
