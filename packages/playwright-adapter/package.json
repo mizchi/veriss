@@ -1,0 +1,32 @@
+{
+  "name": "veriss-playwright",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright adapter for veriss: analyse a page after its scripts ran (the live DOM and every stylesheet, CSSOM-inserted rules included).",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "import": "./src/index.mjs"
+    }
+  },
+  "peerDependencies": {
+    "veriss": "^0.2.0"
+  },
+  "devDependencies": {
+    "playwright": "1.64.1",
+    "veriss": "workspace:*"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mizchi/veriss.git",
+    "directory": "packages/playwright-adapter"
+  }
+}

@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as playwright from 'playwright';
+import {analyzePage, snapshotPage} from '../src/index.mjs';
+
+// The snapshot reads the CSSOM, whose serialization differs between engines: every installed engine runs every case.
+// VERISS_PLAYWRIGHT_ENGINES (CI) names the engines that must run: one of them failing to launch fails the run.
+const required = process.env.VERISS_PLAYWRIGHT_ENGINES?.split(',').filter(Boolean);
+const engines = [];
+for (const name of required ?? ['chromium', 'firefox', 'webkit']) {
+  try { engines.push([name, await playwright[name].launch()]); } catch (error) {
+    if (required) throw error;
+    console.error(`${name} skipped: ${error.message.split('\n')[0]}`);
+  }
+}
+const skip = engines.length ? false : 'no browser is installed (npx playwright install chromium firefox webkit)';
+test.after(() => Promise.all(engines.map(([, b]) => b.close())));
+let browser;
+const test3 = (name, opts, body) => {
+  if (!engines.length) return test(name, opts, body);
+  for (const [engine, b] of engines) test(`${name} [${engine}]`, opts, () => { browser = b; return body(); });
+};
+
+// The page is a one-column grid (as tools/probe.mjs) so a lone sized box is verified unless the CSS says otherwise.
+const base = '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.a{height:20px}';
+const options = {name: 'P', viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}};
+async function withPage(html, run) {
+  const page = await browser.newPage();
+  try { await page.setContent(html); return await run(page); } finally { await page.close(); }
+}
+const codes = report => report.diagnostics.filter(d => d.severity !== 'info').map(d => d.code);
+const warnings = report => (report.layoutWarnings ?? []).map(w => w.code);
+
+test3('rules a script inserts through the CSSOM are analysed (the <style> text is empty)', {skip}, () => withPage(
+  `<style>${base}</style><style id="js"></style><body><div class="a"></div><script>document.getElementById('js').sheet.insertRule('.a{width:400px}')</script></body>`,
+  async page => {
+    const report = await analyzePage(page, options);
+    assert.equal(report.status, 'violated');
+    assert.ok(codes(report).includes('E_LAYOUT_ITEM_SIZE'), codes(report).join());
+    assert.deepEqual((await snapshotPage(page)).sheets.map(s => s.text), ['source', 'cssom']);
+  }));
+
+test3('an untouched <style> is read from its source text, so a declaration the browser drops is still reported', {skip}, () => withPage(
+  `<style>${base}.a{width:10 px}</style><body><div class="a"></div></body>`,
+  async page => {
+    const report = await analyzePage(page, options);
+    assert.ok(warnings(report).includes('W_CSS_UNITLESS_LENGTH'), JSON.stringify(report.layoutWarnings));
+    const snapshot = await snapshotPage(page);
+    assert.deepEqual(snapshot.sheets.map(s => s.text), ['source']);
+  }));
+
+test3('elements a script renders are analysed, and the scripts themselves are left out', {skip}, () => withPage(
+  `<style>${base}.wide{height:20px;width:500px}</style><body><div class="a"></div><script>document.body.insertAdjacentHTML('beforeend','<div class="wide"></div>')</script></body>`,
+  async page => {
+    const report = await analyzePage(page, options);
+    assert.equal(report.status, 'violated');
+    assert.ok(!codes(report).includes('U_LAYOUT_ELEMENT'), codes(report).join());
+    const snapshot = await snapshotPage(page);
+    assert.doesNotMatch(snapshot.html, /<script/);
+  }));
+
+test3('a page with nothing out of reach is verified', {skip}, () => withPage(
+  `<style>${base}</style><body><div class="a"></div><script>void 0</script></body>`,
+  async page => assert.equal((await analyzePage(page, options)).status, 'verified')));
+
+test3('leaving out a script that a selector counts as a sibling is Unknown', {skip}, () => withPage(
+  `<style>${base}script + .a{width:400px}</style><body><script>void 0</script><div class="a"></div></body>`,
+  async page => {
+    const report = await analyzePage(page, options);
+    assert.equal(report.status, 'unknown');
+    assert.ok(report.diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /script \+ \.a/.test(d.message)), JSON.stringify(report.diagnostics));
+  }));
+
+test3('leaving out a script after the elements a structural selector counts changes nothing', {skip}, () => withPage(
+  `<style>${base}.a:first-child{width:100px}.a:last-of-type{width:100px}</style><body><div class="a"></div><script>void 0</script></body>`,
+  async page => assert.equal((await analyzePage(page, options)).status, 'verified')));
+
+test3('a script before an element that :nth-child counts keeps its place (an empty template stands in for it)', {skip}, () => withPage(
+  `<style>${base}.a:nth-child(2){width:100px}.a:first-child{width:400px}</style><body><script>void 0</script><div class="a"></div></body>`,
+  async page => {
+    const report = await analyzePage(page, options);
+    assert.equal(report.status, 'verified', JSON.stringify(report.diagnostics.filter(d => d.severity === 'unknown')));
+    assert.match((await snapshotPage(page)).html, /<body><template><\/template><div class="a">/);
+  }));
+
+test3('a value typed into a field is kept as its value attribute', {skip}, () => withPage(
+  `<style>${base}</style><body><input aria-label="q"><script>document.querySelector('input').value='typed'</script></body>`,
+  async page => assert.match((await snapshotPage(page)).html, /<input[^>]*value="typed"/)));
+
+test3('a stylesheet the page cannot read (another origin) is Unknown', {skip}, async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route('http://a.test/', route => route.fulfill({contentType: 'text/html', body: `<link rel="stylesheet" href="http://b.test/x.css"><style>${base}</style><body><div class="a"></div></body>`}));
+    await page.route('http://b.test/x.css', route => route.fulfill({contentType: 'text/css', body: '.a{width:400px}'}));
+    await page.goto('http://a.test/');
+    const report = await analyzePage(page, options);
+    assert.equal(report.status, 'unknown');
+    assert.ok(report.diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /b\.test/.test(d.message)), JSON.stringify(report.diagnostics));
+  } finally { await page.close(); }
+});
+
+test3('an open shadow root is Unknown (its tree and styles are not in the snapshot)', {skip}, () => withPage(
+  `<style>${base}</style><body><div class="a"></div><script>document.querySelector('.a').attachShadow({mode:'open'}).innerHTML='<p>x</p>'</script></body>`,
+  async page => {
+    const report = await analyzePage(page, options);
+    assert.equal(report.status, 'unknown');
+    assert.ok(report.diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /shadow/.test(d.message)));
+  }));
+
+test3('a modal dialog (the top layer) is Unknown', {skip}, () => withPage(
+  `<style>${base}</style><body><div class="a"></div><dialog>x</dialog><script>document.querySelector('dialog').showModal()</script></body>`,
+  async page => assert.ok((await analyzePage(page, options)).diagnostics.some(d => d.code === 'U_ADAPTER_PAGE' && /top layer/.test(d.message)))));

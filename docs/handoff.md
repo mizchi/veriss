@@ -64,6 +64,11 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
   - [examples/safe-subset/svelte](../examples/safe-subset/svelte) の 12 のコンポーネントは lint で Unknown なし(`examples/safe-subset/page.css` のページで。`tests/safe-subset-examples.test.mjs`、
     3 ブラウザーの照合は `e2e/layout-safe-subset.spec.mjs`)。書き方は [safe-subset.md](safe-subset.md) の 9 章
   - テキストのない inline-flex(アイコンボタン)の単独の行: baseline を svg / img の下端から合成(チェックリスト I22 の追記)
+- **Playwright の page を入力にする**: `packages/playwright-adapter`(`veriss-playwright`、未公開)。scripts が走った後の DOM と、
+  CSSOM に入った規則(CSS-in-JS の `insertRule`)・adopted stylesheet を取り出して `analyzeInput` に渡す。元の text と CSSOM が
+  一致する sheet は text を渡す(ブラウザーが捨てた宣言も誤りとして報告できる)。body の script などは `tools/corpus/capture.mjs` と
+  同じく空の template に置き換える。読めない sheet・shadow root・top layer・置き換えで照合が変わる selector は `U_ADAPTER_PAGE`
+  (Unknown)。閉じた shadow root は page から見えず検出できない。テストは CI の e2e ジョブで 1 エンジンずつ回す
 - **実験**: [experiments/style-language/](../experiments/style-language/README.md)(ADR-0014・0015 の構文案 A〜E と、今の veriss での扱い)
 
 ## 始め方

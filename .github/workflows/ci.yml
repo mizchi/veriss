@@ -41,7 +41,8 @@ jobs:
         run: node --test tests/*.test.mjs
       - name: Package tests (all but veriss)
         if: matrix.part == 'root' && (success() || failure())
-        run: pnpm -r --filter '!veriss' test
+        # veriss-playwright needs the browsers: it runs in the e2e job's container.
+        run: pnpm -r --filter '!veriss' --filter '!veriss-playwright' test
       # The veriss package's files in two halves (node --test-shard: every other file, in sorted order).
       - name: veriss package tests (${{ matrix.part }})
         if: startsWith(matrix.part, 'veriss-')
@@ -84,6 +85,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install the recorded Linux fonts
         run: tools/ci/install-fonts.sh
+      - name: veriss-playwright tests
+        if: matrix.shard == 1
+        env:
+          VERISS_PLAYWRIGHT_ENGINES: ${{ matrix.browser }}
+        run: pnpm --filter veriss-playwright test
       # The tests of this shard: every job lists the same tests and cuts the same plan (the longest test first, each to
       # the shard it lengthens least, $WORKERS workers a shard). A test missing from e2e-durations.json counts as the median.
       - name: Plan the shard
