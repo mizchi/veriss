@@ -34,6 +34,8 @@
     "@linaria/react": "8.2.0",
     "@stylexjs/babel-plugin": "0.19.1",
     "@stylexjs/stylex": "0.19.1",
+    "@vanilla-extract/css": "1.21.3",
+    "@vanilla-extract/esbuild-plugin": "2.3.22",
     "@wyw-in-js/transform": "2.4.0",
     "esbuild": "0.28.2",
     "react": "19.1.10",

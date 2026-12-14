@@ -32,6 +32,7 @@ const boundNames = fn => new Set([...nodesOf(fn)].flatMap(n => n.type === 'Varia
 const readsNames = (node, names) => [...nodesOf(node)].some(n => n.type === 'Identifier' && names.has(n.name));
 import { typeMembers, literalValues, isTextType } from './types.mjs';
 import { propLeak } from './dom-props.mjs';
+import { readVanilla, isVanillaModule } from './vanilla-extract.mjs';
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
@@ -113,6 +114,17 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   let restName = null, destructuredNames = new Set();
   const unknowns = [], assumptions = new Set(), templateErrors = [], mapItems = new Map();
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
+  // vanilla-extract: the .css.ts modules imported (read through resolveModule), by the local names that bind them.
+  const veBindings = new Map(), veEntries = [];
+  if (resolveModule && !inject) for (const stmt of ast.program.body) {
+    if (stmt.type !== 'ImportDeclaration' || stmt.importKind === 'type') continue;
+    const r = resolveModule(stmt.source.value, file);
+    if (!r || !isVanillaModule(r.source)) continue;
+    veEntries.push(r);
+    for (const s of stmt.specifiers) veBindings.set(s.local.name, { file: r.file, name: s.type === 'ImportNamespaceSpecifier' ? '*' : s.type === 'ImportDefaultSpecifier' ? 'default' : s.imported.name ?? s.imported.value });
+  }
+  const ve = veEntries.length ? readVanilla(veEntries, resolveModule) : null;
+  for (const u of ve?.unknowns ?? []) unknowns.push(u);
   const limit = { maxStates, onLimit: max => unknown('U_REACT_STATES', `more than ${max} component states; raise maxStates or split the component`) };
   const empty = [{ html: '', choices: {} }];
   // Props typed as a union of string or number literals (status: 'Active' | 'Pending review'): their text is one of
@@ -272,7 +284,26 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     const yes = branch(e.consequent, true), no = branch(e.alternate, false);
     return yes && no ? [...yes, ...no] : null;
   };
+  // A class read from a vanilla-extract module (styles.root, width[props.size]): its class list per value, or null
+  // when the expression does not start at such an import.
+  const vanillaClasses = node => {
+    const values = n => {
+      if (n.type === 'Identifier' && veBindings.has(n.name)) { const b = veBindings.get(n.name), ex = ve.exports.get(b.file) ?? {}; return [{ v: b.name === '*' ? ex : Object.hasOwn(ex, b.name) ? ex[b.name] : undefined, choices: {} }]; }
+      if (n.type !== 'MemberExpression' && n.type !== 'OptionalMemberExpression') return null;
+      const base = values(n.object);
+      if (!base) return null;
+      const keys = !n.computed ? [{ v: n.property.name, choices: {} }] : staticVariants(n.property);
+      if (!keys) return [{ v: undefined, choices: {} }];
+      return base.flatMap(b => keys.map(k => { const choices = merge(b.choices, k.choices); return choices && { v: b.v !== null && typeof b.v === 'object' && !ve.isUnknown(b.v) && Object.hasOwn(b.v, k.v) ? b.v[k.v] : undefined, choices }; }).filter(Boolean));
+    };
+    const list = values(node);
+    if (!list) return null;
+    const bad = list.find(r => typeof r.v !== 'string');
+    if (bad) { unknown('U_VANILLA_EXTRACT', `${text(node)} is not a vanilla-extract class known statically${ve.isUnknown(bad.v) ? ` (${ve.why(bad.v)})` : ''}`); return [{ classes: [], choices: {} }]; }
+    return list.map(r => ({ classes: r.v.split(/\s+/).filter(Boolean), choices: r.choices }));
+  };
   const classVariants = node => {
+    if (ve) { const v = vanillaClasses(node); if (v) return v; }
     if (!node) return [{ classes: [], choices: {} }];
     if (node.type === 'StringLiteral') return [{ classes: node.value.split(/\s+/).filter(Boolean), choices: {} }];
     if (node.type === 'TemplateLiteral' && !node.expressions.length) return [{ classes: node.quasis[0].value.cooked.split(/\s+/).filter(Boolean), choices: {} }];
@@ -783,7 +814,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   const rendered = new Set(states.flatMap(st => [...st.html.matchAll(/ class="([^"]*)"/g)].flatMap(m => m[1].split(' '))));
   const live = [...scBlocks.entries()].filter(([cls]) => rendered.has(cls)).map(([, b]) => b);
   const lowered = live.length && !inject ? lowerNested(live) : null;
-  const owned = [...linaria.values(), ...[...inlineClasses].filter(([, read]) => read).map(([c]) => c), ...[...styled.values()].map(v => v.className), ...scBlocks.keys(), ...scOwned];
+  const owned = [...(ve?.classes ?? []), ...linaria.values(), ...[...inlineClasses].filter(([, read]) => read).map(([c]) => c), ...[...styled.values()].map(v => v.className), ...scBlocks.keys(), ...scOwned];
   const scope = owned.length || globalEscapes.length ? { mode: 'global', owned, escapes: [...scopeEscapes(linariaCSS, ['global']), ...globalEscapes] } : undefined;
   // styled-components keyframes`` rules (after the lowered rules, so their line map is unchanged)
   const keyframeRules = inject ? [] : [...keyframes].map(([name, text]) => `@keyframes ${name}{${text.replace(/\s*\n\s*/g, ' ').trim()}}`);
@@ -792,12 +823,12 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   // each module's Linaria CSS and each StyleX class once (not again when they are its own)
   if (inject) { if (ownLinaria) baseCSS.set(`linaria ${file}`, ownLinaria); for (const [id, rule] of stylexRules) baseCSS.set(`stylex ${id}`, rule); }
   const fromBases = inject ? [] : [...baseCSS].filter(([key]) => key !== `linaria ${file}` && !stylexRules.has(key.replace(/^stylex /, ''))).map(([, rule]) => rule);
-  const css = [ownLinaria, ...stylexRules.values(), ...fromBases, ...(lowered ? [lowered.css] : []), ...keyframeRules].join('\n');
+  const css = [...(ve?.css ? [ve.css] : []), ownLinaria, ...stylexRules.values(), ...fromBases, ...(lowered ? [lowered.css] : []), ...keyframeRules].join('\n');
   // the dynamic values the rendered CSS has (an evaluation dropped for too many variants registered its own too)
   if (ignoredDynamics.size && !inject) assumptions.add(`dynamic values ignored by options.dynamicValues (${[...ignoredDynamics].sort().join(', ')}): their declarations are left out and not checked`);
   const used = new Set([...css.matchAll(/-veriss-dynamic\((\d+)\)/g)].map(m => Number(m[1])));
   for (const [selector, line] of [...linariaLines]) { const plain = selector.replace(/:global\(([^()]*)\)/g, '$1'); if (!linariaLines.has(plain)) linariaLines.set(plain, line); }
-  return { states, css, unknowns, assumptions: [...assumptions], templateErrors, propLeaks: [...propLeaks.values()], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}) };
+  return { ...(ve ? { vanilla: ve.exports } : {}), states, css, unknowns, assumptions: [...assumptions], templateErrors, propLeaks: [...propLeaks.values()], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}) };
 }
 
 /**
