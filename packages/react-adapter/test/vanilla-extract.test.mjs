@@ -27,7 +27,8 @@ async function compiled() {
 const normalize = (css, names) => {
   let out = css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const [cls, name] of [...names].sort((a, b) => b[0].length - a[0].length)) out = out.split(cls).join(`{${name}}`);
-  return out.replace(/\s+/g, ' ').replace(/ ?([{};:>,]) ?/g, '$1').trim();
+  // (no space dropped before a colon: `.a :focus-visible` is a descendant, `.a:focus-visible` is not)
+  return out.replace(/\s+/g, ' ').replace(/ ?([{};>,]) ?/g, '$1').replace(/: /g, ':').trim();
 };
 // [first class of each exported class string, its export path]
 const classNames = (exports, prefix = '') => Object.entries(exports ?? {}).flatMap(([k, v]) => typeof v === 'string'
@@ -65,4 +66,40 @@ test('vanilla-extract: lint finds the wide variant too wide for the column, at i
 test('vanilla-extract: without a module resolver, the imported styles are Unknown', () => {
   const {unknowns} = expandReact(source, {file});
   assert.ok(unknowns.some(u => /styles\./.test(u.message)), JSON.stringify(unknowns));
+});
+
+// Review of #206 (vanilla-extract and inline css): modules in memory.
+const memory = files => (spec, from) => { const f = new URL(spec.endsWith('.ts') || spec.endsWith('.tsx') ? spec : `${spec}.ts`, `file://${from}`).pathname; return files[f] ? {file: f, source: files[f]} : null; };
+const VE = `import { style, globalStyle } from '@vanilla-extract/css';\n`;
+const card = body => `import * as s from './a.css';\nexport default function C() { ${body} }`;
+
+test('vanilla-extract: a name the component binds itself is not the import it shadows', () => {
+  const files = {'/p/a.css.ts': `${VE}export const root = style({ width: 600 });`};
+  for (const body of [`const s = { root: 'other' }; return <div className={s.root} />;`]) {
+    const {states, unknowns} = expandReact(card(body), {file: '/p/C.tsx', resolveModule: memory(files)});
+    assert.ok(!states.some(st => /a_root|root_/.test(st.html)) && unknowns.length, body + JSON.stringify({states, unknowns}));
+  }
+  const named = expandReact(`import { root } from './a.css';\nexport default function C() { const root = 'other'; return <div className={root} />; }`, {file: '/p/C.tsx', resolveModule: memory(files)});
+  assert.ok(named.unknowns.length && !/600px/.test(named.css.replace(/\s/g, '').match(/\.[\w-]*\{[^}]*\}/g)?.filter(r => named.states[0].html.includes(r.slice(1, r.indexOf('{'))))?.join('') ?? ''), JSON.stringify(named));
+});
+
+test('vanilla-extract: an element with no class value does not throw', () => {
+  const files = {'/p/a.css.ts': `${VE}export const root = style({ width: 600 });`};
+  assert.doesNotThrow(() => expandReact(card(`return <div className />;`), {file: '/p/C.tsx', resolveModule: memory(files)}));
+});
+
+test('vanilla-extract: a side-effect import of a .css.ts module is read (its globalStyle on a shared class applies)', () => {
+  const files = {'/p/a.css.ts': `${VE}import './effect.css';\nimport { shared } from './shared.css';\nexport const root = style([shared]);`,
+    '/p/shared.css.ts': `${VE}export const shared = style({ display: 'block' });`,
+    '/p/effect.css.ts': `${VE}import { shared } from './shared.css';\nglobalStyle(\`\${shared} > p\`, { width: 600 });`};
+  const {css} = expandReact(card(`return <div className={s.root}><p /></div>;`), {file: '/p/C.tsx', resolveModule: memory(files)});
+  assert.match(css.replace(/\s/g, ''), /width:600px/);
+});
+
+test('vanilla-extract: a module that writes to its values (assignment, update) is Unknown, not read with the values before the write', () => {
+  for (const write of [`rule.width = 600;`, `Object.assign(rule, { width: 600 });`]) {
+    const files = {'/p/a.css.ts': `${VE}const rule = { width: 100 };\n${write}\nexport const root = style(rule);`};
+    const {css, unknowns} = expandReact(card(`return <div className={s.root} />;`), {file: '/p/C.tsx', resolveModule: memory(files)});
+    assert.ok(!/width:100px/.test(css.replace(/\s/g, '')) && unknowns.some(u => u.code === 'U_VANILLA_EXTRACT'), write + JSON.stringify({css, unknowns}));
+  }
 });

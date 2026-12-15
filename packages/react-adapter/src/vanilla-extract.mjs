@@ -26,6 +26,19 @@ function loadTransformCss(file) {
 }
 
 /** Does this source import @vanilla-extract/css (a .css.ts module)? */
+const unwrapTs = n => n && ['TSAsExpression', 'TSSatisfiesExpression'].includes(n.type) ? n.expression : n;
+// The AST nodes under a node, recursively (position data skipped).
+function* nodesOf(node) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { for (const n of node) yield* nodesOf(n); return; }
+  if (typeof node.type !== 'string') return;
+  yield node;
+  for (const [k, v] of Object.entries(node)) if (!['loc', 'start', 'end', 'extra', 'leadingComments', 'trailingComments', 'innerComments'].includes(k)) yield* nodesOf(v);
+}
+// The names a pattern binds.
+const patternIds = p => !p ? [] : p.type === 'Identifier' ? [p.name] : p.type === 'AssignmentPattern' ? patternIds(p.left) : p.type === 'RestElement' ? patternIds(p.argument)
+  : p.type === 'ObjectPattern' ? p.properties.flatMap(x => patternIds(x.type === 'RestElement' ? x : x.value)) : p.type === 'ArrayPattern' ? p.elements.flatMap(patternIds) : [];
+
 export const isVanillaModule = source => /from\s+['"]@vanilla-extract\/css['"]/.test(source);
 
 /**
@@ -45,18 +58,20 @@ export function readVanilla(entries, load) {
     let ast;
     try { ast = parse(source, { sourceType: 'module', plugins: ['typescript'] }); }
     catch (error) { unknown(`${mod.base}: it does not parse (${error.message})`); return mod; }
-    const api = new Map(), imported = new Map(), consts = new Map(), values = new Map();
+    const api = new Map(), imported = new Map(), consts = new Map(), values = new Map(), deps = [];
     let counter = 0;
     const exported = [];
     const text = n => source.slice(n.start, n.end);
     for (const stmt of ast.program.body) {
       if (stmt.type !== 'ImportDeclaration' || stmt.importKind === 'type') continue;
       if (stmt.source.value === '@vanilla-extract/css') { for (const s of stmt.specifiers) if (s.type === 'ImportSpecifier') api.set(s.local.name, s.imported.name ?? s.imported.value); continue; }
+      deps.push(stmt.source.value);
       for (const s of stmt.specifiers) imported.set(s.local.name, { specifier: stmt.source.value, name: s.type === 'ImportNamespaceSpecifier' ? '*' : s.type === 'ImportDefaultSpecifier' ? 'default' : s.imported.name ?? s.imported.value });
     }
     // The .css.ts modules this one imports are read before its own statements, in import order (a bundler evaluates
     // them first, so their CSS comes first).
-    for (const specifier of new Set([...imported.values()].map(i => i.specifier))) { const target = load(specifier, file); if (target && isVanillaModule(target.source)) read(target); }
+    // (side-effect imports too: import './x.css' runs its globalStyle calls)
+    for (const specifier of new Set(deps)) { const target = load(specifier, file); if (target && isVanillaModule(target.source)) read(target); }
     // An imported binding: another .css.ts module's export.
     const importedValue = name => {
       const { specifier, name: what } = imported.get(name);
@@ -153,6 +168,21 @@ export function readVanilla(entries, load) {
       }
       if (fn) return unknownValue(`${name || text(n.callee)}: ${fn}() of @vanilla-extract/css is not read statically`);
       return unknownValue(text(n));
+    }
+    // A write to the module's values (an assignment, ++/--, delete, or a call other than @vanilla-extract/css's given one
+    // of its object or array constants, as Object.assign(rule, …)) would change what style() receives: not modeled, so
+    // the module is not read.
+    const objects = new Set(ast.program.body.flatMap(st => { const d = st.type === 'ExportNamedDeclaration' ? st.declaration : st; return d?.type === 'VariableDeclaration' ? d.declarations : []; })
+      .filter(d => d.id.type === 'Identifier' && ['ObjectExpression', 'ArrayExpression'].includes(unwrapTs(d.init)?.type)).map(d => d.id.name));
+    const rootName = n => { while (n && ['MemberExpression', 'OptionalMemberExpression'].includes(n.type)) n = n.object; return n?.type === 'Identifier' ? n.name : null; };
+    const write = [...nodesOf(ast.program)].find(n => ['AssignmentExpression', 'UpdateExpression'].includes(n.type) || (n.type === 'UnaryExpression' && n.operator === 'delete')
+      || (n.type === 'CallExpression' && !(n.callee.type === 'Identifier' && api.has(n.callee.name)) && [n.callee, ...n.arguments].some(a => objects.has(rootName(a)) && (a !== n.callee || a.type !== 'Identifier'))));
+    if (write) {
+      const why = `${mod.base}: ${text(write)} changes a value of the module, which is not modeled; its styles are not read`;
+      unknown(why);
+      for (const st of ast.program.body) if (st.type === 'ExportNamedDeclaration' && st.declaration?.type === 'VariableDeclaration') for (const d of st.declaration.declarations) for (const nm of patternIds(d.id)) mod.exports[nm] = unknownValue(why);
+      order.push(file);
+      return mod;
     }
     // The module in its order: the calls with CSS run as the module would run them.
     for (const stmt of ast.program.body) {

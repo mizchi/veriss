@@ -284,7 +284,8 @@ export function evaluateStyled(def, props, ctx) {
   const fromBinding = (b, name) => {
     if (!b) return one(unknownValue('U_STYLED_INTERPOLATION', `${name} is not a module constant, a styled component or a css fragment`));
     // (solid-styled-components' components have no class a selector can name: ${Other} is not one)
-    if (b.kind === 'def') return cur().names.flavor === 'goober' ? one(unknownValue('U_STYLED_INTERPOLATION', `${name} is a solid-styled-components component, which is not a selector`)) : one(`.${stableClass(b.def)}`);
+    // (the flavor of the component's own module: a constant in another module may hand it over)
+    if (b.kind === 'def') return b.def.mod?.names.flavor === 'goober' ? one(unknownValue('U_STYLED_INTERPOLATION', `${name} is a solid-styled-components component, which is not a selector`)) : one(`.${stableClass(b.def)}`);
     if (b.kind === 'fragment') return inModule(b.fragment.mod, () => template(b.fragment.quasi));
     if (b.kind === 'const') return inModule(b.mod, () => ev(b.node));
     if (b.kind === 'ns') return one({ [NS]: b.mod });

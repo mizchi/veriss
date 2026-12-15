@@ -81,7 +81,9 @@ test('solid-styled-components: what its runtime does differently from styled-com
 });
 
 // A css`` written in the JSX: a class per value of its interpolations, as goober inserts one per CSS text.
-const declarations = text => new Set([...text.replace(/\s+/g, '').matchAll(/([a-z-]+):([^;{}]+)/g)].map(m => `${m[1]}:${m[2]}`));
+// The declarations of class rules, each with its rule's condition ("" or ":hover"), of the classes `keep` accepts.
+const ruleDeclarations = (css, keep = () => true) => new Set([...css.replace(/\s+/g, '').matchAll(/\.([\w-]+)(:hover)?\{([^}]*)\}/g)].filter(m => keep(m[1]))
+  .flatMap(m => m[3].split(';').filter(Boolean).map(d => `${m[2] ?? ''} ${d}`)));
 
 test('css`` inline in the JSX: each state carries the declarations its runtime inserts for those props', async () => {
   const {renderSolid} = await import('./ssr.mjs');
@@ -94,8 +96,7 @@ test('css`` inline in the JSX: each state carries the declarations its runtime i
     assert.equal(shape(s.html).replace(/ class="[^"]*"/g, ''), shape(real.html).replace(/ class="[^"]*"/g, ''), JSON.stringify(s.choices));
     // the rules of the classes this state uses are the runtime's (declarations compared as sets)
     const used = [...s.html.matchAll(/ class="([^"]*)"/g)].flatMap(m => m[1].split(/\s+/));
-    const rules = [...css.replace(/\s+/g, '').matchAll(/\.([\w-]+)(?::hover)?\{([^}]*)\}/g)].filter(m => used.includes(m[1])).map(m => m[2]).join(';');
-    assert.deepEqual(declarations(rules), declarations(real.css.replace(/\.[\w-]+(?::hover)?\{/g, '').replace(/\}/g, ';')), JSON.stringify(s.choices));
+    assert.deepEqual(ruleDeclarations(css, c => used.includes(c)), ruleDeclarations(real.css), JSON.stringify(s.choices));
   }
 });
 
@@ -209,4 +210,29 @@ test('a function child whose const bindings its JSX reads is Unknown; one that d
   assert.ok(reads.unknowns.some(u => /function child/.test(u.message)), JSON.stringify(reads.unknowns));
   const {unknowns} = await matchesSolid(`import { Show } from 'solid-js';\nexport default function C(props) { return <Show when={props.v}>{() => { const unused = 1; return <i />; }}</Show>; }`, 'unused const');
   assert.deepEqual(unknowns, []);
+});
+
+// Review of #206, third round (inline css``).
+test('an inline css`` whose tag or interpolation is a name the component binds itself is not the module\'s', () => {
+  const tag = expandSolid(`import { css } from 'solid-styled-components';\nexport default function C() { const css = () => 'plain'; return <div class={css\`width: 100px;\`} />; }`);
+  assert.ok(!/100px/.test(tag.css), JSON.stringify(tag));
+  const width = expandSolid(`import { css } from 'solid-styled-components';\nconst WIDTH = '100px';\nexport default function C() { const WIDTH = '600px'; return <div class={css\`width: \${WIDTH};\`} />; }`);
+  assert.ok(!/100px/.test(width.css), JSON.stringify(width));
+  const branch = expandSolid(`import { css } from 'solid-styled-components';\nconst W = '100px';\nexport default function C(props) { const W = '600px'; return <div class={css\`width: \${props.on ? W : '1px'};\`} />; }`);
+  assert.ok(!/100px/.test(branch.css), JSON.stringify(branch));
+});
+
+test('an inline css`` with more interpolated combinations than maxStates stops there, said so', () => {
+  const parts = Array.from({length: 7}, (_, i) => `--v${i}: \${props.a${i} ? 'x' : 'y'};`).join(' ');
+  const {states, unknowns} = expandSolid(`import { css } from 'solid-styled-components';\nexport default function C(props) { return <div class={css\`${parts}\`} />; }`, {maxStates: 64});
+  assert.ok(states.length <= 64, String(states.length));
+  assert.ok(unknowns.some(u => /STATES/.test(u.code)), JSON.stringify(unknowns));
+});
+
+test('a solid-styled-components component interpolated through another module\'s constant is still not a selector', () => {
+  const files = {'/p/Other.tsx': `import { styled } from 'solid-styled-components';\nexport const Other = styled('span')\`height: 10px;\`;`,
+    '/p/sel.ts': `import { Other } from './Other';\nexport const selector = Other;`};
+  const resolveModule = (spec, from) => { const f = new URL(`${spec}${spec.endsWith('.ts') ? '' : spec === './sel' ? '.ts' : '.tsx'}`, `file://${from}`).pathname; return files[f] ? {file: f, source: files[f]} : null; };
+  const {unknowns} = expandSolid(`import { styled } from 'solid-styled-components';\nimport { selector } from './sel';\nconst B = styled('div')\`\${selector} { color: red; }\`;\nexport default function C() { return <B />; }`, {file: '/p/C.tsx', resolveModule});
+  assert.ok(unknowns.some(u => /^U_STYLED/.test(u.code)), JSON.stringify(unknowns));
 });

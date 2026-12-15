@@ -114,6 +114,12 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   let restName = null, destructuredNames = new Set();
   const unknowns = [], assumptions = new Set(), templateErrors = [], mapItems = new Map();
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
+  // The names the component binds itself (parameters, declarations, nested functions): such a name shadows the module's
+  // binding of it (an import, a constant, a css`` class), so the module's value is not what it reads.
+  const componentNames = () => (componentBound ??= target?.fn ? boundNames(target.fn) : new Set());
+  const shadowed = name => componentNames().has(name);
+  // a module value of an expression: not when it reads a name the component binds
+  const moduleValue = e => readsNames(e, componentNames()) ? undefined : evaluate(e);
   // vanilla-extract: the .css.ts modules imported (read through resolveModule), by the local names that bind them.
   const veBindings = new Map(), veEntries = [];
   if (resolveModule && !inject) for (const stmt of ast.program.body) {
@@ -280,7 +286,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   const inlineClasses = new Map();
   const interpolationVariants = e => {
     if (e.type !== 'ConditionalExpression') return null;
-    const branch = (n, held) => { const v = evaluate(n); const list = v !== undefined ? [{ v, choices: {} }] : staticVariants(n) ?? interpolationVariants(n); return list?.map(r => ({ v: r.v, choices: merge(r.choices, choice(e.test, held)) })).filter(r => r.choices) ?? null; };
+    const branch = (n, held) => { const v = moduleValue(n); const list = v !== undefined ? [{ v, choices: {} }] : staticVariants(n) ?? interpolationVariants(n); return list?.map(r => ({ v: r.v, choices: merge(r.choices, choice(e.test, held)) })).filter(r => r.choices) ?? null; };
     const yes = branch(e.consequent, true), no = branch(e.alternate, false);
     return yes && no ? [...yes, ...no] : null;
   };
@@ -288,6 +294,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   // when the expression does not start at such an import.
   const vanillaClasses = node => {
     const values = n => {
+      if (n.type === 'Identifier' && veBindings.has(n.name) && shadowed(n.name)) return [{ v: undefined, choices: {} }];
       if (n.type === 'Identifier' && veBindings.has(n.name)) { const b = veBindings.get(n.name), ex = ve.exports.get(b.file) ?? {}; return [{ v: b.name === '*' ? ex : Object.hasOwn(ex, b.name) ? ex[b.name] : undefined, choices: {} }]; }
       if (n.type !== 'MemberExpression' && n.type !== 'OptionalMemberExpression') return null;
       const base = values(n.object);
@@ -303,11 +310,11 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     return list.map(r => ({ classes: r.v.split(/\s+/).filter(Boolean), choices: r.choices }));
   };
   const classVariants = node => {
-    if (ve) { const v = vanillaClasses(node); if (v) return v; }
     if (!node) return [{ classes: [], choices: {} }];
+    if (ve) { const v = vanillaClasses(node); if (v) return v; }
     if (node.type === 'StringLiteral') return [{ classes: node.value.split(/\s+/).filter(Boolean), choices: {} }];
     if (node.type === 'TemplateLiteral' && !node.expressions.length) return [{ classes: node.quasis[0].value.cooked.split(/\s+/).filter(Boolean), choices: {} }];
-    if (node.type === 'Identifier' && linaria.has(node.name)) return [{ classes: [linaria.get(node.name)], choices: {} }];
+    if (node.type === 'Identifier' && linaria.has(node.name) && !shadowed(node.name)) return [{ classes: [linaria.get(node.name)], choices: {} }];
     // `${a} ${b} literal`: each expression a whole class list, separated from its neighbours by whitespace (an
     // expression glued to text, as in `btn-${size}`, builds a class name: not a class list).
     if (node.type === 'TemplateLiteral') {
@@ -323,11 +330,12 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     // solid-styled-components' css`` written in the JSX (evaluated at render, unlike Linaria's at build time): a class
     // per CSS text, its interpolations module constants or values the component determines (literals, literal-union
     // props, conditions of them), each value a state.
-    if (node.type === 'TaggedTemplateExpression' && node.tag.type === 'Identifier' && node.tag.name === sc.names.cssClass) {
-      const values = node.quasi.expressions.map(e => { const v = evaluate(e); return v !== undefined ? [{ v, choices: {} }] : staticVariants(e) ?? interpolationVariants(e); });
+    if (node.type === 'TaggedTemplateExpression' && node.tag.type === 'Identifier' && node.tag.name === sc.names.cssClass && !shadowed(node.tag.name)) {
+      const values = node.quasi.expressions.map(e => { const v = moduleValue(e); return v !== undefined ? [{ v, choices: {} }] : staticVariants(e) ?? interpolationVariants(e); });
       const failed = node.quasi.expressions.find((e, i) => !values[i]);
       if (failed) { unknown('U_LINARIA_INTERPOLATION', `css\`…\` at line ${node.loc?.start.line}: the interpolation \${${text(failed)}} is not a module constant or a value the component determines`); return [{ classes: [], choices: {} }]; }
-      const combos = values.reduce((acc, list) => acc.flatMap(a => list.map(r => { const choices = merge(a.choices, r.choices); return choices && { vs: [...a.vs, String(r.v)], choices }; }).filter(Boolean)), [{ vs: [], choices: {} }]);
+      // (bounded by maxStates at each step: n two-valued interpolations are 2^n combinations)
+      const combos = values.reduce((acc, list) => { const next = acc.flatMap(a => list.map(r => { const choices = merge(a.choices, r.choices); return choices && { vs: [...a.vs, String(r.v)], choices }; }).filter(Boolean)); if (next.length > maxStates) { limit.onLimit(maxStates); return next.slice(0, maxStates); } return next; }, [{ vs: [], choices: {} }]);
       return combos.map(({ vs, choices }) => {
         const className = `lx-inline-${hash(node.quasi.quasis.map((q, i) => q.value.cooked + (vs[i] ?? '')).join(''))}`;
         if (!inlineClasses.has(className)) inlineClasses.set(className, cssClass(`css\`…\` at line ${node.loc?.start.line}`, node.quasi, vs, className));
@@ -533,7 +541,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
           if (k.type === 'StringLiteral') return split(k.value);
           if (k.type === 'TemplateLiteral' && !k.expressions.length) return split(k.quasis[0].value.cooked);
           // a name the component binds itself shadows the module's: not read
-          if (k.type === 'Identifier' && (componentBound ??= boundNames(target.fn)).has(k.name)) return null;
+          if (k.type === 'Identifier' && shadowed(k.name)) return null;
           if (k.type === 'Identifier' && linaria.has(k.name)) return [linaria.get(k.name)];
           if (k.type === 'Identifier' && typeof constants.get(k.name) === 'string') return split(constants.get(k.name));
           return null;
