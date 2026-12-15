@@ -4677,16 +4677,31 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // <li><a>Item</a></li>) is a text leaf with that element as its inline content: it takes the element's
         // text contract. In a grid or flex container the element would be an item instead (not folded).
         if (style.display === 'block' && !box.text && !box.inline?.length && box.children.length && !box.pseudo) {
-          const kids = box.children, textual = k => k.text || k.inline?.length;
+          const kids = box.children, textual = k => k.text || k.inline?.length || (k.children ?? []).some(textual);
           // Only elements that stay display: inline and in flow are folded (nav > a { display: block } is a block-level
           // child; an absolutely positioned badge in a button is out of flow).
           const staysInline = k => { try { return styles(k, state.region, [...parents.map(p => ({ ...p, names: [] })), { box, style, names: [] }], style, false, false).every(s => s.style.display === 'inline' && s.style.position === 'static' && s.style.float === 'none'); } catch { return true; } };
-          const allInline = kids.every(k => phrasingTags.has(k.tag) && k.tag !== 'img' && !(k.children ?? []).length) && kids.every(staysInline);
+          // (nested phrasing too: <a><strong>vrt</strong></a>, each element inline and in flow under its own parent, as in a
+          // text leaf's own inline content)
+          const chain = [...parents.map(p => ({ ...p, names: [] })), { box, style, names: [] }];
+          const inlineTree = (k, above, parentStyle) => {
+            if (!phrasingTags.has(k.tag) || k.tag === 'img') return false;
+            let list; try { list = styles(k, state.region, above, parentStyle, false, false); } catch { return false; }
+            if (!list.every(s => s.style.display === 'inline' && s.style.position === 'static' && s.style.float === 'none')) return false;
+            return list.every(s => (k.children ?? []).every(c => inlineTree(c, [...above, { box: k, style: s.style, names: [] }], s.style)));
+          };
+          const allInline = kids.every(k => !(k.children ?? []).length ? phrasingTags.has(k.tag) && k.tag !== 'img' && staysInline(k) : inlineTree(k, chain, style));
           // One element: it brings its text contract. Several: the container's own contract sizes the line(s).
           if (allInline && kids.length === 1 && textual(kids[0]) && kids[0].contract && !box.contract)
             box = { ...box, text: true, inline: kids, children: [], contract: kids[0].contract, $foldedInline: true };
-          else if (allInline && kids.length > 1 && kids.some(textual) && box.contract)
-            box = { ...box, text: true, inline: kids, children: [], $foldedInline: true };
+          // (One element of its own with no contract, nesting others: <p><a>Read the <span>guide</span></a></p>, the same.)
+          else if (allInline && (kids.length > 1 || !kids[0].contract) && kids.some(textual) && box.contract) {
+            // (One element's declared text bounds, data-text-max-length and the like, are the whole text's.)
+            box = { ...box, text: true, inline: kids, children: [], $foldedInline: true, ...(kids.length === 1 && kids[0].authored && !box.authored ? { authored: kids[0].authored } : {}) };
+            // reportTextFonts saw the box before it was folded (a box of children, not a text): it is a text with inline
+            // elements, reported as such (a caller that measured its children's texts did not measure this one).
+            if (options.reportTextFonts && !box.pseudo && !box.anonymous) textFonts.set(box.path, { varied: true, inline: true, classes: box.classes });
+          }
         }
         // A percentage height against a parent whose height depends on its content (block flow in block flow, auto
         // height) computes to auto (CSS 2.2 §10.5; measured: height: 100% changes nothing there).
