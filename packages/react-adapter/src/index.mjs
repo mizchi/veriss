@@ -26,7 +26,7 @@ const nodesOf = function* (node) {
 };
 // The names a function binds anywhere inside it: its parameters, declarations and those of the functions in it.
 const boundNames = fn => new Set([...nodesOf(fn)].flatMap(n => n.type === 'VariableDeclarator' ? patternNames(n.id)
-  : ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ClassDeclaration'].includes(n.type) ? [...(n.params ?? []).flatMap(patternNames), ...(n.type.endsWith('Declaration') && n.id ? [n.id.name] : [])]
+  : ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ClassDeclaration', 'ClassExpression'].includes(n.type) ? [...(n.params ?? []).flatMap(patternNames), ...(n.id ? [n.id.name] : [])]
   : n.type === 'CatchClause' && n.param ? patternNames(n.param) : []));
 // The identifiers a node reads (over-approximated: every Identifier under it, property names included).
 const readsNames = (node, names) => [...nodesOf(node)].some(n => n.type === 'Identifier' && names.has(n.name));

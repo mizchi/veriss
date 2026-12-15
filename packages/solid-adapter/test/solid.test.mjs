@@ -159,6 +159,9 @@ test('a class named by more than one classList key is Unknown (Solid\'s SSR and 
 test('a computed classList key named by a binding inside the component is Unknown, not the module binding it shadows', () => {
   const {unknowns} = expandSolid(`const K = 'wide';\nexport default function C() { const K = 'narrow'; return <i classList={{ [K]: true }} />; }`);
   assert.ok(unknowns.some(u => /classList/.test(u.message)), JSON.stringify(unknowns));
+  // the name of a function expression is bound inside it: a named function child
+  const named = expandSolid(`import { Show } from 'solid-js';\nconst K = 'wide';\nexport default function C(props) { return <Show when={props.v}>{function K() { return <i classList={{ [K]: true }} />; }}</Show>; }`);
+  assert.ok(named.unknowns.some(u => /classList/.test(u.message)) && !named.states.some(st => /wide/.test(st.html)), JSON.stringify(named));
 });
 
 test('a function child whose const bindings its JSX reads is Unknown; one that does not read them is expanded', async () => {
