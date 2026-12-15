@@ -236,3 +236,19 @@ test('a solid-styled-components component interpolated through another module\'s
   const {unknowns} = expandSolid(`import { styled } from 'solid-styled-components';\nimport { selector } from './sel';\nconst B = styled('div')\`\${selector} { color: red; }\`;\nexport default function C() { return <B />; }`, {file: '/p/C.tsx', resolveModule});
   assert.ok(unknowns.some(u => /^U_STYLED/.test(u.code)), JSON.stringify(unknowns));
 });
+
+test('an inline css`` interpolation of a component binding the analysis does not hold (var) is Unknown, not the module constant', () => {
+  for (const use of ['${WIDTH}', "${props.on ? WIDTH : '1px'}"]) {
+    const r = expandSolid(`import { css } from 'solid-styled-components';\nconst WIDTH = '100px';\nexport default function C(props) { var WIDTH = '600px'; return <div class={css\`width: ${use};\`} />; }`);
+    assert.ok(!/100px/.test(r.css) && r.unknowns.length, use + JSON.stringify(r));
+  }
+});
+
+test('one inline css`` interpolation of many conditions stops at maxStates while it is evaluated, said so', () => {
+  const sum = Array.from({length: 20}, (_, i) => `(props.a${i} ? 'x' : 'y')`).join(' + ');
+  const started = Date.now();
+  const {states, unknowns} = expandSolid(`import { css } from 'solid-styled-components';\nexport default function C(props) { return <div class={css\`--v: \${${sum}};\`} />; }`, {maxStates: 64});
+  assert.ok(states.length <= 64, String(states.length));
+  assert.ok(unknowns.some(u => /STATES/.test(u.code)), JSON.stringify(unknowns));
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started}ms`);
+});

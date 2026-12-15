@@ -120,6 +120,12 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   const shadowed = name => componentNames().has(name);
   // a module value of an expression: not when it reads a name the component binds
   const moduleValue = e => readsNames(e, componentNames()) ? undefined : evaluate(e);
+  // the component's value of an expression: not when it reads a name the component binds where the analysis does not
+  // hold it (a var, a nested function's names), which would fall back to the module's
+  const componentValue = e => {
+    const held = new Set([...(componentEnv?.bindings ?? []).flatMap(([p]) => patternNames(p)), ...(componentEnv?.scope ?? []).map(([n]) => n), ...(propsName ? [propsName] : [])]);
+    return readsNames(e, new Set([...componentNames()].filter(n => !held.has(n)))) ? null : staticVariants(e);
+  };
   // vanilla-extract: the .css.ts modules imported (read through resolveModule), by the local names that bind them.
   const veBindings = new Map(), veEntries = [];
   if (resolveModule && !inject) for (const stmt of ast.program.body) {
@@ -286,7 +292,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   const inlineClasses = new Map();
   const interpolationVariants = e => {
     if (e.type !== 'ConditionalExpression') return null;
-    const branch = (n, held) => { const v = moduleValue(n); const list = v !== undefined ? [{ v, choices: {} }] : staticVariants(n) ?? interpolationVariants(n); return list?.map(r => ({ v: r.v, choices: merge(r.choices, choice(e.test, held)) })).filter(r => r.choices) ?? null; };
+    const branch = (n, held) => { const v = moduleValue(n); const list = v !== undefined ? [{ v, choices: {} }] : componentValue(n) ?? interpolationVariants(n); return list?.map(r => ({ v: r.v, choices: merge(r.choices, choice(e.test, held)) })).filter(r => r.choices) ?? null; };
     const yes = branch(e.consequent, true), no = branch(e.alternate, false);
     return yes && no ? [...yes, ...no] : null;
   };
@@ -331,7 +337,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     // per CSS text, its interpolations module constants or values the component determines (literals, literal-union
     // props, conditions of them), each value a state.
     if (node.type === 'TaggedTemplateExpression' && node.tag.type === 'Identifier' && node.tag.name === sc.names.cssClass && !shadowed(node.tag.name)) {
-      const values = node.quasi.expressions.map(e => { const v = moduleValue(e); return v !== undefined ? [{ v, choices: {} }] : staticVariants(e) ?? interpolationVariants(e); });
+      const values = node.quasi.expressions.map(e => { const v = moduleValue(e); return v !== undefined ? [{ v, choices: {} }] : componentValue(e) ?? interpolationVariants(e); });
       const failed = node.quasi.expressions.find((e, i) => !values[i]);
       if (failed) { unknown('U_LINARIA_INTERPOLATION', `css\`…\` at line ${node.loc?.start.line}: the interpolation \${${text(failed)}} is not a module constant or a value the component determines`); return [{ classes: [], choices: {} }]; }
       // (bounded by maxStates at each step: n two-valued interpolations are 2^n combinations)
@@ -771,7 +777,11 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   staticVariants = node => {
     if (['StringLiteral', 'NumericLiteral', 'BooleanLiteral'].includes(node.type)) return [{ v: node.value, choices: {} }];
     if (!componentEnv) return null;
-    const out = evaluateExpression(node, sc, { ...componentEnv, theme, literalProps }).flatMap(r => {
+    // (at most maxStates values while it is evaluated: a sum of n conditions is 2^n)
+    let values;
+    try { values = evaluateExpression(node, sc, { ...componentEnv, theme, literalProps, maxVariants: maxStates }); }
+    catch (e) { if (!(e instanceof TooManyVariants)) throw e; limit.onLimit(maxStates); return null; }
+    const out = values.flatMap(r => {
       const sym = symbolInfo(r.v);
       if (!sym) return [r];
       const values = !sym.negate && literalProps.get(sym.key);

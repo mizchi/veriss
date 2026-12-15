@@ -26,7 +26,8 @@ async function compiled() {
 // CSS compared as text with each class renamed to a name both sides share (its export path), whitespace and comments out
 const normalize = (css, names) => {
   let out = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const [cls, name] of [...names].sort((a, b) => b[0].length - a[0].length)) out = out.split(cls).join(`{${name}}`);
+  // (the placeholder has no CSS punctuation, which the whitespace normalization below would read: `{name} :x` lost its space)
+  for (const [cls, name] of [...names].sort((a, b) => b[0].length - a[0].length)) out = out.split(cls).join(`@${name}@`);
   // (no space dropped before a colon: `.a :focus-visible` is a descendant, `.a:focus-visible` is not)
   return out.replace(/\s+/g, ' ').replace(/ ?([{};>,]) ?/g, '$1').replace(/: /g, ':').trim();
 };
@@ -44,7 +45,7 @@ test('vanilla-extract: the CSS of the imported .css.ts modules is what its compi
   // vars.color.brand (createTheme) is not read: that declaration is left out, and said so; so is the theme's class
   assert.ok(unknowns.some(u => /vars\.color\.brand/.test(u.message)), JSON.stringify(unknowns));
   assert.ok(unknowns.some(u => /createTheme/.test(u.message)), JSON.stringify(unknowns));
-  const expected = normalize(real.css, realNames).replace(/color:var\(--[\w-]+\);/, '').replace(/:root,?\{[^}]*\}|\.\{themeClass\}\{[^}]*\}|\.Card_themeClass__\w+\{[^}]*\}/, '');
+  const expected = normalize(real.css, realNames).replace(/color:var\(--[\w-]+\);/, '').replace(/:root,?\{[^}]*\}|\.@themeClass@\{[^}]*\}|\.Card_themeClass__\w+\{[^}]*\}/, '');
   assert.equal(normalize(css, ours), expected);
 });
 
@@ -102,4 +103,10 @@ test('vanilla-extract: a module that writes to its values (assignment, update) i
     const {css, unknowns} = expandReact(card(`return <div className={s.root} />;`), {file: '/p/C.tsx', resolveModule: memory(files)});
     assert.ok(!/width:100px/.test(css.replace(/\s/g, '')) && unknowns.some(u => u.code === 'U_VANILLA_EXTRACT'), write + JSON.stringify({css, unknowns}));
   }
+});
+
+test('the CSS comparison tells a descendant combinator from a compound selector, with the class renamed', () => {
+  const names = new Map([['focusable_x1', 'tokens.focusable']]);
+  assert.notEqual(normalize('.focusable_x1 :focus-visible { outline: 0; }', names), normalize('.focusable_x1:focus-visible { outline: 0; }', names));
+  assert.equal(normalize('.focusable_x1:focus-visible {\n  outline: 0;\n}', names), normalize('.focusable_x1:focus-visible { outline: 0; }', names));
 });
