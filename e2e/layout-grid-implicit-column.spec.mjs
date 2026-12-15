@@ -17,6 +17,15 @@ const reset = '*{box-sizing:border-box}body{margin:0;display:grid;grid-template-
 const w = '<div class="w"><i></i><i></i><i></i></div>'; // min-content 60px, max-content 190px
 
 export const cases = [
+  // A single-line column flex item: the widest contribution of its items plus its padding and border, as a block.
+  ...[
+    ['a column flex item in a min-content column', '.s{grid-template-columns:min-content 1fr}'],
+    ['a column flex item in a max-content column', '.s{grid-template-columns:max-content 1fr}'],
+    ['a column flex item in a narrow bare fr column', '.s{grid-template-columns:1fr 1fr;width:150px}'],
+    ['a padded column flex item in a min-content column', '.s{grid-template-columns:min-content 1fr}.cf{padding:0 10px;border:2px solid}'],
+    ['a centring column flex item in a max-content column', '.s{grid-template-columns:max-content 1fr}.cf{align-items:center}'],
+    ['a column flex item with a margin on its item', '.s{grid-template-columns:min-content 1fr}.cf .w{margin:0 15px}'],
+  ].map(([name, css]) => ({name, css: '.cf{display:flex;flex-direction:column;gap:6px}.k{width:100px;height:4px}' + css, html: `<div class="cf">${w}<div class="k"></div></div><div class="a"></div>`})),
   {name: 'gap only: one stretched column', css: '.s{gap:24px;padding:16px}', html: `<div class="a">${w}</div><div class="b"></div>`},
   {name: 'margins and padding on the items', css: '.s{row-gap:8px}.a{margin:0 12px;padding:0 7px}.b{margin-left:30px}', html: `<div class="a">${w}</div><div class="b"></div>`},
   {name: 'an item wider than the container widens the column', css: '.s{gap:10px}.b{width:450px}', html: '<div class="a"></div><div class="b"></div>'},

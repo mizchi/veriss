@@ -42,6 +42,20 @@ for (const [name, css, expected] of [
   for (const [vw, at] of Object.entries(expected)) assert.deepEqual(rect(r, Number(vw)), at, `${name} at ${vw}px`);
 });
 
+// A percentage or math width with px bounds: the width clamped by max-width, then min-width, piece by piece (the page
+// container width: 100%; max-width: 1120px; margin-inline: auto; measured in Chromium, Firefox and WebKit).
+for (const [name, css, expected] of [
+  ['width: 100%, max-width: 300px', '.f{width:100%;max-width:300px;margin-inline:auto}', {800: [250, 300], 500: [100, 300], 300: [0, 300], 150: [0, 150]}],
+  ['width: calc(100% - 20px), min-width: 200px', '.f{width:calc(100% - 20px);min-width:200px;margin-left:auto}', {800: [20, 780], 500: [20, 480], 300: [20, 280], 150: [0, 200]}],
+  ['width: 50%, max-width: 300px, min-width: 120px', '.f{width:50%;max-width:300px;min-width:120px;margin:0 auto}', {800: [250, 300], 500: [125, 250], 300: [75, 150], 150: [15, 120]}],
+]) test(`a grid item with ${name} and auto margins`, () => {
+  const r = analyzeHTML('<html lang="en"><body><div class="s"><div class="f"></div></div></body></html>', {name: 'P', css: base + '.s{grid-template-columns:minmax(0,1fr)}.f{height:4px;padding:0 16px;border:0}' + css, viewport: {min: 150, max: 800, height: {min: 600, max: 900}}});
+  assert.notEqual(r.status, 'unknown', JSON.stringify(unknowns(r)));
+  for (const [vw, at] of Object.entries(expected)) assert.deepEqual(rect(r, Number(vw)), at, `${name} at ${vw}px`);
+  for (const bad of ['.f{max-width:50%}', '.f{min-width:10em}', '.f{box-sizing:content-box}'])
+    assert.equal(analyzeHTML('<html lang="en"><body><div class="s"><div class="f"></div></div></body></html>', {name: 'P', css: base + '.s{grid-template-columns:minmax(0,1fr)}.f{height:4px;padding:0 16px;border:0}' + css + bad, viewport: {min: 150, max: 800, height: {min: 600, max: 900}}}).status, 'unknown', bad);
+});
+
 test('auto margins on a shrink-to-fit grid item that fits are verified; one wider than the viewport is violated', () => {
   assert.equal(run('.f{margin:0 auto}', 100).status, 'verified');
   assert.equal(run('.f{margin:0 auto}.w i{flex:none}.w{flex-wrap:nowrap}', 100).status, 'violated');

@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {analyzeHTML} from '../src/html.mjs';
+
+// A single-line column flex container stacks its items, so its min- and max-content widths are the widest
+// contribution of its items plus its own padding and border, as a block's are (CSS Flexbox §9.9.1). Measured in
+// Chromium, Firefox and WebKit as the item of a content-sized or bare fr column
+// (e2e/layout-grid-implicit-column.spec.mjs). The content: a wrapping row of three 60px items (min-content 60px,
+// max-content 190px) and a 100px block. (column-reverse, flexible items in an indefinite height and negative inline
+// margins on column items are not laid out by the flex layout, whatever their width.)
+const base = '*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}.s{display:grid}'
+  + '.w{display:flex;flex-wrap:wrap;column-gap:5px}.w i{display:block;width:60px;height:4px}.b{width:100px;height:4px}.f{display:flex;flex-direction:column;gap:6px}.z{height:4px}';
+const w = '<div class="w"><i></i><i></i><i></i></div>';
+const run = (css, inner = `${w}<div class="b"></div>`) => analyzeHTML(`<html lang="en"><body><div class="s"><div class="f">${inner}</div><div class="z"></div></div></body></html>`, {name: 'P', css: base + css, viewport: {min: 150, max: 400, height: {min: 600, max: 900}}});
+const value = (a, vw) => Number(String(a.coefficient).split('/').reduce((p, c) => p / c)) * vw + Number(String(a.constant).split('/').reduce((p, c) => p / c));
+const width = (r, vw) => { const s = r.sizes.find(s => s.box === '.f' && s.rect && s.range.min <= vw && vw <= s.range.max); return s && value(s.rect.inlineSize, vw); };
+const unknowns = r => r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message);
+
+for (const [name, css, inner, expected] of [
+  ['a min-content column', '.s{grid-template-columns:min-content 1fr}', undefined, 100],
+  ['a max-content column', '.s{grid-template-columns:max-content 1fr}', undefined, 190],
+  ['a bare fr column narrower than the minimum', '.s{grid-template-columns:1fr 1fr;width:150px}', undefined, 100],
+  ['padding and border on the container', '.s{grid-template-columns:min-content 1fr}.f{padding:0 10px;border:2px solid}', undefined, 124],
+  ['align-items: center', '.s{grid-template-columns:max-content 1fr}.f{align-items:center}', undefined, 190],
+  ['margins on an item', '.s{grid-template-columns:min-content 1fr}.w{margin:0 15px}', w, 90],
+]) test(`a column flex item in ${name}`, () => {
+  const r = run(css, inner);
+  assert.notEqual(r.status, 'unknown', JSON.stringify(unknowns(r)));
+  for (const vw of [400, 150]) assert.equal(width(r, vw), expected, `${name} at ${vw}px`);
+});
+
+test('a wrapping column flex item stays Unknown', () => {
+  const r = run('.s{grid-template-columns:min-content 1fr}.f{flex-wrap:wrap}');
+  assert.equal(r.status, 'unknown');
+  assert.match(unknowns(r)[0], /display: flex/);
+});

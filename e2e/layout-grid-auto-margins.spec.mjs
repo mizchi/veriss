@@ -1,7 +1,7 @@
 // Inline auto margins on a grid item. With an auto width the item is shrink-to-fit in its area (fit-content
 // min(max-content, max(min-content, area)), then a px max-width, then a px min-width), and the auto margins take the
 // room left of it, none of it when that is negative. With a math width (the page container
-// min(100% - 2 * gutter, max)) they take the room left of that width, piece by piece. Every rectangle the analysis
+// min(100% - 2 * gutter, max)), also clamped by px bounds, they take the room left of that width, piece by piece. Every rectangle the analysis
 // decides is the browser's, at viewport widths on both sides of each break (packages/veriss/test/grid-item-auto-margins.test.mjs).
 import {test, expect} from '@playwright/test';
 import {analyzeHTML} from '../packages/veriss/src/html.mjs';
@@ -26,6 +26,10 @@ const cases = [
   {name: 'width: min(100% - 40px, 300px)', css: '.s{grid-template-columns:minmax(0,1fr)}.f{width:min(100% - 40px,300px);margin:0 auto}'},
   {name: 'width: min(100% - 2 * clamp(10px, 4vw, 30px), 300px)', css: '.s{grid-template-columns:minmax(0,1fr)}.f{width:min(100% - 2 * clamp(10px, 4vw, 30px), 300px);margin-inline:auto}'},
   {name: 'width: calc(50% + 10px), margin-left: auto', css: '.s{grid-template-columns:minmax(0,1fr)}.f{width:calc(50% + 10px);margin-left:auto}'},
+  // A percentage or math width with px bounds (the page container width: 100%; max-width: 1120px; margin-inline: auto).
+  {name: 'width: 100%, max-width: 300px', css: '.s{grid-template-columns:minmax(0,1fr)}.f{width:100%;max-width:300px;margin-inline:auto;height:4px;border:0}', html: '<div class="f"></div>'},
+  {name: 'width: calc(100% - 20px), min-width: 200px', css: '.s{grid-template-columns:minmax(0,1fr)}.f{width:calc(100% - 20px);min-width:200px;margin-left:auto;height:4px;border:0}', html: '<div class="f"></div>'},
+  {name: 'width: 50%, max-width: 300px, min-width: 120px', css: '.s{grid-template-columns:minmax(0,1fr)}.f{width:50%;max-width:300px;min-width:120px;margin:0 auto;height:4px;border:0}', html: '<div class="f"></div>'},
 ];
 const unknowns = [
   {name: 'rtl', css: '.s{direction:rtl;grid-template-columns:minmax(0,1fr)}.f{margin:0 auto}'},

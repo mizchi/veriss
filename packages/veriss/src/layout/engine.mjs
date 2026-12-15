@@ -3933,6 +3933,18 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const widest = contributions.reduce((m, c) => cmp(c, m) > 0 ? c : m, zero);
         return add(wraps && !max ? widest : total, edges(st));
       }
+      // A single-line column flex container stacks its items: the widest contribution, as in a block (CSS Flexbox
+      // §9.9.1; flex-basis sizes the block axis only). Measured in Chromium, Firefox and WebKit
+      // (e2e/layout-grid-implicit-column.spec.mjs). A wrapping one, whose lines a definite height can split, is not
+      // modeled.
+      if (st.display === 'flex' && ['column', 'column-reverse'].includes(String(st['flex-direction'])) && st['flex-wrap'] === 'nowrap') {
+        let widest = zero;
+        for (const kid of kids) {
+          const ks = single(kid, inner, st); if (ks.display === 'none' || ['absolute', 'fixed'].includes(ks.position)) continue;
+          const c = intrinsic(kid, ks, inner, max); if (cmp(c, widest) > 0) widest = c;
+        }
+        return add(widest, edges(st));
+      }
       if (st.display === 'grid' && !st.$blockFlow) {
         const own = frAutoMinimums(target, st, region, at);
         // No explicit columns: one implicit auto column. Its max-content width is the widest max-content contribution
@@ -5649,17 +5661,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     }
                     const w = String(item.style['inline-size']), area = itemInline(item);
                     // (A math width, min(100% - 2 * 24px, 1160px): its pieces over the area, each one affine.)
-                    const outers = mathWidth(w) ? lengthPieces(w, areaInline(item), region, item.style) : [{ region, value: w.endsWith('%') ? times(areaInline(item), div(q(w.slice(0, -1)), q(100))) : scalar(px(w)) }];
-                    let outer = outers[0].value;
-                    // The used width is the width clamped by max-width, then min-width (measured: width: 300px with
-                    // min-width: 350px and margin-left: auto ends at the right edge 350px wide). px bounds on a px width only.
+                    let outers = mathWidth(w) ? lengthPieces(w, areaInline(item), region, item.style) : [{ region, value: w.endsWith('%') ? times(areaInline(item), div(q(w.slice(0, -1)), q(100))) : scalar(px(w)) }];
+                    // The used width is the width clamped by max-width, then min-width, piece by piece (measured: width:
+                    // 300px with min-width: 350px and margin-left: auto ends at the right edge 350px wide; width: 100% with
+                    // max-width: 300px and margin-inline: auto in Chromium, Firefox and WebKit). px bounds (border-box) only.
                     const minW = String(item.style['min-inline-size'] ?? 'auto'), maxW = String(item.style['max-inline-size'] ?? 'none');
                     if (!['auto', '0', '0px'].includes(minW) || maxW !== 'none') {
-                      if (!/^\d+(?:\.\d+)?px$/.test(w) || ![minW, maxW].every(v => ['auto', '0', '0px', 'none'].includes(v) || /^\d+(?:\.\d+)?px$/.test(v)) || item.style['box-sizing'] === 'content-box') throw Object.assign(new Error(`${item.box.label}: auto margins with a min-width or max-width are modeled for a px width and px bounds (border-box) only`), { code: 'U_LAYOUT_CSS', box: item.box });
-                      let used = px(w);
-                      if (/px$/.test(maxW) && cmp(px(maxW), used) < 0) used = px(maxW);
-                      if (/px$/.test(minW) && cmp(px(minW), used) > 0) used = px(minW);
-                      outer = scalar(used);
+                      if (![minW, maxW].every(v => ['auto', '0', '0px', 'none'].includes(v) || /^\d+(?:\.\d+)?px$/.test(v)) || item.style['box-sizing'] === 'content-box') throw Object.assign(new Error(`${item.box.label}: auto margins with a min-width or max-width are modeled for px bounds (border-box) only`), { code: 'U_LAYOUT_CSS', box: item.box });
+                      if (/px$/.test(maxW)) outers = outers.flatMap(piece => minimumOf(piece.region, piece.value, scalar(px(maxW))));
+                      if (/px$/.test(minW)) outers = outers.flatMap(piece => maximum(piece.region, piece.value, scalar(px(minW))));
                     }
                     const extra = item.style['box-sizing'] === 'content-box' ? ['left', 'right'].flatMap(side => [item.style[`padding-${side}`], item.style[`border-${side}`]]).filter(v => v && !['0', 'ua'].includes(String(v))).reduce((acc, v) => add(acc, px(v)), zero) : zero;
                     const share = item.style['margin-left'] === 'auto' ? (item.style['margin-right'] === 'auto' ? div(one, q(2)) : one) : zero;
@@ -5669,7 +5679,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     const own = item.style['box-sizing'] === 'content-box' ? [] : ['left', 'right'].flatMap(edgesOf);
                     if (own.some(v => !/^\d+(?:\.\d+)?px$/.test(String(v)))) throw Object.assign(new Error(`${item.box.label}: auto margins with padding or border that is not px are not modeled`), { code: 'U_LAYOUT_CSS', box: item.box });
                     const edgesInline = own.reduce((acc, v) => add(acc, px(v)), zero);
-                    const widths = outers.flatMap(({ region, value }) => { const outerHere = outers.length === 1 ? outer : value; return cmp(edgesInline, zero) > 0 ? (({ yes, no }) => [...yes.map(r => [r, outerHere]), ...no.map(r => [r, scalar(edgesInline)])])(partition(region, diff(outerHere, scalar(edgesInline)), '>=')) : [[region, outerHere]]; });
+                    const widths = outers.flatMap(({ region, value }) => cmp(edgesInline, zero) > 0 ? (({ yes, no }) => [...yes.map(r => [r, value]), ...no.map(r => [r, scalar(edgesInline)])])(partition(region, diff(value, scalar(edgesInline)), '>=')) : [[region, value]]);
                     return widths.flatMap(([at, used]) => {
                       const free = diff(area, sum(used, scalar(extra)));
                       const split = partition(at, free, '>=');
