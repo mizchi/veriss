@@ -64,6 +64,16 @@ cases.push(
   {name: 'an icon button (svg) at the start, a parent font of another size', css: `${icon}.p{font-size:20px;line-height:28px}.i{align-items:flex-start;padding:4px 0}`, html: iconHtml(), boxes: closeText, expected: 'verified'},
   {name: 'an icon button (img), 44px', css: icon, html: iconHtml('<img width="20" height="20" alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2220%22 height=%2220%22/%3E">'), boxes: closeText, expected: 'verified'},
 );
+// One inline-level box between block-level siblings (#166): an anonymous block box holds it alone on its line
+// (packages/veriss/test/inline-level-between-blocks.test.mjs).
+const between = inner => `<div class="p"><p class="h">Title</p>${inner}<p class="n2">Note</p></div><div class="n" style="height:10px"></div>`;
+const blocks = '.h,.n2{display:block;font-size:16px;line-height:24px}';
+const titled = {'.h': {text: {font: font(16, 24), content: 'Title'}, wrap: 'one-line'}, '.n2': {text: {font: font(16, 24), content: 'Note'}, wrap: 'one-line'}};
+cases.push(
+  {name: 'an inline-block between two blocks', css: `${button}${blocks}.c{display:inline-block}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
+  {name: 'an inline-block between two blocks, text-align right', css: `${button}${blocks}.p{text-align:right}.c{display:inline-block}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
+  {name: 'an inline-block between two blocks with margins', css: `${button}${blocks}.h{margin-bottom:10px}.n2{margin-top:6px}.c{display:inline-block}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
+);
 for (const c of cases) test(`${c.name}: rectangles match the browser`, async ({page}) => { await compare(page, {...c, widths: [320, 360, 500, 800]}); });
 
 // An admin dashboard's header: a logo, and a flex row of menu items on the right; the first item is the account name,

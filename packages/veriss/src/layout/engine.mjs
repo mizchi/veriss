@@ -5276,8 +5276,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       }
                     }
                     // (One inline-level box alone in the block is laid out on its line: loneInlineLevel, checklist I22.)
+                    // So is one inline-level box between block-level siblings (a button after a heading, #166): CSS 2 §9.2.1.1 wraps
+                    // it in an anonymous block box of the block's style, where it is alone on its line, laid out the same way
+                    // (measured in Chromium, Firefox and WebKit). Text beside it, or another inline-level box, shares the line.
                     for (const child of flow) if (child.style.$inlineLevel) {
-                      const why = flow.length === 1 ? loneInlineLevel(box, style, child, children.region, ancestors) : 'its line layout is not modeled';
+                      const at = flow.indexOf(child), alone = !box.text && !flow[at - 1]?.style.$inlineLevel && !flow[at + 1]?.style.$inlineLevel;
+                      const why = alone ? loneInlineLevel(box, style, child, children.region, ancestors) : 'its line layout is not modeled';
                       if (why) throw Object.assign(new Error(`${child.box.label} is inline-level inside the block container ${box.label}: ${why} (give it display: block, or make ${box.label} a grid or flex container)`), { code: 'U_LAYOUT_INLINE', box: child.box, region: children.region });
                       // text-align center, right or end: laid out as auto margins on its block-level display (loneInlineLevel
                       // admits it with no horizontal margins), which take the free space and none of it when negative.
