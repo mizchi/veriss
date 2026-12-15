@@ -80,6 +80,46 @@ test('solid-styled-components: what its runtime does differently from styled-com
   assert.ok(ref.unknowns.some(u => /^U_STYLED/.test(u.code)), JSON.stringify(ref.unknowns));
 });
 
+// A css`` written in the JSX: a class per value of its interpolations, as goober inserts one per CSS text.
+const declarations = text => new Set([...text.replace(/\s+/g, '').matchAll(/([a-z-]+):([^;{}]+)/g)].map(m => `${m[1]}:${m[2]}`));
+
+test('css`` inline in the JSX: each state carries the declarations its runtime inserts for those props', async () => {
+  const {renderSolid} = await import('./ssr.mjs');
+  const source = fixture('Inline.tsx');
+  const {states, css, unknowns} = expandSolid(source);
+  assert.deepEqual(unknowns, []);
+  assert.equal(states.length, 4);
+  for (const s of states) {
+    const real = await renderSolid(source, propsOf(s.choices));
+    assert.equal(shape(s.html).replace(/ class="[^"]*"/g, ''), shape(real.html).replace(/ class="[^"]*"/g, ''), JSON.stringify(s.choices));
+    // the rules of the classes this state uses are the runtime's (declarations compared as sets)
+    const used = [...s.html.matchAll(/ class="([^"]*)"/g)].flatMap(m => m[1].split(/\s+/));
+    const rules = [...css.replace(/\s+/g, '').matchAll(/\.([\w-]+)(?::hover)?\{([^}]*)\}/g)].filter(m => used.includes(m[1])).map(m => m[2]).join(';');
+    assert.deepEqual(declarations(rules), declarations(real.css.replace(/\.[\w-]+(?::hover)?\{/g, '').replace(/\}/g, ';')), JSON.stringify(s.choices));
+  }
+});
+
+test('lint: an inline css`` too wide for its column is an error at its line', () => {
+  const source = fixture('Inline.tsx');
+  const out = lint(analyzeSolid(source, {pageCSS, viewport, assumeText: true, sourceLines: true}), {file: 'Inline.tsx', source});
+  assert.ok(out.some(f => f.severity === 'error' && f.line === 8 && /wide=true/.test(JSON.stringify(f.states))), JSON.stringify(out.filter(f => f.severity !== 'info')));
+});
+
+test('an inline css`` interpolating what is not known statically is Unknown', () => {
+  const {unknowns} = expandSolid(`import { css } from 'solid-styled-components';\nexport default function C(props) { return <div class={css\`width: \${props.w}px;\`}>x</div>; }`);
+  assert.ok(unknowns.some(u => /props\.w/.test(u.message)), JSON.stringify(unknowns));
+});
+
+test('vanilla-extract classes in a Solid component: the full tool is too wide in its <Show> branch', async () => {
+  const {fileURLToPath} = await import('node:url');
+  const {nodeModuleResolver} = await import('veriss-react/resolve-node');
+  const file = fileURLToPath(new URL('../fixtures/vanilla/Toolbar.tsx', import.meta.url)), source = readFileSync(file, 'utf8');
+  const result = analyzeSolid(source, {file, resolveModule: nodeModuleResolver(), pageCSS, viewport, assumeText: true, sourceLines: true});
+  assert.deepEqual(result.unknowns, []);
+  const errors = lint(result, {file: 'Toolbar.tsx', source}).filter(f => f.severity === 'error');
+  assert.ok(errors.length && errors.every(f => f.line === 8 && /full=true/.test(f.states)), JSON.stringify(errors));
+});
+
 // Review of #206 (CodeRabbit): each case against what Solid renders.
 const matchesSolid = async (source, label) => {
   const {renderSolid} = await import('./ssr.mjs');
