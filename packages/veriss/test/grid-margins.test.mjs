@@ -24,9 +24,17 @@ test('the start margin pushes the item out of its area; an end margin that stick
   assert.deepEqual([d.range.min, d.range.max], [320, 330]);
 });
 
-test('negative margins, and auto margins without an explicit width, stay Unknown', () => {
+test('a negative block margin stays Unknown', () => {
   assert.equal(run('.c{margin-top:-4px}').status, 'unknown');
-  assert.equal(run('.c{max-width:600px;margin:0 auto}').status, 'unknown');
+});
+
+test('auto margins without an explicit width shrink the item to its content: an empty one is 0 wide, centred', () => {
+  // (Measured in Chromium, Firefox and WebKit: at 320px and 700px the empty item is at 160 and 350, 0 wide;
+  // grid-item-auto-margins.test.mjs has the item with content.)
+  const r = run('.c{max-width:600px;margin:0 auto}');
+  assert.equal(r.status, 'verified', JSON.stringify(r.diagnostics));
+  assert.deepEqual(rect(r, '.c').slice(1), ['0', '0w0', '10']);
+  assert.deepEqual([r.sizes.find(s => s.box === '.c').rect.inlineStart.coefficient], ['1/2']);
 });
 
 test('inline auto margins with an explicit width center or push the item; none when it does not fit', () => {

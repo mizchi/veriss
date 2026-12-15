@@ -1147,6 +1147,22 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   ない箱は変わらない。200×100 の `overflow: hidden` の枠で、左上を起点に半分にした 400×200 の箱(収まる)、中心で半分にした箱
   (両方向にはみ出す)、`translateX(150px)` の 100×50 の箱(横だけ)、`scale(1.5)` の 200×100 の箱(両方向の両端)を 3 ブラウザーの
   `getBoundingClientRect` で測り、すべて一致した。単体 `packages/veriss/test/absolute-clipped-transform.test.mjs`。
+- [x] **I50. grid の item の auto margins(幅が auto か math 関数)**: grid の item の左右の auto margins は、幅が px か % のときだけ
+  解いていた。公開コーパスでは 3 ページ・1,006 箱がここで止まっていた。2 つの形を解く。
+  幅が auto の item は、エリアの中で shrink-to-fit になる。幅は fit-content `min(max-content, max(min-content, エリア))` に px の
+  max-width、次に px の min-width を掛けたもの(min が勝つ)で、auto margins はエリアからその幅を引いた残りを取る(両方 auto なら半分ずつ)。
+  残りが負なら margins は 0 で、item はエリアの先頭から始まる。中身の min / max-content は block の流れの fit-content と同じ
+  `frAutoMinimums` で求め、わからなければ Unknown。行の高さを測るときも、この縮んだ幅で中身を組む。
+  幅が math 関数の item(ページの外枠の `width: min(100% - 2 * var(--gutter), 1160px); margin-inline: auto`)は、幅を
+  viewport の 1 次式の区間に分け、区間ごとに残りを auto margins に配る。3 ブラウザーで、中身の min 78px / max 208px の item を
+  `margin: 0 auto`・`margin-left: auto`・`margin-right: auto`・`margin-left: auto; margin-right: 10px`、max-width 150px / 50px、
+  min-width 120px、content-box、px の列の隣、中身のない item で、math 関数の幅は `min(100% - 40px, 300px)`・
+  `min(100% - 2 * clamp(10px, 4vw, 30px), 300px)`・`calc(50% + 10px)` で、60〜800px の 7 つの幅の矩形を比べて一致した
+  (`e2e/layout-grid-auto-margins.spec.mjs`。fit-content の中央寄せは 500px で幅 208・left 146、150px で 150・0、50px で 78・0)。
+  rtl、% の max-width / min-width、aspect-ratio、置換要素とボタン、文字の max-content の契約がない中身は Unknown のまま。
+  math 関数の幅の item を、`grid-template-columns` のない暗黙の列に置いた場合は、列の最小を求める段で Unknown のまま。
+  単体 `packages/veriss/test/grid-item-auto-margins.test.mjs`。`grid-margins.test.mjs` の「auto 幅の auto margins は Unknown」は、
+  中身のない item が幅 0 で中央に置かれる(3 ブラウザーで 320px で left 160、700px で 350)ことを確かめるテストに変えた。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
