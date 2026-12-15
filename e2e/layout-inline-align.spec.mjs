@@ -105,6 +105,16 @@ test('admin dashboard header fixed with nowrap and an ellipsis: verified', async
 for (const {name, content, html, inline, wrap, widths} of [
   {name: 'a link with nested phrasing text', content: 'Read the quick guide now.',
     html: 'Read the <a class="piece" href="#guide">quick <span>guide</span></a> now.', inline: {'.piece': 'quick guide'}, wrap: 'nowrap', widths: [240, 320]},
+  // A line made only of inline elements, one nesting another (#166: a repository name, owner / repo).
+  {name: 'links only, one with a nested span', content: 'mizchi / vrt',
+    html: '<a href="#o">mizchi</a> <span>/</span> <a class="piece" href="#r"><span>vrt</span></a>', inline: {'.piece': 'vrt'}, wrap: 'nowrap', widths: [240, 320]},
+  // (The bounds are the outer link's: an element nested in an inline element has none.)
+  {name: 'links only, a bold one with a nested strong', content: 'mizchi / vrt',
+    html: '<a href="#o">mizchi</a> <span>/</span> <a class="piece" href="#r" style="font-weight:700"><strong style="font-weight:700">vrt</strong></a>', inline: {'.piece': {text: 'vrt', weight: 700}}, wrap: 'nowrap', widths: [240, 320]},
+  {name: 'one link with only a nested strong, sized by the paragraph', content: 'Read the guide',
+    html: '<a class="piece" href="#g" style="font-weight:700"><strong style="font-weight:700">Read the guide</strong></a>', inline: {'.piece': {text: 'Read the guide', weight: 700}}, wrap: 'nowrap', widths: [240, 320]},
+  {name: 'one link with a nested span, sized by the paragraph', content: 'Read the guide',
+    html: '<a class="piece" href="#g">Read the <span>guide</span></a>', inline: {'.piece': 'Read the guide'}, wrap: 'nowrap', widths: [240, 320]},
   {name: 'an empty inline-block icon inside a line of text', content: 'Read the guide.',
     html: 'Read <span class="piece icon"></span>the guide.', inline: {'.piece': {atomic: [12, 10], at: 5}}, wrap: 'nowrap', widths: [150, 240]},
   {name: 'an empty inline-block icon inside wrapping text', content: 'Read the guide now.',

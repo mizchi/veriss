@@ -119,3 +119,14 @@ test('a text box the font files do not measure (inline children, or a font that 
     assert.ok(!r.coverage.assumptions.some(a => /measured with the given font files/.test(a)), `${html} ${css}: ${JSON.stringify(r.coverage.assumptions)}`);
   }
 });
+
+// A block whose children are all inline elements is laid out as one text of them (its marker's contract), not as
+// the measured texts of its children: it is still a text sized by assumption, and the coverage says so.
+test('a line of links folded into one text is counted as sized by assumption, not as measured', async () => {
+  const textMetrics = await loadTextMetrics({fonts});
+  const name = '.n{display:block;font-family:Roboto;font-size:20px;line-height:30px;font-weight:600}.n span{font-weight:400}';
+  for (const html of ['<div class="n"><a href="#">mizchi</a> <a href="#">vrt</a></div>', '<div class="n"><a href="#">mizchi</a> <span>/</span> <a href="#"><strong>vrt</strong></a></div>']) {
+    const r = analyzeStates({states: [{html, choices: {}}], css: name}, {pageCSS, viewport, assumeText: true, textMetrics, fonts});
+    assert.ok(r.coverage.assumptions.some(a => /^1 text box\(es\) sized by assumption/.test(a)), `${html}: ${JSON.stringify(r.coverage.assumptions)}`);
+  }
+});
