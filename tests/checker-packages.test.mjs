@@ -1,4 +1,4 @@
-// The published checkers (veriss-svelte, veriss-linaria, veriss-vue) and the packages they need, as an npm consumer gets them:
+// The published checkers (veriss-svelte, veriss-linaria, veriss-vue, veriss-solid) and the packages they need, as an npm consumer gets them:
 // each packed with pnpm (no workspace: range may remain), installed side by side, the CLI run on a fixture with a known
 // error (exit 1, the code in the output) and on a clean one (exit 0), and the API imported by its package name.
 import test from 'node:test';
@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url';
 
 const packages=fileURLToPath(new URL('../packages/',import.meta.url));
 // Published packages in the dependency order used by release.yml.
-const published=[['veriss','veriss'],['adapter-core','veriss-adapter-core'],['react-adapter','veriss-react'],['svelte-adapter','veriss-svelte'],['linaria','veriss-linaria'],['vue-adapter','veriss-vue']];
+const published=[['veriss','veriss'],['adapter-core','veriss-adapter-core'],['react-adapter','veriss-react'],['svelte-adapter','veriss-svelte'],['linaria','veriss-linaria'],['vue-adapter','veriss-vue'],['solid-adapter','veriss-solid']];
 
 async function install() {
   const directory=await mkdtemp(join(tmpdir(),'veriss-checkers-'));
@@ -50,7 +50,7 @@ async function install() {
 
 const run=(app,bin,args)=>spawnSync(join(app,'node_modules/.bin',bin),args,{cwd:app,encoding:'utf8',env:{PATH:`${dirname(process.execPath)}:/usr/bin:/bin`},timeout:60000});
 
-test('veriss-svelte, veriss-linaria and veriss-vue install from their packed tarballs and lint from the command line', async () => {
+test('veriss-svelte, veriss-linaria, veriss-vue and veriss-solid install from their packed tarballs and lint from the command line', async () => {
   const {directory,app,manifests}=await install();
   try {
     // Every peer a published package names is published too, at the lockstep version.
@@ -61,8 +61,8 @@ test('veriss-svelte, veriss-linaria and veriss-vue install from their packed tar
         assert.equal(range,`^${manifests.veriss.version}`,`${metadata.name} → ${peer}`);
       }
     }
-    const svelte=join(packages,'svelte-adapter/fixtures'),linaria=join(packages,'linaria/fixtures'),vue=join(packages,'vue-adapter/fixtures');
-    for(const [bin,broken,clean] of [['veriss-svelte',join(svelte,'Wide.svelte'),join(svelte,'Card.svelte')],['veriss-linaria',join(linaria,'Wide.tsx'),join(linaria,'Card.js')],['veriss-vue',join(vue,'Wide.vue'),join(vue,'Card.vue')]]) {
+    const svelte=join(packages,'svelte-adapter/fixtures'),linaria=join(packages,'linaria/fixtures'),vue=join(packages,'vue-adapter/fixtures'),solid=join(packages,'solid-adapter/fixtures');
+    for(const [bin,broken,clean] of [['veriss-svelte',join(svelte,'Wide.svelte'),join(svelte,'Card.svelte')],['veriss-linaria',join(linaria,'Wide.tsx'),join(linaria,'Card.js')],['veriss-vue',join(vue,'Wide.vue'),join(vue,'Card.vue')],['veriss-solid',join(solid,'Wide.tsx'),join(solid,'Card.tsx')]]) {
       const failing=run(app,bin,['--viewport','320-800','--height','600-900',broken]);
       assert.equal(failing.status,1,failing.stderr || failing.stdout);
       assert.match(failing.stdout,/Wide\.\w+:\d+\s+error\s+E_LAYOUT_ITEM_SIZE/);
@@ -81,9 +81,10 @@ import {readFileSync} from 'node:fs';
 import {analyzeSvelte} from 'veriss-svelte';
 import {analyzeLinaria} from 'veriss-linaria';
 import {analyzeVue} from 'veriss-vue';
+import {analyzeSolid} from 'veriss-solid';
 import {lint} from 'veriss-adapter-core';
 const options={pageCSS:'*{box-sizing:border-box;margin:0}',viewport:{min:320,max:800,height:{min:600,max:900}},sourceLines:true};
-for(const [analyze,file] of [[analyzeSvelte,${JSON.stringify(join(svelte,'Wide.svelte'))}],[analyzeLinaria,${JSON.stringify(join(linaria,'Wide.tsx'))}],[analyzeVue,${JSON.stringify(join(vue,'Wide.vue'))}]]) {
+for(const [analyze,file] of [[analyzeSvelte,${JSON.stringify(join(svelte,'Wide.svelte'))}],[analyzeLinaria,${JSON.stringify(join(linaria,'Wide.tsx'))}],[analyzeVue,${JSON.stringify(join(vue,'Wide.vue'))}],[analyzeSolid,${JSON.stringify(join(solid,'Wide.tsx'))}]]) {
   const source=readFileSync(file,'utf8');
   assert.ok(lint(analyze(source,options),{file,source}).some(m=>m.code==='E_LAYOUT_ITEM_SIZE' && m.severity==='error'),file);
 }

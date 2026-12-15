@@ -392,3 +392,12 @@ engine から独立した Z3 の仕様で、engine(範囲全体で UNSAT)と 3 �
   either file; checking it needs both components at once.
 - `<style lang="scss|less">` is read as plain CSS (`U_VUE_STYLE_LANG`); compiling it first would check what it emits.
 - `<style module>` stays Unknown (`U_VUE_CSS_MODULE`).
+
+## veriss-solid: 続きの作業(2026-12-15、[ADR-0023](docs/adr/0023-solid-adapter.md))
+
+- `style` の camelCase のキーを警告にする(Solid はそのまま書き、ブラウザーが捨てる)。3 ブラウザーの実測と e2e を置く。
+- solid-styled-components の `styled(Component)` のクラスの順序を実物で測り、合えば展開する。
+- vanilla-extract([ADR-0024](docs/adr/0024-vanilla-extract.md)): `createTheme` の値、`recipe()`、CLI で `nodeModuleResolver` を既定にする(#205 の後)。
+- `<Suspense>` / `<ErrorBoundary>` の分岐。Solid 2.0 の書き方(版を見て切り替える)。
+- 例は `examples/solid`(壊れた版と直した版)を置いた。`docs/guide/solid.md` の手引きと、svelte-app・vue-app のような 1 つのアプリの例はまだ。
+- veriss-solid は npm にまだない。初めの release では、release.yml の notice のとおり手で publish してから `npm trust` を設定する。

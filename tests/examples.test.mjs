@@ -9,7 +9,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {join, delimiter} from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
-const examples = ['svelte', 'vue', 'linaria'];
+const examples = ['svelte', 'vue', 'linaria', 'solid'];
 
 const run = (dir, script) => {
   const {scripts} = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
