@@ -3919,11 +3919,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         return add(widest, edges(st));
       }
       // A flex row: single-line, the sum of its items' contributions; wrapping, the widest (min-content) or the sum
-      // (max-content). Items sized by flex-basis are not modeled.
+      // (max-content). flex-basis does not count in the contribution of an item that may grow and shrink (measured in
+      // Chromium, Firefox and WebKit with flex: 1, 1 1 100px, 1 1 300px, two flex: 1 items, flex: 1 and 2). Chromium
+      // clamps the contribution of one that may not grow by its basis from above, and of one that may not shrink from
+      // below (CSS Flexbox §9.9.1), and Firefox and WebKit do not (a 60px item with flex-basis: 30px: 100px and 190px
+      // max-content): not modeled.
       if (st.display === 'flex' && ['row', 'row-reverse'].includes(String(st['flex-direction']))) {
         const gap = ['normal', '0', '0px'].includes(String(st['column-gap'])) ? zero : length(st['column-gap'], 'column-gap');
         const items = kids.map(kid => [kid, single(kid, inner, st)]).filter(([, ks]) => ks.display !== 'none' && !['absolute', 'fixed'].includes(ks.position));
-        if (items.some(([, ks]) => !['auto', 'content'].includes(String(ks['flex-basis'])))) unknown(`has a flex item sized by flex-basis in ${target.label}`);
+        if (items.some(([, ks]) => !['auto', 'content'].includes(String(ks['flex-basis'])) && !(Number(ks['flex-grow']) > 0 && Number(ks['flex-shrink']) > 0))) unknown(`has a flex item sized by flex-basis in ${target.label}`);
         // Negative margins add up in a single line and are clamped differently when wrapping (max-content: 0 in Firefox,
         // the other items in Chromium and WebKit; measured).
         const negative = items.find(([, ks]) => negativeMargin(ks)); if (negative) unknown(`has a flex item with a negative margin (${negative[0].label})`);
@@ -4038,15 +4042,20 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const loneStretch = n === 1 && kinds[0] === 'auto' && stretch;
     // A ::before / ::after in flow is a grid item too, whose width is not known here.
     if (generatesInFlow(box, style, parents)) throw Object.assign(new Error(`${box.label}: its ::before / ::after is generated in flow, a grid item that takes a cell of the grid; with columns sized from their items (${style.$implicitColumn ? 'none' : style['grid-template-columns']}), where it goes and how wide it is are not modeled`), { code: 'U_LAYOUT_GRID_FR', box, region });
-    let next = 0;
-    for (const item of (box.children ?? []).filter(k => !k.pseudo && !k.anonymous)) {
-      const st = single(item, ancestors, style);
-      if (st.display === 'none' || ['absolute', 'fixed'].includes(st.position)) continue;
-      if (st['grid-row'] !== 'auto' || (st['grid-auto-flow'] ?? 'row') !== 'row' && style['grid-auto-flow'] !== 'row') unknown('has an item placed by grid-row');
-      let column;
-      if (st['grid-column'] === 'auto') { if (style['grid-auto-flow'] !== 'row') unknown('is not auto-placed by rows'); column = next % n; next++; }
-      else { const m = String(st['grid-column']).match(/^(\d+)(?:\s*\/\s*span\s+1)?$/); if (!m || Number(m[1]) < 1 || Number(m[1]) > n || next) unknown(`has an item placed by grid-column: ${st['grid-column']}`); column = Number(m[1]) - 1; }
-      if (!bare[column] && !kinds[column]) continue;
+    // Each item counts in the column the grid places it in, as the layout places it (place: Grid §8.5, named areas
+    // and grid-row too). An item spanning a column sized from its items is not modeled.
+    if (!/^row(?:\s+dense)?$/.test(String(style['grid-auto-flow'] ?? 'row'))) unknown('is not auto-placed by rows');
+    const flow = (box.children ?? []).filter(k => !k.pseudo && !k.anonymous).map(item => ({ box: item, style: single(item, ancestors, style) })).filter(({ style: st }) => st.display !== 'none' && !['absolute', 'fixed'].includes(st.position));
+    let placedItems;
+    try {
+      let explicitRows; try { explicitRows = String(style['grid-template-rows'] ?? 'none') === 'none' ? undefined : expandTracks(String(style['grid-template-rows'])).length; } catch { explicitRows = undefined; }
+      placedItems = place(flow, n, { areas: parseAreas(style['grid-template-areas']), explicitRows, dense: /dense/.test(String(style['grid-auto-flow'] ?? '')) });
+    } catch (error) { unknown(`has an item whose placement is not modeled (${error.message})`); }
+    for (const { box: item, style: st, start, span } of placedItems) {
+      const sized = Array.from({ length: span }, (_, k) => start + k).filter(c => bare[c] || kinds[c]);
+      if (!sized.length) continue;
+      if (span > 1) unknown(`has an item spanning ${span} columns (${item.label})`);
+      const column = start;
       if (bare[column] || ['auto', 'fit'].includes(kinds[column])) { const c = minimum(item, st); if (cmp(c, mins[column]) > 0) mins[column] = c; }
       if (kinds[column] === 'min') { const c = intrinsic(item, st, ancestors, false, false); if (cmp(c, minContents[column]) > 0) minContents[column] = c; }
       if (['max', 'auto', 'fit'].includes(kinds[column]) && !loneStretch) { const c = intrinsic(item, st, ancestors, true, false); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }

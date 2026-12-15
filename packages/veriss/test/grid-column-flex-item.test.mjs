@@ -34,3 +34,29 @@ test('a wrapping column flex item stays Unknown', () => {
   assert.equal(r.status, 'unknown');
   assert.match(unknowns(r)[0], /display: flex/);
 });
+
+// flex-basis does not count in the contribution of a row flex item that may grow and shrink: flex: 1, 1 1 100px and
+// 1 1 300px contribute the item's content (measured in Chromium, Firefox and WebKit: beside a 50px item with a 12px
+// gap, 122px min-content and 252px max-content). Chromium clamps one that may not shrink up to its basis (162px for
+// 1 0 100px) and one that may not grow down to it, and Firefox and WebKit do not (122px): Unknown.
+const rowRun = (cols, css, inner = `<div class="t">${w}</div><div class="v"></div>`) => analyzeHTML(`<html lang="en"><body><div class="s"><div class="r">${inner}</div><div class="z"></div></div></body></html>`, {name: 'P', css: base + `.s{grid-template-columns:${cols}}.r{display:flex;gap:12px}.v{width:50px;height:4px;flex:none}` + css, viewport: {min: 400, max: 500, height: {min: 600, max: 900}}});
+const rowWidth = r => { const s = r.sizes.find(s => s.box === '.r' && s.rect); return s && value(s.rect.inlineSize, 400); };
+for (const flex of ['1', '1 1 100px', '1 1 300px']) test(`a row flex item with flex: ${flex} contributes its content`, () => {
+  for (const [cols, expected] of [['min-content 1fr', 122], ['max-content 1fr', 252]]) {
+    const r = rowRun(cols, `.t{flex:${flex}}`);
+    assert.notEqual(r.status, 'unknown', JSON.stringify(unknowns(r)));
+    assert.equal(rowWidth(r), expected, `${flex} in ${cols}`);
+  }
+});
+test('an empty flex: 1 track beside a 50px item contributes nothing', () => {
+  const r = rowRun('min-content 1fr', '.t{flex:1;height:6px}', '<div class="t"></div><div class="v"></div>');
+  assert.notEqual(r.status, 'unknown', JSON.stringify(unknowns(r)));
+  assert.equal(rowWidth(r), 62);
+});
+test('a row flex item that may not grow or may not shrink, sized by flex-basis, stays Unknown', () => {
+  for (const flex of ['1 0 100px', '0 1 300px', '0 1 30px']) {
+    const r = rowRun('min-content 1fr', `.t{flex:${flex}}`);
+    assert.equal(r.status, 'unknown', flex);
+    assert.match(unknowns(r)[0], /flex-basis/, flex);
+  }
+});

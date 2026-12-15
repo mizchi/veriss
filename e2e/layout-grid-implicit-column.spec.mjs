@@ -26,6 +26,20 @@ export const cases = [
     ['a centring column flex item in a max-content column', '.s{grid-template-columns:max-content 1fr}.cf{align-items:center}'],
     ['a column flex item with a margin on its item', '.s{grid-template-columns:min-content 1fr}.cf .w{margin:0 15px}'],
   ].map(([name, css]) => ({name, css: '.cf{display:flex;flex-direction:column;gap:6px}.k{width:100px;height:4px}' + css, html: `<div class="cf">${w}<div class="k"></div></div><div class="a"></div>`})),
+  // A row flex item that may grow and shrink contributes its content, whatever its flex-basis.
+  ...['1', '1 1 100px', '1 1 300px'].flatMap(flex => ['min-content', 'max-content'].map(col => ({name: `a flex: ${flex} item in a ${col} column`,
+    css: `.s{grid-template-columns:${col} 1fr}.rf{display:flex;gap:12px}.rf .t{flex:${flex}}.rf .v{width:50px;height:4px;flex:none}`, html: `<div class="rf"><div class="t">${w}</div><div class="v"></div></div><div class="a"></div>`}))),
+  ...[['two flex: 1 items', '.rf .t,.rf .v{flex:1}'], ['flex: 1 and flex: 2 items', '.rf .t{flex:1}.rf .v{flex:2}']].flatMap(([name, css]) => ['min-content', 'max-content'].map(col => ({name: `${name} in a ${col} column`,
+    css: `.s{grid-template-columns:${col} 1fr}.rf{display:flex;gap:12px}.rf .v{width:50px;height:4px}${css}`, html: `<div class="rf"><div class="t">${w}</div><div class="v"></div></div><div class="a"></div>`}))),
+  // Items counted in the column the grid places them in: by a named area, locked to a row, or with both lines.
+  ...[
+    ['an item placed by a named area in a min-content column', ".s{grid-template-areas:'side head' 'side main';grid-template-columns:min-content 1fr;grid-template-rows:10px 10px}.x{grid-area:side}.y{grid-area:head}.z{grid-area:main}", `<div class="f x">${w}</div><div class="f y"></div><div class="f z"></div>`],
+    ['items placed by named areas out of document order in bare fr columns', ".s{grid-template-areas:'a b';grid-template-columns:1fr 1fr;width:100px}.x{grid-area:b}.y{grid-area:a}", `<div class="f x">${w}</div><div class="f y"></div>`],
+    ['an item locked to row 2 in a max-content column', '.s{grid-template-columns:max-content 1fr}.x{grid-row:2}', `<div class="f"></div><div class="f"></div><div class="f x">${w}</div>`],
+    ['an item with both lines placed before the auto items', '.s{grid-template-columns:min-content min-content;justify-content:start}.x{grid-row:1;grid-column:2}.b1{width:30px}.b2{width:80px}', `<div class="f b1"></div><div class="f x">${w}</div><div class="f b2"></div>`],
+    ['an auto item after an item placed by grid-column', '.s{grid-template-columns:min-content min-content;justify-content:start}.a1{grid-column:1;width:50px}.b2{width:100px}', '<div class="f a1"></div><div class="f b2"></div>'],
+  ].map(([name, css, html]) => ({name, css: '.s{column-gap:10px}.f{min-height:4px}' + css, html})),
+  {name: 'an empty flex: 1 track in a min-content column', css: '.s{grid-template-columns:min-content 1fr}.rf{display:flex;gap:12px}.rf .t{flex:1;height:6px}.rf .v{width:50px;height:4px;flex:none}', html: '<div class="rf"><div class="t"></div><div class="v"></div></div><div class="a"></div>'},
   {name: 'gap only: one stretched column', css: '.s{gap:24px;padding:16px}', html: `<div class="a">${w}</div><div class="b"></div>`},
   {name: 'margins and padding on the items', css: '.s{row-gap:8px}.a{margin:0 12px;padding:0 7px}.b{margin-left:30px}', html: `<div class="a">${w}</div><div class="b"></div>`},
   {name: 'an item wider than the container widens the column', css: '.s{gap:10px}.b{width:450px}', html: '<div class="a"></div><div class="b"></div>'},
@@ -55,6 +69,10 @@ export const cases = [
   {name: 'nested: a flex item with an overflow: hidden item', css: '.o{display:flex}.o .c{flex:none;width:250px}.s .a{overflow:hidden;height:auto}', html: `<div class="a">${w}</div><div class="b"></div>`, outer: true},
 ];
 export const unknowns = [
+  {name: 'an item spanning a column sized from its items', css: ".s{grid-template-areas:'t t' 'a b';grid-template-columns:min-content 1fr}.x{grid-area:t}", html: `<div class="a x">${w}</div><div class="a"></div><div class="a"></div>`},
+  // A flex item that may not grow, sized by flex-basis: Chromium clamps its contribution to the basis (100px max-content
+  // for three 60px items with flex-basis: 30px), Firefox and WebKit do not (190px).
+  {name: 'a flex item that may not grow, sized by flex-basis', css: '.s{grid-template-columns:max-content 1fr}.w i{flex-basis:30px}', html: `<div class="a">${w}</div><div class="b"></div>`},
   {name: 'grid-auto-columns', css: '.s{grid-auto-columns:100px}', html: '<div class="a"></div><div class="b"></div>'},
   {name: 'grid-auto-flow: column', css: '.s{grid-auto-flow:column}', html: '<div class="a"></div><div class="b"></div>'},
   {name: 'an item in column 2', css: '.b{grid-column:2}', html: '<div class="a"></div><div class="b"></div>'},
