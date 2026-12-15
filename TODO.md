@@ -36,7 +36,9 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 ### 長さと関数
 
 - [ ] vw を含む `clamp()`・`max()` を padding・gap・カスタムプロパティで使う(`gap: clamp(20px, 3vw, 42px)`)。`width` の `clamp()` は読める。
-  626 箱、3 ページ(intro-page、sites-shop、responsive-hero)
+  626 箱、3 ページ(intro-page、sites-shop、responsive-hero)。padding・gap・margin を定数(q)として読む箇所が engine に約 140、
+  geometry の記録(`content.left` など)を accessibility.mjs が数値として読むので、1 次式の padding を通すにはそれらを型ごと変える。
+  margin は `auto` を 0 とみなす読み方が多く、黙って 0 になる危険が大きいので、padding と gap より後に回す
 - [ ] `env(safe-area-inset-bottom)` を含む `calc()`。291 箱、2 ページ(sites-dashboard、sites-shop)
 - [ ] grid の track の `minmax()` の中の rem と `min()`(`minmax(16rem, 1fr)`、`minmax(min(100%, 21rem), 1fr)`)。root が px でも読めない。
   253 箱、3 ページ(sites-gallery、responsive-container-card、responsive-card-grid)
@@ -44,9 +46,13 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 
 ### grid
 
-- [ ] fr の列や中身で大きさの決まる列の最小(min-content)が分からない item。flex の item、viewport の幅で style が変わる item、
-  `grid-row` で置いた item、flex-basis で大きさの決まる flex item。1,199 箱、9 ページ(sites-checkout ほか)
-- [ ] 幅が auto の grid item の auto margins(中身に縮む)。px か % の幅なら読める。1,006 箱、3 ページ(responsive-drawer、sites-magazine、sites-shop)
+(fr の列の最小の大部分と grid item の auto margins は I50〜I52 で済み。column の flex、flex: 1、grid-row とエリア、style の変わる item、
+幅が auto や math 関数の item の auto margins。2026-12-15 に測り直した残りが次の 3 行)
+
+- [ ] fr や中身で大きさの決まる列の、px の幅のない置換要素・フォーム部品を持つ item。171 箱、2 ページ(css-challenge-dashboard ほか)
+- [ ] 同じ列の、折り返す column の flex の item(`flex-wrap: wrap; flex-direction: column`)。144 箱(css-challenge-admin-panel)
+- [ ] 中身で大きさの決まる列をまたぐ item(span 2 以上)。47 箱(sites-dashboard)。伸びない・縮まない flex item の flex-basis は
+  Chromium だけが寄与を basis で抑える(I51)
 - [ ] `grid-auto-columns`。513 箱(sites-kanban)
 - [ ] subgrid や行の span をまたぐ intrinsic な行の大きさ。220 箱、3 ページ(sites-docs ほか)
 
