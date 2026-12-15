@@ -38,6 +38,7 @@ export const cases = [
     ['an item locked to row 2 in a max-content column', '.s{grid-template-columns:max-content 1fr}.x{grid-row:2}', `<div class="f"></div><div class="f"></div><div class="f x">${w}</div>`],
     ['an item with both lines placed before the auto items', '.s{grid-template-columns:min-content min-content;justify-content:start}.x{grid-row:1;grid-column:2}.b1{width:30px}.b2{width:80px}', `<div class="f b1"></div><div class="f x">${w}</div><div class="f b2"></div>`],
     ['an auto item after an item placed by grid-column', '.s{grid-template-columns:min-content min-content;justify-content:start}.a1{grid-column:1;width:50px}.b2{width:100px}', '<div class="f a1"></div><div class="f b2"></div>'],
+    ['an item whose padding a media query changes, beside a px column', '.s{grid-template-columns:100px 1fr}.x{padding:0 24px}@media (max-width:450px){.x{padding:0 4px}}', `<div class="f"></div><div class="f x">${w}</div>`],
   ].map(([name, css, html]) => ({name, css: '.s{column-gap:10px}.f{min-height:4px}' + css, html})),
   {name: 'an empty flex: 1 track in a min-content column', css: '.s{grid-template-columns:min-content 1fr}.rf{display:flex;gap:12px}.rf .t{flex:1;height:6px}.rf .v{width:50px;height:4px;flex:none}', html: '<div class="rf"><div class="t"></div><div class="v"></div></div><div class="a"></div>'},
   {name: 'gap only: one stretched column', css: '.s{gap:24px;padding:16px}', html: `<div class="a">${w}</div><div class="b"></div>`},

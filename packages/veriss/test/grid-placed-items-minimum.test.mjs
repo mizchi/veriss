@@ -13,7 +13,8 @@ const w = '<div class="w"><i></i><i></i><i></i></div>';
 const run = (css, html, min = 100, max = 400) => analyzeHTML(`<html lang="en"><body><div class="s">${html}</div></body></html>`, {name: 'P', css: base + css, viewport: {min, max, height: {min: 600, max: 900}}});
 const value = (a, vw) => Number(String(a.coefficient).split('/').reduce((p, c) => p / c)) * vw + Number(String(a.constant).split('/').reduce((p, c) => p / c));
 // The [x, width] of each .f item at vw, in document order.
-const items = (r, vw) => r.sizes.filter(s => s.box.startsWith('.f') && s.rect && s.range.min <= vw && vw <= s.range.max).sort((a, b) => a.path.localeCompare(b.path)).map(s => [value(s.rect.inlineStart, vw), value(s.rect.inlineSize, vw)]);
+const holds = (r, w) => (r.minInclusive === false ? w > r.min : w >= r.min) && (r.maxInclusive === false ? w < r.max : w <= r.max);
+const items = (r, vw) => r.sizes.filter(s => s.box.startsWith('.f') && s.rect && holds(s.range, vw)).sort((a, b) => a.path.localeCompare(b.path)).map(s => [value(s.rect.inlineStart, vw), value(s.rect.inlineSize, vw)]);
 const unknowns = r => r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message);
 
 for (const [name, css, html, expected] of [
@@ -38,4 +39,17 @@ test('an item spanning a column sized from its items stays Unknown', () => {
   const r = run(".s{grid-template-areas:'t t' 'a b';grid-template-columns:min-content 1fr}.x{grid-area:t}", `<div class="f x">${w}</div><div class="f"></div><div class="f"></div>`);
   assert.equal(r.status, 'unknown');
   assert.match(unknowns(r)[0], /spanning/);
+});
+
+// An item whose styles change across the grid's range (a media query changes its padding): its minimum is taken in each
+// part of the range where its styles hold (measured in Chromium, Firefox and WebKit: 108px above 300px, 68px at or
+// below, in a 100px + 1fr grid with a 10px gap).
+test('the column minimum of an item whose styles change across the range, part by part', () => {
+  const css = '.s{grid-template-columns:100px 1fr}.x{padding:0 24px}@media (max-width:300px){.x{padding:0 4px}}';
+  const html = `<div class="f"></div><div class="f x">${w}</div>`;
+  const r = run(css, html, 150, 500);
+  assert.notEqual(r.status, 'unknown', JSON.stringify(unknowns(r)));
+  for (const [vw, at] of Object.entries({500: [[0, 100], [110, 390]], 301: [[0, 100], [110, 191]], 300: [[0, 100], [110, 190]], 180: [[0, 100], [110, 70]], 150: [[0, 100], [110, 68]]}))
+    assert.deepEqual(items(r, Number(vw)), at, `at ${vw}px`);
+  assert.equal(run(css, html, 180, 500).status, 'verified');
 });

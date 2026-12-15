@@ -3822,7 +3822,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     else if (kinds.some(Boolean)) columnWhat = 'a content-sized or bare fr column';
     const ancestors = [...parents, { box, style }];
     // (gridItem: the style of a grid or flex item, blockified; false: in flow, as written.)
-    const single = (target, at, inherited, gridItem = true) => { const list = styles(target, region, at, inherited, false, gridItem); const keys = new Set(list.map(x => JSON.stringify(x.style))); if (keys.size !== 1) unknown(`has an item whose styles change across the viewport range (${target.label})`); return list[0].style; };
+    // (Where they change, the error carries the parts of the range where they hold: the caller may solve each part.)
+    const single = (target, at, inherited, gridItem = true) => { const list = styles(target, region, at, inherited, false, gridItem); const keys = new Set(list.map(x => JSON.stringify(x.style))); if (keys.size !== 1) { try { unknown(`has an item whose styles change across the viewport range (${target.label})`); } catch (error) { error.styleParts = list.map(x => x.region); throw error; } } return list[0].style; };
     const length = (value, what) => { if (value === 'ua') unknown(`has an item with UA ${what}`); if (['0', '0px'].includes(String(value))) return zero; if (!/^\d+(?:\.\d+)?px$/.test(String(value))) unknown(`has an item whose ${what} is ${value}`); return px(value); };
     const edges = st => ['left', 'right'].map(side => add(length(st[`padding-${side}`], 'padding'), length(st[`border-${side}`], 'border'))).reduce(add, zero);
     // A negative inline margin subtracts from the contribution (measured in Chromium, Firefox and WebKit); where
@@ -4647,7 +4648,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (pieces.length > 256) throw new Error('Table region limit exceeded');
         return pieces.map(r => ({ ...state, region: r }));
       };
-      for (const state of styles(box, region, parents, inherited, emit, !available.root).flatMap(tableStates)) {
+      const stateList = styles(box, region, parents, inherited, emit, !available.root).flatMap(tableStates);
+      let styleSplits = 0;
+      for (const state of stateList) {
         let { style } = state;
         // F55: a percentage top / bottom of a relative box refers to its containing block's height; in a block-flow parent
         // of auto height that is not definite, so it is auto: the box does not move (measured in Chromium, Firefox and
@@ -4790,7 +4793,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           try { style = frAutoMinimums(box, style, state.region, parents); implicitColumnUnknowns.delete(box); }
           catch (error) { implicitColumnUnknowns.set(box, error); style = { ...style, 'grid-template-columns': 'none', $implicitColumn: false }; }
         }
-        else style = frAutoMinimums(box, style, state.region, parents);
+        else {
+          // An item whose styles change inside this state's region (a media query on its padding): the columns are
+          // sized again in each part where its styles hold, as separate states (a table, whose conversion reports
+          // findings, is not split).
+          try { style = frAutoMinimums(box, style, state.region, parents); }
+          catch (error) {
+            if (!error.styleParts || error.styleParts.length < 2 || box.tag === 'table' || ++styleSplits > 64) throw error;
+            for (const part of error.styleParts) stateList.push({ ...state, region: part });
+            continue;
+          }
+        }
         // min-block-size on a grid or flex container (auto height, not stretched by its parent): Grid §12.7.1 and
         // Flexbox §9.4 size the tracks or the line again against the container at its minimum, so where the natural
         // height falls short it lays out as if its height were the minimum (rows, fr rows and the flex line stretch).
