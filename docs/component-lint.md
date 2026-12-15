@@ -49,6 +49,7 @@ npx veriss-vue --viewport 320-1280 src/**/*.vue       # Vue 3 SFC
 | `--default-colors light\|none` | `light` | ページが dark の color-scheme を宣言しないとき、light の preference では UA の既定の色(白い canvas に黒い文字)を仮定し、color を指定しないテキストのコントラストを検査する(Chromium で測った)。仮定として info に出す。dark の preference では Chromium が canvas を #121212 にするので仮定しない。`none` で Unknown のままにする |
 | `--images <file.json>` | なし | 画像ファイルの自然な大きさ(`{"/logo.png": {"width": 120, "height": 30}}`)。`height: auto` の img の高さなどを、読み込むファイルの比で決める |
 | `--trust-image-attributes` | なし | `--images` にないファイルの img の `width` / `height` 属性を、ファイルの大きさとみなす(読み込み前の配置を検査する)。仮定として info に出す。付けないと、その比で大きさが決まる img(`height: auto` など)は検査しない(`U_LAYOUT_IMAGE`、#55)。幅記述子のある `srcset` の img はファイルが決まらないので、これだけが効く |
+| `--compose` | なし | 相対パスで import した子コンポーネント(Vue の `.vue`)を、タグの位置に展開して親と一緒に検査する。CSS は Vue と同じく scope する(子の root には親の scoped な規則が class を通して当たり、子の中には当たらない)。子の要素の指摘は子のタグの行に、子のファイルと行を添えて出す。状態の数が子の分だけ増え、検査に時間がかかる([ADR 0022](adr/0022-component-composition.md)) |
 | `--format text\|json` | `text` | 出力形式 |
 | `--resets none,modern-normalize,…\|all` | なし | UA × reset の枝ごとに検査する(下の「reset の行列」)。`--ua` を UA の軸にし、省くと chromium・firefox・webkit の 3 つ(`webkit-macos` などのプラットフォームの profile も枝にできる: `webkit-macos:none`)。`--page-css` の既定はなし(reset がページの初期条件になる) |
 | `--sample N --seed S` | なし | `--resets` と一緒に: 枝から seed で決まる N 個だけを検査する |
