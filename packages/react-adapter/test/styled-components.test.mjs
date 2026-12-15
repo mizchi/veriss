@@ -1114,3 +1114,17 @@ export default function C(props) { return <section><Box $on={props.open} />{prop
   const shape = html => html.replace(/ class="[^"]*"/g, '');
   for (const s of states) assert.equal(shape(s.html), shape((await renderStyled(same, s.choices)).html), JSON.stringify(s.choices));
 });
+
+// A styled component's class names its module by its path from the checked file's directory, so the output is the same
+// wherever the project is checked out (a CLI passes absolute paths).
+test('styled class names do not depend on where the project is checked out', () => {
+  const source = `import styled from 'styled-components';\nconst Grid = styled.div\`display: grid;\`;\nexport default function C() { return <Grid />; }`;
+  const classes = file => expandReact(source, {file}).states[0].html.match(/sc-Grid-[a-z0-9]+/g);
+  assert.deepEqual(classes('/home/ci/work/repo/src/C.tsx'), classes('/Users/me/repo/src/C.tsx'));
+  // a component of the same name in another module keeps a class of its own
+  const files = {'/r/src/C.tsx': `import styled from 'styled-components';\nimport Other from './x/Grid';\nconst Grid = styled.div\`display: grid;\`;\nexport default function C() { return <Grid><Other /></Grid>; }`,
+    '/r/src/x/Grid.tsx': `import styled from 'styled-components';\nconst Grid = styled.div\`display: block;\`;\nexport default function Other() { return <Grid />; }`};
+  const resolveModule = (spec, from) => { const file = `${from.replace(/[^/]*$/, '')}${spec.replace(/^\.\//, '')}.tsx`; return files[file] ? {file, source: files[file]} : null; };
+  const html = expandReact(files['/r/src/C.tsx'], {file: '/r/src/C.tsx', resolveModule}).states[0].html;
+  assert.equal(new Set(html.match(/sc-Grid-[a-z0-9]+/g)).size >= 2, true, html);
+});

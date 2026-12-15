@@ -9,12 +9,12 @@ src/broken/Banner.tsx  info     ASSUMPTION  {expression} text is placeholder tex
 src/broken/Banner.tsx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
 src/broken/Banner.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/Banner.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
-src/broken/PlanGrid.tsx:14  error    E_LAYOUT_TRACKS  .sc-Grid-1m33wia.sc-Grid-1jot1rm requires 632px but receives 476px on inline axis at viewport 476px × 690px (also: 1 box inside it reaches past the viewport)
+src/broken/PlanGrid.tsx:14  error    E_LAYOUT_TRACKS  .sc-Grid-1blt5qf.sc-Grid-1jot1rm requires 632px but receives 476px on inline axis at viewport 476px × 690px (also: 1 box inside it reaches past the viewport)
     fix: use flexible tracks (minmax(0, 1fr)) or fewer columns at this width
-src/broken/PlanGrid.tsx:14  warning  W_LAYOUT_FIXED_TRACKS  .sc-Grid-1m33wia.sc-Grid-1jot1rm has grid-template-columns: repeat(3, 200px), only fixed px tracks, so it cannot shrink below their sum and overflows narrower containers. Use flexible tracks: repeat(N, minmax(0, 1fr)), or fewer columns under a media or container query
+src/broken/PlanGrid.tsx:14  warning  W_LAYOUT_FIXED_TRACKS  .sc-Grid-1blt5qf.sc-Grid-1jot1rm has grid-template-columns: repeat(3, 200px), only fixed px tracks, so it cannot shrink below their sum and overflows narrower containers. Use flexible tracks: repeat(N, minmax(0, 1fr)), or fewer columns under a media or container query
     fix: use repeat(N, minmax(0, 1fr)) or fewer columns under a query
-src/broken/PlanGrid.tsx:14  info     W_A11Y_LIST_STYLE  outside the recommended rules: .sc-Grid-1m33wia.sc-Grid-1jot1rm has list-style-type: none; Safari/VoiceOver then drops its list semantics unless it has role="list"  [plans ×2]
-src/broken/PlanGrid.tsx:15  info     E_LAYOUT_PROTRUSION  outside the recommended rules: li@Component/0/0/1 sticks out of its parent .sc-Grid-1m33wia.sc-Grid-1jot1rm on the inline axis  [plans ×2]
+src/broken/PlanGrid.tsx:14  info     W_A11Y_LIST_STYLE  outside the recommended rules: .sc-Grid-1blt5qf.sc-Grid-1jot1rm has list-style-type: none; Safari/VoiceOver then drops its list semantics unless it has role="list"  [plans ×2]
+src/broken/PlanGrid.tsx:15  info     E_LAYOUT_PROTRUSION  outside the recommended rules: li@Component/0/0/1 sticks out of its parent .sc-Grid-1blt5qf.sc-Grid-1jot1rm on the inline axis  [plans ×2]
 src/broken/PlanGrid.tsx:15  info     E_A11Y_REFLOW  outside the recommended rules: li@Component/0/0/1 makes the page scroll horizontally at 320 CSS px  [plans ×2]
 src/broken/PlanGrid.tsx  info     ASSUMPTION  <For each={props.plans}> is checked at 0, 2 items, all items taking the same branch choices
 src/broken/PlanGrid.tsx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts

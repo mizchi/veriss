@@ -145,6 +145,8 @@ export function collectStyled(ast, text, names) {
  */
 export function loadModule({ file, source, ast }, resolveModule, cache = new Map()) {
   if (cache.has(file)) return cache.get(file);
+  // the directory of the first module read (the checked file): module paths in class names are taken from it
+  if (cache.root === undefined) cache.root = typeof file === 'string' ? file.replace(/[^\\/]*$/, '') : null;
   // A syntax error in an imported module names that module (error.module), for analyzeReact to report there.
   try { ast ??= parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] }); }
   catch (error) { if (error?.code === 'BABEL_PARSER_SYNTAX_ERROR') error.module ??= file; throw error; }
@@ -175,7 +177,7 @@ export function loadModule({ file, source, ast }, resolveModule, cache = new Map
     const decl = stmt.type === 'ExportNamedDeclaration' ? stmt.declaration : stmt;
     if (decl?.type === 'VariableDeclaration' && decl.kind === 'const') for (const d of decl.declarations) if (d.id.type === 'Identifier' && d.init && !defs.has(d.id.name) && !fragments.has(d.id.name)) consts.set(d.id.name, d.init);
   }
-  const mod = { file, source, ast, names, defs, fragments, consts, imports, aliases, reexports, stars, comps };
+  const mod = { file, root: cache.root, source, ast, names, defs, fragments, consts, imports, aliases, reexports, stars, comps };
   mod.load = specifier => {
     if (!resolveModule) return null;
     const r = resolveModule(specifier, file);
@@ -682,4 +684,14 @@ export const symbolOf = (key, prop, negate = false) => ({ [SYM]: { key, prop, ne
 export const symbolInfo = v => (isSym(v) ? { key: v[SYM].key, negate: v[SYM].negate } : null);
 export const styledClass = (name, text) => `sc-${name}-${hash(text)}`;
 /** A component's stable class (what `${Component}` refers to): its name qualified by its module. */
-export const stableClass = def => `sc-${def.name}-${hash(`${def.mod?.file ?? ''}\u0000${def.name}`)}`;
+// (the module's path from the checked file's directory, not its absolute path: the class, which the output prints, would
+// change with where the project is checked out)
+export const stableClass = def => `sc-${def.name}-${hash(`${modulePath(def.mod)}\u0000${def.name}`)}`;
+const modulePath = mod => {
+  if (typeof mod?.file !== 'string') return '';
+  if (mod.root == null) return mod.file;
+  const from = mod.root.split(/[\\/]/).filter(Boolean), to = mod.file.split(/[\\/]/).filter(Boolean);
+  let i = 0;
+  while (i < from.length && i < to.length - 1 && from[i] === to[i]) i++;
+  return [...from.slice(i).map(() => '..'), ...to.slice(i)].join('/');
+};
