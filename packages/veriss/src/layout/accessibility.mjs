@@ -192,6 +192,27 @@ const apart = (a, b) => {
 // A cover whose border box leaves a gap to a probe (what a text rule needs covered, given as spans) covers none of it.
 // The probe may lie outside the text's own box (a text start below a box shorter than its line), so it has its own spans.
 const missesProbe = (cover, inline, block) => { const c = boundsOf(cover); return !!c && (spansApart(c.inline, inline) || spansApart(c.block, block)); };
+// Each edge of a row's border box over its region, in doubles (as boundsOf).
+const edgesCache = new WeakMap();
+const edgesOf = row => {
+  let e = edgesCache.get(row);
+  if (e === undefined) {
+    const b = boundsOf(row);
+    e = b && { top: span(row.region, row.origin.block), bottom: span(row.region, bottom(row)), left: span(row.region, row.origin.inline), right: span(row.region, right(row)) };
+    edgesCache.set(row, e);
+  }
+  return e;
+};
+// Whether the bounds show that b is nowhere placed before a (visual-order): above a takes bottom(b) <= a's top; beside it
+// on its left takes the two meeting on the block axis and right(b) <= a's left. Skips the exact clipping for the pairs of a
+// long list (#56).
+const neverBefore = (a, b) => {
+  const x = edgesOf(a), y = edgesOf(b);
+  if (!x || !y) return false;
+  const neverAbove = spansApart([-Infinity, x.top?.[1]], [y.bottom?.[0], Infinity]);
+  const neverBeside = spansApart(boundsOf(a).block, boundsOf(b).block) || spansApart([-Infinity, x.left?.[1]], [y.right?.[0], Infinity]);
+  return neverAbove && neverBeside;
+};
 /** Where the two border boxes overlap (open intervals: touching is not overlapping). */
 function overlap(a, b) {
   if (apart(a, b)) return null;
@@ -849,8 +870,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const parent = path => path.slice(0, path.lastIndexOf('/'));
   const flow = placed.filter(row => row.position === 'static' && row.path.includes('/'));
   const unread = path => [...treeBoxes.values()].some(box => box.boundaries?.length && (box.path === path || box.path.startsWith(`${path}/`)));
-  for (const a of flow) for (const b of flow) {
-    if (parent(a.path) !== parent(b.path) || treeOrder(a.path, b.path) >= 0) continue;
+  // (b runs over a's siblings in flow order: the pairs, and so the findings, come in the order of a walk over every pair.)
+  const siblings = Map.groupBy(flow, row => parent(row.path));
+  for (const a of flow) for (const b of siblings.get(parent(a.path))) {
+    if (treeOrder(a.path, b.path) >= 0 || neverBefore(a, b)) continue;
     const both = intersect(a.region, b.region);
     if (!both) continue;
     const above = atMost(both, bottom(b), a.origin.block);
@@ -1087,7 +1110,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // focus-obscured: a later painted box contains a focusable box. focus-area: nothing to show focus on.
   for (const target of focusedRows(placed.filter(focusable))) {
     for (const cover of placed.flatMap(coverPieces)) {
-      if (related(cover.path, target.path) || !visible(cover) || !seen(cover)) continue;
+      // (A cover apart from the target holds none of it: the target has an area, below.)
+      if (related(cover.path, target.path) || !visible(cover) || !seen(cover) || apart(cover, target)) continue;
       // A zero-size box is reported by focus-area, not as obscured.
       // A focusable box with text stays seen where its text paints over the cover (a later in-flow block's background).
       if (!paintsOverSeen(cover, target)) continue;
