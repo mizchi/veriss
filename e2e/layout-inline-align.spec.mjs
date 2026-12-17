@@ -73,6 +73,10 @@ cases.push(
   {name: 'an inline-block between two blocks', css: `${button}${blocks}.c{display:inline-block}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
   {name: 'an inline-block between two blocks, text-align right', css: `${button}${blocks}.p{text-align:right}.c{display:inline-block}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
   {name: 'an inline-block between two blocks with margins', css: `${button}${blocks}.h{margin-bottom:10px}.n2{margin-top:6px}.c{display:inline-block}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
+  // Block flow ignores order: the box stays between its DOM neighbours.
+  {name: 'an inline-block with order: -1 between two blocks', css: `${button}${blocks}.c{display:inline-block;order:-1}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
+  // An open details renders its summary first, here written after the inline-block.
+  {name: 'an inline-block before the summary of an open details', css: `${button}${blocks}summary{list-style:none}.c{display:inline-block}`, html: '<details class="p" open><div class="c">Save</div><summary class="h">Title</summary><p class="n2">Note</p></details><div class="n" style="height:10px"></div>', boxes: {'.c': save, ...titled}, expected: 'verified'},
 );
 for (const c of cases) test(`${c.name}: rectangles match the browser`, async ({page}) => { await compare(page, {...c, widths: [320, 360, 500, 800]}); });
 

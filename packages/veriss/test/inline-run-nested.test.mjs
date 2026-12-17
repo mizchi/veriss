@@ -57,3 +57,16 @@ test('one link with no contract of its own, nesting others, is sized by the para
     assert.ok(r.inlineBounds.some(row => row.box.startsWith('.a')));
   }
 });
+
+// A details is not folded into a text: what it renders depends on its open state and its summary, which the folded
+// text would skip (an open state decided at run time, or a details without a summary, stays Unknown).
+test('a details of inline elements is not folded past its open state', async () => {
+  const {htmlBoxTree} = await import('../src/html.mjs');
+  const {analyzeLayout} = await import('../src/index.mjs');
+  const options = metrics.resolveOptions({name: 'P', css: css('.d{display:block}'), viewport: {min: 320, max: 800, height: {min: 300, max: 300}}, boxes: {'.p': {text: {content: 'guide', font}, wrap: 'nowrap'}}});
+  const page = '<html lang="en"><body><div class="page"><details class="p d"><a class="a" href="#"><span class="s">guide</span></a></details><div class="n"></div></div></body></html>';
+  const dynamic = htmlBoxTree(page).tree, mark = b => { if (b.tag === 'details') b.detailsOpen = 'dynamic'; (b.children ?? []).forEach(mark); };
+  mark(dynamic);
+  assert.equal(analyzeLayout(dynamic, options).status, 'unknown');
+  assert.equal(analyzeLayout(htmlBoxTree(page.replace('<details class="p d">', '<details class="p d" open>')).tree, options).status, 'unknown');
+});

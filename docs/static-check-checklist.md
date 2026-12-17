@@ -790,6 +790,11 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
     block の位置・親の高さが一致(start と text-align: right、兄弟に縦の margin がある場合。兄弟の margin は無名の行を越えて相殺
     しない)。strut が箱より高い場合は箱の位置が 27 / 28 / 27.688px とブラウザーで違い、上と同じく Unknown。照合は
     `e2e/layout-inline-align.spec.mjs` の between two blocks の 3 通り、単体は `inline-level-between-blocks.test.mjs`。
+    前後の兄弟は DOM の順で見る。block flow は `order` を無視し(`order: -1` の inline-block も block も DOM の位置のまま)、open な
+    `details` は最初の `summary` を先に、残りを DOM の順でその後ろに置く(summary を inline-block の後ろに書いても上に出る)。
+    どちらも Chromium・Firefox・WebKit で測り、組み方もそれに合わせた(以前は block flow でも `order` で並べ替え、details は DOM の
+    順で組んでいた)。照合は同じ spec の order: -1 と open details の 2 通り。`details` はまとめて 1 つの本文にしない(開閉と summary
+    の検査を通らなくなるため。開閉が実行時に決まる details や summary のない details は Unknown のまま)。
     実ページ(公開コーパスのフォーム)では、`label` の後ろの `input` / `textarea` は次の段(form 部品のベースライン: 中の文字の
     `line-height: normal` と内側の余白がブラウザーで違う)で止まる。
 - [x] **I23. overflow の箱の中の操作部品とテキストを覆うもの**(見逃し): `html, body { overflow: hidden }`(スクロールの止め方)の body の中のボタンに、
