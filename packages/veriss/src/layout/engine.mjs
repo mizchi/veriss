@@ -271,6 +271,30 @@ let collectionWrites = 0;
 class WriteCountedMap extends Map { set(key, value) { collectionWrites++; return super.set(key, value); } delete(key) { collectionWrites++; return super.delete(key); } }
 class WriteCountedSet extends Set { add(value) { collectionWrites++; return super.add(value); } delete(value) { collectionWrites++; return super.delete(value); } }
 
+// The page's sheets parsed once per text: a caller analyses one page many times (states, scrollbar profiles, the corners
+// of intrinsicChecked, re-layouts, tools that take a box out and analyse again), and parsing was a tenth of that. Kept:
+// the result and the diagnostics the parse reported, which each caller gets again in the same order. The parse reads
+// nothing but its arguments. What an analysis changes is copied: the rules list (rules attached to elements are added to
+// it) and the keyframe frames (@starting-style adds its own); the layer name of each rule is set here, once.
+// (Not parseLayoutCSS itself: its other callers, the attribute and keyframe rules below, change the rules they get.)
+const parsedSheets = new Map(), PARSED_SHEETS = 32;
+function parseSheets(sources, diagnostic, options) {
+  const key = JSON.stringify([sources, options]);
+  let kept = parsedSheets.get(key);
+  if (kept) parsedSheets.delete(key);
+  else {
+    const calls = [];
+    let result;
+    try { result = parseLayoutCSS(sources, (...args) => { calls.push(args); }, options); }
+    catch (error) { for (const args of calls) diagnostic(...args); throw error; }
+    for (const rule of result.rules) rule.layerName = rule.layer === null ? undefined : result.layers[rule.layer];
+    kept = { result, calls };
+    if (parsedSheets.size >= PARSED_SHEETS) parsedSheets.delete(parsedSheets.keys().next().value);
+  }
+  parsedSheets.set(key, kept);
+  for (const args of kept.calls) diagnostic(...args);
+  return { ...kept.result, rules: [...kept.result.rules], ...(kept.result.keyframeFrames ? { keyframeFrames: new Map(kept.result.keyframeFrames) } : {}) };
+}
 export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSheets=[], inputDiagnostics=[], preferences=[]) {
   // A hovered re-layout (hover-at:<path>) still needs its own untransformed re-layout, so it keeps a pristine copy.
   const hovered = preferences.find(p => p.startsWith('hover-at:'))?.slice(9);
@@ -393,7 +417,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // shadow root's sheet in its own.
   const documentScope = root.treeScopes ? { treeScope: 0 } : {};
   const styleSources = [...(options.reset ?? []).map((sheet, index) => ({ ...sheet, kind: 'reset', file: sheet.file ?? `<reset:${index}>`, ...documentScope })), { css: options.css, kind: 'app', file: options.cssFile ?? '<css>', ...documentScope },...inlineSheets,...(root.shadowSheets ?? []).map(sheet => ({ ...sheet, kind: 'app' }))];
-  const { rules, layers, notes = [], keyframes: keyframeNames = new Set(), dependentDeclarations = [], markerSizing = [], firstPseudo = [], radiusRules = [], contentRules = [], userSelectNone = [], keyframeFrames, fontFaces, registered = new Map(), defaultNamespace = [], startingRules = [], unreadContainers = [], authoredRules = [] } = parseLayoutCSS(styleSources, (code, message, line, file, detail) => {
+  const { rules, layers, notes = [], keyframes: keyframeNames = new Set(), dependentDeclarations = [], markerSizing = [], firstPseudo = [], radiusRules = [], contentRules = [], userSelectNone = [], keyframeFrames, fontFaces, registered = new Map(), defaultNamespace = [], startingRules = [], unreadContainers = [], authoredRules = [] } = parseSheets(styleSources, (code, message, line, file, detail) => {
     if(detail) diagnostics.push({code,message,...detail});
     else unknown(code,message,line,undefined,file);
   }, { shorthandConflicts: options.shorthandConflicts });
@@ -563,7 +587,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const frame = parseLayoutCSS([{ css: `*{${options.$animationFrame.css}}`, file: 'keyframe' }], (code, message) => unknown(code, message)).rules;
     for (const rule of frame) { rule.selectors = [{ source: `${options.$animationFrame.path} [keyframe]`, parts: [{ kind: 'path', value: options.$animationFrame.path }], specificity: [0, 0, 0] }]; rule.attached = true; rules.push(rule); }
   }
-  for (const rule of rules) rule.layerName = rule.layer === null ? undefined : layers[rule.layer];
+  for (const rule of rules) { const name = rule.layer === null ? undefined : layers[rule.layer]; if (!('layerName' in rule) || rule.layerName !== name) rule.layerName = name; }
   const bounded = values => { spend(values.length, 'layout states'); if (values.length > 512) throw new Error('Layout state limit exceeded'); return values; };
   // The regions an out-of-flow child leaves behind, each once: its scrollbar frames (or any other variant of its own
   // layout) come back as endings of the same region, and the parent's layout continues per ending, so a duplicate
