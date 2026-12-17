@@ -111,7 +111,7 @@ import { parseColor, over, luminance, contrastRatio, opaqueValue, backdrop as ba
 export { parseColor, contrastRatio } from '../color/index.mjs';
 import { animationsOf, transitionsOf } from './css.mjs';
 import { exact, number } from './linear.mjs';
-import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height, span, spansApart } from './region.mjs';
+import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height, span, spansApart, spanIndex } from './region.mjs';
 import { languageTag } from './text-font.mjs';
 import { matches } from './selectors.mjs';
 import { q, add, mul, cmp, div } from './linear.mjs';
@@ -189,6 +189,13 @@ const apart = (a, b) => {
   const x = boundsOf(a), y = boundsOf(b);
   return !!x && !!y && (spansApart(x.inline, y.inline) || spansApart(x.block, y.block));
 };
+// The rows of a list whose block bounds may meet a block span, in list order (spanIndex): a superset of the rows that
+// `apart` and `missesProbe` keep, so the callers still test those. Rows `loose` names are always returned.
+const blockIndex = (rows, loose = () => false) => {
+  const near = spanIndex(rows.map(row => loose(row) ? null : boundsOf(row)?.block ?? null));
+  return span => near(span).map(i => rows[i]);
+};
+const blockOf = row => boundsOf(row)?.block ?? null;
 // A cover whose border box leaves a gap to a probe (what a text rule needs covered, given as spans) covers none of it.
 // The probe may lie outside the text's own box (a text start below a box shorter than its line), so it has its own spans.
 const missesProbe = (cover, inline, block) => { const c = boundsOf(cover); return !!c && (spansApart(c.inline, inline) || spansApart(c.block, block)); };
@@ -301,12 +308,26 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const control = row => !row.box.pseudo && (row.box.tag === 'button' || row.box.tag === 'summary' || (row.box.tag === 'a' && row.box.focusable !== false) || widgetRoles.has(roleOf(row.box)));
   const interactive = row => control(row) || (!row.box.pseudo && field(row.box));
   const placed = everything.filter(row => row.origin && row.block);
+  // Rows by path, in list order, and a path's ancestors (every path isAncestor holds for, nearest first): the lookups
+  // below take one path's rows from these instead of scanning every row for every target.
+  const rowsByPath = rows => { const m = new Map(); for (const row of rows) { const l = m.get(row.path); if (l) l.push(row); else m.set(row.path, [row]); } return m; };
+  const everythingAt = rowsByPath(everything), geometryAt = rowsByPath(geometry);
+  // The geometry rows of a box and of everything inside it, in list order: the paths from P to P/… are one range of
+  // the paths in code-unit order ('/' is followed by '0', so they lie in [P/, P0)).
+  const geometryPaths = geometry.map((row, i) => [row.path, i]).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]);
+  const firstAtLeast = key => { let lo = 0, hi = geometryPaths.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (geometryPaths[mid][0] < key) lo = mid + 1; else hi = mid; } return lo; };
+  const geometryWithin = path => {
+    const picked = [];
+    for (const [from, to] of [[path, path + '\u0000'], [path + '/', path + '0']]) for (let k = firstAtLeast(from); k < geometryPaths.length && geometryPaths[k][0] < to; k++) if (geometryPaths[k][0] === path || from !== path) picked.push(geometryPaths[k][1]);
+    return picked.sort((a, b) => a - b).map(i => geometry[i]);
+  };
+  const ancestorPaths = path => { const out = []; for (let p = path; p.includes('/');) out.push(p = p.slice(0, p.lastIndexOf('/'))); return out; };
   // Hit testing (occluded-target, invisible-blocker, click-trap). Boxes inside an overflow: hidden box have no position
   // in the first pass (it is a scroll container); the engine lays the page out again at scroll offset 0 (scrollZero)
   // when a blocker or a trap may depend on them, and takes these findings from there. A user cannot scroll an
   // overflow: hidden box, so offset 0 is where its content hit-tests; inside a box that scrolls (auto, scroll) it is not
   // known, so those boxes stay out (as in the first pass).
-  const ancestorRows = row => { const out = []; for (let p = row.path.includes('/') ? row.path.slice(0, row.path.lastIndexOf('/')) : ''; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') { const r = everything.find(g => g.path === p); if (r) out.push(r); } return out; };
+  const ancestorRows = row => { const out = []; for (let p = row.path.includes('/') ? row.path.slice(0, row.path.lastIndexOf('/')) : ''; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') { const r = everythingAt.get(p)?.[0]; if (r) out.push(r); } return out; };
   const inScroller = row => ancestorRows(row).some(a => a.overflow === 'scroll' && !a.box.documentRoot && a.path !== root?.path);
   const userScrolled = row => scrollZero && inScroller(row);
   const hitPlaced = placed.filter(row => !userScrolled(row));
@@ -356,7 +377,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // Roles that require a name even when not focusable (WAI-ARIA 1.2 name required).
   const namedRoles = new Set(['img', 'dialog', 'alertdialog', 'progressbar', 'meter', 'tooltip', 'tree', 'treegrid', 'grid', 'table', 'radiogroup', 'listbox', 'menu', 'menubar', 'tablist', 'toolbar', 'region', 'form']);
   for (const target of geometry.filter(row => (control(row) || (row.box.role && namedRoles.has(roleOf(row.box)) && ['img', 'dialog', 'alertdialog', 'progressbar', 'meter', 'tooltip'].includes(roleOf(row.box)))) && visible(row) && nameOf(row.box) !== true && !hiddenFrom(row.path))) {
-    const texts = geometry.filter(row => speaks(row) && (row.path === target.path || isAncestor(target.path, row.path)));
+    const texts = geometryWithin(target.path).filter(speaks);
     let missing = [target.region];
     for (const text of texts) missing = missing.flatMap(region => subtract(region, text.region));
     // A dynamic name attribute may be empty: Unknown where no text names the target.
@@ -407,6 +428,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // A cover that is apart from the target (boundsOf) overlaps it nowhere: tested before the paint order, which walks
   // both boxes' ancestors. (A clipped cover is left to its pieces, which overlap() tests.)
   const near = (cover, target) => !!cover.paint?.clip || !apart(cover, target);
+  // (Built on first use, per list: what the cover scans below walk instead of the whole list.)
+  const clipped = row => !!row.paint?.clip;
+  let hitIndex, occlusionIndex, paintingIndex, placedIndex, placedPiecesIndex;
   const paintsOverSeen = (cover, target) => target.box.text ? paintsOverText(cover, target) : paintsAbove(cover, layer(cover), target, layer(target));
   // The page does not scroll for the user: overflow hidden / clip on html (both axes; it goes to the viewport) with a
   // body that does not clip. Measured with the wheel and PageDown in Chromium, Firefox and WebKit (html hidden or clip
@@ -698,7 +722,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // The hit-testable boxes painted over a box, each with the region where it overlaps it.
   const coversOf = target => {
     const own = layer(target);
-    return hitPlaced.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && near(cover, target) && paintsAbove(cover, layer(cover), target, own))
+    return (hitIndex ??= blockIndex(hitPlaced, clipped))(blockOf(target)).filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && near(cover, target) && paintsAbove(cover, layer(cover), target, own))
       .flatMap(coverPieces).map(cover => ({ cover, region: overlap(target, cover) })).filter(c => c.region);
   };
   // The regions where a box that paints lies over the target (any box: what it shows, not what takes the click; one with
@@ -707,9 +731,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // The boxes that paint something: what does not depend on the target, found once for every target.
   let painting = null;
   const paintingRows = () => painting ??= occlusionRows.filter(c => visible(c) && !paintsNothing(c));
-  const paintedOver = target => { const own = layer(target); return paintingRows().filter(c => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
+  const paintedOver = target => { const own = layer(target); return (paintingIndex ??= blockIndex(paintingRows(), clipped))(blockOf(target)).filter(c => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
   // click-shadowed (#47): the boxes that paint over the target, each with where (what paintedOver unions).
-  const paintersOver = target => { const own = layer(target); return paintingRows().filter(c => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
+  const paintersOver = target => { const own = layer(target); return (paintingIndex ??= blockIndex(paintingRows(), clipped))(blockOf(target)).filter(c => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
   // See-through: a box whose own paint is only a background color, seen through (its opacity with its ancestors', or the
   // color's alpha, below 0.9), with no image, text, replaced content, border or shadow that may hide what is under it.
   const opacityNumber = value => { const t = String(value ?? '1').trim(); const n = t.endsWith('%') ? parseFloat(t) / 100 : Number(t); return Number.isFinite(n) ? n : 1; };
@@ -754,7 +778,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
     // two in-flow block boxes paint (and hit-test) in tree order, the later one on top.
     // (Where a clipping ancestor of either box has no known position, whether they meet under the pointer is not
     // decided: Unknown.)
-    const covers = occlusionRows.filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && near(cover, target) && paintsAbove(cover, layer(cover), target, own))
+    const covers = (occlusionIndex ??= blockIndex(occlusionRows, clipped))(blockOf(target)).filter(cover => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && near(cover, target) && paintsAbove(cover, layer(cover), target, own))
       .flatMap(coverPieces).flatMap(cover => {
         const pieces = visibleOverlap(target, cover);
         if (pieces === null) { report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', `${cover.box.label} may cover ${target.box.label}, but a box that clips one of them has no known position (it is inside a scroll container): whether it covers it is not checked`, target, overlap(target, cover), { rule: 'occluded-target', cover: cover.path }); return []; }
@@ -916,7 +940,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const headings = geometry.filter(row => level(row) && visible(row) && !hiddenFrom(row.path));
   for (const head of headings.filter(row => nameOf(row.box) !== true)) {
     let missing = [head.region];
-    for (const text of geometry.filter(row => row.box.text && visible(row) && (row.path === head.path || isAncestor(head.path, row.path)))) missing = missing.flatMap(region => subtract(region, text.region));
+    for (const text of geometryWithin(head.path).filter(row => row.box.text && visible(row))) missing = missing.flatMap(region => subtract(region, text.region));
     const dynamic = nameOf(head.box) === 'dynamic';
     for (const region of missing) report(dynamic ? unknowns : findings, dynamic ? 'U_A11Y_EMPTY_HEADING' : 'E_A11Y_EMPTY_HEADING', dynamic ? 'unknown' : 'error',
       `${head.box.label} is an empty heading here`, head, region, { rule: 'empty-heading' });
@@ -933,7 +957,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   }
 
   // nested-interactive: an interactive element rendered inside another.
-  for (const inner of geometry.filter(interactive)) for (const outer of geometry.filter(row => interactive(row) && isAncestor(row.path, inner.path))) {
+  const geometryOrder = new Map(geometry.map((row, i) => [row, i]));
+  for (const inner of geometry.filter(interactive)) for (const outer of ancestorPaths(inner.path).flatMap(p => geometryAt.get(p) ?? []).filter(interactive).sort((a, b) => geometryOrder.get(a) - geometryOrder.get(b))) {
     const region = intersect(inner.region, outer.region);
     if (region) report(findings, 'E_A11Y_NESTED_INTERACTIVE', 'error', `${inner.box.label} is interactive inside ${outer.box.label}`, inner, region, { rule: 'nested-interactive', outer: outer.path });
   }
@@ -1120,7 +1145,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
 
   // focus-obscured: a later painted box contains a focusable box. focus-area: nothing to show focus on.
   for (const target of focusedRows(placed.filter(focusable))) {
-    for (const cover of placed.flatMap(coverPieces)) {
+    for (const cover of (placedPiecesIndex ??= blockIndex(placed.flatMap(coverPieces)))(blockOf(target))) {
       // (A cover apart from the target holds none of it: the target has an area, below.)
       if (related(cover.path, target.path) || !visible(cover) || !seen(cover) || apart(cover, target)) continue;
       // A zero-size box is reported by focus-area, not as obscured.
@@ -1161,7 +1186,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const opaque = row => { let o = opaqueRows.get(row); if (o === undefined) opaqueRows.set(row, o = opaqueBackground(row)); return o; };
   for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo)) {
     const own = layer(target);
-    for (const cover of placed) {
+    for (const cover of (placedIndex ??= blockIndex(placed))(blockOf(target))) {
       if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
       // (Its text, not its box: a later in-flow block's background paints under it.) It must hold the text's border box.
       if (apart(cover, target) || !paintsOverText(cover, target)) continue;
@@ -1178,7 +1203,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // The shaped width of a text on one line (a measured contract that does not wrap), or null.
   const centredUnmeasured = row => ['center', 'right', 'end'].includes(String(row.textAlign)) && (row.box.tag === 'button' || (row.box.tag === 'input' && ['button', 'submit', 'reset'].includes(row.box.inputType))) && overflowWidth(row) === null;
   const overflowWidth = row => { const c = row.box.contract, m = c?.textMetrics; return ['center', 'right', 'end'].includes(String(row.textAlign)) && m && !['lines', 'domain'].includes(m.kind) && typeof m.width === 'number' && ['one-line', 'nowrap'].includes(c.wrap) ? q(String(Math.floor(m.width * 1e6) / 1e6)) : null; };
-  const scrollersOf = target => placed.filter(row => row.scroller && clipsIt(row, target) && row.path !== root?.path && !row.box.documentRoot);
+  let scrollerRows;
+  const scrollersOf = target => (scrollerRows ??= placed.filter(row => row.scroller && row.path !== root?.path && !row.box.documentRoot)).filter(row => clipsIt(row, target));
   // A button's text whose height is not known (no intrinsicBlockSize contract) is centred by an unknown lead: where its
   // first line sits in the content box is not known, so the checks of its first line below skip it, and a cover over
   // it is Unknown.
@@ -1202,7 +1228,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
     // start at other widths).
     const done = [];
     const probe = [span(target.region, x, sum(x, scalar(2))), span(target.region, diff(y, scalar(1)), sum(y, scalar(1)))];
-    for (const cover of placed) {
+    for (const cover of (placedIndex ??= blockIndex(placed))(probe[1])) {
       if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
       if (missesProbe(cover, ...probe) || !paintsOverText(cover, target)) continue;
       let region = intersect(target.region, cover.region);
@@ -1248,7 +1274,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
       const oneLine = target.box.contract.maxInlineSize !== undefined ? q(String(target.box.contract.maxInlineSize)) : null;
       const word = metrics.minContent !== undefined ? q(String(Math.ceil(metrics.minContent * 1e6) / 1e6)) : null;
       const start = span(target.region, x), probe = [start && [start[0], Infinity], span(target.region, y, sum(y, scalar(lineHeight)))];
-      for (const cover of placed) {
+      for (const cover of (placedIndex ??= blockIndex(placed))(probe[1])) {
         if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
         if (missesProbe(cover, ...probe) || !paintsOverText(cover, target)) continue;
         let base = intersect(target.region, cover.region);
@@ -1392,7 +1418,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // the viewport (body { height: 100vh; display: flex; justify-content: center }, measured: the top of the content is
   // cut off and unreachable). Absolute boxes moved off on purpose (skip links, left: -9999px) are not in-flow.
   for (const target of geometry.filter(row => row.origin && (row.box.text || focusable(row)) && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo && !row.paint?.hiddenVisually && ['static', 'relative'].includes(row.position) && !scrollersOf(row).length)) {
-    if (geometry.some(a => isAncestor(a.path, target.path) && ['absolute', 'fixed', 'sticky'].includes(a.position))) continue;
+    if (ancestorPaths(target.path).some(p => (geometryAt.get(p) ?? []).some(a => ['absolute', 'fixed', 'sticky'].includes(a.position)))) continue;
     for (const [edge, region] of [['top', atMost(target.region, sum(target.origin.block, scalar(sliver)), scalar(0))], ...(target.direction !== 'rtl' ? [['left', atMost(target.region, sum(target.origin.inline, scalar(sliver)), scalar(0))]] : [])])
       if (region) report(findings, 'E_A11Y_PAGE_START_UNREACHABLE', 'error', `${target.box.label} starts above the ${edge} edge of the page, which never scrolls past it: that part of it can never be seen. Center tall content safely (justify-content: safe center, align-items: safe center, or margin: auto), or let the page grow (min-height instead of height)`, target, region, { rule: 'page-start-unreachable', edge });
   }
@@ -1655,7 +1681,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // ancestor's rows are matched with the target's region, not taken from the first row of that path.
   const pinnedPieces = (target, test) => {
     const pieces = [];
-    for (let p = target.path; p; p = parentPath(p)) for (const r of p === target.path ? [target] : everything.filter(g => g.path === p)) {
+    for (let p = target.path; p; p = parentPath(p)) for (const r of p === target.path ? [target] : everythingAt.get(p) ?? []) {
       if (!test(r)) continue;
       const piece = r === target ? target.region : intersect(target.region, r.region);
       if (piece) pieces.push(...pieces.reduce((rest, done) => rest.flatMap(x => subtract(x, done)), [piece]));
@@ -2345,9 +2371,12 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // A ::before/::after of the target that receives the pointer and contains its border box (the hit-area expansion,
   // inset: -10px) is the target's area where it holds.
   const parentOf = path => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+  // (Generated boxes by the path of their element, in list order.)
+  let pseudoAt;
+  const byParent = rows => { const m = new Map(); for (const row of rows) { const k = parentOf(row.path); const l = m.get(k); if (l) l.push(row); else m.set(k, [row]); } return m; };
   const exposed = geometry.filter(row => interactive(row) && visible(row) && !hiddenFrom(row.path) && !row.inlineFlow).flatMap(row => {
     if (!row.origin) return [row];
-    const pads = everything.filter(p => p.box.pseudo && parentOf(p.path) === row.path && p.origin && p.block && visible(p) && p.paint.pointerEvents !== 'none');
+    const pads = (pseudoAt ??= byParent(everything.filter(p => p.box.pseudo))).get(row.path)?.filter(p => p.origin && p.block && visible(p) && p.paint.pointerEvents !== 'none') ?? [];
     let rest = [row.region]; const out = [];
     for (const pad of pads) {
       let holds = intersect(row.region, pad.region);
