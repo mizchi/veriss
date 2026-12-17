@@ -1694,8 +1694,13 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
 // facts: `medium` and `ua-default` stay unresolved for text metrics.
 const textInitial = { 'font-family': 'ua-default', 'font-size': 'medium', 'line-height': 'normal', 'font-weight': 'normal', 'font-style': 'normal', 'font-stretch': 'normal', 'font-variant': 'normal', 'text-transform': 'none', 'letter-spacing': 'normal', 'word-spacing': 'normal', 'text-align': 'start' };
 
-export function computeStyle(rules, box, active, inherited = {}, {spend, state, rtl = false}={}) {
-  let flipped = false;
+// computeStyle's constant tables, built once: the per-call cost of the style is mostly building objects (#56).
+const initialConstants = { ...textInitial, 'text-autospace': 'no-autospace', 'tab-size': '8', '-moz-tab-size': '8', fill: 'black', stroke: 'none', 'list-style-position': 'outside', 'caret-color': 'auto', hyphens: 'manual', 'text-rendering': 'auto', 'font-kerning': 'auto', 'font-synthesis-weight': 'auto', 'font-synthesis-style': 'auto', 'font-synthesis-small-caps': 'auto', 'object-fit': 'fill', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': 'white-space', 'text-wrap-style': 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'table-layout': 'auto', clear: 'none', 'column-count': 'auto', 'column-width': 'auto', 'column-span': 'none', 'border-collapse': 'separate', 'border-spacing': '0', 'caption-side': 'top', 'empty-cells': 'show', 'vertical-align': 'baseline', 'outline-style': 'none', 'outline-width': 'medium', 'outline-color': 'currentcolor', 'outline-offset': '0', 'box-shadow': 'none', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', 'contain-intrinsic-inline-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', 'color-scheme': 'normal', cursor: 'auto', 'list-style-type': 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s', color: 'canvastext', 'text-decoration-line': 'none', visibility: 'visible', 'pointer-events': 'auto', display: 'inline', 'white-space': 'normal', 'overflow-wrap': 'normal', 'writing-mode': 'horizontal-tb', direction: 'ltr', 'margin-left': '0', 'margin-right': '0', 'margin-top': '0', 'margin-bottom': '0',
+    // A side's border width and style as the border properties keep them ($bw-/$bs-side): medium and none.
+    ...Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap(side => [[`$bw-${side}`, '3px'], [`$bs-${side}`, 'none']])) };
+const inheritedProperties = new Set(['text-autospace', 'text-rendering', 'font-kerning', 'font-synthesis-weight', 'font-synthesis-style', 'font-synthesis-small-caps', 'tab-size', '-moz-tab-size', 'white-space', 'overflow-wrap', 'word-break', 'line-break', 'writing-mode', 'direction', 'border-collapse', 'border-spacing', 'caption-side', 'empty-cells', ...textProperties, ...inheritedPaint]);
+// The style before the UA's tag rules and the cascade: what a box takes from its kind and its parent.
+function baseStyle(box, inherited) {
   const values = {
     // Media: track/source never render; audio renders only with controls.
     // ::before/::after are inline by default (CSS Pseudo-Elements 4), whatever their element's tag.
@@ -1711,7 +1716,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     'column-gap': 'normal', 'column-span': 'none', 'grid-template-areas': 'none', 'grid-column': 'auto', 'grid-row': 'auto',
     'background-color': 'transparent', 'background-image': 'none',
     'outline-style': 'none', 'outline-width': 'medium', 'outline-color': 'currentcolor', 'outline-offset': '0', 'box-shadow': 'none',
-    hyphens: inherited.hyphens ?? 'manual', 'text-rendering': inherited['text-rendering'] ?? 'auto', 'font-kerning': inherited['font-kerning'] ?? 'auto', 'font-synthesis-weight': inherited['font-synthesis-weight'] ?? 'auto', 'font-synthesis-style': inherited['font-synthesis-style'] ?? 'auto', 'font-synthesis-small-caps': inherited['font-synthesis-small-caps'] ?? 'auto', 'tab-size': inherited['tab-size'] ?? '8', '-moz-tab-size': inherited['-moz-tab-size'] ?? '8', 'object-fit': 'fill', 'object-position': '50% 50%', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': inherited['text-wrap-mode'] ?? 'white-space', 'text-wrap-style': inherited['text-wrap-style'] ?? 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', 'contain-intrinsic-inline-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', clip: 'auto', 'clip-path': 'none', contain: 'none', ...Object.fromEntries(['margin', 'padding'].flatMap(kind => ['top', 'right', 'bottom', 'left'].map(side => [`scroll-${kind}-${side}`, kind === 'padding' ? 'auto' : '0']))), 'color-scheme': inherited['color-scheme'] ?? 'normal', cursor: inherited.cursor ?? 'auto', 'list-style-type': inherited['list-style-type'] ?? 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s',
+    hyphens: inherited.hyphens ?? 'manual', 'text-rendering': inherited['text-rendering'] ?? 'auto', 'font-kerning': inherited['font-kerning'] ?? 'auto', 'font-synthesis-weight': inherited['font-synthesis-weight'] ?? 'auto', 'font-synthesis-style': inherited['font-synthesis-style'] ?? 'auto', 'font-synthesis-small-caps': inherited['font-synthesis-small-caps'] ?? 'auto', 'tab-size': inherited['tab-size'] ?? '8', '-moz-tab-size': inherited['-moz-tab-size'] ?? '8', 'object-fit': 'fill', 'object-position': '50% 50%', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': inherited['text-wrap-mode'] ?? 'white-space', 'text-wrap-style': inherited['text-wrap-style'] ?? 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', 'contain-intrinsic-inline-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', clip: 'auto', 'clip-path': 'none', contain: 'none', 'scroll-margin-top': '0', 'scroll-margin-right': '0', 'scroll-margin-bottom': '0', 'scroll-margin-left': '0', 'scroll-padding-top': 'auto', 'scroll-padding-right': 'auto', 'scroll-padding-bottom': 'auto', 'scroll-padding-left': 'auto', 'color-scheme': inherited['color-scheme'] ?? 'normal', cursor: inherited.cursor ?? 'auto', 'list-style-type': inherited['list-style-type'] ?? 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s',
     'table-layout': 'auto', // HTML UA: table { border-collapse: separate; border-spacing: 2px } (a UA rule on table, not inherited from above).
     'border-collapse': box.tag === 'table' ? 'separate' : inherited['border-collapse'] ?? 'separate', 'border-spacing': box.tag === 'table' ? '2px' : inherited['border-spacing'] ?? '0', 'caption-side': inherited['caption-side'] ?? 'top', 'empty-cells': 'show',
     // HTML UA: thead, tbody, tfoot, tr { vertical-align: middle } and td, th { vertical-align: inherit }.
@@ -1722,13 +1727,25 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     'overflow-x': 'visible', 'overflow-y': 'visible', 'white-space': inherited['white-space'] ?? 'normal',
     'scrollbar-gutter':'auto', 'scrollbar-width':'auto',
     appearance:'auto',
-    'overflow-wrap': inherited['overflow-wrap'] ?? 'normal', ...(inherited['word-break'] === 'break-all' ? { 'word-break': 'break-all' } : {}), ...(inherited['line-break'] === 'strict' ? { 'line-break': 'strict' } : {}), float: 'none', position: 'static',
+    'overflow-wrap': inherited['overflow-wrap'] ?? 'normal', float: 'none', position: 'static',
     left:'auto',right:'auto',top:'auto',bottom:'auto',
     'writing-mode': inherited['writing-mode'] ?? 'horizontal-tb', direction: inherited.direction ?? 'ltr',
-    ...Object.fromEntries(textProperties.map(key => [key, inherited[key] ?? textInitial[key]])),
   };
+  // Written after the literal, not spread into it: a spread there makes V8 build the object property by property (a
+  // style took about ten times as long, #56). The text properties were the literal's last keys.
+  for (const key of textProperties) values[key] = inherited[key] ?? textInitial[key];
+  if (inherited['word-break'] === 'break-all') values['word-break'] = 'break-all';
+  if (inherited['line-break'] === 'strict') values['line-break'] = 'strict';
   if (inherited['text-autospace'] !== undefined) values['text-autospace'] = inherited['text-autospace'];
-  const defaults={...values};
+  return values;
+}
+
+export function computeStyle(rules, box, active, inherited = {}, {spend, state, rtl = false}={}) {
+  let flipped = false;
+  const values = baseStyle(box, inherited);
+  // initial and revert are rare: their values are found when asked for, not copied from the whole style per call (#56).
+  let base = null;
+  const initialValue = property => Object.hasOwn(initialConstants, property) ? initialConstants[property] : (base ??= baseStyle(box, inherited))[property];
   // Lists: UA margins and the start padding for markers; li defaults to display: list-item (unsupported).
   // details is a block; summary a list item with an inside disclosure marker (Chromium's UA sheet, measured).
   if (box.tag === 'details' && !box.pseudo) values.display = 'block';
@@ -1834,11 +1851,9 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
   if(box.popover===true && ['html','body'].includes(box.tag)) throw Object.assign(new Error(`A popover on ${box.tag} would hide the whole page`),{code:'U_LAYOUT_ELEMENT'});
   if(box.popover==='dynamic') throw Object.assign(new Error('A dynamic popover attribute decides whether it renders'),{code:'U_LAYOUT_ELEMENT'});
   if(box.hiddenAttr==='until-found' || box.hiddenAttr==='dynamic') throw Object.assign(new Error(`hidden=${box.hiddenAttr === 'dynamic' ? '(dynamic)' : 'until-found'} is outside the modeled rendering`),{code:'U_LAYOUT_ELEMENT'});
-  const ua = { ...values };
-  const initial = { ...defaults, ...textInitial, 'text-autospace': 'no-autospace', 'tab-size': '8', '-moz-tab-size': '8', fill: 'black', stroke: 'none', 'list-style-position': 'outside', 'caret-color': 'auto', hyphens: 'manual', 'text-rendering': 'auto', 'font-kerning': 'auto', 'font-synthesis-weight': 'auto', 'font-synthesis-style': 'auto', 'font-synthesis-small-caps': 'auto', 'object-fit': 'fill', 'scroll-behavior': 'auto', 'overscroll-behavior-x': 'auto', 'overscroll-behavior-y': 'auto', 'scroll-snap-type': 'none', 'scroll-snap-align': 'none', resize: 'none', 'text-wrap-mode': 'white-space', 'text-wrap-style': 'auto', 'text-overflow': 'clip', 'line-clamp': 'none', 'box-orient': 'horizontal', 'touch-action': 'auto', 'table-layout': 'auto', clear: 'none', 'column-count': 'auto', 'column-width': 'auto', 'column-span': 'none', 'border-collapse': 'separate', 'border-spacing': '0', 'caption-side': 'top', 'empty-cells': 'show', 'vertical-align': 'baseline', 'outline-style': 'none', 'outline-width': 'medium', 'outline-color': 'currentcolor', 'outline-offset': '0', 'box-shadow': 'none', 'z-index': 'auto', 'content-visibility': 'visible', 'contain-intrinsic-block-size': 'none', 'contain-intrinsic-inline-size': 'none', isolation: 'auto', 'transform-style': 'flat', 'backface-visibility': 'visible', transform: 'none', 'transform-origin': 'origin(0 0.5 0 0.5)', translate: 'none', rotate: 'none', scale: 'none', 'backdrop-filter': 'none', filter: 'none', 'will-change': 'auto', 'justify-self': 'auto', 'justify-items': 'normal', 'color-scheme': 'normal', cursor: 'auto', 'list-style-type': 'disc', 'animation-name': 'none', 'animation-duration': '0s', 'animation-iteration-count': '1', 'animation-play-state': 'running', 'animation-direction': 'normal', 'animation-timing-function': 'ease', 'animation-delay': '0s', 'animation-fill-mode': 'none', 'animation-timeline': 'auto', 'transition-property': 'all', 'transition-duration': '0s', 'transition-timing-function': 'ease', 'transition-delay': '0s', color: 'canvastext', 'text-decoration-line': 'none', visibility: 'visible', 'pointer-events': 'auto', display: 'inline', 'white-space': 'normal', 'overflow-wrap': 'normal', 'writing-mode': 'horizontal-tb', direction: 'ltr', 'margin-left': '0', 'margin-right': '0', 'margin-top': '0', 'margin-bottom': '0',
-    // A side's border width and style as the border properties keep them ($bw-/$bs-side): medium and none.
-    ...Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap(side => [[`$bw-${side}`, '3px'], [`$bs-${side}`, 'none']])) };
-  const inheritedProperties = new Set(['text-autospace', 'text-rendering', 'font-kerning', 'font-synthesis-weight', 'font-synthesis-style', 'font-synthesis-small-caps', 'tab-size', '-moz-tab-size', 'white-space', 'overflow-wrap', 'word-break', 'line-break', 'writing-mode', 'direction', 'border-collapse', 'border-spacing', 'caption-side', 'empty-cells', ...textProperties, ...inheritedPaint]);
+  // A property's UA value is what values held before the cascade first wrote it.
+  const uaWritten = new Map(), uaValue = property => uaWritten.has(property) ? uaWritten.get(property) : values[property];
+  const cascadeWrite = (property, value) => { if (!uaWritten.has(property)) uaWritten.set(property, values[property]); values[property] = value; };
   const priorities = new Map(), sources = {},custom=new Map(),dormant={},overridden={}, candidates = {};
   // The declarations not modeled that apply here (kept apart from values, whose objects are pending substitutions), and
   // whether a rule the analysis cannot read may repaint the box.
@@ -1889,7 +1904,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
         if (loser) (overridden[property] ??= []).push(loser);
         if (wins) {
           if(declaration.expression) custom.set(property,declaration);
-          else values[property] = declaration.pending ? declaration : declaration.value;
+          else cascadeWrite(property, declaration.pending ? declaration : declaration.value);
           priorities.set(property, rank);
           sources[property] = origin;
         }
@@ -1907,9 +1922,9 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
       const current = priorities.get(property);
       if (current[0]) throw Object.assign(new Error(`${property}: revert-layer !important is not modeled`), { code: 'U_LAYOUT_CSS' });
       const earlier = (candidates[property] ?? []).filter(c => !c.important && c.rank[1] === current[1] && c.rank[3] < current[3]);
-      if (!earlier.length) { values[property] = 'revert'; break; }
+      if (!earlier.length) { cascadeWrite(property, 'revert'); break; }
       const best = earlier.reduce((a, b) => greaterRank(b.rank, a.rank) ? b : a);
-      values[property] = best.value; priorities.set(property, best.rank); sources[property] = best.origin;
+      cascadeWrite(property, best.value); priorities.set(property, best.rank); sources[property] = best.origin;
     }
   }
   // F112: a declaration that has the higher specificity but loses because its cascade layer comes earlier (or the winner
@@ -1952,9 +1967,9 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     // A side's border width or style ($bw-/$bs-, kept for the pair below): revert rolls back past author-level
     // presentational hints (an iframe's frameborder) to the UA border, which is not modeled (kept, Unknown below).
     if (/^\$b[ws]-/.test(property) && ['revert', 'revert-layer'].includes(value)) { values[property] = value; continue; }
-    if (value === 'revert') value = ua[property];
+    if (value === 'revert') value = uaValue(property);
     if (value === 'unset') value = inheritedProperties.has(property) ? 'inherit' : 'initial';
-    if (value === 'initial') value = initial[property];
+    if (value === 'initial') value = initialValue(property);
     // A side's width and style inherit the parent's computed border: its used width (zero under style none, as the
     // computed width is) and the style its own pair resolved ($borderStyle-side, below).
     const borderSide = /^\$b([ws])-(top|right|bottom|left)$/.exec(property);
@@ -1966,7 +1981,7 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     if (value === 'inherit') {
       if (Object.hasOwn(inherited, property)) value = inherited[property];
       // text-autospace is kept only where it is not no-autospace: a parent without it has the initial value.
-      else if (box.documentRoot || property === 'text-autospace') value = initial[property];
+      else if (box.documentRoot || property === 'text-autospace') value = initialValue(property);
       else throw new Error(`Cannot resolve inherited ${property}; provide the real ancestor chain`);
     }
     values[property] = value;

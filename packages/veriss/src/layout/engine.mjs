@@ -841,12 +841,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     let byKey = styleMemo.get(owner);
     if (!byKey) styleMemo.set(owner, byKey = new Map());
     const kept = byKey.get(key);
-    if (kept) { for (const count of kept.spent) memoSpend(count); return {...kept.style}; }
+    if (kept) { for (const count of kept.spent) memoSpend(count); return kept.style; }
     const outer = ledger, spent = ledger = [];
     let style;
     try { style = computeStyle(relevant, box, active, inherited, {spend: memoSpend, state}); }
     finally { ledger = outer; outer?.push(...spent); }
-    byKey.set(key, {style: {...style}, spent});
+    // One object for every caller that asks for this style: frozen, so a caller that would change it copies it instead
+    // (a copy of a style this size costs as much as computing it, #56).
+    byKey.set(key, {style: Object.freeze(style), spent});
     return style;
   }
   function styles(box, ...rest) { const out = cascadeStyles(box, ...rest); return box.$collapsed ? out.map(s => ({ ...s, style: { ...s.style, ...box.$collapsed } })) : out; }
@@ -911,7 +913,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // A rule that only hides the box in a state not laid out (F49) is waived on an absolutely positioned or fixed box
       // that is rendered in the laid-out state: hiding it moves no other box. A box hidden here and shown in the other
       // state (a clear button shown once the user types) is never laid out shown: kept Unknown.
-      if (style.$unmodeled?.length && ['absolute', 'fixed'].includes(style.position) && style.display !== 'none') { style.$unmodeled = style.$unmodeled.filter(u => !u.outOfFlowHide); if (!style.$unmodeled.length) delete style.$unmodeled; }
+      if (style.$unmodeled?.length && ['absolute', 'fixed'].includes(style.position) && style.display !== 'none') { const $unmodeled = style.$unmodeled.filter(u => !u.outOfFlowHide); style = {...style, $unmodeled}; if (!$unmodeled.length) delete style.$unmodeled; }
       if (style.$unmodeled?.length && !readingStyles) { const u = style.$unmodeled[0]; throw Object.assign(new Error(u.message), { code: u.code, css: { file: u.file, line: u.line }, box }); }
       // A dynamic value wins here: what is laid out depends on a value nobody declared (an error, not an Unknown: the
       // author is asked to declare its values).
