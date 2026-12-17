@@ -2236,7 +2236,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                 const contentBlock = knownBlock ?? used, blockSize = sum(contentBlock, blockEdges);
                 if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, used, st.region, mustFit(box, style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
                 let endings = [st.region], lineStart = scalar(0);
-                combo.lines.forEach((line, l) => {
+                // (Only measured: the items are laid out when this box is, see the grid's rows.)
+                if (emit) combo.lines.forEach((line, l) => {
                   const top = lineStart;
                   line.indices.forEach((i, k) => {
                     const lower = lineOffsets?.[l][k] ?? zero;
@@ -2292,7 +2293,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           // The last item's bottom margin may stick out (it hides nothing).
           if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, diff(used, scalar(model.length ? model.at(-1).margins.bottom : zero)), placed.region, mustFit(box, style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
           let endings = [placed.region];
-          model.forEach((entry, i) => {
+          // (Only measured: the items are laid out when this box is, see the grid's rows.)
+          if (emit) model.forEach((entry, i) => {
             const origin = placed.starts ? offset(contentOrigin, scalar(0), placed.starts[i]) : null;
             endings = bounded(endings.flatMap(r => solve(entry.child.box, itemAvailable(entry, { inline: contentInline, block: line.values[i], origin, fitInline, fitBlock }), r, ancestors, inheritedOf(entry), emit).map(result => result.region)));
           });
@@ -5823,7 +5825,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                         : [{ region: rs.region, value: knownBlock && ['center', 'end'].includes(style['align-content']) ? times(diff(knownBlock, rowsUsed), style['align-content'] === 'center' ? div(one, q(2)) : one) : scalar(zero) }];
                       for (const { region: leadRegion, value: blockLead } of leads) {
                       let endings = [leadRegion];
-                      for (const item of placed) endings = bounded(endings.flatMap(r0 => autoOffsets(item, r0)).flatMap(({ region: r, offset: autoLead, inline: alignedInline, justified, share: justifiedShare }) => solve(item.box, { inline: alignedInline ?? itemInline(item), ...(justified ? { justifyHandled: true, fitArea: itemInline(item), ...(cmp(justifiedShare, zero) !== 0 ? { fitStartsInside: true } : {}) } : {}), block: diff(trackArea(rs.values, rowGap, item.row, item.rowSpan), scalar(marginBlock(item))), ...gridAlign(item), percentInline: areaInline(item), ...(style.$blockFlow ? (blockFlowPercent ? { percentBlock: blockFlowPercent } : {}) : { percentBlock: trackArea(rs.values, rowGap, item.row, item.rowSpan) }), gridItem: true, ...(style.$blockFlow ? { blockFlowChild: true, ...(item.style.$collapsedTop ? { collapsedTop: true } : {}), ...(item.style.$collapsedBottom ? { collapsedBottom: true } : {}) } : {}), autoMargins: autoMargins(item), marginEnd: { inline: marginOf(item, 'right'), block: marginOf(item, 'bottom') },
+                      // Only measured (emit false): the height is the rows' and the items are laid out when this box is. Laying
+                      // them out here too measured and laid out their children again, doubling the work at every level of
+                      // nesting (a few block wrappers around a grid passed the work limit). The flex lines skip it alike.
+                      if (emit) for (const item of placed) endings = bounded(endings.flatMap(r0 => autoOffsets(item, r0)).flatMap(({ region: r, offset: autoLead, inline: alignedInline, justified, share: justifiedShare }) => solve(item.box, { inline: alignedInline ?? itemInline(item), ...(justified ? { justifyHandled: true, fitArea: itemInline(item), ...(cmp(justifiedShare, zero) !== 0 ? { fitStartsInside: true } : {}) } : {}), block: diff(trackArea(rs.values, rowGap, item.row, item.rowSpan), scalar(marginBlock(item))), ...gridAlign(item), percentInline: areaInline(item), ...(style.$blockFlow ? (blockFlowPercent ? { percentBlock: blockFlowPercent } : {}) : { percentBlock: trackArea(rs.values, rowGap, item.row, item.rowSpan) }), gridItem: true, ...(style.$blockFlow ? { blockFlowChild: true, ...(item.style.$collapsedTop ? { collapsedTop: true } : {}), ...(item.style.$collapsedBottom ? { collapsedBottom: true } : {}) } : {}), autoMargins: autoMargins(item), marginEnd: { inline: marginOf(item, 'right'), block: marginOf(item, 'bottom') },
                         origin:cs.shift ? offset(contentOrigin,sum(sum(sum(sum(trackStart(cs.values,columnGap,item.start),cs.shift.lead),times(cs.shift.extra,q(item.start))),scalar(marginOf(item, 'left'))),autoLead),sum(sum(trackStart(rs.values,rowGap,item.row),blockLead),scalar(marginOf(item, 'top')))) : null,
                         tracks: { inline: childColumns(item), block: trackSlice(rs.values, rowGap, box, item.row, item.rowSpan) },
                         fitInline: (box.contract?.overflow ?? 'fit') === 'fit', fitBlock: (box.contract?.overflowBlock ?? 'fit') === 'fit' }, r, finalAncestors, item.inherited ?? style, emit).map(result => result.region)));
