@@ -40,3 +40,20 @@ test('one analysis pass counts a shared budget exhaustion once', () => {
   assert.equal(result.limits.length, 1);
   assert.match(stdout, /U_LAYOUT_LIMIT: 1 hits on 1 pages/);
 });
+
+test('pages analysed in parallel report what one at a time does, in the order of the files', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'blocker-weights-'));
+  // The first page takes longer (160 rows) than the second, so a worker finishes the second first.
+  const fixture = rows(160), slow = join(dir, 'slow.json'), fast = join(dir, 'fast.json');
+  writeFileSync(slow, JSON.stringify({html: `<html lang="en"><body>${fixture.html}</body></html>`, css: fixture.css}));
+  writeFileSync(fast, JSON.stringify({html: '<html lang="en"><body><main class="m"><div class="gap"></div></main></body></html>',
+    css: '*{margin:0}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr)}.gap{height:10px;margin-left:10%}'}));
+  const run = jobs => {
+    const out = join(dir, `out-${jobs}.json`);
+    execFileSync(process.execPath, [new URL('../tools/blocker-weights.mjs', import.meta.url).pathname, '--jobs', String(jobs), '--out', out, slow, fast], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+    return readFileSync(out, 'utf8');
+  };
+  const parallel = run(2), single = run(1);
+  assert.deepEqual(JSON.parse(parallel).pages.map(p => p.file), [slow, fast]);
+  assert.equal(parallel, single);
+});
