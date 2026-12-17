@@ -92,8 +92,13 @@ function cycles(declarations,spend) {
   return result;
 }
 
-const closed={closed:true,lookup:missing};
-const external={closed:false,lookup:name=>({status:'unknown',code:'U_LAYOUT_VARIABLE',message:`Cannot resolve inherited ${name}; provide the real ancestor chain starting at html`})};
+// key: what an environment resolves is fixed by its declarations (the objects), its parent's key, the registry and whether
+// it is the root's. Environments made by separate style computations of the same element compare equal by it (the
+// engine's style memo); the budget each one spends is not part of what it resolves.
+const ids=new WeakMap();let nextId=0;
+const idOf=value=>{let id=ids.get(value);if(id===undefined) ids.set(value,id=++nextId);return id;};
+const closed={closed:true,lookup:missing,key:'closed'};
+const external={closed:false,key:'external',lookup:name=>({status:'unknown',code:'U_LAYOUT_VARIABLE',message:`Cannot resolve inherited ${name}; provide the real ancestor chain starting at html`})};
 
 /** Parent closures are immutable: inherited aliases cannot rebind to child vars. */
 /**
@@ -136,7 +141,9 @@ export function variableEnvironment(declarations,parent,documentRoot,globalSpend
     }
     cache.set(name,result);return result;
   }
-  return {closed:parent.closed,lookup};
+  // (One line per environment from the root down: JSON never writes a raw line break, so the lines cannot run together.)
+  const key=`${parent.key ?? `object:${idOf(parent)}`}\n${JSON.stringify([Boolean(documentRoot),idOf(registry),[...declarations].map(([name,declaration])=>[name,idOf(declaration)])])}`;
+  return {closed:parent.closed,lookup,key};
 }
 
 /**

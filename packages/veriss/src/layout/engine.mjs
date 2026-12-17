@@ -5,7 +5,7 @@ const lengthText = v => { const text = decimal(v); if (text === null) throw Obje
 import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.mjs';
 import { validateOptions } from './input.mjs';
 import { authoredContract } from '../authored.mjs';
-import { parseLayoutCSS, computeStyle, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
+import { parseLayoutCSS, computeStyle, inheritedRead, inheritedView, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
 import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
@@ -819,8 +819,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // computeStyle is a function of the box, which relevant rules are active, the state, the inherited style and the
   // style environment of css.mjs (the root font size, which the root's media rules change per region, the UA profile,
   // the registered properties and the safe area); the layout asks again for the same box under many regions and
-  // parents (128,050 calls with 182 distinct inputs on a visibility fuzz case). The memo keys the inherited style and
-  // the environment by their content. A hit replays the custom-property work the first call spent: that work goes to
+  // parents (128,050 calls with 182 distinct inputs on a visibility fuzz case). The memo keys the environment by its
+  // content and compares the inherited style by what computeStyle reads of it (inheritedRead, sameInherited). A hit replays the custom-property work the first call spent: that work goes to
   // the call being computed (a ledger), also when it is a lookup through an ancestor's environment, whose recorded
   // spend function is the memo's. Hits share variable environments, whose lookups are cached, so the budget can run
   // out later than without the memo, never on a different style. A throwing call is not kept.
@@ -864,20 +864,51 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const {rootFontSize, uaProfile, registeredProperties, safeArea} = styleEnvironment();
     return `${JSON.stringify([rootFontSize, safeArea], memoValue)}|${uaProfile ? objectId(uaProfile) : ''}|${objectId(registeredProperties)}`;
   };
+  // Two parents' styles give a box the same style where every key computeStyle reads holds the same value; variable
+  // environments are the same where their keys are (variables.mjs). Compared value by value, not as JSON text: a
+  // parent's style has a few hundred values, and the text of each cost more than most boxes' styles did. (A value that
+  // is an object other than an environment is the same only as the same object: unequal ones are computed again.)
+  const sameInherited = (a, b) => {
+    if (a === b) return true;
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+    let keys = 0;
+    for (const key of Object.keys(a)) {
+      if (!inheritedRead(key)) continue;
+      keys++;
+      if (!Object.hasOwn(b, key)) return false;
+      const x = a[key], y = b[key];
+      if (x === y || (key === '$variables' && typeof x?.key === 'string' && x.key === y?.key)) continue;
+      return false;
+    }
+    for (const key of Object.keys(b)) if (inheritedRead(key)) keys--;
+    return keys === 0;
+  };
+  // (One view per parent's style: its children share it.)
+  const views = new WeakMap();
+  const viewOf = inherited => {
+    if (inherited === null || typeof inherited !== 'object') return inherited;
+    let view = views.get(inherited);
+    if (!view) views.set(inherited, view = Object.freeze(inheritedView(inherited)));
+    return view;
+  };
   function memoStyle(relevant, box, active, inherited, state) {
-    const key = `${relevant.map(rule => active(rule) ? 1 : 0).join('')}|${[...(state ?? [])].join(',')}|${inheritedId(inherited)}|${environmentKey()}`;
+    const key = `${relevant.map(rule => active(rule) ? 1 : 0).join('')}|${[...(state ?? [])].join(',')}|${environmentKey()}`;
     const owner = memoBox(box);
     let byKey = styleMemo.get(owner);
     if (!byKey) styleMemo.set(owner, byKey = new Map());
-    const kept = byKey.get(key);
+    let entries = byKey.get(key);
+    if (!entries) byKey.set(key, entries = []);
+    // (The same parent object first: most repeated calls pass it again, and comparing values is the slow part.)
+    const kept = entries.find(entry => entry.inherited === inherited) ?? entries.find(entry => sameInherited(entry.inherited, inherited));
     if (kept) { for (const count of kept.spent) memoSpend(count); return kept.style; }
     const outer = ledger, spent = ledger = [];
     let style;
-    try { style = computeStyle(relevant, box, active, inherited, {spend: memoSpend, state}); }
+    // (Given only what it is compared by, computeStyle cannot read a key the memo does not compare.)
+    try { style = computeStyle(relevant, box, active, viewOf(inherited), {spend: memoSpend, state}); }
     finally { ledger = outer; outer?.push(...spent); }
     // One object for every caller that asks for this style: frozen, so a caller that would change it copies it instead
     // (a copy of a style this size costs as much as computing it, #56).
-    byKey.set(key, {style: Object.freeze(style), spent});
+    entries.push({inherited, style: Object.freeze(style), spent});
     return style;
   }
   function styles(box, ...rest) { const out = cascadeStyles(box, ...rest); return box.$collapsed ? out.map(s => ({ ...s, style: { ...s.style, ...box.$collapsed } })) : out; }

@@ -1740,6 +1740,17 @@ function baseStyle(box, inherited) {
   return values;
 }
 
+// What computeStyle reads of the parent's style: every CSS property (inherit can name any of them) and these facts of
+// the analysis. The engine's style memo compares parents by these keys only and gives computeStyle only them
+// (inheritedView), so a parent that differs in the layout's own facts ($inlineLevel, $listItem, …) shares a style.
+export const inheritedRead = key => !key.startsWith('$') || key === '$variables' || key === '$lang' || key === '$blockFlow' || key.startsWith('$borderStyle-');
+export function inheritedView(inherited) {
+  if (inherited === null || typeof inherited !== 'object') return inherited;
+  const view = {};
+  for (const key of Object.keys(inherited)) if (inheritedRead(key)) view[key] = inherited[key];
+  return view;
+}
+
 export function computeStyle(rules, box, active, inherited = {}, {spend, state, rtl = false}={}) {
   let flipped = false;
   const values = baseStyle(box, inherited);
@@ -1966,14 +1977,15 @@ export function computeStyle(rules, box, active, inherited = {}, {spend, state, 
     }
     // A side's border width or style ($bw-/$bs-, kept for the pair below): revert rolls back past author-level
     // presentational hints (an iframe's frameborder) to the UA border, which is not modeled (kept, Unknown below).
-    if (/^\$b[ws]-/.test(property) && ['revert', 'revert-layer'].includes(value)) { values[property] = value; continue; }
+    // (The value is compared first: this loop visits every property of the style, and few are keywords.)
+    if ((value === 'revert' || value === 'revert-layer') && /^\$b[ws]-/.test(property)) { values[property] = value; continue; }
     if (value === 'revert') value = uaValue(property);
     if (value === 'unset') value = inheritedProperties.has(property) ? 'inherit' : 'initial';
     if (value === 'initial') value = initialValue(property);
     // A side's width and style inherit the parent's computed border: its used width (zero under style none, as the
     // computed width is) and the style its own pair resolved ($borderStyle-side, below).
-    const borderSide = /^\$b([ws])-(top|right|bottom|left)$/.exec(property);
-    if (value === 'inherit' && borderSide && !box.documentRoot) {
+    const borderSide = value === 'inherit' && /^\$b([ws])-(top|right|bottom|left)$/.exec(property);
+    if (borderSide && !box.documentRoot) {
       const from = borderSide[1] === 'w' ? inherited[`border-${borderSide[2]}`] : inherited[`$borderStyle-${borderSide[2]}`];
       if (from === undefined || from === 'ua') throw Object.assign(new Error(`border-${borderSide[2]}-${borderSide[1] === 'w' ? 'width' : 'style'}: inherit from a parent whose border is not known here`), { code: 'U_LAYOUT_CSS' });
       values[property] = String(from); continue;
