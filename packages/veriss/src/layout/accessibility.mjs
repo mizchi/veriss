@@ -192,6 +192,27 @@ const apart = (a, b) => {
 // A cover whose border box leaves a gap to a probe (what a text rule needs covered, given as spans) covers none of it.
 // The probe may lie outside the text's own box (a text start below a box shorter than its line), so it has its own spans.
 const missesProbe = (cover, inline, block) => { const c = boundsOf(cover); return !!c && (spansApart(c.inline, inline) || spansApart(c.block, block)); };
+// Each edge of a row's border box over its region, in doubles (as boundsOf).
+const edgesCache = new WeakMap();
+const edgesOf = row => {
+  let e = edgesCache.get(row);
+  if (e === undefined) {
+    const b = boundsOf(row);
+    e = b && { top: span(row.region, row.origin.block), bottom: span(row.region, bottom(row)), left: span(row.region, row.origin.inline), right: span(row.region, right(row)) };
+    edgesCache.set(row, e);
+  }
+  return e;
+};
+// Whether the bounds show that b is nowhere placed before a (visual-order): above a takes bottom(b) <= a's top; beside it
+// on its left takes the two meeting on the block axis and right(b) <= a's left. Skips the exact clipping for the pairs of a
+// long list (#56).
+const neverBefore = (a, b) => {
+  const x = edgesOf(a), y = edgesOf(b);
+  if (!x || !y) return false;
+  const neverAbove = spansApart([-Infinity, x.top?.[1]], [y.bottom?.[0], Infinity]);
+  const neverBeside = spansApart(boundsOf(a).block, boundsOf(b).block) || spansApart([-Infinity, x.left?.[1]], [y.right?.[0], Infinity]);
+  return neverAbove && neverBeside;
+};
 /** Where the two border boxes overlap (open intervals: touching is not overlapping). */
 function overlap(a, b) {
   if (apart(a, b)) return null;
@@ -299,7 +320,15 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const seen = row => row.painted && !invisible(row);
   // inert (itself or an ancestor): skipped by hit testing, so it covers nothing and its controls take no click
   // (measured in Chromium, Firefox and WebKit).
-  const inertAt = row => { if (row.box.inertSubtree) return true; for (let p = row.path; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') if (treeBoxes.get(p)?.inertSubtree) return true; return false; };
+  // (By path, kept: it is asked for every (target, cover) pair.)
+  const inertPaths = new Map();
+  const inertPath = path => {
+    if (!path) return false;
+    let inert = inertPaths.get(path);
+    if (inert === undefined) inertPaths.set(path, inert = !!treeBoxes.get(path)?.inertSubtree || inertPath(path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''));
+    return inert;
+  };
+  const inertAt = row => !!row.box.inertSubtree || inertPath(row.path);
   // An open aria-modal dialog: the page outside it is meant to be out of reach while it renders, so a target outside
   // it is not reported as covered where the dialog renders (focus escaping it is modal-background's warning).
   const modals = geometry.filter(row => ['dialog', 'alertdialog'].includes(roleOf(row.box)) && row.box.aria?.['aria-modal']?.trim() === 'true' && visible(row) && !hiddenFrom(row.path) && row.region);
@@ -675,9 +704,12 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // The regions where a box that paints lies over the target (any box: what it shows, not what takes the click; one with
   // pointer-events: none or inert too), each where both are under the pointer. Where a clipping ancestor has no known
   // position, the whole overlap is taken: the click lands on a cover there either way.
-  const paintedOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
+  // The boxes that paint something: what does not depend on the target, found once for every target.
+  let painting = null;
+  const paintingRows = () => painting ??= occlusionRows.filter(c => visible(c) && !paintsNothing(c));
+  const paintedOver = target => { const own = layer(target); return paintingRows().filter(c => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
   // click-shadowed (#47): the boxes that paint over the target, each with where (what paintedOver unions).
-  const paintersOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
+  const paintersOver = target => { const own = layer(target); return paintingRows().filter(c => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
   // See-through: a box whose own paint is only a background color, seen through (its opacity with its ancestors', or the
   // color's alpha, below 0.9), with no image, text, replaced content, border or shadow that may hide what is under it.
   const opacityNumber = value => { const t = String(value ?? '1').trim(); const n = t.endsWith('%') ? parseFloat(t) / 100 : Number(t); return Number.isFinite(n) ? n : 1; };
@@ -849,8 +881,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const parent = path => path.slice(0, path.lastIndexOf('/'));
   const flow = placed.filter(row => row.position === 'static' && row.path.includes('/'));
   const unread = path => [...treeBoxes.values()].some(box => box.boundaries?.length && (box.path === path || box.path.startsWith(`${path}/`)));
-  for (const a of flow) for (const b of flow) {
-    if (parent(a.path) !== parent(b.path) || treeOrder(a.path, b.path) >= 0) continue;
+  // (b runs over a's siblings in flow order: the pairs, and so the findings, come in the order of a walk over every pair.)
+  const siblings = Map.groupBy(flow, row => parent(row.path));
+  for (const a of flow) for (const b of siblings.get(parent(a.path))) {
+    if (treeOrder(a.path, b.path) >= 0 || neverBefore(a, b)) continue;
     const both = intersect(a.region, b.region);
     if (!both) continue;
     const above = atMost(both, bottom(b), a.origin.block);
@@ -1087,7 +1121,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // focus-obscured: a later painted box contains a focusable box. focus-area: nothing to show focus on.
   for (const target of focusedRows(placed.filter(focusable))) {
     for (const cover of placed.flatMap(coverPieces)) {
-      if (related(cover.path, target.path) || !visible(cover) || !seen(cover)) continue;
+      // (A cover apart from the target holds none of it: the target has an area, below.)
+      if (related(cover.path, target.path) || !visible(cover) || !seen(cover) || apart(cover, target)) continue;
       // A zero-size box is reported by focus-area, not as obscured.
       // A focusable box with text stays seen where its text paints over the cover (a later in-flow block's background).
       if (!paintsOverSeen(cover, target)) continue;
@@ -1121,7 +1156,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
 
   // text-obscured: a text box entirely under a later painted, fully opaque box (an overlay or badge laid over it) can't
   // be read. Translucent covers (alpha or opacity below 1) are left to the contrast rules.
-  const opaque = opaqueBackground;
+  // (Kept by row: asked for every (text, cover) pair of the rules below.)
+  const opaqueRows = new WeakMap();
+  const opaque = row => { let o = opaqueRows.get(row); if (o === undefined) opaqueRows.set(row, o = opaqueBackground(row)); return o; };
   for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo)) {
     const own = layer(target);
     for (const cover of placed) {
