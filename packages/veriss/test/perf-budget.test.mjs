@@ -51,3 +51,25 @@ test('the combined work report includes charges from earlier profiles', () => {
   assert.equal(Object.values(limit.work.byKind).reduce((total, units) => total + units), limit.work.total);
   assert.ok(limit.work.styleMatchingByBox.some(({box}) => box === '#first'));
 });
+
+// A grid of flex cards under nested block containers. A container that is only being measured (its parent asks for its
+// height) took that height from its measured rows and then laid each child out again, which measured and laid out the
+// grandchildren, so every level of nesting doubled the work: six wrappers around a small grid passed the work limit.
+test('each level of block nesting around a grid of flex cards adds work, not doubles it', () => {
+  const css = '*{box-sizing:border-box;margin:0}html,body,.w{display:block}.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}'
+    + '.card{display:flex;flex-direction:column;gap:4px;padding:8px}.thumb{height:40px}.cta{display:block;width:60px;height:20px}'
+    + '@media (min-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}';
+  const card = {tag: 'article', classes: ['card'], children: [{tag: 'div', classes: ['thumb']}, {tag: 'div', classes: ['cta']}]};
+  const work = depth => {
+    let inner = {tag: 'div', classes: ['grid'], children: Array.from({length: 4}, () => structuredClone(card))};
+    for (let i = 0; i < depth; i++) inner = {tag: 'div', classes: ['w'], children: [inner]};
+    const budget = {remaining: 1e12};
+    const r = analyzeBoxTree(normalizeTree({tag: 'html', children: [{tag: 'body', children: [inner]}]}, 'P').root,
+      {name: 'P', css, viewport: {min: 320, max: 900, height: {min: 600, max: 900}}}, undefined, budget);
+    assert.equal(r.status, 'verified', `depth ${depth}`);
+    return 1e12 - budget.remaining;
+  };
+  // (Doubling made it 16 times; measured 2.4 times.)
+  const [shallow, deep] = [work(2), work(6)];
+  assert.ok(deep < 4 * shallow, `depth 2: ${shallow}, depth 6: ${deep}`);
+});
