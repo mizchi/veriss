@@ -364,7 +364,7 @@ export function createCssMistakes({ report, facts, tools }) {
   function stateShadowed(box, style, ancestors, inherited, r) {
     if (box.pseudo || r === undefined) return;
     for (const st of ['hover', 'focus', 'focus-visible', 'active']) {
-      const own = rules.flatMap(rule => rule.selectors.filter(sel => sel.state === st && !sel.pseudoElement && matches(sel, box, new Set([st]))).map(sel => ({ rule, sel })));
+      const own = featured('shadowState').filter(([, sel]) => sel.state === st && matches(sel, box, new Set([st]))).map(([rule, sel]) => ({ rule, sel }));
       if (!own.length) continue;
       let on; try { [on] = styles(box, r, ancestors, inherited, false, false, new Set([st])); } catch { continue; }
       if (!on) continue;
@@ -413,13 +413,16 @@ export function createCssMistakes({ report, facts, tools }) {
     required: s => s.chained.includes('"kind":"required"'),
     placeholder: s => s.chained.includes('"kind":"placeholder-shown"'),
     link: s => s.chained.includes('"kind":"link"'),
+    // (By the selector's state and pseudo-element: what stateShadowed and the F17-F22 walk read.)
+    shadowState: (_, sel) => ['hover', 'focus', 'focus-visible', 'active'].includes(sel.state) && !sel.pseudoElement,
+    unreachable: (_, sel) => (['marker', 'placeholder'].includes(sel.pseudoElement) && !sel.state) || (['focus', 'focus-visible', 'focus-within', 'hover', 'active', 'checked'].includes(sel.state) && !sel.pseudoElement),
   };
   const featured = key => {
     if (featureIndex?.size !== rules.length) {
       const lists = Object.fromEntries(Object.keys(featureTests).map(k => [k, []]));
       for (const rule of rules) for (const sel of rule.selectors ?? []) {
         const text = { parts: JSON.stringify(sel.parts ?? []), chained: JSON.stringify([sel.parts, sel.chain ?? []]) };
-        for (const k in featureTests) if (featureTests[k](text)) lists[k].push([rule, sel]);
+        for (const k in featureTests) if (featureTests[k](text, sel)) lists[k].push([rule, sel]);
       }
       featureIndex = { size: rules.length, lists };
     }
@@ -775,7 +778,7 @@ export function createCssMistakes({ report, facts, tools }) {
         // F17, F18: a state rule that can never apply here: :focus / :focus-visible on an element that cannot take focus
         // (no tabindex, not a control or link), :hover on an element with pointer-events: none and no children (the
         // pointer never hits it).
-        for (const rule of rules) for (const sel of rule.selectors ?? []) {
+        for (const [rule, sel] of featured('unreachable')) {
           // F22: ::marker on an element that is not a list item has no marker.
           if (sel.pseudoElement === 'marker' && !sel.state) {
             if (!matches(sel, box, new Set(['::marker'])) || style.display === 'list-item' || style.$listItem || layoutWarnings.some(w => w.code === 'W_CSS_STATE_UNREACHABLE' && w.path === box.path && w.selector === sel.source)) continue;
