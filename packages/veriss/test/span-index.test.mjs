@@ -36,3 +36,12 @@ test('a span index gives every item for a query with no span', () => {
   assert.deepEqual(spanIndex([[0, 1], null, [5, 6]])(null), [0, 1, 2]);
   assert.deepEqual(spanIndex([null, null])([0, 1]), [0, 1]);
 });
+
+test('a span index over many coincident wide spans answers every query in linear time', () => {
+  // (Texts on one line share a block span: stored in every bucket it covers, n of them cost n² per query.)
+  const n = 600, spans = Array.from({length: n}, () => [0, 20]);
+  const t = performance.now();
+  const near = spanIndex(spans);
+  for (const s of spans) assert.equal(near(s).length, n);
+  assert.ok(performance.now() - t < 1000, `${Math.round(performance.now() - t)} ms`);
+});

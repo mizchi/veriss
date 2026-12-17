@@ -34,7 +34,9 @@ export const spansApart = (s, t) => !!s && !!t && (s[1] + 1e-6 * (1 + Math.abs(s
  * indexes of every item whose span is not apart from `span` (spansApart), possibly with a few that are, and every item
  * without a span. A null span gives every index. What lets a judge visit only the boxes that may meet a target instead
  * of every box (#12): on a long page nearly every pair is apart.
- * (Buckets, not a sorted sweep: an ancestor spans the whole page, and a sweep from it visits every row again.)
+ * (Buckets, not a sorted sweep: an ancestor spans the whole page, and a sweep from it visits every row again. A span
+ * over more than a few buckets is kept in a list tested against each query instead: stored in every bucket it covers,
+ * n coincident wide spans, texts on one line, would cost n² per query.)
  */
 export function spanIndex(spans) {
   const always = [], kept = [];
@@ -46,10 +48,12 @@ export function spanIndex(spans) {
   });
   const all = spans.map((_, i) => i);
   if (!kept.length) return () => all;
-  const count = kept.length, size = Math.max((hi - lo) / count, 1e-9);
+  // (A bucket is at least as tall as the median span, so only spans far longer than most, ancestors, are wide.)
+  const median = kept.map(([, a, b]) => b - a).sort((x, y) => x - y)[kept.length >> 1];
+  const size = Math.max((hi - lo) / kept.length, median, 1e-9), count = Math.min(kept.length, Math.floor((hi - lo) / size) + 1);
   const bucket = v => Math.min(count - 1, Math.max(0, Math.floor((v - lo) / size)));
-  const buckets = Array.from({ length: count }, () => []);
-  for (const [i, a, b] of kept) for (let k = bucket(a); k <= bucket(b); k++) buckets[k].push(i);
+  const buckets = Array.from({ length: count }, () => []), wide = [];
+  for (const [i, a, b] of kept) if (bucket(b) - bucket(a) >= 4) wide.push([i, a, b]); else for (let k = bucket(a); k <= bucket(b); k++) buckets[k].push(i);
   const scale = Math.max(Math.abs(lo), Math.abs(hi));
   return s => {
     if (!s || !Number.isFinite(s[0]) || !Number.isFinite(s[1])) return all;
@@ -58,6 +62,7 @@ export function spanIndex(spans) {
     const tol = 2e-6 * (1 + Math.max(scale, Math.abs(a), Math.abs(b)));
     const picked = new Set(always);
     for (let k = bucket(a - tol); k <= bucket(b + tol); k++) for (const i of buckets[k]) picked.add(i);
+    for (const [i, from, to] of wide) if (from <= b + tol && to >= a - tol) picked.add(i);
     return [...picked].sort((x, y) => x - y);
   };
 }
