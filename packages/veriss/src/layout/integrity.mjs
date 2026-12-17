@@ -15,7 +15,7 @@
 // or where positions are not modeled) are outside the positional rules, as in
 // the browser, where clipped content cannot reach the page edge.
 import { q, exact, number } from './linear.mjs';
-import { scalar, width, sum, diff, times, evaluate, sample, clip, partition, span, spansApart } from './region.mjs';
+import { scalar, width, sum, diff, times, evaluate, sample, clip, partition, span, spansApart, spanIndex } from './region.mjs';
 import { paintOrder, opaqueBackground, isAncestor } from './paint-order.mjs';
 
 export function intersect(a, b) {
@@ -90,9 +90,6 @@ function textExtents(row) {
   return [...fits.yes.map(region => ({ region, extent: place(sum(start, times(diff(row.content.inline, width), q(factor)))) })),
     ...fits.no.map(region => ({ region, extent: place(start) }))];
 }
-// (Rows of the page laid out with and without the root's scrollbar ($frame, set by the engine's viewportFrames) are
-// different layouts of the same boxes: a box is compared with its parent in the same one.)
-const isParent = (parent, child) => child.path.startsWith(parent.path + '/') && !child.path.slice(parent.path.length + 1).includes('/') && parent.$frame === child.$frame;
 
 export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, protrusion = 'all', ranges }) {
   const findings = [], warnings = [], exempted = [];
@@ -107,10 +104,15 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
   }
 
   // container-protrusion: a child's border box leaves its parent's padding box.
+  // (Rows of the page laid out with and without the root's scrollbar ($frame, set by the engine's viewportFrames) are
+  // different layouts of the same boxes: a box is compared with its parent in the same one.)
+  const rowsAt = new Map();
+  for (const row of placed) { const list = rowsAt.get(row.path); if (list) list.push(row); else rowsAt.set(row.path, [row]); }
   for (const child of placed) {
     if (child.position === 'absolute') continue; // authored overlay; its containing block is checked separately
     // 'painted': only parents with a border or background, as vlmkit judges visible protrusion.
-    for (const parent of placed.filter(p => isParent(p, child) && (protrusion === 'all' || p.painted))) {
+    const parentPath = child.path.includes('/') ? child.path.slice(0, child.path.lastIndexOf('/')) : null;
+    for (const parent of (rowsAt.get(parentPath) ?? []).filter(p => p.$frame === child.$frame && (protrusion === 'all' || p.painted))) {
       const shared = intersect(child.region, parent.region);
       if (!shared) continue;
       const box = { left: sum(parent.origin.inline, scalar(parent.borders.left)), top: sum(parent.origin.block, scalar(parent.borders.top)),
@@ -158,7 +160,12 @@ export function judgeIntegrity({ geometry, waived }, { block, targetSize = 24, p
   // spans leave a gap overlap nowhere and the exact clipping is skipped. (Not the border boxes: nowrap text runs past its box.)
   const spans = piece => ({ inline: span(piece.region, ...piece.extent.inline[0]), block: span(piece.region, ...piece.extent.block[0]) });
   const extentsOf = new Map(texts.map(row => [row, textExtents(row).map(piece => ({ ...piece, spans: spans(piece) }))]));
-  for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+  // (Each text's block span is the union of its extents': the pairs it may have are with the texts it is near, spanIndex.)
+  const textSpan = row => extentsOf.get(row).reduce((u, piece) => u && piece.spans.block ? [Math.min(u[0], piece.spans.block[0]), Math.max(u[1], piece.spans.block[1])] : null, [Infinity, -Infinity]);
+  const textSpans = texts.map(textSpan).map(s => s && s[0] <= s[1] ? s : null);
+  const nearTexts = spanIndex(textSpans);
+  for (let i = 0; i < texts.length; i++) for (const j of nearTexts(textSpans[i])) {
+    if (j <= i) continue;
     const a = texts[i], b = texts[j];
     const pairs = extentsOf.get(a).flatMap(pa => extentsOf.get(b).filter(pb => !spansApart(pa.spans.inline, pb.spans.inline) && !spansApart(pa.spans.block, pb.spans.block)).map(pb => [pa, pb]));
     if (!pairs.length) continue;

@@ -29,6 +29,38 @@ export function span(region, start, end = start) {
 }
 /** Two spans leave a gap wider than the doubles' rounding: no point of one is in the other. A missing span is not apart. */
 export const spansApart = (s, t) => !!s && !!t && (s[1] + 1e-6 * (1 + Math.abs(s[1])) < t[0] || t[1] + 1e-6 * (1 + Math.abs(t[1])) < s[0]);
+/**
+ * An index over spans (one per item, null for an item that has none): `near(span)` gives, in ascending order, the
+ * indexes of every item whose span is not apart from `span` (spansApart), possibly with a few that are, and every item
+ * without a span. A null span gives every index. What lets a judge visit only the boxes that may meet a target instead
+ * of every box (#12): on a long page nearly every pair is apart.
+ * (Buckets, not a sorted sweep: an ancestor spans the whole page, and a sweep from it visits every row again.)
+ */
+export function spanIndex(spans) {
+  const always = [], kept = [];
+  let lo = Infinity, hi = -Infinity;
+  spans.forEach((s, i) => {
+    if (!s || !Number.isFinite(s[0]) || !Number.isFinite(s[1])) { always.push(i); return; }
+    const a = Math.min(s[0], s[1]), b = Math.max(s[0], s[1]);
+    kept.push([i, a, b]); lo = Math.min(lo, a); hi = Math.max(hi, b);
+  });
+  const all = spans.map((_, i) => i);
+  if (!kept.length) return () => all;
+  const count = kept.length, size = Math.max((hi - lo) / count, 1e-9);
+  const bucket = v => Math.min(count - 1, Math.max(0, Math.floor((v - lo) / size)));
+  const buckets = Array.from({ length: count }, () => []);
+  for (const [i, a, b] of kept) for (let k = bucket(a); k <= bucket(b); k++) buckets[k].push(i);
+  const scale = Math.max(Math.abs(lo), Math.abs(hi));
+  return s => {
+    if (!s || !Number.isFinite(s[0]) || !Number.isFinite(s[1])) return all;
+    const a = Math.min(s[0], s[1]), b = Math.max(s[0], s[1]);
+    // (Twice spansApart's tolerance at the largest magnitude involved, so no pair it keeps is left out.)
+    const tol = 2e-6 * (1 + Math.max(scale, Math.abs(a), Math.abs(b)));
+    const picked = new Set(always);
+    for (let k = bucket(a - tol); k <= bucket(b + tol); k++) for (const i of buckets[k]) picked.add(i);
+    return [...picked].sort((x, y) => x - y);
+  };
+}
 export function rectangle(inline, block) {
   return { vertices: unique([{ x: inline.min, y: block.min }, { x: inline.max, y: block.min }, { x: inline.max, y: block.max }, { x: inline.min, y: block.max }]), constraints: [] };
 }
