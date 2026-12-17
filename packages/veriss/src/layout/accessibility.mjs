@@ -704,9 +704,12 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   // The regions where a box that paints lies over the target (any box: what it shows, not what takes the click; one with
   // pointer-events: none or inert too), each where both are under the pointer. Where a clipping ancestor has no known
   // position, the whole overlap is taken: the click lands on a cover there either way.
-  const paintedOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
+  // The boxes that paint something: what does not depend on the target, found once for every target.
+  let painting = null;
+  const paintingRows = () => painting ??= occlusionRows.filter(c => visible(c) && !paintsNothing(c));
+  const paintedOver = target => { const own = layer(target); return paintingRows().filter(c => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
   // click-shadowed (#47): the boxes that paint over the target, each with where (what paintedOver unions).
-  const paintersOver = target => { const own = layer(target); return occlusionRows.filter(c => !related(c.path, target.path) && visible(c) && !paintsNothing(c) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
+  const paintersOver = target => { const own = layer(target); return paintingRows().filter(c => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap(c => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(region => ({ row: c, region }))); };
   // See-through: a box whose own paint is only a background color, seen through (its opacity with its ancestors', or the
   // color's alpha, below 0.9), with no image, text, replaced content, border or shadow that may hide what is under it.
   const opacityNumber = value => { const t = String(value ?? '1').trim(); const n = t.endsWith('%') ? parseFloat(t) / 100 : Number(t); return Number.isFinite(n) ? n : 1; };
@@ -1153,7 +1156,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
 
   // text-obscured: a text box entirely under a later painted, fully opaque box (an overlay or badge laid over it) can't
   // be read. Translucent covers (alpha or opacity below 1) are left to the contrast rules.
-  const opaque = opaqueBackground;
+  // (Kept by row: asked for every (text, cover) pair of the rules below.)
+  const opaqueRows = new WeakMap();
+  const opaque = row => { let o = opaqueRows.get(row); if (o === undefined) opaqueRows.set(row, o = opaqueBackground(row)); return o; };
   for (const target of placed.filter(row => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo)) {
     const own = layer(target);
     for (const cover of placed) {
