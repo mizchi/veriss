@@ -70,3 +70,11 @@ test('a details of inline elements is not folded past its open state', async () 
   assert.equal(analyzeLayout(dynamic, options).status, 'unknown');
   assert.equal(analyzeLayout(htmlBoxTree(page.replace('<details class="p d">', '<details class="p d" open>')).tree, options).status, 'unknown');
 });
+
+// Each nested element is checked in the region its parent's style holds in, so a breakpoint that splits every level
+// does not multiply the work (with the whole region each time, 20 levels made about a million style calls).
+test('deeply nested inline elements under a breakpoint are folded within the work limit', () => {
+  const html = '<a class="o" href="#">' + '<span class="x">'.repeat(20) + 'mizchi' + '</span>'.repeat(20) + '</a>';
+  const r = analyze(html, {'.o': 'mizchi'}, '.x{color:red}@media (min-width:600px){.x{color:blue}}');
+  assert.equal(r.status, 'verified', JSON.stringify(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message)));
+});

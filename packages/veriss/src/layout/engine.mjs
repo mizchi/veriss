@@ -4711,13 +4711,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           // (nested phrasing too: <a><strong>vrt</strong></a>, each element inline and in flow under its own parent, as in a
           // text leaf's own inline content)
           const chain = [...parents.map(p => ({ ...p, names: [] })), { box, style, names: [] }];
-          const inlineTree = (k, above, parentStyle) => {
+          // (A child is checked in the region where its parent has that style: with the whole region each time, a
+          // breakpoint that splits every level doubled the style calls per level.)
+          const inlineTree = (k, region, above, parentStyle) => {
             if (!phrasingTags.has(k.tag) || k.tag === 'img') return false;
-            let list; try { list = styles(k, state.region, above, parentStyle, false, false); } catch { return false; }
+            let list; try { list = styles(k, region, above, parentStyle, false, false); } catch { return false; }
             if (!list.every(s => s.style.display === 'inline' && s.style.position === 'static' && s.style.float === 'none')) return false;
-            return list.every(s => (k.children ?? []).every(c => inlineTree(c, [...above, { box: k, style: s.style, names: [] }], s.style)));
+            return list.every(s => (k.children ?? []).every(c => inlineTree(c, s.region, [...above, { box: k, style: s.style, names: [] }], s.style)));
           };
-          const allInline = kids.every(k => !(k.children ?? []).length ? phrasingTags.has(k.tag) && k.tag !== 'img' && staysInline(k) : inlineTree(k, chain, style));
+          const allInline = kids.every(k => !(k.children ?? []).length ? phrasingTags.has(k.tag) && k.tag !== 'img' && staysInline(k) : inlineTree(k, state.region, chain, style));
           // One element: it brings its text contract. Several: the container's own contract sizes the line(s).
           if (allInline && kids.length === 1 && textual(kids[0]) && kids[0].contract && !box.contract)
             box = { ...box, text: true, inline: kids, children: [], contract: kids[0].contract, $foldedInline: true };
