@@ -314,16 +314,25 @@ export function createCssMistakes({ report, facts, tools }) {
   // Horizontal writing modes only (cqw is the inline axis there).
   const containerUnit = /(?<![\w.-])(?:\d+\.?\d*|\.\d+)(cqw|cqi|cqh|cqb)(?![\w-])/gi;
   const containerTypes = { inline: ['inline-size', 'size'], block: ['size'] };
+  // (A unit needs a c before a q in the text: taking out url() and strings only joins what is left, so a text without
+  // one is skipped unread. The rules with unread declarations and no condition are listed once.)
+  const maybeUnit = /c[\s\S]*q/i;
+  let unreadIndex = null;
+  const unreadRules = () => {
+    if (unreadIndex?.size !== rules.length) unreadIndex = { size: rules.length, list: rules.filter(rule => rule.unmodeled && !rule.contexts?.length) };
+    return unreadIndex.list;
+  };
   function containerUnitViewport(box, style, ancestors) {
     if (layoutWarnings.some(w => w.code === 'W_CSS_CONTAINER_UNIT_VIEWPORT' && w.path === box.path)) return;
     const found = new Map();
     for (const [key, src] of Object.entries(style.$sources ?? {})) {
+      if (!maybeUnit.test(String(src?.specified ?? ''))) continue;
       const text = String(src?.specified ?? '').replace(/url\([^)]*\)|"[^"]*"|'[^']*'/g, '');
       for (const m of text.matchAll(containerUnit)) { const unit = m[1].toLowerCase(); if (!found.has(unit)) found.set(unit, { key, src }); }
     }
     // Declarations the style stage could not read (a shorthand expanded to px lengths, padding: 2cqi): the rules that
     // match the box with no state or condition.
-    for (const rule of rules) if (rule.unmodeled && !rule.contexts?.length && rule.selectors?.some(sel => !sel.state && !sel.pseudoElement && matches(sel, box)))
+    for (const rule of unreadRules()) if (rule.selectors?.some(sel => !sel.state && !sel.pseudoElement && matches(sel, box)))
       for (const d of rule.unmodeled) for (const m of d.specified.replace(/url\([^)]*\)|"[^"]*"|'[^']*'/g, '').matchAll(containerUnit)) {
         const unit = m[1].toLowerCase(); if (!found.has(unit)) found.set(unit, { key: d.property, src: d });
       }
@@ -361,11 +370,35 @@ export function createCssMistakes({ report, facts, tools }) {
   // nothing: a:hover { color } before a:link { color } leaves a hovered link blue (measured in Chromium, Firefox and
   // WebKit; the LVHA order). Judged per box and declaration: with the state on, the winning declaration comes from a
   // rule that does not need the state and sets another value.
+  // Computing the box's style with the state on is most of what F131 costs. A warning needs the winner to come from a
+  // selector without the state that matches the box, in a rule that declares one of the state rule's properties: where
+  // no rule has both, the style is not computed. Any state such a selector asks for counts as on, so a selector that may
+  // match is never left out. (A border side's source comes from its width and style, and the root also takes body's
+  // scrollbar rules: both are always computed.)
+  let declaringIndex = null;
+  const rulesDeclaring = property => {
+    if (declaringIndex?.size !== rules.length) {
+      const map = new Map(), add = (key, rule) => { let list = map.get(key); if (!list) map.set(key, list = new Set()); list.add(rule); };
+      for (const rule of rules) for (const d of rule.declarations ?? []) { add(d.property, rule); if (d.flip) add(d.flip, rule); }
+      declaringIndex = { size: rules.length, map };
+    }
+    return declaringIndex.map.get(property) ?? [];
+  };
+  const mayBeShadowed = (box, own, stateText) => {
+    if (box.documentRoot) return true;
+    const candidates = new Set();
+    for (const { rule } of own) for (const d of rule.declarations) {
+      if (/^(?:border|\$b)/.test(d.property)) return true;
+      for (const other of rulesDeclaring(d.property)) candidates.add(other);
+    }
+    try { return [...candidates].some(rule => rule.selectors.some(sel => !stateText.test(String(sel.source)) && matches(sel, box, new Set(sel.state ? [sel.state] : [])))); }
+    catch { return true; }
+  };
   function stateShadowed(box, style, ancestors, inherited, r) {
     if (box.pseudo || r === undefined) return;
     for (const st of ['hover', 'focus', 'focus-visible', 'active']) {
       const own = featured('shadowState').filter(([, sel]) => sel.state === st && matches(sel, box, new Set([st]))).map(([rule, sel]) => ({ rule, sel }));
-      if (!own.length) continue;
+      if (!own.length || !mayBeShadowed(box, own, new RegExp(`:${st}(?![\\w-])`, 'i'))) continue;
       let on; try { [on] = styles(box, r, ancestors, inherited, false, false, new Set([st])); } catch { continue; }
       if (!on) continue;
       for (const { rule, sel } of own) for (const d of rule.declarations) {
