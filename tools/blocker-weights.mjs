@@ -9,26 +9,32 @@
 // printed after the weights (by kind, and the boxes whose style matching cost the most).
 //
 // Input: snapshot files, each JSON {html, css} (the page's HTML with <body>, and its CSS as one string).
-// Usage: node tools/blocker-weights.mjs [--font <family>=<file>]... [--strip-attrs a,b,c] [--steps N] [--out result.json] <snapshot.json>...
+// Usage: node tools/blocker-weights.mjs [--font <family>=<file>]... [--strip-attrs a,b,c] [--steps N] [--jobs N] [--out result.json] <snapshot.json>...
 //   --font         measure the text in that family with the font file (wrapping text, break-all, …)
 //   --strip-attrs  drop these attributes from non-form elements first (props a component library leaks to the DOM)
+//   --jobs         pages analysed at once, each in a worker thread (default: one per CPU; 1 runs them in this thread).
+//                  Pages are independent, and their results are added up in the order of the files, so the output is the same
 import {readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
+import {availableParallelism} from 'node:os';
 // parse5 is a dependency of packages/veriss (not of the root).
 const {parse, serialize} = createRequire(new URL('../packages/veriss/package.json', import.meta.url))('parse5');
 import {analyzeStates} from '../packages/adapter-core/src/index.mjs';
 import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
 
-const args = process.argv.slice(2), files = [], fonts = {};
-let strip = [], steps = 80, out = null;
+// (A worker reads the same arguments from its parent.)
+const args = isMainThread ? process.argv.slice(2) : workerData.args, files = [], fonts = {};
+let strip = [], steps = 80, out = null, jobs = availableParallelism();
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--font') { const [family, file] = args[++i].split('='); fonts[family] = {file}; }
   else if (args[i] === '--strip-attrs') strip = args[++i].split(',').filter(Boolean);
   else if (args[i] === '--steps') steps = Number(args[++i]);
+  else if (args[i] === '--jobs') jobs = Math.max(1, Number(args[++i]) || 1);
   else if (args[i] === '--out') out = args[++i];
   else files.push(args[i]);
 }
-if (!files.length) { console.error('usage: node tools/blocker-weights.mjs [--font family=file] [--strip-attrs a,b] [--steps N] [--out file] <snapshot.json>...'); process.exit(2); }
+if (!files.length) { console.error('usage: node tools/blocker-weights.mjs [--font family=file] [--strip-attrs a,b] [--steps N] [--jobs N] [--out file] <snapshot.json>...'); process.exit(2); }
 const textMetrics = Object.keys(fonts).length ? await loadTextMetrics({fonts}) : undefined;
 
 // The engine's box paths (P/0/3/…) index element children, with html as P and head left out.
@@ -38,8 +44,9 @@ const count = node => 1 + elementsOf(node).reduce((a, n) => a + count(n), 0);
 const reasonOf = d => `${d.code} ${String(d.message).replace(/-?\d+(\.\d+)?px/g, 'Npx').replace(/(?:[.#][\w-]+)+|[a-z]+@P[\d/]+/g, '.x').slice(0, 140)}`;
 const formTags = new Set(['input', 'select', 'textarea', 'img', 'video', 'canvas', 'iframe', 'table', 'td', 'th', 'col', 'colgroup', 'embed', 'object', 'hr', 'font']);
 
-const weights = new Map(), pages = [], limits = [];
-for (const file of files) {
+// One page: its chain of removed Unknown boxes, the limits hit on the way, and the line to print (null page: skipped).
+function analysePage(file) {
+  const limits = [];
   const snapshot = JSON.parse(readFileSync(file, 'utf8'));
   let html = snapshot.html;
   if (strip.length) {
@@ -47,7 +54,7 @@ for (const file of files) {
     html = html.replace(/<([a-z][\w-]*)([^>]*)>/g, (m, tag, attrs) => formTags.has(tag) ? m : `<${tag}${attrs.replace(pattern, '')}>`);
   }
   const bodyOpen = /<body([^>]*)>/.exec(html);
-  if (!bodyOpen) { console.error(`${file}: no <body>`); continue; }
+  if (!bodyOpen) return {page: null, limits, log: `${file}: no <body>`};
   const lang = /<html[^>]*\blang="([^"]+)"/.exec(html)?.[1] ?? 'en';
   let body = html.slice(bodyOpen.index + bodyOpen[0].length, html.lastIndexOf('</body>'));
   const wrap = h => `<html lang="${lang}"><body${bodyOpen[1]}>${h}</body></html>`;
@@ -76,9 +83,38 @@ for (const file of files) {
     node.parentNode.childNodes.splice(node.parentNode.childNodes.indexOf(node), 1);
     body = serialize(elementsOf(elementsOf(tree).find(n => n.tagName === 'html')).find(n => n.tagName === 'body'));
   }
-  pages.push({file, elements: total, status, removed: charged(), chain, ...(note ? {note} : {})});
-  for (const c of chain) { const w = weights.get(c.reason) ?? {boxes: 0, pages: new Set()}; w.boxes += c.boxes; w.pages.add(file); weights.set(c.reason, w); }
-  console.error(`${file}: ${total} elements, ${chain.length} Unknown removed, ${status}${note ? ` (${note})` : ''}`);
+  return {page: {file, elements: total, status, removed: charged(), chain, ...(note ? {note} : {})}, limits,
+    log: `${file}: ${total} elements, ${chain.length} Unknown removed, ${status}${note ? ` (${note})` : ''}`};
+}
+
+if (!isMainThread) {
+  parentPort.on('message', file => parentPort.postMessage(analysePage(file)));
+} else {
+// The pages' results in the order of the files, however the workers finish.
+const results = new Array(files.length);
+const workers = Math.min(jobs, files.length);
+if (workers <= 1) files.forEach((file, i) => { results[i] = analysePage(file); console.error(results[i].log); });
+else {
+  let next = 0, printed = 0;
+  await Promise.all(Array.from({length: workers}, () => new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), {workerData: {args}});
+    let at = -1;
+    const give = () => { if (next >= files.length) { worker.terminate().then(resolve, reject); return; } at = next++; worker.postMessage(files[at]); };
+    worker.on('message', result => {
+      results[at] = result;
+      while (printed < files.length && results[printed]) console.error(results[printed++].log);
+      give();
+    });
+    worker.on('error', reject);
+    give();
+  })));
+}
+const weights = new Map(), pages = [], limits = [];
+for (const {page, limits: hit} of results) {
+  limits.push(...hit);
+  if (!page) continue;
+  pages.push(page);
+  for (const c of page.chain) { const w = weights.get(c.reason) ?? {boxes: 0, pages: new Set()}; w.boxes += c.boxes; w.pages.add(page.file); weights.set(c.reason, w); }
 }
 const all = pages.reduce((a, p) => a + p.elements, 0);
 const ranked = [...weights].sort((a, b) => b[1].boxes - a[1].boxes).map(([reason, w]) => ({reason, boxes: w.boxes, share: w.boxes / all, pages: w.pages.size}));
@@ -97,4 +133,5 @@ if (limits.length) {
   for (const [kind, n] of [...kinds].sort((a, b) => b[1] - a[1])) console.log(`${String(n).padStart(10)} ${(100 * n / spent).toFixed(1).padStart(5)}%  ${kind}`);
   console.log('style matching, by box (the five costliest of each hit):');
   for (const [box, n] of [...boxes].sort((a, b) => b[1] - a[1]).slice(0, 10)) console.log(`${String(n).padStart(10)}  ${box}`);
+}
 }
