@@ -1128,6 +1128,47 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   ない箱は変わらない。200×100 の `overflow: hidden` の枠で、左上を起点に半分にした 400×200 の箱(収まる)、中心で半分にした箱
   (両方向にはみ出す)、`translateX(150px)` の 100×50 の箱(横だけ)、`scale(1.5)` の 200×100 の箱(両方向の両端)を 3 ブラウザーの
   `getBoundingClientRect` で測り、すべて一致した。単体 `packages/veriss/test/absolute-clipped-transform.test.mjs`。
+- [x] **I50. grid の item の auto margins(幅が auto か math 関数)**: grid の item の左右の auto margins は、幅が px か % のときだけ
+  解いていた。公開コーパスでは 3 ページ・1,006 箱がここで止まっていた。2 つの形を解く。
+  幅が auto の item は、エリアの中で shrink-to-fit になる。幅は fit-content `min(max-content, max(min-content, エリア))` に px の
+  max-width、次に px の min-width を掛けたもの(min が勝つ)で、auto margins はエリアからその幅を引いた残りを取る(両方 auto なら半分ずつ)。
+  残りが負なら margins は 0 で、item はエリアの先頭から始まる。中身の min / max-content は block の流れの fit-content と同じ
+  `frAutoMinimums` で求め、わからなければ Unknown。行の高さを測るときも、この縮んだ幅で中身を組む。
+  幅が math 関数の item(ページの外枠の `width: min(100% - 2 * var(--gutter), 1160px); margin-inline: auto`)は、幅を
+  viewport の 1 次式の区間に分け、区間ごとに残りを auto margins に配る。3 ブラウザーで、中身の min 78px / max 208px の item を
+  `margin: 0 auto`・`margin-left: auto`・`margin-right: auto`・`margin-left: auto; margin-right: 10px`、max-width 150px / 50px、
+  min-width 120px、content-box、px の列の隣、中身のない item で、math 関数の幅は `min(100% - 40px, 300px)`・
+  `min(100% - 2 * clamp(10px, 4vw, 30px), 300px)`・`calc(50% + 10px)` で、60〜800px の 7 つの幅の矩形を比べて一致した
+  (`e2e/layout-grid-auto-margins.spec.mjs`。fit-content の中央寄せは 500px で幅 208・left 146、150px で 150・0、50px で 78・0)。
+  rtl、% の max-width / min-width、aspect-ratio、置換要素とボタン、文字の max-content の契約がない中身は Unknown のまま。
+  math 関数の幅の item を、`grid-template-columns` のない暗黙の列に置いた場合は、列の最小を求める段で Unknown のまま。
+  単体 `packages/veriss/test/grid-item-auto-margins.test.mjs`。`grid-margins.test.mjs` の「auto 幅の auto margins は Unknown」は、
+  中身のない item が幅 0 で中央に置かれる(3 ブラウザーで 320px で left 160、700px で 350)ことを確かめるテストに変えた。
+  追記: % と math 関数の幅にも px の max-width / min-width を掛ける(以前は px の幅に限っていた)。幅の区間ごとに max-width、次に min-width で
+  挟む。ページの外枠の `width: 100%; max-width: 1120px; margin-inline: auto` がこの形で、sites-checkout の 378 箱がここで止まっていた。
+  3 ブラウザーで `width: 100%; max-width: 300px`・`calc(100% - 20px)` と min-width 200px・`50%` と max-width 300px / min-width 120px を
+  150〜800px で比べて一致した。% や em の bounds と content-box は Unknown のまま。
+- [x] **I51. 中身で大きさの決まる列の、column の flex の item と flex: 1 の item**: fr や auto の列の最小(と max-content)を求めるとき、
+  `display: flex; flex-direction: column` の item と、行の flex の中の flex-basis を持つ item で Unknown にしていた。公開コーパスでは、
+  column の flex の item で 4 ページ・713 箱、flex-basis の item で 2 ページ・119 箱が止まっていた。
+  単一行の column の flex は item を縦に積むので、min / max-content の幅は block と同じく、item の寄与の最大に自分の padding と border を足したもの
+  (CSS Flexbox §9.9.1)。3 ブラウザーで、min-content / max-content / 狭い fr の列、padding と border、`align-items: center`、item の margin を
+  比べて一致した。折り返す column の flex(高さが決まると行が分かれる)は Unknown のまま。
+  行の flex の item は、伸びも縮みもする(`flex-grow > 0` かつ `flex-shrink > 0`)なら、flex-basis によらず中身の寄与を数える。3 ブラウザーで
+  `flex: 1`・`1 1 100px`・`1 1 300px`、`flex: 1` の item 2 つ、`flex: 1` と `flex: 2` が一致した(50px の item と gap 12px の隣で、
+  min-content 122px、max-content 252px)。伸びない item と縮まない item は Chromium だけが寄与を basis で上か下から抑え(仕様どおり)、
+  Firefox と WebKit は抑えないので Unknown のまま(幅 60px で `flex-basis: 30px` の item 3 つの max-content は Chromium で 100px、
+  ほか 2 つで 190px。`flex: 1 0 100px` の min-content は Chromium で 162px、ほか 2 つで 122px)。
+  単体 `packages/veriss/test/grid-column-flex-item.test.mjs`、e2e `e2e/layout-grid-implicit-column.spec.mjs`。
+- [x] **I52. 列の最小を求めるときの item の置き場所**: 中身で大きさの決まる列の最小は、item を自前の cursor で列に割り振っていた。
+  grid-row や名前のエリアで置いた item があると Unknown にし、grid-column で置いた item の後ろの auto の item を誤った列に数えていた
+  (`min-content min-content` の 1 列目に 50px の item、その後ろに 100px の auto の item で、1 列目を 100px、2 列目を 0px として
+  `E_LAYOUT_ITEM_SIZE` の誤報を出していた。3 ブラウザーでは 1 列目 50px、auto の item は 2 列目)。レイアウト本体と同じ `place()`
+  (Grid §8.5)で置くようにした。名前のエリア、行に固定した item、両方の線を持つ item を 3 ブラウザーで比べて一致した。
+  内容で大きさの決まる列をまたぐ item(span 2 以上)は Unknown のまま。
+  item の style が grid の region の中で変わる場合(media query で padding が変わる)も Unknown にしていた。style が変わらない部分ごとに
+  分けて grid を解き直す(3 ブラウザーで 100px と 1fr の列、max-width 450px で padding が 24px から 4px に変わる item を比べて一致)。
+  table は分けない。単体 `packages/veriss/test/grid-placed-items-minimum.test.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
