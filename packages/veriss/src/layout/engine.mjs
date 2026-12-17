@@ -3822,7 +3822,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     else if (kinds.some(Boolean)) columnWhat = 'a content-sized or bare fr column';
     const ancestors = [...parents, { box, style }];
     // (gridItem: the style of a grid or flex item, blockified; false: in flow, as written.)
-    const single = (target, at, inherited, gridItem = true) => { const list = styles(target, region, at, inherited, false, gridItem); const keys = new Set(list.map(x => JSON.stringify(x.style))); if (keys.size !== 1) unknown(`has an item whose styles change across the viewport range (${target.label})`); return list[0].style; };
+    // (Where they change, the error carries the parts of the range where they hold: the caller may solve each part.)
+    const single = (target, at, inherited, gridItem = true) => { const list = styles(target, region, at, inherited, false, gridItem); const keys = new Set(list.map(x => JSON.stringify(x.style))); if (keys.size !== 1) { try { unknown(`has an item whose styles change across the viewport range (${target.label})`); } catch (error) { error.styleParts = list.map(x => x.region); throw error; } } return list[0].style; };
     const length = (value, what) => { if (value === 'ua') unknown(`has an item with UA ${what}`); if (['0', '0px'].includes(String(value))) return zero; if (!/^\d+(?:\.\d+)?px$/.test(String(value))) unknown(`has an item whose ${what} is ${value}`); return px(value); };
     const edges = st => ['left', 'right'].map(side => add(length(st[`padding-${side}`], 'padding'), length(st[`border-${side}`], 'border'))).reduce(add, zero);
     // A negative inline margin subtracts from the contribution (measured in Chromium, Firefox and WebKit); where
@@ -3919,11 +3920,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         return add(widest, edges(st));
       }
       // A flex row: single-line, the sum of its items' contributions; wrapping, the widest (min-content) or the sum
-      // (max-content). Items sized by flex-basis are not modeled.
+      // (max-content). flex-basis does not count in the contribution of an item that may grow and shrink (measured in
+      // Chromium, Firefox and WebKit with flex: 1, 1 1 100px, 1 1 300px, two flex: 1 items, flex: 1 and 2). Chromium
+      // clamps the contribution of one that may not grow by its basis from above, and of one that may not shrink from
+      // below (CSS Flexbox §9.9.1), and Firefox and WebKit do not (a 60px item with flex-basis: 30px: 100px and 190px
+      // max-content): not modeled.
       if (st.display === 'flex' && ['row', 'row-reverse'].includes(String(st['flex-direction']))) {
         const gap = ['normal', '0', '0px'].includes(String(st['column-gap'])) ? zero : length(st['column-gap'], 'column-gap');
         const items = kids.map(kid => [kid, single(kid, inner, st)]).filter(([, ks]) => ks.display !== 'none' && !['absolute', 'fixed'].includes(ks.position));
-        if (items.some(([, ks]) => !['auto', 'content'].includes(String(ks['flex-basis'])))) unknown(`has a flex item sized by flex-basis in ${target.label}`);
+        if (items.some(([, ks]) => !['auto', 'content'].includes(String(ks['flex-basis'])) && !(Number(ks['flex-grow']) > 0 && Number(ks['flex-shrink']) > 0))) unknown(`has a flex item sized by flex-basis in ${target.label}`);
         // Negative margins add up in a single line and are clamped differently when wrapping (max-content: 0 in Firefox,
         // the other items in Chromium and WebKit; measured).
         const negative = items.find(([, ks]) => negativeMargin(ks)); if (negative) unknown(`has a flex item with a negative margin (${negative[0].label})`);
@@ -3932,6 +3937,18 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const total = contributions.reduce(add, mul(gap, q(String(Math.max(0, contributions.length - 1)))));
         const widest = contributions.reduce((m, c) => cmp(c, m) > 0 ? c : m, zero);
         return add(wraps && !max ? widest : total, edges(st));
+      }
+      // A single-line column flex container stacks its items: the widest contribution, as in a block (CSS Flexbox
+      // §9.9.1; flex-basis sizes the block axis only). Measured in Chromium, Firefox and WebKit
+      // (e2e/layout-grid-implicit-column.spec.mjs). A wrapping one, whose lines a definite height can split, is not
+      // modeled.
+      if (st.display === 'flex' && ['column', 'column-reverse'].includes(String(st['flex-direction'])) && st['flex-wrap'] === 'nowrap') {
+        let widest = zero;
+        for (const kid of kids) {
+          const ks = single(kid, inner, st); if (ks.display === 'none' || ['absolute', 'fixed'].includes(ks.position)) continue;
+          const c = intrinsic(kid, ks, inner, max); if (cmp(c, widest) > 0) widest = c;
+        }
+        return add(widest, edges(st));
       }
       if (st.display === 'grid' && !st.$blockFlow) {
         const own = frAutoMinimums(target, st, region, at);
@@ -4026,15 +4043,20 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const loneStretch = n === 1 && kinds[0] === 'auto' && stretch;
     // A ::before / ::after in flow is a grid item too, whose width is not known here.
     if (generatesInFlow(box, style, parents)) throw Object.assign(new Error(`${box.label}: its ::before / ::after is generated in flow, a grid item that takes a cell of the grid; with columns sized from their items (${style.$implicitColumn ? 'none' : style['grid-template-columns']}), where it goes and how wide it is are not modeled`), { code: 'U_LAYOUT_GRID_FR', box, region });
-    let next = 0;
-    for (const item of (box.children ?? []).filter(k => !k.pseudo && !k.anonymous)) {
-      const st = single(item, ancestors, style);
-      if (st.display === 'none' || ['absolute', 'fixed'].includes(st.position)) continue;
-      if (st['grid-row'] !== 'auto' || (st['grid-auto-flow'] ?? 'row') !== 'row' && style['grid-auto-flow'] !== 'row') unknown('has an item placed by grid-row');
-      let column;
-      if (st['grid-column'] === 'auto') { if (style['grid-auto-flow'] !== 'row') unknown('is not auto-placed by rows'); column = next % n; next++; }
-      else { const m = String(st['grid-column']).match(/^(\d+)(?:\s*\/\s*span\s+1)?$/); if (!m || Number(m[1]) < 1 || Number(m[1]) > n || next) unknown(`has an item placed by grid-column: ${st['grid-column']}`); column = Number(m[1]) - 1; }
-      if (!bare[column] && !kinds[column]) continue;
+    // Each item counts in the column the grid places it in, as the layout places it (place: Grid §8.5, named areas
+    // and grid-row too). An item spanning a column sized from its items is not modeled.
+    if (!/^row(?:\s+dense)?$/.test(String(style['grid-auto-flow'] ?? 'row'))) unknown('is not auto-placed by rows');
+    const flow = (box.children ?? []).filter(k => !k.pseudo && !k.anonymous).map(item => ({ box: item, style: single(item, ancestors, style) })).filter(({ style: st }) => st.display !== 'none' && !['absolute', 'fixed'].includes(st.position));
+    let placedItems;
+    try {
+      let explicitRows; try { explicitRows = String(style['grid-template-rows'] ?? 'none') === 'none' ? undefined : expandTracks(String(style['grid-template-rows'])).length; } catch { explicitRows = undefined; }
+      placedItems = place(flow, n, { areas: parseAreas(style['grid-template-areas']), explicitRows, dense: /dense/.test(String(style['grid-auto-flow'] ?? '')) });
+    } catch (error) { unknown(`has an item whose placement is not modeled (${error.message})`); }
+    for (const { box: item, style: st, start, span } of placedItems) {
+      const sized = Array.from({ length: span }, (_, k) => start + k).filter(c => bare[c] || kinds[c]);
+      if (!sized.length) continue;
+      if (span > 1) unknown(`has an item spanning ${span} columns (${item.label})`);
+      const column = start;
       if (bare[column] || ['auto', 'fit'].includes(kinds[column])) { const c = minimum(item, st); if (cmp(c, mins[column]) > 0) mins[column] = c; }
       if (kinds[column] === 'min') { const c = intrinsic(item, st, ancestors, false, false); if (cmp(c, minContents[column]) > 0) minContents[column] = c; }
       if (['max', 'auto', 'fit'].includes(kinds[column]) && !loneStretch) { const c = intrinsic(item, st, ancestors, true, false); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }
@@ -4626,7 +4648,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (pieces.length > 256) throw new Error('Table region limit exceeded');
         return pieces.map(r => ({ ...state, region: r }));
       };
-      for (const state of styles(box, region, parents, inherited, emit, !available.root).flatMap(tableStates)) {
+      const stateList = styles(box, region, parents, inherited, emit, !available.root).flatMap(tableStates);
+      let styleSplits = 0;
+      for (const state of stateList) {
         let { style } = state;
         // F55: a percentage top / bottom of a relative box refers to its containing block's height; in a block-flow parent
         // of auto height that is not definite, so it is auto: the box does not move (measured in Chromium, Firefox and
@@ -4769,7 +4793,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
           try { style = frAutoMinimums(box, style, state.region, parents); implicitColumnUnknowns.delete(box); }
           catch (error) { implicitColumnUnknowns.set(box, error); style = { ...style, 'grid-template-columns': 'none', $implicitColumn: false }; }
         }
-        else style = frAutoMinimums(box, style, state.region, parents);
+        else {
+          // An item whose styles change inside this state's region (a media query on its padding): the columns are
+          // sized again in each part where its styles hold, as separate states (a table, whose conversion reports
+          // findings, is not split).
+          try { style = frAutoMinimums(box, style, state.region, parents); }
+          catch (error) {
+            if (!error.styleParts || error.styleParts.length < 2 || box.tag === 'table' || ++styleSplits > 64) throw error;
+            for (const part of error.styleParts) stateList.push({ ...state, region: part });
+            continue;
+          }
+        }
         // min-block-size on a grid or flex container (auto height, not stretched by its parent): Grid §12.7.1 and
         // Flexbox §9.4 size the tracks or the line again against the container at its minimum, so where the natural
         // height falls short it lays out as if its height were the minimum (rows, fr rows and the flex line stretch).
@@ -5506,6 +5540,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                   // each), and none of it when it is negative (start-aligned; measured). With an auto width the item
                   // would shrink to fit its content: Unknown.
                   const autoMargins = item => ['margin-left', 'margin-right'].some(key => item.style[key] === 'auto');
+                  const mathWidth = w => /^(?:calc|min|max|clamp)\(.*\)$/.test(w);
                   // A negative px inline margin on a grid item (a panel pulled into the grid's padding): with an auto width
                   // stretched in its area (justify-self normal or stretch, no min- or max-width) the item is its area less
                   // both margins, offset by its start margin (measured in Chromium, Firefox and WebKit,
@@ -5536,9 +5571,47 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       && ['static', 'relative'].includes(st.position) && ['block', 'flow-root'].includes(String(ancestors.at(-1)?.style.display)) && ['auto', '0', '0px'].includes(String(st['min-inline-size']))
                       && String(st['max-inline-size'] ?? 'none') === 'none' && !['inline-size', 'size'].includes(String(st['container-type'])) && ['left', 'right'].every(side => ['auto', '0', '0px'].includes(String(st[`margin-${side}`]))) && style.direction !== 'rtl';
                   };
-                  for (const item of placed) if (autoMargins(item) && !blockFill(item) && !intrinsicAuto(item)) {
+                  // An auto width with an inline auto margin outside block flow is shrink-to-fit in its area: fit-content
+                  // min(max-content, max(min-content, area)), then a px max-width, then a px min-width (min wins). The auto
+                  // margins take the room left of that width, and none of it when that is negative: the item starts at the
+                  // area's start (measured in Chromium, Firefox and WebKit, e2e/layout-grid-auto-margins.spec.mjs).
+                  // rtl, other bounds, an aspect-ratio, replaced elements and buttons stay Unknown.
+                  const shrinkAuto = item => {
+                    const st = item.style, bound = v => ['auto', 'none', '0', '0px'].includes(String(v ?? 'none')) || /^\d+(?:\.\d+)?px$/.test(String(v));
+                    return !style.$blockFlow && autoMargins(item) && String(st['inline-size']) === 'auto' && style.direction !== 'rtl' && (st['aspect-ratio'] ?? 'auto') === 'auto'
+                      && bound(st['min-inline-size']) && bound(st['max-inline-size']) && !item.box.pseudo && !negativeMarginReplaced.has(item.box.tag) && item.box.tag !== 'button'
+                      && !['grid-template-columns', 'grid-template-rows'].some(key => st[key] === 'subgrid');
+                  };
+                  const shrunk = (item, region) => {
+                    const st = item.style, pxOf = v => ['ua', undefined, '0', '0px'].includes(v) ? zero : /^\d+(?:\.\d+)?px$/.test(String(v)) ? px(v) : null;
+                    const sideEdges = ['left', 'right'].flatMap(side => [pxOf(st[`padding-${side}`]), pxOf(st[`border-${side}`])]);
+                    if (sideEdges.includes(null)) throw Object.assign(new Error(`${item.box.label}: auto margins on a shrink-to-fit grid item with padding or border that is not px are not modeled`), { code: 'U_LAYOUT_CSS', box: item.box });
+                    const edgesInline = sideEdges.reduce(add, zero);
+                    // A px bound as a border-box width (never below the padding and border), or null.
+                    const bound = key => {
+                      const v = String(st[key] ?? 'none');
+                      if (['auto', 'none'].includes(v)) return null;
+                      const b = ['0', '0px'].includes(v) ? zero : px(v), outer = st['box-sizing'] === 'content-box' ? add(b, edgesInline) : b;
+                      return cmp(outer, edgesInline) < 0 ? edgesInline : outer;
+                    };
+                    const atMost = bound('max-inline-size'), atLeast = bound('min-inline-size');
+                    const sizes = frAutoMinimums(item.box, st, region, ancestors, true, 'shrink-to-fit');
+                    const lo = sizes.min, hi = cmp(sizes.max, sizes.min) > 0 ? sizes.max : sizes.min;
+                    const area = itemInline(item), share = st['margin-left'] === 'auto' ? (st['margin-right'] === 'auto' ? div(one, q(2)) : one) : zero;
+                    let pieces = [];
+                    const wide = partition(region, diff(area, scalar(hi)), '>=');
+                    for (const r of wide.yes) pieces.push({ region: r, value: scalar(hi) });
+                    for (const r of wide.no) { const mid = partition(r, diff(area, scalar(lo)), '>='); for (const m of mid.yes) pieces.push({ region: m, value: area }); for (const m of mid.no) pieces.push({ region: m, value: scalar(lo) }); }
+                    if (atMost) pieces = pieces.flatMap(p => minimumOf(p.region, p.value, scalar(atMost)));
+                    if (atLeast) pieces = pieces.flatMap(p => maximum(p.region, p.value, scalar(atLeast)));
+                    return pieces.flatMap(p => {
+                      const free = diff(area, p.value), split = partition(p.region, free, '>=');
+                      return [...split.yes.map(r => ({ region: r, offset: times(free, share), inline: p.value, share })), ...split.no.map(r => ({ region: r, offset: scalar(0), inline: p.value, share: zero }))];
+                    });
+                  };
+                  for (const item of placed) if (autoMargins(item) && !blockFill(item) && !intrinsicAuto(item) && !shrinkAuto(item)) {
                     const w = String(item.style['inline-size']);
-                    if (!/^\d+(?:\.\d+)?(?:px|%)$/.test(w) || (item.style['box-sizing'] === 'content-box' && ['left', 'right'].some(side => !/^(?:0|\d+(?:\.\d+)?px)$/.test(String(item.style[`padding-${side}`])) || !/^(?:0|ua|\d+(?:\.\d+)?px)$/.test(String(item.style[`border-${side}`])))) || style.direction === 'rtl')
+                    if (!(/^\d+(?:\.\d+)?(?:px|%)$/.test(w) || mathWidth(w)) || (item.style['box-sizing'] === 'content-box' && ['left', 'right'].some(side => !/^(?:0|\d+(?:\.\d+)?px)$/.test(String(item.style[`padding-${side}`])) || !/^(?:0|ua|\d+(?:\.\d+)?px)$/.test(String(item.style[`border-${side}`])))) || style.direction === 'rtl')
                       throw Object.assign(new Error(`${item.box.label}: auto margins on a grid item are modeled only with a px or % width (ltr); with an auto width it shrinks to fit its content`), { code: 'U_LAYOUT_CSS', box: item.box });
                   }
                   // justify-self (or the grid's justify-items) start, center or end: the item keeps its own width and moves by
@@ -5554,6 +5627,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     return null;
                   };
                   const justified = (item, region) => {
+                    if (shrinkAuto(item)) return shrunk(item, region);
                     const share = justifyShare(item);
                     if (share === null || style.$blockFlow || autoMargins(item) || style.direction === 'rtl') return null;
                     const st = item.style, pxOf = v => ['0', '0px'].includes(String(v)) ? zero : /^\d+(?:\.\d+)?px$/.test(String(v)) ? px(v) : null;
@@ -5608,16 +5682,16 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       return [...split.yes.map(r => ({ region: r, offset: times(free, share) })), ...split.no.map(r => ({ region: r, offset: scalar(0) }))];
                     }
                     const w = String(item.style['inline-size']), area = itemInline(item);
-                    let outer = w.endsWith('%') ? times(areaInline(item), div(q(w.slice(0, -1)), q(100))) : scalar(px(w));
-                    // The used width is the width clamped by max-width, then min-width (measured: width: 300px with
-                    // min-width: 350px and margin-left: auto ends at the right edge 350px wide). px bounds on a px width only.
+                    // (A math width, min(100% - 2 * 24px, 1160px): its pieces over the area, each one affine.)
+                    let outers = mathWidth(w) ? lengthPieces(w, areaInline(item), region, item.style) : [{ region, value: w.endsWith('%') ? times(areaInline(item), div(q(w.slice(0, -1)), q(100))) : scalar(px(w)) }];
+                    // The used width is the width clamped by max-width, then min-width, piece by piece (measured: width:
+                    // 300px with min-width: 350px and margin-left: auto ends at the right edge 350px wide; width: 100% with
+                    // max-width: 300px and margin-inline: auto in Chromium, Firefox and WebKit). px bounds (border-box) only.
                     const minW = String(item.style['min-inline-size'] ?? 'auto'), maxW = String(item.style['max-inline-size'] ?? 'none');
                     if (!['auto', '0', '0px'].includes(minW) || maxW !== 'none') {
-                      if (w.endsWith('%') || ![minW, maxW].every(v => ['auto', '0', '0px', 'none'].includes(v) || /^\d+(?:\.\d+)?px$/.test(v)) || item.style['box-sizing'] === 'content-box') throw Object.assign(new Error(`${item.box.label}: auto margins with a min-width or max-width are modeled for a px width and px bounds (border-box) only`), { code: 'U_LAYOUT_CSS', box: item.box });
-                      let used = px(w);
-                      if (/px$/.test(maxW) && cmp(px(maxW), used) < 0) used = px(maxW);
-                      if (/px$/.test(minW) && cmp(px(minW), used) > 0) used = px(minW);
-                      outer = scalar(used);
+                      if (![minW, maxW].every(v => ['auto', '0', '0px', 'none'].includes(v) || /^\d+(?:\.\d+)?px$/.test(v)) || item.style['box-sizing'] === 'content-box') throw Object.assign(new Error(`${item.box.label}: auto margins with a min-width or max-width are modeled for px bounds (border-box) only`), { code: 'U_LAYOUT_CSS', box: item.box });
+                      if (/px$/.test(maxW)) outers = outers.flatMap(piece => minimumOf(piece.region, piece.value, scalar(px(maxW))));
+                      if (/px$/.test(minW)) outers = outers.flatMap(piece => maximum(piece.region, piece.value, scalar(px(minW))));
                     }
                     const extra = item.style['box-sizing'] === 'content-box' ? ['left', 'right'].flatMap(side => [item.style[`padding-${side}`], item.style[`border-${side}`]]).filter(v => v && !['0', 'ua'].includes(String(v))).reduce((acc, v) => add(acc, px(v)), zero) : zero;
                     const share = item.style['margin-left'] === 'auto' ? (item.style['margin-right'] === 'auto' ? div(one, q(2)) : one) : zero;
@@ -5627,7 +5701,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                     const own = item.style['box-sizing'] === 'content-box' ? [] : ['left', 'right'].flatMap(edgesOf);
                     if (own.some(v => !/^\d+(?:\.\d+)?px$/.test(String(v)))) throw Object.assign(new Error(`${item.box.label}: auto margins with padding or border that is not px are not modeled`), { code: 'U_LAYOUT_CSS', box: item.box });
                     const edgesInline = own.reduce((acc, v) => add(acc, px(v)), zero);
-                    const widths = cmp(edgesInline, zero) > 0 ? (({ yes, no }) => [...yes.map(r => [r, outer]), ...no.map(r => [r, scalar(edgesInline)])])(partition(region, diff(outer, scalar(edgesInline)), '>=')) : [[region, outer]];
+                    const widths = outers.flatMap(({ region, value }) => cmp(edgesInline, zero) > 0 ? (({ yes, no }) => [...yes.map(r => [r, value]), ...no.map(r => [r, scalar(edgesInline)])])(partition(region, diff(value, scalar(edgesInline)), '>=')) : [[region, value]]);
                     return widths.flatMap(([at, used]) => {
                       const free = diff(area, sum(used, scalar(extra)));
                       const split = partition(at, free, '>=');
