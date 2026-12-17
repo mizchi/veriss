@@ -266,6 +266,11 @@ export const hasUnknown = diagnostics => diagnostics.some(d => d.severity === 'u
 export const reportStatus = diagnostics => diagnostics.some(d => d.severity === 'error' && DECLARATION_VIOLATIONS.has(d.code)) ? 'violated' : hasUnknown(diagnostics) ? 'unknown' : diagnostics.length ? 'violated' : 'verified';
 
 // `preferences` (internal) names non-default user preferences, e.g. 'prefers-color-scheme:dark'.
+// Writes to the analysis's Maps and Sets, counted so a measurement that writes is not reused (see solve).
+let collectionWrites = 0;
+class WriteCountedMap extends Map { set(key, value) { collectionWrites++; return super.set(key, value); } delete(key) { collectionWrites++; return super.delete(key); } }
+class WriteCountedSet extends Set { add(value) { collectionWrites++; return super.add(value); } delete(value) { collectionWrites++; return super.delete(value); } }
+
 export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSheets=[], inputDiagnostics=[], preferences=[]) {
   // A hovered re-layout (hover-at:<path>) still needs its own untransformed re-layout, so it keeps a pristine copy.
   const hovered = preferences.find(p => p.startsWith('hover-at:'))?.slice(9);
@@ -287,25 +292,25 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   // (Whose contracts it took, by selector, so that the caller can also lower each one alone: a size shared out between items, a grid's
   // free space, moves one item by another's intrinsic size.)
   let intrinsicDepends = false;
-  const intrinsicTaken = new Set();
+  const intrinsicTaken = new WriteCountedSet();
   // (A wrapping flex container whose items took one: where an item breaks onto the next line moves the others, in no
   // one direction, so the caller leaves its layout Unknown.)
   let intrinsicReads = 0;
-  const intrinsicWrapped = new Set();
+  const intrinsicWrapped = new WriteCountedSet();
   const intrinsicRead = box => { if (box?.contract?.intrinsicLow) { intrinsicDepends = true; intrinsicReads++; if (box.contractSelector) intrinsicTaken.add(box.contractSelector.replace(/ text \d+$/, '')); } };
   // A re-layout of this tree (a state, a frame, a scroll offset, a slide) that took one makes this layout depend on it too.
   const relayoutTree = (...args) => { const report = analyzeBoxTree(...args); if (report.$intrinsicDepends) { intrinsicDepends = true; intrinsicReads++; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); for (const p of report.$intrinsicWrapped ?? []) intrinsicWrapped.add(p); } return report; };
   // The component roots' host constraints (authored), reported for the adapter that places the component.
   let authoredHosts;
-  const layoutWarnings = [], generatedTexts = [], textFonts = new Map(), transitionSizes = [], trustedImageAttributes = new Set();
+  const layoutWarnings = [], generatedTexts = [], textFonts = new WriteCountedMap(), transitionSizes = [], trustedImageAttributes = new WriteCountedSet();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
-  const deferredAligns = new Map();
+  const deferredAligns = new WriteCountedMap();
   // Checklist E1: whether the page fits the viewport and whether it overflows it somewhere in the viewport range, and
   // whether html keeps a scrollbar gutter either way (scrollbar-gutter: stable, overflow-y: scroll) or never shows one
   // (overflow-y: hidden or clip).
   let pageScroll;
   // An inline replaced box alone on its line (lineBox below): the margins that place it in its line box, by path.
-  const lineBoxes = new Map();
+  const lineBoxes = new WriteCountedMap();
   // A grid with no explicit columns whose implicit column could not be sized: the Unknown it raised (by box).
   const implicitColumnUnknowns = new WeakMap();
   const animated = []; // boxes with a running animation whose keyframes lay out: {box, region, name}
@@ -313,7 +318,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const component = options.name ?? 'Document';
   const h = options.viewport.height ?? { min: 0, max: 0 };
   const initial = rectangle(domain, { min: q(h.min), max: q(h.max) });
-  const diagnostics = [...inputDiagnostics], findings = [], checks = [], policies = [], sizes = [], queries = [], queryFacts = [], sourceUse = new Map(), subgrids = [], scrollbars = [], invalidSubstitutions = [];
+  const diagnostics = [...inputDiagnostics], findings = [], checks = [], policies = [], sizes = [], queries = [], queryFacts = [], sourceUse = new WriteCountedMap(), subgrids = [], scrollbars = [], invalidSubstitutions = [];
   // Live geometry and waived obligations for the opt-in integrity rules.
   const geometry = [], waived = [], overhangs = [];
   // Paint facts of the options.ancestors chain (html, body, …) for the accessibility rules.
@@ -4638,7 +4643,32 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     });
   }
 
+  // A measurement (emit false) of the same box with the same space, region, inherited style and ancestors is solved once.
+  // A box is measured again for every level above it that measures its child and then lays it out, so without this
+  // the work grows with the depth of the tree (each box once per ancestor). The ancestors' heights and positions are
+  // left out of the key: a container is measured before its own height and place are known and laid out after, and
+  // its children's measurements are the same either way (checked over the unit tests' analyses: no measurement whose
+  // key matched returned a different result). A measurement that records anything (a diagnostic, a warning, a fact,
+  // a geometry row, a write to a Map or Set) is not kept, so every one of those still happens.
+  const measured = new Map(), regionKeys = new WeakMap();
+  const keyValue = (key, value) => value && typeof value === 'object' && typeof value.path === 'string' && 'tag' in value ? `\u0000box:${value.path}` : memoValue(key, value);
+  const contentKey = value => JSON.stringify(value, keyValue);
+  const measuredRegionKey = region => { let key = regionKeys.get(region); if (key === undefined) regionKeys.set(region, key = regionKey(region)); return key; };
+  const heightOrPlace = new Set(['block', 'paddingBlock', 'contentOrigin', 'paddingOrigin']);
+  const ancestorKey = ancestor => contentKey(Object.entries(ancestor).filter(([key]) => !heightOrPlace.has(key)).map(([key, value]) => [key, key === 'style' ? inheritedId(value) : value]));
+  const recorded = () => `${collectionWrites}|${diagnostics.length}|${findings.length}|${checks.length}|${policies.length}|${sizes.length}|${queries.length}|${queryFacts.length}|${subgrids.length}|${scrollbars.length}|${invalidSubstitutions.length}|${layoutWarnings.length}|${generatedTexts.length}|${transitionSizes.length}|${animated.length}|${geometry.length}|${waived.length}|${overhangs.length}|${inlineElements.length}|${attributeNotes.length}|${intrinsicReads}|${intrinsicDepends}|${sawTransform}`;
   function solve(box, available, region, parents = [], inherited, emit = true) {
+    if (emit) return solveOnce(box, available, region, parents, inherited, emit);
+    const key = `${objectId(memoBox(box))}|${contentKey(available)}|${measuredRegionKey(region)}|${inheritedId(inherited)}|${parents.map(ancestorKey).join('/')}`;
+    const kept = measured.get(key);
+    if (kept) return kept;
+    const before = recorded();
+    const results = solveOnce(box, available, region, parents, inherited, emit);
+    // (Frozen: every caller that measures this box gets these objects.)
+    if (recorded() === before) measured.set(key, Object.freeze(results.map(result => Object.freeze(result))));
+    return results;
+  }
+  function solveOnce(box, available, region, parents = [], inherited, emit = true) {
     let results = [];
     if (emit) box.$starts = { geometry: geometry.length, sizes: sizes.length };
     try {
