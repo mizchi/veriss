@@ -139,13 +139,19 @@ export const accessibilityProfiles = { all: () => true, core: rule => ['core', '
 
 /** The paint facts of one computed style, kept on each geometry row. */
 // A frozen style (the engine's style memo hands one object to every caller) cannot change: its facts are computed once
-// and shared, frozen too. Each row's chain asks for every ancestor's facts, so without this a deep tree computes them
-// once per descendant.
+// and shared, frozen with every record they make (a caller's write throws instead of reaching the next caller; the
+// values taken from the style as they are, such as droppedImage, were shared before). Each row's chain asks for every
+// ancestor's facts, so without this a deep tree computes them once per descendant.
 const paintFactsOf = new WeakMap();
 export function paintFacts(style) {
   if (!Object.isFrozen(style)) return computePaintFacts(style);
   let facts = paintFactsOf.get(style);
-  if (!facts) paintFactsOf.set(style, facts = Object.freeze(computePaintFacts(style)));
+  if (!facts) {
+    facts = computePaintFacts(style);
+    for (const key of ['scrollMargin', 'scrollPadding', 'borderColors']) if (facts[key]) Object.freeze(facts[key]);
+    for (const key of ['animations', 'transitions']) if (facts[key]) { facts[key].forEach(Object.freeze); Object.freeze(facts[key]); }
+    paintFactsOf.set(style, Object.freeze(facts));
+  }
   return facts;
 }
 function computePaintFacts(style) {
