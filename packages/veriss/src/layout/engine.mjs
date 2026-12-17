@@ -5943,12 +5943,19 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         message: `${box.label} declares ${what}, so its box is not reserved before its ${box.tag === 'video' ? 'video' : 'file'} loads and what follows it moves when it does. Add width and height attributes (the file's size: with a CSS width and height: auto they still give the ratio), or a definite width${missing.length === 2 ? ' (or height)' : ''} and an aspect-ratio`,
         ...ranges(region), signature: JSON.stringify([box.path, 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', missing]) });
     };
+    // The ::before/::after style is computed for pseudoWithoutContent alone, which reports only content on an element
+    // that renders no pseudo-element, or a declaration other than content from a selector that is not a reset for every
+    // element (*::before). Where every ::before (::after) rule that may match is such a reset without content (or all),
+    // it reports nothing: the style is not computed (on a page with that reset, it was every box twice more).
+    const resetOnly = /^\*?::?(?:before|after)$/i;
+    const pseudoChecked = (box, kind) => ruleCandidates(box, box.documentRoot ? (box.children ?? []).find(child => child.tag === 'body') : null)
+      .some(rule => rule.selectors.some(sel => sel.pseudoElement === kind && (!resetOnly.test(String(sel.source).replace(/\s+/g, '')) || rule.declarations.some(d => ['content', 'all'].includes(d.property)))));
     const styleChecks = (box, region, ancestors, inherited, environment, shown = true) => {
       // An open dialog's style is not computed (the UA places it); its declarations still tell a margin reset (F129).
       let states; try { states = styles(box, region, ancestors, inherited, false); } catch (error) { if (box.tag === 'dialog' && error?.$sources) try { dialogMarginReset(box, { $sources: error.$sources }); } catch { /* best effort */ } return; }
       for (const state of states) {
         try { cssMistakes(box, state.style, ancestors, inherited, true, state.region, undefined); } catch { /* the rest still runs */ }
-        for (const kind of ['before', 'after']) try {
+        for (const kind of ['before', 'after']) if (pseudoChecked(box, kind)) try {
           const pbox = { ...box, path: `${box.path}/${kind === 'before' ? -1 : (box.children ?? []).length}`, label: `${box.label}::${kind}`, children: [], pseudo: kind };
           for (const c of styles(pbox, state.region, ancestors, state.style, false, false, new Set([`::${kind}`]))) pseudoWithoutContent(pbox, c.style);
         } catch { /* the rest still runs */ }

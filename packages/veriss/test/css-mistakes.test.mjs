@@ -97,6 +97,9 @@ test('F9: a ::before or ::after with no content is never generated', () => {
     assert.deepEqual(codes(run(css, '<div class="a"><div class="b"></div></div>'), 'W_CSS_PSEUDO_NO_CONTENT').map(w => w.box), [], css);
   // A rule for that element's pseudo-element still counts beside the reset.
   assert.deepEqual(codes(run('*,*::before,*::after{box-sizing:border-box}.a::before{width:10px}'), 'W_CSS_PSEUDO_NO_CONTENT').map(w => w.box), ['.a::before']);
+  // A reset that gives every element's pseudo-element content still reaches one that renders none.
+  const field = '<input class="a" aria-label="q" style="display:block;inline-size:100px;block-size:20px">';
+  assert.deepEqual(codes(run('*,*::before,*::after{box-sizing:border-box}*::before{content:""}', field), 'W_CSS_PSEUDO_NOT_RENDERED').map(w => w.box), ['.a::before']);
 });
 
 test('F10: content on an element (not a pseudo-element) does nothing, unless it is an image', () => {
