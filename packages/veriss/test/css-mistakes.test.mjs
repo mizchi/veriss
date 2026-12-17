@@ -1515,6 +1515,13 @@ test('F131: a :hover / :focus rule beaten by a later or more specific rule witho
     assert.equal(hit(css).length, 0, css);
 });
 
+test('F131: a rule that needs another state the box is in can beat the state rule', () => {
+  // A checked checkbox matches :checked while it is hovered: the later :checked rule wins, so :hover never shows on it.
+  const hit = html => codes(run('input{display:block;width:20px;height:20px}input:hover{background-color:red}input:checked{background-color:blue}', html), 'W_CSS_STATE_SHADOWED');
+  assert.deepEqual(hit('<input type="checkbox" checked>').map(w => w.beatenBy.map(b => b.selector)), [['input:checked']]);
+  assert.equal(hit('<input type="checkbox">').length, 0);
+});
+
 test('F131: a var() shorthand is named as written, once, and compared as written', () => {
   const hit = css => codes(run(css, '<a href="/x" class="b c">link text</a>'), 'W_CSS_STATE_SHADOWED');
   // A shorthand with var() is expanded with 'initial' to find its longhands: the message names what was written.
