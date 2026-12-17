@@ -73,3 +73,25 @@ test('each level of block nesting around a grid of flex cards adds work, not dou
   const [shallow, deep] = [work(2), work(6)];
   assert.ok(deep < 4 * shallow, `depth 2: ${shallow}, depth 6: ${deep}`);
 });
+
+// The same grid under more wrappers: every wrapper measures its child and then lays it out, so each box below was
+// measured once per wrapper above it (work quadratic in the depth). A measurement with the same inputs is now solved
+// once, whatever the wrappers' own heights and places.
+test('the work grows about linearly with the depth of block nesting', () => {
+  const css = '*{box-sizing:border-box;margin:0}html,body,.w{display:block}.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}'
+    + '.card{display:flex;flex-direction:column;gap:4px;padding:8px}.thumb{height:40px}.cta{display:block;width:60px;height:20px}'
+    + '@media (min-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}';
+  const card = {tag: 'article', classes: ['card'], children: [{tag: 'div', classes: ['thumb']}, {tag: 'div', classes: ['cta']}]};
+  const work = depth => {
+    let inner = {tag: 'div', classes: ['grid'], children: Array.from({length: 4}, () => structuredClone(card))};
+    for (let i = 0; i < depth; i++) inner = {tag: 'div', classes: ['w'], children: [inner]};
+    const budget = {remaining: 1e12};
+    const r = analyzeBoxTree(normalizeTree({tag: 'html', children: [{tag: 'body', children: [inner]}]}, 'P').root,
+      {name: 'P', css, viewport: {min: 320, max: 900, height: {min: 600, max: 900}}}, undefined, budget);
+    assert.equal(r.status, 'verified', `depth ${depth}`);
+    return 1e12 - budget.remaining;
+  };
+  // (Measured once per wrapper above it: 4.5 times; measured: 2.4 times.)
+  const [twenty, forty] = [work(20), work(40)];
+  assert.ok(forty < 3 * twenty, `depth 20: ${twenty}, depth 40: ${forty}`);
+});
