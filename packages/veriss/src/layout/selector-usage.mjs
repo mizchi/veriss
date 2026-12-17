@@ -73,12 +73,40 @@ export function selectorUsage(rules, boxes, scope) {
     });
   });
   const classes = new Set(elements.flatMap(box => box.classes));
+  // The elements that may match a selector whose first part is a class, an id or a tag: those that have it, in element
+  // order. The parts are tested in order and the first that fails ends the test before any later part could throw, so
+  // no other element matches. (An element without a class list throws on a class part: it counts as a match, so it
+  // is kept for every class.)
+  const index = new Map(), unlisted = elements.filter(box => !Array.isArray(box.classes));
+  const add = (key, box) => { const list = index.get(key); if (list) list.push(box); else index.set(key, [box]); };
+  for (const box of elements) {
+    if (Array.isArray(box.classes)) for (const c of new Set(box.classes)) add(`class ${c}`, box);
+    if (box.id !== undefined) add(`id ${box.id}`, box);
+    add(`tag ${box.tag}`, box);
+  }
+  const candidates = selector => {
+    const first = selector.parts?.[0];
+    if (first?.kind === 'class') { const set = new Set([...(index.get(`class ${first.value}`) ?? []), ...unlisted]); return elements.filter(box => set.has(box)); }
+    if (first?.kind === 'id') return index.get(`id ${first.value}`) ?? [];
+    if (first?.kind === 'tag' && first.value !== '*') return index.get(`tag ${first.value}`) ?? [];
+    return elements;
+  };
+  // Class names near a missing one (an edit distance is at least the difference in length), once per name.
+  const nearNames = new Map();
+  const nearOf = name => {
+    let near = nearNames.get(name);
+    if (!near) {
+      const limit = name.length <= 5 ? 1 : 2;
+      nearNames.set(name, near = [...classes].filter(c => c !== name && Math.abs(c.length - name.length) <= limit && distance(c, name) <= limit).map(c => `.${c}`));
+    }
+    return near;
+  };
   const rows = [], warnings = [];
   const seen = new Set();
   for (const rule of rules.filter(rule => !rule.attached)) for (const selector of rule.selectors) {
     const key = `${selector.source}\u0000${rule.file}\u0000${rule.line}`;
     if (seen.has(key)) continue; seen.add(key);
-    const subjects = elements.filter(box => compoundMatches(selector, box));
+    const subjects = candidates(selector).filter(box => compoundMatches(selector, box));
     // Walk the chain outward, keeping the elements still in play at each step.
     let frontier = subjects, broken = null;
     for (let i = 0; i < (selector.chain ?? []).length && frontier.length; i++) {
@@ -94,7 +122,7 @@ export function selectorUsage(rules, boxes, scope) {
     if ((!subjects.length || broken) && behindBoundary(selector)) { row.unknown = 'boundary'; continue; }
     if (!subjects.length) {
       const missing = selector.parts.filter(part => part.kind === 'class' && !classes.has(part.value)).map(part => part.value);
-      const near = missing.flatMap(name => [...classes].filter(c => c !== name && distance(c, name) <= (name.length <= 5 ? 1 : 2)).map(c => `.${c}`));
+      const near = missing.flatMap(nearOf);
       warnings.push({ code: 'W_CSS_SELECTOR_UNMATCHED', severity: 'warning', selector: selector.source, file: rule.file, line: rule.line,
         message: `${selector.source} matches no element of the template${missing.length ? ` (no element has class ${missing.map(m => `.${m}`).join(', ')})` : ''}${near.length ? `; did you mean ${[...new Set(near)].join(' or ')}?` : ''}` });
     } else if (broken) {

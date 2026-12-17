@@ -138,7 +138,23 @@ export const ruleTier = rule => Object.entries(tierLists).find(([, list]) => lis
 export const accessibilityProfiles = { all: () => true, core: rule => ['core', 'dom'].includes(ruleTier(rule)) };
 
 /** The paint facts of one computed style, kept on each geometry row. */
+// A frozen style (the engine's style memo hands one object to every caller) cannot change: its facts are computed once
+// and shared, frozen with every record they make (a caller's write throws instead of reaching the next caller; the
+// values taken from the style as they are, such as droppedImage, were shared before). Each row's chain asks for every
+// ancestor's facts, so without this a deep tree computes them once per descendant.
+const paintFactsOf = new WeakMap();
 export function paintFacts(style) {
+  if (!Object.isFrozen(style)) return computePaintFacts(style);
+  let facts = paintFactsOf.get(style);
+  if (!facts) {
+    facts = computePaintFacts(style);
+    for (const key of ['scrollMargin', 'scrollPadding', 'borderColors']) if (facts[key]) Object.freeze(facts[key]);
+    for (const key of ['animations', 'transitions']) if (facts[key]) { facts[key].forEach(Object.freeze); Object.freeze(facts[key]); }
+    paintFactsOf.set(style, Object.freeze(facts));
+  }
+  return facts;
+}
+function computePaintFacts(style) {
   // Visually hidden (sr-only): clipped to nothing, or at most 1px tall hiding its overflow. Read, not seen.
   const hiddenVisually = style['clip-path'] === 'empty' || style.clip === 'empty' || (['hidden', 'clip'].includes(style['overflow-x']) && /^\d+(?:\.\d+)?px$/.test(String(style['block-size'])) && Number(String(style['block-size']).slice(0, -2)) <= 1);
   // A partial clip (clip-path other than none or "everything", or clip on an absolutely positioned box): the box and its
