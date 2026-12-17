@@ -64,6 +64,20 @@ cases.push(
   {name: 'an icon button (svg) at the start, a parent font of another size', css: `${icon}.p{font-size:20px;line-height:28px}.i{align-items:flex-start;padding:4px 0}`, html: iconHtml(), boxes: closeText, expected: 'verified'},
   {name: 'an icon button (img), 44px', css: icon, html: iconHtml('<img width="20" height="20" alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2220%22 height=%2220%22/%3E">'), boxes: closeText, expected: 'verified'},
 );
+// One inline-level box between block-level siblings (#166): an anonymous block box holds it alone on its line
+// (packages/veriss/test/inline-level-between-blocks.test.mjs).
+const between = inner => `<div class="p"><p class="h">Title</p>${inner}<p class="n2">Note</p></div><div class="n" style="height:10px"></div>`;
+const blocks = '.h,.n2{display:block;font-size:16px;line-height:24px}';
+const titled = {'.h': {text: {font: font(16, 24), content: 'Title'}, wrap: 'one-line'}, '.n2': {text: {font: font(16, 24), content: 'Note'}, wrap: 'one-line'}};
+cases.push(
+  {name: 'an inline-block between two blocks', css: `${button}${blocks}.c{display:inline-block}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
+  {name: 'an inline-block between two blocks, text-align right', css: `${button}${blocks}.p{text-align:right}.c{display:inline-block}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
+  {name: 'an inline-block between two blocks with margins', css: `${button}${blocks}.h{margin-bottom:10px}.n2{margin-top:6px}.c{display:inline-block}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
+  // Block flow ignores order: the box stays between its DOM neighbours.
+  {name: 'an inline-block with order: -1 between two blocks', css: `${button}${blocks}.c{display:inline-block;order:-1}`, html: between('<div class="c">Save</div>'), boxes: {'.c': save, ...titled}, expected: 'verified'},
+  // An open details renders its summary first, here written after the inline-block.
+  {name: 'an inline-block before the summary of an open details', css: `${button}${blocks}summary{list-style:none}.c{display:inline-block}`, html: '<details class="p" open><div class="c">Save</div><summary class="h">Title</summary><p class="n2">Note</p></details><div class="n" style="height:10px"></div>', boxes: {'.c': save, ...titled}, expected: 'verified'},
+);
 for (const c of cases) test(`${c.name}: rectangles match the browser`, async ({page}) => { await compare(page, {...c, widths: [320, 360, 500, 800]}); });
 
 // An admin dashboard's header: a logo, and a flex row of menu items on the right; the first item is the account name,
@@ -95,6 +109,16 @@ test('admin dashboard header fixed with nowrap and an ellipsis: verified', async
 for (const {name, content, html, inline, wrap, widths} of [
   {name: 'a link with nested phrasing text', content: 'Read the quick guide now.',
     html: 'Read the <a class="piece" href="#guide">quick <span>guide</span></a> now.', inline: {'.piece': 'quick guide'}, wrap: 'nowrap', widths: [240, 320]},
+  // A line made only of inline elements, one nesting another (#166: a repository name, owner / repo).
+  {name: 'links only, one with a nested span', content: 'mizchi / vrt',
+    html: '<a href="#o">mizchi</a> <span>/</span> <a class="piece" href="#r"><span>vrt</span></a>', inline: {'.piece': 'vrt'}, wrap: 'nowrap', widths: [240, 320]},
+  // (The bounds are the outer link's: an element nested in an inline element has none.)
+  {name: 'links only, a bold one with a nested strong', content: 'mizchi / vrt',
+    html: '<a href="#o">mizchi</a> <span>/</span> <a class="piece" href="#r" style="font-weight:700"><strong style="font-weight:700">vrt</strong></a>', inline: {'.piece': {text: 'vrt', weight: 700}}, wrap: 'nowrap', widths: [240, 320]},
+  {name: 'one link with only a nested strong, sized by the paragraph', content: 'Read the guide',
+    html: '<a class="piece" href="#g" style="font-weight:700"><strong style="font-weight:700">Read the guide</strong></a>', inline: {'.piece': {text: 'Read the guide', weight: 700}}, wrap: 'nowrap', widths: [240, 320]},
+  {name: 'one link with a nested span, sized by the paragraph', content: 'Read the guide',
+    html: '<a class="piece" href="#g">Read the <span>guide</span></a>', inline: {'.piece': 'Read the guide'}, wrap: 'nowrap', widths: [240, 320]},
   {name: 'an empty inline-block icon inside a line of text', content: 'Read the guide.',
     html: 'Read <span class="piece icon"></span>the guide.', inline: {'.piece': {atomic: [12, 10], at: 5}}, wrap: 'nowrap', widths: [150, 240]},
   {name: 'an empty inline-block icon inside wrapping text', content: 'Read the guide now.',

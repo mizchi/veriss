@@ -4702,17 +4702,35 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         // A block container whose only child is one inline phrasing element with text (<p><a>Read more</a></p>,
         // <li><a>Item</a></li>) is a text leaf with that element as its inline content: it takes the element's
         // text contract. In a grid or flex container the element would be an item instead (not folded).
-        if (style.display === 'block' && !box.text && !box.inline?.length && box.children.length && !box.pseudo) {
-          const kids = box.children, textual = k => k.text || k.inline?.length;
+        // (Not a details: what it renders depends on its open state and its summary, checked where its children are laid out.)
+        if (style.display === 'block' && !box.text && !box.inline?.length && box.children.length && !box.pseudo && box.tag !== 'details') {
+          const kids = box.children, textual = k => k.text || k.inline?.length || (k.children ?? []).some(textual);
           // Only elements that stay display: inline and in flow are folded (nav > a { display: block } is a block-level
           // child; an absolutely positioned badge in a button is out of flow).
           const staysInline = k => { try { return styles(k, state.region, [...parents.map(p => ({ ...p, names: [] })), { box, style, names: [] }], style, false, false).every(s => s.style.display === 'inline' && s.style.position === 'static' && s.style.float === 'none'); } catch { return true; } };
-          const allInline = kids.every(k => phrasingTags.has(k.tag) && k.tag !== 'img' && !(k.children ?? []).length) && kids.every(staysInline);
+          // (nested phrasing too: <a><strong>vrt</strong></a>, each element inline and in flow under its own parent, as in a
+          // text leaf's own inline content)
+          const chain = [...parents.map(p => ({ ...p, names: [] })), { box, style, names: [] }];
+          // (A child is checked in the region where its parent has that style: with the whole region each time, a
+          // breakpoint that splits every level doubled the style calls per level.)
+          const inlineTree = (k, region, above, parentStyle) => {
+            if (!phrasingTags.has(k.tag) || k.tag === 'img') return false;
+            let list; try { list = styles(k, region, above, parentStyle, false, false); } catch { return false; }
+            if (!list.every(s => s.style.display === 'inline' && s.style.position === 'static' && s.style.float === 'none')) return false;
+            return list.every(s => (k.children ?? []).every(c => inlineTree(c, s.region, [...above, { box: k, style: s.style, names: [] }], s.style)));
+          };
+          const allInline = kids.every(k => !(k.children ?? []).length ? phrasingTags.has(k.tag) && k.tag !== 'img' && staysInline(k) : inlineTree(k, state.region, chain, style));
           // One element: it brings its text contract. Several: the container's own contract sizes the line(s).
           if (allInline && kids.length === 1 && textual(kids[0]) && kids[0].contract && !box.contract)
             box = { ...box, text: true, inline: kids, children: [], contract: kids[0].contract, $foldedInline: true };
-          else if (allInline && kids.length > 1 && kids.some(textual) && box.contract)
-            box = { ...box, text: true, inline: kids, children: [], $foldedInline: true };
+          // (One element of its own with no contract, nesting others: <p><a>Read the <span>guide</span></a></p>, the same.)
+          else if (allInline && (kids.length > 1 || !kids[0].contract) && kids.some(textual) && box.contract) {
+            // (One element's declared text bounds, data-text-max-length and the like, are the whole text's.)
+            box = { ...box, text: true, inline: kids, children: [], $foldedInline: true, ...(kids.length === 1 && kids[0].authored && !box.authored ? { authored: kids[0].authored } : {}) };
+            // reportTextFonts saw the box before it was folded (a box of children, not a text): it is a text with inline
+            // elements, reported as such (a caller that measured its children's texts did not measure this one).
+            if (options.reportTextFonts && !box.pseudo && !box.anonymous) textFonts.set(box.path, { varied: true, inline: true, classes: box.classes });
+          }
         }
         // A percentage height against a parent whose height depends on its content (block flow in block flow, auto
         // height) computes to auto (CSS 2.2 §10.5; measured: height: 100% changes nothing there).
@@ -5180,16 +5198,18 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                 if (!box.pseudo) pseudo('before');
                 // A closed details renders only its first summary (measured); an open attribute set by script is Unknown.
                 if (box.tag === 'details' && box.detailsOpen === 'dynamic') throw Object.assign(new Error(`${box.label}: whether this details is open is decided at run time`), { code: 'U_LAYOUT_ELEMENT', box });
+                // An open one renders that summary first and the rest after it, whatever the DOM order (measured).
                 const summary = box.tag === 'details' ? box.children.find(child => child.tag === 'summary') : null;
-                for (const child of box.children) if (child !== rendered?.box && !(box.tag === 'details' && box.detailsOpen === false && child !== summary)) visit(child, style);
+                for (const child of summary ? [summary, ...box.children.filter(child => child !== summary)] : box.children) if (child !== rendered?.box && !(box.tag === 'details' && box.detailsOpen === false && child !== summary)) visit(child, style);
                 if (!box.pseudo) pseudo('after');
                 if (style.$inlineRow) for (const state of states) for (const child of state.children) if (child.box.pseudo) throw Object.assign(new Error(`${child.box.label} is generated on the line of ${box.label}'s inline-level boxes: that line layout is not modeled`), { code: 'U_LAYOUT_INLINE', box, region: state.region });
                 // order: items are laid out (and painted) in order-modified document order, a stable sort by order. Modeled
                 // where in-flow items cannot overlap (so paint order does not matter): flex items, and grid items that are
                 // all auto-placed; with a transform or relative offsets on a reordered item it stays Unknown. Tab order
-                // still follows the DOM (visual-order reports the difference).
+                // still follows the DOM (visual-order reports the difference). Block flow ignores order (measured in
+                // Chromium, Firefox and WebKit), though it is laid out here as a one-column grid.
                 for (const state of states) {
-                  if (state.children.every(child => child.style.order === '0')) continue;
+                  if (style.$blockFlow || state.children.every(child => child.style.order === '0')) continue;
                   const reject = why => { throw Object.assign(new Error(`order changes the item sequence; ${why}`), { code: isFlex ? 'U_LAYOUT_FLEX' : 'U_LAYOUT_CSS', box }); };
                   if (state.children.some(child => !/^-?\d+$/.test(String(child.style.order)))) reject('only integer order values are modeled');
                   if (!isFlex && state.children.some(child => child.style['grid-column'] !== 'auto' || child.style['grid-row'] !== 'auto' || child.style['grid-area'] && child.style['grid-area'] !== 'auto')) reject('with explicitly placed grid items (which may overlap) it is not modeled');
@@ -5312,8 +5332,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
                       }
                     }
                     // (One inline-level box alone in the block is laid out on its line: loneInlineLevel, checklist I22.)
+                    // So is one inline-level box between block-level siblings (a button after a heading, #166): CSS 2 §9.2.1.1 wraps
+                    // it in an anonymous block box of the block's style, where it is alone on its line, laid out the same way
+                    // (measured in Chromium, Firefox and WebKit). Text beside it, or another inline-level box, shares the line.
                     for (const child of flow) if (child.style.$inlineLevel) {
-                      const why = flow.length === 1 ? loneInlineLevel(box, style, child, children.region, ancestors) : 'its line layout is not modeled';
+                      const at = flow.indexOf(child), alone = !box.text && !flow[at - 1]?.style.$inlineLevel && !flow[at + 1]?.style.$inlineLevel;
+                      const why = alone ? loneInlineLevel(box, style, child, children.region, ancestors) : 'its line layout is not modeled';
                       if (why) throw Object.assign(new Error(`${child.box.label} is inline-level inside the block container ${box.label}: ${why} (give it display: block, or make ${box.label} a grid or flex container)`), { code: 'U_LAYOUT_INLINE', box: child.box, region: children.region });
                       // text-align center, right or end: laid out as auto margins on its block-level display (loneInlineLevel
                       // admits it with no horizontal margins), which take the free space and none of it when negative.

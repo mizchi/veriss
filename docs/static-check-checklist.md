@@ -114,6 +114,16 @@
     行の高さを判定できる範囲でも、分割された矩形は出さない。Chromium・Firefox・WebKit で、入れ子のリンクと 12 × 10px の
     アイコンの矩形・後続ブロックの位置を、本文が 1 行の場合と折り返す場合に照合した
     (`e2e/layout-inline-align.spec.mjs`)。アイコンの両側に残る空白など、測定した文字列と一致しない内容は Unknown。
+    自分の文字を持たず、子がすべて inline の phrasing 要素の block(`<a>owner</a> <span>/</span> <a><strong>repo</strong></a>`、
+    `<p><a><strong>…</strong></a></p>`)も、子が入れ子でも、どの要素も inline・static・float なしなら 1 つの本文として親の
+    テキスト契約で組む(子が 1 つで自分の契約を持つときは、これまでどおり子の契約)。入れ子の要素の太さは同じく `inline {text, weight}`
+    で測ったときだけ組み、`<strong>` の UA の `font-weight: bolder` は数値に解決しないので Unknown のまま。入れ子の要素そのものの
+    矩形(inlineBounds)は出さず、外側の要素の矩形を出す。Chromium・Firefox・WebKit で、リンクだけの行(入れ子の span、太字の
+    入れ子の strong)と、子が 1 つのリンクの行(入れ子の span、strong だけ)の 4 通りの矩形と後続ブロックの位置を照合した
+    (`e2e/layout-inline-align.spec.mjs` の links only と sized by the paragraph、単体は `inline-run-nested.test.mjs`)。
+    adapter の assumeText では、まとめた箱は子の文字を測っても 1 つの本文としては測っていないので、「仮定で大きさを決めた文字」に
+    数える(まとめる前の箱を報告していたため、子を測った数だけが出て、行の箱の仮定が coverage から抜けていた)。
+    公開コーパスのリポジトリ名の行は、後ろの `vertical-align: middle` のバッジ(#165)で止まる。バッジを外した行は verified。
   rtl: ヘブライ文字と空白だけの文字列(見た目の順が論理順の逆になるだけで、bidi の並べ替えがない)は、`direction: rtl` で行の右端から
   鏡に映した矩形を出す(start = 右、center、end = 左。一行と折り返し。Chromium で確認。右から左の単語ごとの丸めを inline の端の
   誤差にも足した)。ラテン文字・数字・句読点を混ぜた rtl の文字列は矩形を出さない(bidi の並べ替えは測らない)。
@@ -773,6 +783,20 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
     箱の高さになる。最初の計測はこれで誤った。)照合は `e2e/layout-inline-align.spec.mjs` の icon button の 6 通り(svg と img、
     text-align right / center、auto の高さ、別の大きさの親)、単体は `lone-inline-level-replaced.test.mjs`。同じ行に他の箱があるもの
     (行の baseline の揃え)は Unknown のまま。
+  - **block の兄弟に挟まれた 1 つの inline-level の箱 (#166 の最初の形)**: 見出しの後ろのボタン、block の `label` の後ろの入力欄の形。
+    CSS 2 §9.2.1.1 のとおり無名の block box に包まれ、その行に 1 つだけ載るので、上と同じ規則(strut、text-align、縦の margin は
+    Unknown)で組む。前後の兄弟がどちらも inline-level でなく、親に自分の文字がないときに限る(隣に文字や別の inline-level の箱が
+    あれば同じ行に並ぶので Unknown のまま)。Chromium・Firefox・WebKit で、2 つの block のあいだの inline-block の矩形・後ろの
+    block の位置・親の高さが一致(start と text-align: right、兄弟に縦の margin がある場合。兄弟の margin は無名の行を越えて相殺
+    しない)。strut が箱より高い場合は箱の位置が 27 / 28 / 27.688px とブラウザーで違い、上と同じく Unknown。照合は
+    `e2e/layout-inline-align.spec.mjs` の between two blocks の 3 通り、単体は `inline-level-between-blocks.test.mjs`。
+    前後の兄弟は DOM の順で見る。block flow は `order` を無視し(`order: -1` の inline-block も block も DOM の位置のまま)、open な
+    `details` は最初の `summary` を先に、残りを DOM の順でその後ろに置く(summary を inline-block の後ろに書いても上に出る)。
+    どちらも Chromium・Firefox・WebKit で測り、組み方もそれに合わせた(以前は block flow でも `order` で並べ替え、details は DOM の
+    順で組んでいた)。照合は同じ spec の order: -1 と open details の 2 通り。`details` はまとめて 1 つの本文にしない(開閉と summary
+    の検査を通らなくなるため。開閉が実行時に決まる details や summary のない details は Unknown のまま)。
+    実ページ(公開コーパスのフォーム)では、`label` の後ろの `input` / `textarea` は次の段(form 部品のベースライン: 中の文字の
+    `line-height: normal` と内側の余白がブラウザーで違う)で止まる。
 - [x] **I23. overflow の箱の中の操作部品とテキストを覆うもの**(見逃し): `html, body { overflow: hidden }`(スクロールの止め方)の body の中のボタンに、
   body を抜け出る fixed のシートが重なっても `E_A11Y_OCCLUDED` が出ず、何も報告しなかった。body が html に overflow を渡さずスクロールコンテナになり、
   中の箱の位置が決まらない(スクロール位置による)ので、覆いの判定が位置のない箱を飛ばしていた。fixed が抜け出る変更の前からある穴で、
