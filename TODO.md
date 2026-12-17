@@ -10,6 +10,112 @@ CSS × DOM の静的検査パターンを、**カテゴリごとに洗う**。�
 - 解析が Unknown を成功に変えないこと(判定できない値は Unknown のまま)
 - lint の説明(新しいコードのとき `packages/adapter-core/src/lint.mjs`)とチェックリストの行
 
+## 対応できていない形(Unknown の残り)
+
+解析が Unknown を返す CSS・DOM の形の一覧。対応したら行を消し、何を測ったかと一緒に
+[docs/static-check-checklist.md](docs/static-check-checklist.md) へ移す。
+
+重みは `tools/blocker-weights.mjs` で公開コーパス `evals/corpus/snapshots` の 31 ページ(6,703 要素、Roboto)を測った値
+(2026-12-15、#210 のブランチの `97cc1236`)。「箱」は、Unknown の箱を中身ごと外したときに一緒に外れた要素の数で、止まっている量の目安であって
+証明ではない。31 ページ中 26 ページは、Unknown の箱を外していけば判定まで進む。残り 5 ページは、ページ全体の Unknown
+(sites-docs、sites-docs-migrations、solitaire)か、外せない箱(sites-gallery の `code`、sites-kanban の `body`)で止まる。
+測り直すときは次を実行する。
+
+```sh
+node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtures/roboto-variable.ttf --steps 80 evals/corpus/snapshots/*.json
+```
+
+[handoff](docs/handoff.md) の「次にやること」にある CSS-in-JS の管理画面 44 ページの表(2026-11-26)は、手元にページがないので測り直していない。
+その表の issue(#40、#41、#42、#56)はすべて close 済み。
+
+### 誤りに見えるもの(先に直す)
+
+- [ ] `flex` の省略形の basis に rem を書く(`flex: 1 1 14rem`)と `Invalid flex` と報告する。CSS は有効で、`flex-basis: 14rem` は
+  root の font-size が px なら読める。1 箱(responsive-form-row)
+
+### 長さと関数
+
+- [ ] vw を含む `clamp()`・`max()` を padding・gap・カスタムプロパティで使う(`gap: clamp(20px, 3vw, 42px)`)。`width` の `clamp()` は読める。
+  626 箱、3 ページ(intro-page、sites-shop、responsive-hero)。padding・gap・margin を定数(q)として読む箇所が engine に約 140、
+  geometry の記録(`content.left` など)を accessibility.mjs が数値として読むので、1 次式の padding を通すにはそれらを型ごと変える。
+  margin は `auto` を 0 とみなす読み方が多く、黙って 0 になる危険が大きいので、padding と gap より後に回す
+- [ ] `env(safe-area-inset-bottom)` を含む `calc()`。291 箱、2 ページ(sites-dashboard、sites-shop)
+- [ ] grid の track の `minmax()` の中の rem と `min()`(`minmax(16rem, 1fr)`、`minmax(min(100%, 21rem), 1fr)`)。root が px でも読めない。
+  253 箱、3 ページ(sites-gallery、responsive-container-card、responsive-card-grid)
+- [ ] `ch` の長さ(`width: 22ch`)。1 箱(sites-gallery)
+
+### grid
+
+(fr の列の最小の大部分と grid item の auto margins は I50〜I52 で済み。column の flex、flex: 1、grid-row とエリア、style の変わる item、
+幅が auto や math 関数の item の auto margins。2026-12-15 に測り直した残りが次の 3 行)
+
+- [ ] fr や中身で大きさの決まる列の、px の幅のない置換要素・フォーム部品を持つ item。171 箱、2 ページ(css-challenge-dashboard ほか)
+- [ ] 同じ列の、折り返す column の flex の item(`flex-wrap: wrap; flex-direction: column`)。144 箱(css-challenge-admin-panel)
+- [ ] 中身で大きさの決まる列をまたぐ item(span 2 以上)。47 箱(sites-dashboard)。伸びない・縮まない flex item の flex-basis は
+  Chromium だけが寄与を basis で抑える(I51)
+- [ ] `grid-auto-columns`。513 箱(sites-kanban)
+- [ ] subgrid や行の span をまたぐ intrinsic な行の大きさ。220 箱、3 ページ(sites-docs ほか)
+
+### margin の相殺([ADR-0017](docs/adr/0017-prior-art-css-formalization.md) の R2)
+
+- [ ] 空になりうる箱の、自分の上下の margin どうしの相殺。522 箱(sites-docs-cli)
+- [ ] padding・border がなく高さが auto の箱を通り抜ける下の margin の相殺。121 箱、2 ページ(css-challenge-page、sites-kanban)
+
+### flex と中身の幅
+
+- [ ] 文字の max-content の幅の契約がない、中身で幅の決まる箱(flex item、fit-content の箱、伸ばさない縦の flex の item)。
+  224 箱だが 20 ページに出る(ページ数が最も多い)
+- [ ] flex item の自動の最小の大きさが中身で決まる(`min-height` も scroll container もない)。78 箱(css-challenge-page)
+- [ ] 中身に flex の箱、flex-basis で大きさの決まる flex item、px の幅のない置換要素・フォーム部品を持つ flex item の内容幅。55 箱、7 ページ
+
+### 生成内容・要素・属性
+
+- [ ] `content: counter(…)`。310 箱、2 ページ(sites-docs、sites-docs-migrations)
+- [ ] 大きさの adapter が要る要素: `figure`(216 箱)、`pre`、`code`、`option`、`kbd`。合わせて 256 箱、7 ページ
+- [ ] 描画に効く HTML 属性 `spellcheck`。3 箱、3 ページ
+
+### テキスト
+
+- [ ] 文字と子要素が混ざった箱(無名の block・flex・grid の箱)。73 箱、6 ページ
+- [ ] contract の textRuns がない、無名の文字の block を持つ箱。20 箱(sites-docs-cli)
+- [ ] 改行を変える `text-wrap: pretty`・`word-break: auto-phrase`、shaping を変える `font-variant-numeric: tabular-nums`。21 箱、5 ページ
+
+### inline の行([#166](https://github.com/mizchi/veriss/issues/166)、[#165](https://github.com/mizchi/veriss/issues/165))
+
+公開コーパスでの重みは小さい(合わせて 25 箱)。#166 の 17.8% は管理画面 44 ページでの値。
+
+- [ ] #166: 文字や別の inline-level の箱と同じ行に並ぶ inline-level の箱(リポジトリ名の行)。5 箱(css-challenge-page)
+- [ ] #166: 縦の margin を持つ inline-level の箱の並び(トピックのタグ)。4 箱(css-challenge-page)
+- [ ] #166: `label` の後ろの `input`・`textarea` のベースライン。中の文字の `line-height: normal` と内側の余白がブラウザーで違う。
+  5 箱(css-challenge-form-app)
+- [ ] #166: 本文の中の inline 要素の、測っていない横の margin(`margin-left: 8px` のバッジ)と、inline でなくなる要素。9 箱、2 ページ
+- [ ] #166: `<strong>` の UA の `font-weight: bolder` を数値に解決しない(太さを CSS に書けば測れる)。入れ子の要素の矩形(inlineBounds)、
+  行をまたぐ inline 要素の分割された矩形は出さない
+- [ ] #165: `vertical-align: middle` の箱、1 つの子の箱が文字を持つ inline-flex のベースライン、書体の違う箱が並ぶ行。2 箱(css-challenge-page)
+
+### 配置・表・状態
+
+- [ ] 幅と高さの両方が書かれていない絶対配置の箱と、static position の軸の margin。71 箱、4 ページ
+- [ ] `top: 0` 以外の `position: sticky`、scroll container の中の sticky。22 箱、2 ページ
+- [ ] border のある `border-collapse: collapse` の表。27 箱(responsive-data-table)
+- [ ] UA の block の margin を reset していない要素。16 箱、5 ページ
+- [ ] min-width・max-width のある箱の auto margins(px の幅と px の境界以外)。5 箱(sites-checkout)
+- [ ] `prefers-*` のメディアクエリでレイアウトを変える(`button:active` の大きさ)。ページ全体の Unknown、111 箱(solitaire)
+- [ ] 結合子の前の状態や疑似要素のセレクタ(`input:checked + .x::after`)、レイアウトを変える状態のセレクタ。6 箱、2 ページ
+- [ ] reset していないボタンとフォーム部品(`appearance: none`、`display: block`、box-sizing・最小の大きさ・padding・border の reset が要る)。
+  10 箱、4 ページ
+- [ ] `stroke-width`(未対応のレイアウトの性質として止まる)。4 箱(sites-dashboard)
+- [ ] overflow: hidden の scroll container の上に重なる箱が中の文字を覆うか(a11y)。8 箱(css-challenge-stacking-context)
+
+### 設計として Unknown にしているもの
+
+コーパスの重みとは別に、方針として Unknown にしているもの。
+
+- [ ] テキストの幅で決まる箱(`U_LAYOUT_INTRINSIC`)を変数で解く。[ADR-0020](docs/adr/0020-text-width-as-region-variable.md)、下の「保留」
+- [ ] Firefox で測っていない文字の幅([CHANGELOG](CHANGELOG.md#added))と、プラットフォームの差([reset-matrix](docs/reset-matrix.md))
+- [ ] クリティカル CSS の、文字と要素が混ざった段落と `%` の長さ([critical-css](docs/critical-css.md))
+- [ ] Vue アダプターの制約(下の「veriss-vue: gaps found building examples/vue-app」)
+
 ## 0.2.0 のリリース前確認
 
 2026-12-11 に `main` の `47c545d8` を確認。GitHub の公開済みリリースと npm の5パッケージの `latest` は 0.1.2。
@@ -43,13 +149,10 @@ CSS × DOM の静的検査パターンを、**カテゴリごとに洗う**。�
 ### 継続課題
 
 - [#165](https://github.com/mizchi/veriss/issues/165) と [#166](https://github.com/mizchi/veriss/issues/166) はオープン。
-  行ごとのベースライン、入れ子の inline と本文のアイコンの対応をリリース候補に含めた。ブラウザーごとに
-  ベースラインがずれる条件や、複数行に分割された inline の矩形は引き続き対象外。
+  行ごとのベースライン、入れ子の inline と本文のアイコンの対応をリリース候補に含めた。残りは上の「対応できていない形」の inline の行。
 - [#27](https://github.com/mizchi/veriss/issues/27) は、フレームワークとスタイル解析を共通 IR で分離する設計課題。
   [モジュールの分割](docs/adr/0016-module-decomposition.md)・[座標計算の参照仕様](docs/adr/0018-coordinate-subset.md)も次の開発で扱う計画。
-- 判定が Unknown に留まる主な範囲は、[テキスト幅に依存する配置](docs/adr/0020-text-width-as-region-variable.md)、
-  [Firefox の未測定文字幅](CHANGELOG.md#added)と[プラットフォーム差](docs/reset-matrix.md)、[クリティカル CSS の混在テキスト](docs/critical-css.md)、
-  [Vue アダプターの制約](#veriss-vue-gaps-found-building-examplesvue-app-2026-11-30)。
+- 判定が Unknown に留まる範囲は、上の「対応できていない形」にまとめた。
   [印刷と li のマーカー](#保留)は方針保留。macOS 手元の Linux フォント較正2件は変更前から再現し、Linux CI では通る。[環境差](docs/handoff.md#開発環境と-gate)
 
 ## 現在の予定(2026-11-20 時点、次に再開するとき用)
@@ -63,9 +166,7 @@ CSS × DOM の静的検査パターンを、**カテゴリごとに洗う**。�
    - `writing-mode: vertical-*` と物理プロパティ(`width` / `margin-top`)の取り違え
    - `inert` / `popover` と CSS の `display` の組み合わせ
    - `<picture>` / `srcset` と CSS の `width` / `object-fit`
-   - 実ページから出た観点(重みは [handoff](docs/handoff.md) の「次にやること」、`tools/blocker-weights.mjs`): 中身で大きさの決まる flex item の
-     中の img・フォーム部品、max-width の掛かる箱の種類、マイナスの inline margin(済み: 絶対配置・fixed の箱の px の margin は I24、block flow の中の block の箱は I25。% の margin と rtl の等しくない margin は Unknown のまま)、block の中の inline-level の箱(strut)、`text-box`、
-     `border-collapse: collapse` の border、解析の作業量の上限
+   - 実ページから出た観点: 上の「対応できていない形」(公開コーパスで測った重みつき)
 2. **構成の作業 M6**: `solve` の中の「効かない宣言」の判定(engine.mjs の reasons の塊)を `rules/` に移す。今回の F118・F124・F129 の「レイアウトが Unknown だと届かない」問題がこれで減る
 3. **M7〜M9**: contrast を規則に、a11y を DOM と幾何に分ける、`packages/` に出す
 4. **ADR-0017 の R2**(マージンの相殺の一般化)と **R3**(web-platform-tests の部分集合を回帰試験に)。R2 が Unknown を直接減らす
