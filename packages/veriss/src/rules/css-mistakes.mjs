@@ -417,6 +417,16 @@ export function createCssMistakes({ report, facts, tools }) {
     shadowState: (_, sel) => ['hover', 'focus', 'focus-visible', 'active'].includes(sel.state) && !sel.pseudoElement,
     unreachable: (_, sel) => (['marker', 'placeholder'].includes(sel.pseudoElement) && !sel.state) || (['focus', 'focus-visible', 'focus-within', 'hover', 'active', 'checked'].includes(sel.state) && !sel.pseudoElement),
   };
+  // The rules that set a property to something other than its idle value (F15, F16): one pass over the rules per
+  // property, not per box and note. Rules are only appended (style attributes), so their count says when to rebuild.
+  let settingIndex = null;
+  const rulesSetting = (needed, idle) => {
+    if (settingIndex?.size !== rules.length) settingIndex = { size: rules.length, lists: new Map() };
+    const key = `${needed}\u0000${idle}`;
+    let list = settingIndex.lists.get(key);
+    if (!list) settingIndex.lists.set(key, list = rules.filter(rule => rule.declarations.some(d => d.property === needed && String(d.value) !== idle)));
+    return list;
+  };
   const featured = key => {
     if (featureIndex?.size !== rules.length) {
       const lists = Object.fromEntries(Object.keys(featureTests).map(k => [k, []]));
@@ -681,7 +691,7 @@ export function createCssMistakes({ report, facts, tools }) {
           const [needed, idle] = dependentProperty[note.property];
           // (Not where any state of the element — :hover, :focus, … or a media condition — sets the needed property.)
           const anyState = new Set(['hover', 'focus', 'focus-visible', 'focus-within', 'active', 'checked', 'visited', 'target']);
-          if (rules.some(rule => rule.declarations.some(d => d.property === needed && String(d.value) !== idle) && rule.selectors.some(sel => matches(sel, box, anyState) || matches(sel, box, state)))) continue;
+          if (rulesSetting(needed, idle).some(rule => rule.selectors.some(sel => matches(sel, box, anyState) || matches(sel, box, state)))) continue;
           if (String(style[needed] ?? idle) !== idle || !note.selectors.some(sel => matches(sel, box, state)) || layoutWarnings.some(w => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(note.property))) continue;
           layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: [note.property], css: [{ property: note.property, file: note.file, line: note.line, selector: note.selector }],
             message: `${box.label}: ${note.property}: ${note.value} has no effect (its ${needed} is ${idle}: ${needed === 'background-image' ? 'there is no background image to size or place' : 'the element draws no decoration line of its own'}). Set ${needed}, or remove it`, ...ranges(r) });
