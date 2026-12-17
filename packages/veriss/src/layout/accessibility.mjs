@@ -320,7 +320,15 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const seen = row => row.painted && !invisible(row);
   // inert (itself or an ancestor): skipped by hit testing, so it covers nothing and its controls take no click
   // (measured in Chromium, Firefox and WebKit).
-  const inertAt = row => { if (row.box.inertSubtree) return true; for (let p = row.path; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') if (treeBoxes.get(p)?.inertSubtree) return true; return false; };
+  // (By path, kept: it is asked for every (target, cover) pair.)
+  const inertPaths = new Map();
+  const inertPath = path => {
+    if (!path) return false;
+    let inert = inertPaths.get(path);
+    if (inert === undefined) inertPaths.set(path, inert = !!treeBoxes.get(path)?.inertSubtree || inertPath(path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''));
+    return inert;
+  };
+  const inertAt = row => !!row.box.inertSubtree || inertPath(row.path);
   // An open aria-modal dialog: the page outside it is meant to be out of reach while it renders, so a target outside
   // it is not reported as covered where the dialog renders (focus escaping it is modal-background's warning).
   const modals = geometry.filter(row => ['dialog', 'alertdialog'].includes(roleOf(row.box)) && row.box.aria?.['aria-modal']?.trim() === 'true' && visible(row) && !hiddenFrom(row.path) && row.region);
