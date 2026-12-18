@@ -132,3 +132,22 @@ test('an @solidjs/web import in a comment or a string does not make a component 
   assert.equal(solidVersion(`// import { Portal } from '@solidjs/web';\nconst s = "import x from '@solidjs/web'";`), 1);
   assert.equal(solidVersion(`/* note */ import { Portal } from '@solidjs/web';`), 2);
 });
+
+test('a For child that reads its index anywhere but as text is Unknown: the items cannot all take its branch', () => {
+  for (const [solid, body] of [[2, '(x, i) => i() === 0 ? <b /> : <i />'], [2, '(x, i) => <li class={i() ? "a" : "b"} />'], [1, '(x, i) => i() === 0 ? <b /> : <i />']]) {
+    const {unknowns} = expandSolid(`import { For } from 'solid-js';\nexport default function C(props) { return <ul><For each={props.xs}>{${body}}</For></ul>; }`, {solid});
+    assert.ok(unknowns.some(u => /<For>.*index/.test(u.message)), `${body}: ${JSON.stringify(unknowns)}`);
+  }
+  const {unknowns} = expandSolid(`import { For } from 'solid-js';\nexport default function C(props) { return <ul><For each={props.xs}>{(x, i) => <li>{i()}{i}</li>}</For></ul>; }`, {solid: 2});
+  assert.deepEqual(unknowns, []);
+});
+
+test('Solid 2.0 writes class, empty or not, for any class value but a literal false', async () => {
+  const cases = [['class={false}', {}], ['class={undefined}', {}], ['class={null}', {}], ['class=""', {}], ['class={[]}', {}], ['class={{ a: props.on }}', {on: false}], ['class={props.on ? "a" : null}', {on: false}], ['class={props.on && "a"}', {on: false}]];
+  for (const [a, props] of cases) {
+    const source = `export default function C(props) { return <p ${a} />; }`;
+    const {states} = expandSolid(source, {solid: 2});
+    const real = shape(await renderSolid2(source, props));
+    assert.ok(states.some(s => shape(s.html) === real), `${a}: ${real} not in ${states.map(s => s.html)}`);
+  }
+});
