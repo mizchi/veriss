@@ -30,6 +30,16 @@ prop picks the variant per state) are classes. A declaration whose value is not 
 `createVar`) is left out and reported (`U_VANILLA_EXTRACT`), as are the other APIs (`recipe`, `keyframes`,
 `fontFace`) and a `globalStyle` on no class of these modules.
 
+**CSS Modules** (`*.module.css`, through `resolveModule`, else read from disk next to `file`): the module's classes
+and keyframes are local, renamed `cm-<module>-<class>` for the analysis and named as written in what is reported.
+`styles.card`, `styles['title-big']`, `styles[props.tone]` and `composes` (local, `from './x.module.css'`,
+`from global`) give the element its classes. Every rule of the module, nesting included, is analysed: with
+`selectors: true`, a rule no element matches (`W_CSS_SELECTOR_UNMATCHED`) or whose combinators the markup does not hold
+(`W_CSS_SELECTOR_RELATION`) is reported at its line in the module. A class the module does not define is
+`E_CSS_MODULE_CLASS`; `@value`, a dashed class read in camelCase (the bundler's `localsConvention`) and an unresolved
+module are `U_CSS_MODULES`. The local classes are the component's for the scope checks (`E_SCOPE_GLOBAL` for a rule
+with none, `E_SCOPE_ESCAPE` for `:global(…)`).
+
 **styled-components** (imported from `styled-components`): a `styled.tag` / `styled(Styled)` template is evaluated
 for the props each element passes. An element gets a stable class per component (`sc-Name-<hash of its module>`, what `${Other}` selectors
 refer to) and one class per evaluated CSS. A literal prop is its value; any other prop expression is first evaluated in

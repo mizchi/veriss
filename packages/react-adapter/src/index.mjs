@@ -33,6 +33,7 @@ const readsNames = (node, names) => [...nodesOf(node)].some(n => n.type === 'Ide
 import { typeMembers, literalValues, isTextType } from './types.mjs';
 import { propLeak } from './dom-props.mjs';
 import { readVanilla, isVanillaModule } from './vanilla-extract.mjs';
+import { readCssModules, isCssModule } from './css-modules.mjs';
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
@@ -142,6 +143,15 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   }
   const ve = veEntries.length ? readVanilla(veEntries, resolveModule) : null;
   for (const u of ve?.unknowns ?? []) unknowns.push(u);
+  // CSS Modules: the *.module.css imported (through resolveModule, else from disk next to the file), by local name
+  const cmBindings = new Map(), cmImports = [];
+  if (!inject) for (const stmt of ast.program.body) {
+    if (stmt.type !== 'ImportDeclaration' || stmt.importKind === 'type' || !isCssModule(stmt.source.value)) continue;
+    cmImports.push({ specifier: stmt.source.value, importer: file });
+    for (const s of stmt.specifiers) cmBindings.set(s.local.name, { specifier: stmt.source.value, name: s.type === 'ImportNamespaceSpecifier' ? '*' : s.type === 'ImportDefaultSpecifier' ? 'default' : s.imported.name ?? s.imported.value });
+  }
+  const cm = cmImports.length ? readCssModules(cmImports, resolveModule) : null;
+  for (const u of cm?.unknowns ?? []) unknowns.push(u);
   const limit = { maxStates, onLimit: max => unknown('U_REACT_STATES', `more than ${max} component states; raise maxStates or split the component`) };
   const empty = [{ html: '', choices: {} }];
   // Props typed as a union of string or number literals (status: 'Active' | 'Pending review'): their text is one of
@@ -320,6 +330,41 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     if (bad) { unknown('U_VANILLA_EXTRACT', `${text(node)} is not a vanilla-extract class known statically${ve.isUnknown(bad.v) ? ` (${ve.why(bad.v)})` : ''}`); return [{ classes: [], choices: {} }]; }
     return list.map(r => ({ classes: r.v.split(/\s+/).filter(Boolean), choices: r.choices }));
   };
+  // A class read from a CSS module (styles.card, styles['title-big'], styles[props.tone]): its class list per value, or
+  // null when the expression does not start at such an import. A name the module does not define is an error (the
+  // element gets no class from it); a camelCase name whose dashed form it defines depends on the bundler's
+  // localsConvention: Unknown. Classes of a module that is not resolved are Unknown (reported when it was read).
+  const cmReported = new Set();
+  const cmClasses = node => {
+    const values = n => {
+      if (n.type === 'Identifier' && cmBindings.has(n.name) && !shadowed(n.name)) {
+        const b = cmBindings.get(n.name), at = cm.files.get(b.specifier);
+        if (!at) return [{ unresolved: true, choices: {} }];
+        const ex = cm.exports.get(at);
+        return [b.name === 'default' || b.name === '*' ? { v: ex, of: ex, key: null, choices: {} } : { v: ex[b.name], of: ex, key: b.name, choices: {} }];
+      }
+      if (n.type !== 'MemberExpression' && n.type !== 'OptionalMemberExpression') return null;
+      const base = values(n.object);
+      if (!base) return null;
+      const keys = !n.computed ? [{ v: n.property.name, choices: {} }] : staticVariants(n.property);
+      if (!keys) return [{ dynamic: true, choices: {} }];
+      return base.flatMap(b => b.unresolved || b.dynamic ? [b] : keys.map(k => { const choices = merge(b.choices, k.choices); return choices && { v: b.v && typeof b.v === 'object' && Object.hasOwn(b.v, k.v) ? b.v[k.v] : undefined, of: b.v, key: k.v, choices }; }).filter(Boolean));
+    };
+    const list = values(node);
+    if (!list) return null;
+    return list.map(r => {
+      if (r.unresolved) return { classes: [], choices: r.choices };
+      if (r.dynamic) { unknown('U_CSS_MODULES', `${text(node)} is not a CSS module class known statically`); return { classes: [], choices: r.choices }; }
+      if (typeof r.v === 'string') return { classes: r.v.split(/\s+/).filter(Boolean), choices: r.choices };
+      const dashed = typeof r.key === 'string' && String(r.key).replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
+      if (r.of && typeof r.of === 'object' && dashed && dashed !== r.key && Object.hasOwn(r.of, dashed)) unknown('U_CSS_MODULES', `${text(node)}: the module has .${dashed}; whether ${r.key} names it depends on the bundler's localsConvention (camelCase)`);
+      else if (r.of && typeof r.of === 'object' && r.key !== null) {
+        const message = `${text(node)}: the CSS module has no class .${r.key}, so the element gets no class from it`;
+        if (!cmReported.has(message)) { cmReported.add(message); templateErrors.push({ code: 'E_CSS_MODULE_CLASS', message, ...(node.loc ? { line: node.loc.start.line } : {}) }); }
+      } else unknown('U_CSS_MODULES', `${text(node)} is not a class of the CSS module`);
+      return { classes: [], choices: r.choices };
+    });
+  };
   // { name: condition }'s key as class names: a name (several when it has spaces), or a computed key whose value is known
   // statically (a css`` class, a constant); null when it is not
   const keyClasses = p => {
@@ -332,6 +377,8 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     if (k.type === 'Identifier' && shadowed(k.name)) return null;
     if (k.type === 'Identifier' && linaria.has(k.name)) return [linaria.get(k.name)];
     if (k.type === 'Identifier' && typeof constants.get(k.name) === 'string') return split(constants.get(k.name));
+    // a CSS module's class ([styles.open]): its classes, when they are one list
+    if (cm) { const v = cmClasses(k); if (v?.length === 1 && !Object.keys(v[0].choices).length) return v[0].classes; }
     return null;
   };
   // The class names a Solid 2.0 class object or array writes in its keys and string items (null when a key is not known)
@@ -355,6 +402,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   const classVariants = node => {
     if (!node) return [{ classes: [], choices: {} }];
     if (ve) { const v = vanillaClasses(node); if (v) return v; }
+    if (cm) { const v = cmClasses(node); if (v) return v; }
     if (node.type === 'StringLiteral') return [{ classes: node.value.split(/\s+/).filter(Boolean), choices: {} }];
     if (node.type === 'TemplateLiteral' && !node.expressions.length) return [{ classes: node.quasis[0].value.cooked.split(/\s+/).filter(Boolean), choices: {} }];
     if (node.type === 'Identifier' && linaria.has(node.name) && !shadowed(node.name)) return [{ classes: [linaria.get(node.name)], choices: {} }];
@@ -955,9 +1003,11 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   // only the variants some state renders (a variant whose choices no state keeps would be dead CSS of the analysis)
   const rendered = new Set(states.flatMap(st => [...st.html.matchAll(/ class="([^"]*)"/g)].flatMap(m => m[1].split(' '))));
   const live = [...scBlocks.entries()].filter(([cls]) => rendered.has(cls)).map(([, b]) => b);
-  const lowered = live.length && !inject ? lowerNested(live) : null;
-  const owned = [...(ve?.classes ?? []), ...linaria.values(), ...[...inlineClasses].filter(([, read]) => read).map(([c]) => c), ...[...styled.values()].map(v => v.className), ...scBlocks.keys(), ...scOwned];
-  const scope = owned.length || globalEscapes.length ? { mode: 'global', owned, escapes: [...scopeEscapes(linariaCSS, ['global']), ...globalEscapes] } : undefined;
+  // (and every rule of the CSS modules: one no element matches is reported, W_CSS_SELECTOR_UNMATCHED)
+  const blocks = inject ? [] : [...live, ...(cm?.blocks ?? [])];
+  const lowered = blocks.length ? lowerNested(blocks) : null;
+  const owned = [...(ve?.classes ?? []), ...(cm?.classes ?? []), ...linaria.values(), ...[...inlineClasses].filter(([, read]) => read).map(([c]) => c), ...[...styled.values()].map(v => v.className), ...scBlocks.keys(), ...scOwned];
+  const scope = owned.length || globalEscapes.length ? { mode: 'global', owned, escapes: [...scopeEscapes(linariaCSS, ['global']), ...(cm?.escapes ?? []), ...globalEscapes] } : undefined;
   // styled-components keyframes`` rules (after the lowered rules, so their line map is unchanged)
   const keyframeRules = inject ? [] : [...keyframes].map(([name, text]) => `@keyframes ${name}{${text.replace(/\s*\n\s*/g, ' ').trim()}}`);
   const ownLinaria = linariaCSS.replace(/:global\(([^()]*)\)/g, '$1');
@@ -965,12 +1015,12 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   // each module's Linaria CSS and each StyleX class once (not again when they are its own)
   if (inject) { if (ownLinaria) baseCSS.set(`linaria ${file}`, ownLinaria); for (const [id, rule] of stylexRules) baseCSS.set(`stylex ${id}`, rule); }
   const fromBases = inject ? [] : [...baseCSS].filter(([key]) => key !== `linaria ${file}` && !stylexRules.has(key.replace(/^stylex /, ''))).map(([, rule]) => rule);
-  const css = [...(ve?.css ? [ve.css] : []), ownLinaria, ...stylexRules.values(), ...fromBases, ...(lowered ? [lowered.css] : []), ...keyframeRules].join('\n');
+  const css = [...(ve?.css ? [ve.css] : []), ownLinaria, ...stylexRules.values(), ...fromBases, ...(lowered ? [lowered.css] : []), ...keyframeRules, ...(cm?.css ? [cm.css] : [])].join('\n');
   // the dynamic values the rendered CSS has (an evaluation dropped for too many variants registered its own too)
   if (ignoredDynamics.size && !inject) assumptions.add(`dynamic values ignored by options.dynamicValues (${[...ignoredDynamics].sort().join(', ')}): their declarations are left out and not checked`);
   const used = new Set([...css.matchAll(/-veriss-dynamic\((\d+)\)/g)].map(m => Number(m[1])));
   for (const [selector, line] of [...linariaLines]) { const plain = selector.replace(/:global\(([^()]*)\)/g, '$1'); if (!linariaLines.has(plain)) linariaLines.set(plain, line); }
-  return { ...(ve ? { vanilla: ve.exports } : {}), states, css, unknowns, assumptions: [...assumptions], templateErrors, propLeaks: [...propLeaks.values()], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}) };
+  return { ...(ve ? { vanilla: ve.exports } : {}), states, css, unknowns, assumptions: [...assumptions], templateErrors, propLeaks: [...propLeaks.values()], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}), ...(cm?.names.size ? { cssModuleNames: cm.names } : {}) };
 }
 
 /**
@@ -1026,6 +1076,13 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
     const d = id !== undefined && id !== false && byId.get(Number(id));
     return d ? { ...f, component: d.component, css: { file: d.file, line: d.line }, message: `${d.message}; it wins the cascade on ${f.box}, so the layout depends on it: declare its values as dynamicValues['${d.key}']` } : f;
   });
+  // CSS module classes named as written in the module (.list, not the renamed .cm-List-list) in what is said
+  if (expanded.cssModuleNames) {
+    const scoped = new RegExp(`\\b(?:${[...expanded.cssModuleNames.keys()].sort((a, b) => b.length - a.length).map(c => c.replace(/[-]/g, '\\-')).join('|')})(?![\\w-])`, 'g');
+    const plain = text => typeof text === 'string' ? text.replace(scoped, c => expanded.cssModuleNames.get(c)) : text;
+    report.findings = report.findings.map(f => ({ ...f, message: plain(f.message) }));
+    if (report.selectors) report.selectors = { ...report.selectors, warnings: report.selectors.warnings.map(w => ({ ...w, message: plain(w.message) })) };
+  }
   // Props that leak to the DOM: at the JSX attribute, in every state (the attribute is the source's, whatever renders).
   for (const leak of expanded.propLeaks ?? []) report.findings.push({ ...leak, box: `<${leak.component ?? leak.tag}>`, states: expanded.states.map(st => st.choices) });
   if (expanded.dynamics.length) report.coverage = { ...report.coverage, assumptions: [...(report.coverage?.assumptions ?? []), `${expanded.dynamics.length} dynamic value(s) undeclared: checked only where a higher-ranked declaration beats them`] };

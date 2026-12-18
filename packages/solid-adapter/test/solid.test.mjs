@@ -252,3 +252,11 @@ test('one inline css`` interpolation of many conditions stops at maxStates while
   assert.ok(unknowns.some(u => /STATES/.test(u.code)), JSON.stringify(unknowns));
   assert.ok(Date.now() - started < 5000, `${Date.now() - started}ms`);
 });
+
+test('CSS Modules in a Solid component: class={styles.x} is the module\'s class, classList keys too', () => {
+  const css = {'./Card.module.css': '.card { display: grid; }\n.open { gap: 8px; }\n'};
+  const {states, unknowns} = expandSolid(`import styles from './Card.module.css';\nexport default function C(props) { return <div class={styles.card} classList={{ [styles.open]: props.open }} />; }`,
+    {file: 'Card.jsx', resolveModule: s => css[s] ? {file: s.slice(2), source: css[s]} : null});
+  assert.deepEqual(unknowns, []);
+  assert.deepEqual(states.map(s => s.html).sort(), ['<div class="cm-Card-card cm-Card-open"></div>', '<div class="cm-Card-card"></div>']);
+});

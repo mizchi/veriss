@@ -41,6 +41,8 @@ export const recommended = {
   // lines: N: a string the max-length allows takes more lines than N at some width.
   E_LAYOUT_TEXT_LINES: ['error', 'give the text more room, allow more lines, or lower its max-length'],
   E_CONTRACT_SYNTAX: ['error', 'write a known constraint (max-length, chars, lines) with a value it takes, outside @media and without states'],
+  // A CSS module read for a class it does not define: the element gets no class from it.
+  E_CSS_MODULE_CLASS: ['error', 'name a class the module defines (or add the rule to the module)'],
   E_CONTRACT_CONFLICT: ['error', 'give the constraint in one place (data-veriss or @veriss), or the same value in both'],
   W_CONTRACT_UNMATCHED: ['warning', 'fix the selector so it selects an element of the template, or remove the rule'],
   W_TEXT_DYNAMIC_UNBOUNDED: ['warning', 'bound the text (max-length in data-veriss or @veriss), truncate it (overflow: hidden; text-overflow: ellipsis) or let it wrap'],
@@ -301,6 +303,16 @@ function compileFix({ message }) {
   return recommended.E_ADAPTER_COMPILE[1];
 }
 
+// Another file than the component's (a CSS module): as it is named, relative to the working directory when absolute;
+// null when it is the component's file (named as the caller named it).
+const elsewhere = (other, file) => {
+  if (!other || other === file || other === '<css>') return null;
+  const plain = String(file).replace(/^\.\//, '');
+  if (other.endsWith(`/${plain}`)) return null;
+  const cwd = typeof process !== 'undefined' && process.cwd ? `${process.cwd()}/` : null;
+  return cwd && other.startsWith(cwd) ? other.slice(cwd.length) : other;
+};
+
 export function lint(result, { file = '<component>', source = '', profile = 'recommended', page = false } = {}) {
   // Box paths are counted in the markup as analysed (text runs wrapped in spans): a state's analysedHtml, when it has one.
   const analysedOf = new Map((result.states ?? []).filter(s => s.analysedHtml).map(s => [s.html, s.analysedHtml]));
@@ -364,7 +376,9 @@ export function lint(result, { file = '<component>', source = '', profile = 'rec
   for (const w of result.selectors?.warnings ?? []) {
     if (rules && !rules[w.code]) continue;
     if (/^(?:html|body|\*)/.test(w.selector)) continue;
-    out.push({ file, line: w.sourceLine ?? lineOf(source, w.selector) ?? lineOf(source, /\.([\w-]+)/.exec(w.selector)?.[1]), severity: rules?.[w.code]?.[0] ?? 'warning', code: w.code, message: w.message, fix: rules?.[w.code]?.[1], states: 'every state' });
+    // a warning moved to the rule's template or module (w.nesting: the adapter's line map) is at that file and line
+    const at = w.nesting && w.line ? { file: elsewhere(w.file, file) ?? file, line: w.line } : { file, line: w.sourceLine ?? lineOf(source, w.selector) ?? lineOf(source, /\.([\w-]+)/.exec(w.selector)?.[1]) };
+    out.push({ ...at, severity: rules?.[w.code]?.[0] ?? 'warning', code: w.code, message: w.message, fix: rules?.[w.code]?.[1], states: 'every state' });
   }
   // Not checked: the adapter's Unknowns, each state's Unknowns, and the assumptions made.
   for (const u of result.unknowns) out.push({ file, severity: 'info', code: u.code, message: `not checked: ${readable(u.message)}` });
