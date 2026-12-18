@@ -97,15 +97,20 @@ function linariaRules(className, text, lines, where) {
  */
 // inject (internal, styled(Component)): the component rendered by a styled wrapper, with the wrapper's classes as its
 // className, the wrapper's children, and the props the wrapper was given ({v, choices} variants; v a literal or a symbol).
-// jsx: 'react' (React's DOM: className, React's attribute rules and warnings) or 'solid' (Solid's: class, classList,
-// style objects written as given, and the control flow components of solid-js as branches).
+// jsx: 'react' (React's DOM: className, React's attribute rules and warnings) or 'solid' (Solid 1.x's: class, classList,
+// style objects written as given, and the control flow components of solid-js as branches) or 'solid2' (Solid 2.0's:
+// class as a string, an object or an array of them, no classList or attr:/bool:/use: namespaces, and Loading / Errored /
+// Reveal / Repeat from solid-js and Dynamic / Portal from @solidjs/web).
 export function expandReact(source, { component, maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, theme, file = 'component', resolveModule, dynamicValues, dynamics = [], ignoredDynamics = new Set(), keyframes = new Map(), inject, jsx = 'react' } = {}) {
   const ast = parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] });
-  const solid = jsx === 'solid';
+  const solid2 = jsx === 'solid2', solid = jsx === 'solid' || solid2;
   // Solid's control flow, by its local name: only what is imported from solid-js (a local Show is a component).
+  // (Index is not in Solid 2.0: imported there, it is named so that it is reported, not taken for a component.)
   const flowNames = new Map();
-  if (solid) for (const stmt of ast.program.body) if (stmt.type === 'ImportDeclaration' && ['solid-js', 'solid-js/web'].includes(stmt.source.value))
-    for (const sp of stmt.specifiers) { const imported = sp.type === 'ImportSpecifier' ? sp.imported.name ?? sp.imported.value : null; if (['Show', 'For', 'Index', 'Switch', 'Match', 'Dynamic', 'Portal'].includes(imported)) flowNames.set(sp.local.name, imported); }
+  const flowFrom = solid2 ? ['solid-js', '@solidjs/web'] : ['solid-js', 'solid-js/web'];
+  const flowKinds = solid2 ? ['Show', 'For', 'Index', 'Switch', 'Match', 'Dynamic', 'Portal', 'Loading', 'Errored', 'Reveal', 'Repeat'] : ['Show', 'For', 'Index', 'Switch', 'Match', 'Dynamic', 'Portal'];
+  if (solid) for (const stmt of ast.program.body) if (stmt.type === 'ImportDeclaration' && flowFrom.includes(stmt.source.value))
+    for (const sp of stmt.specifiers) { const imported = sp.type === 'ImportSpecifier' ? sp.imported.name ?? sp.imported.value : null; if (flowKinds.includes(imported)) flowNames.set(sp.local.name, imported); }
   // styled-components (imported from 'styled-components'): evaluated per element from the props it passes.
   // Imported styled modules are read through options.resolveModule(specifier, importerFile).
   const sc = loadModule({ file, source, ast }, resolveModule), scBlocks = inject?.blocks ?? new Map();
@@ -315,6 +320,38 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     if (bad) { unknown('U_VANILLA_EXTRACT', `${text(node)} is not a vanilla-extract class known statically${ve.isUnknown(bad.v) ? ` (${ve.why(bad.v)})` : ''}`); return [{ classes: [], choices: {} }]; }
     return list.map(r => ({ classes: r.v.split(/\s+/).filter(Boolean), choices: r.choices }));
   };
+  // { name: condition }'s key as class names: a name (several when it has spaces), or a computed key whose value is known
+  // statically (a css`` class, a constant); null when it is not
+  const keyClasses = p => {
+    if (p.type !== 'ObjectProperty') return null;
+    const k = p.key, split = t => String(t).split(/\s+/).filter(Boolean);
+    if (!p.computed) return split(k.name ?? k.value);
+    if (k.type === 'StringLiteral') return split(k.value);
+    if (k.type === 'TemplateLiteral' && !k.expressions.length) return split(k.quasis[0].value.cooked);
+    // a name the component binds itself shadows the module's: not read
+    if (k.type === 'Identifier' && shadowed(k.name)) return null;
+    if (k.type === 'Identifier' && linaria.has(k.name)) return [linaria.get(k.name)];
+    if (k.type === 'Identifier' && typeof constants.get(k.name) === 'string') return split(constants.get(k.name));
+    return null;
+  };
+  // The class names a Solid 2.0 class object or array writes in its keys and string items (null when a key is not known)
+  // (a condition names the classes of both its branches; a css`` in the JSX names a class of its own text; any other
+  // item: null, so the value is Unknown)
+  const solidClassNames = node => {
+    if (!node || node.type === 'BooleanLiteral' || node.type === 'NullLiteral' || (node.type === 'Identifier' && node.name === 'undefined')) return [];
+    const split = t => String(t).split(/\s+/).filter(Boolean);
+    const all = node.type === 'ObjectExpression' ? node.properties.map(keyClasses)
+      : node.type === 'ArrayExpression' ? node.elements.map(solidClassNames)
+      : node.type === 'StringLiteral' ? [split(node.value)]
+      : node.type === 'TemplateLiteral' && !node.expressions.length ? [split(node.quasis[0].value.cooked)]
+      : node.type === 'Identifier' && !shadowed(node.name) && linaria.has(node.name) ? [[linaria.get(node.name)]]
+      : node.type === 'Identifier' && !shadowed(node.name) && typeof constants.get(node.name) === 'string' ? [split(constants.get(node.name))]
+      : node.type === 'LogicalExpression' && node.operator === '&&' ? [solidClassNames(node.right)]
+      : node.type === 'ConditionalExpression' ? [solidClassNames(node.consequent), solidClassNames(node.alternate)]
+      : node.type === 'TaggedTemplateExpression' && node.tag.type === 'Identifier' && node.tag.name === sc.names.cssClass ? [[]]
+      : [null];
+    return all.some(n => !n) ? null : all.flat();
+  };
   const classVariants = node => {
     if (!node) return [{ classes: [], choices: {} }];
     if (ve) { const v = vanillaClasses(node); if (v) return v; }
@@ -355,6 +392,19 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
           return [true, false].map(on => { const choices = merge(l.choices, choice(p.value, on)); return choices && { classes: on ? [...l.classes, name] : l.classes, choices }; }).filter(Boolean);
         }), [{ classes: [], choices: {} }]) : classVariants(arg);
         return acc.flatMap(l => parts.map(r => { const choices = merge(l.choices, r.choices); return choices && { classes: [...l.classes, ...r.classes], choices }; }).filter(Boolean));
+      }, [{ classes: [], choices: {} }]);
+    }
+    // Solid 2.0's class: { name: condition } (each name, several when it has spaces, present while its condition holds) and
+    // arrays of class values (nested; true and false are skipped). A name in more than one place: a later object's key
+    // overrides an earlier one (Object.assign), not modeled.
+    if (solid2 && (node.type === 'ObjectExpression' || node.type === 'ArrayExpression')) {
+      const named = solidClassNames(node);
+      if (!named || new Set(named).size !== named.length) { unknown('U_REACT_DYNAMIC_CLASS', `class={${text(node)}} ${named ? 'names a class in more than one place' : 'has a key or an item whose classes are not known statically'}`); return [{ classes: [], choices: {} }]; }
+      const join = (acc, parts) => { const next = acc.flatMap(l => parts.map(r => { const choices = merge(l.choices, r.choices); return choices && { classes: [...l.classes, ...r.classes], choices }; }).filter(Boolean)); if (next.length > maxStates) { limit.onLimit(maxStates); return next.slice(0, maxStates); } return next; };
+      if (node.type === 'ArrayExpression') return node.elements.reduce((acc, el) => join(acc, el?.type === 'BooleanLiteral' ? [{ classes: [], choices: {} }] : classVariants(el)), [{ classes: [], choices: {} }]);
+      return node.properties.reduce((acc, p) => {
+        const names = keyClasses(p), known = literalTruth(p.value);
+        return join(acc, known !== undefined ? [{ classes: known ? names : [], choices: {} }] : [true, false].map(on => ({ classes: on ? names : [], choices: choice(p.value, on) })));
       }, [{ classes: [], choices: {} }]);
     }
     if (inject && ((node.type === 'Identifier' && node.name === 'className') || (node.type === 'MemberExpression' && !node.computed && propsName && node.object.type === 'Identifier' && node.object.name === propsName && node.property.name === 'className'))) return [{ classes: inject.classes, choices: {} }];
@@ -509,6 +559,11 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
         continue;
       }
       let key = a.name.type === 'JSXNamespacedName' ? `${a.name.namespace.name}:${a.name.name.name}` : a.name.name;
+      // (Solid 1.x read className and htmlFor as class and for; 2.0 does not)
+      if (solid2 && (['classList', 'className', 'htmlFor'].includes(key) || /^(?:attr|bool|use):/.test(key))) {
+        unknown('U_REACT_REMOVED_API', `<${tag} ${key}> is Solid 1.x's, not 2.0's: 2.0 writes it as an attribute named ${key}${{ classList: ' (class={{…}} toggles classes)', className: ' (class sets the classes)', htmlFor: ' (for names the control)' }[key] ?? (key.startsWith('use:') ? ' (ref={directive(…)} applies a directive)' : '')}`);
+        continue;
+      }
       if (solid) {
         // on:/oncapture: listeners, use: directives and prop: properties are no attributes; attr:x is the attribute x
         if (/^(?:on|oncapture|use|prop):/.test(key) || (/^on/.test(key) && a.value?.type === 'JSXExpressionContainer')) continue;
@@ -541,17 +596,6 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       if (solid && key === 'classList') {
         // { name: condition }: each name (several when it has spaces) is present while its condition holds
         // a computed key ([pinned]) names the classes its value is when that is known statically (a css`` class, a constant)
-        const keyClasses = p => {
-          const k = p.key, split = t => String(t).split(/\s+/).filter(Boolean);
-          if (!p.computed) return split(k.name ?? k.value);
-          if (k.type === 'StringLiteral') return split(k.value);
-          if (k.type === 'TemplateLiteral' && !k.expressions.length) return split(k.quasis[0].value.cooked);
-          // a name the component binds itself shadows the module's: not read
-          if (k.type === 'Identifier' && shadowed(k.name)) return null;
-          if (k.type === 'Identifier' && linaria.has(k.name)) return [linaria.get(k.name)];
-          if (k.type === 'Identifier' && typeof constants.get(k.name) === 'string') return split(constants.get(k.name));
-          return null;
-        };
         if (value?.type !== 'ObjectExpression' || value.properties.some(p => p.type !== 'ObjectProperty' || !keyClasses(p))) { unknown('U_REACT_DYNAMIC_CLASS', `<${tag} classList${value ? `={${text(value)}}` : ''}> is not an object literal of class names`); continue; }
         // a class in more than one key: Solid's SSR adds it per key in order, its DOM output toggles it per key; which wins
         // is not modeled
@@ -589,6 +633,9 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       }
       if (value === null) { statics.push(` ${attrName(key)}`); continue; }
       if (value.type === 'StringLiteral' || value.type === 'NumericLiteral') { statics.push(` ${attrName(key)}="${escapeAttr(String(value.value))}"`); continue; }
+      // Solid 2.0 writes any attribute given true as present and empty, and leaves out one given false, null or undefined
+      // (aria-expanded={true} is aria-expanded="", not "true")
+      if (solid2 && (value.type === 'BooleanLiteral' || value.type === 'NullLiteral' || (value.type === 'Identifier' && value.name === 'undefined'))) { if (value.value === true) statics.push(` ${attrName(key)}`); continue; }
       if (value.type === 'BooleanLiteral') { if (value.value) statics.push(` ${attrName(key)}${/^(?:aria|data)-/.test(key) ? '="true"' : ''}`); else if (/^(?:aria|data)-/.test(key)) statics.push(` ${attrName(key)}="false"`); continue; }
       if (value.type === 'ConditionalExpression' && [value.consequent, value.alternate].every(e => ['StringLiteral', 'NumericLiteral'].includes(e.type))) {
         attrLists.push([true, false].map(v => ({ html: ` ${attrName(key)}="${escapeAttr(String((v ? value.consequent : value.alternate).value))}"`, choices: choice(value.test, v) })));
@@ -600,8 +647,16 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       const booleanAttrs = ['disabled', 'checked', 'hidden', 'required', 'readOnly', 'open', 'inert', 'selected', 'multiple', 'autoFocus'];
       // a boolean HTML attribute given a prop or a variable (disabled={disabled}) is present when it is truthy
       const truthy = booleanAttrs.includes(key) && ['Identifier', 'MemberExpression', 'OptionalMemberExpression', 'LogicalExpression'].includes(value.type);
+      if (solid2 && booleanValued) { attrLists.push([true, false].map(v => ({ html: v ? ` ${attrName(key)}` : '', choices: choice(value, v) }))); continue; }
+      // (a prop or a variable may be a string, written as the value, or false, null or undefined, which 2.0 leaves out)
+      if (solid2 && !truthy && ['Identifier', 'MemberExpression', 'OptionalMemberExpression'].includes(value.type)) {
+        assumptions.add(`dynamic attribute ${key} on <${tag}> is rendered with a non-empty placeholder value, or left out when its value is falsy`);
+        attrLists.push([true, false].map(v => ({ html: v ? ` ${attrName(key)}="dynamic"` : '', choices: choice(value, v) })));
+        bind(tag, attrName(key));
+        continue;
+      }
       if ((booleanValued && (/^(?:aria|data)-/.test(key) || booleanAttrs.includes(key))) || truthy) {
-        attrLists.push([true, false].map(v => ({ html: /^(?:aria|data)-/.test(key) ? ` ${attrName(key)}="${v}"` : v ? ` ${attrName(key)}` : '', choices: choice(value, v) })));
+        attrLists.push([true, false].map(v => ({ html: /^(?:aria|data)-/.test(key) && !solid2 ? ` ${attrName(key)}="${v}"` : v ? ` ${attrName(key)}` : '', choices: choice(value, v) })));
         continue;
       }
       assumptions.add(`dynamic attribute ${key} on <${tag}> is rendered with a non-empty placeholder value`);
@@ -624,7 +679,8 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   // Solid's control flow components (imported from solid-js): their branches are states.
   function flow(node, kind) {
     const prop = name => { const a = node.openingElement.attributes.find(a => a.type === 'JSXAttribute' && a.name?.name === name); return a ? (a.value?.type === 'JSXExpressionContainer' ? a.value.expression : a.value ?? { type: 'BooleanLiteral', value: true }) : undefined; };
-    const fallback = () => { const f = prop('fallback'); return f === undefined ? empty : expression(f); };
+    // (a function fallback, as Errored's (error, reset) => JSX, renders what it returns)
+    const fallback = () => { const f = prop('fallback'); if (f === undefined) return empty; if (['ArrowFunctionExpression', 'FunctionExpression'].includes(f.type)) { const body = fnBody(f); if (!body) { unknown('U_REACT_EXPRESSION', `<${kind}>: its fallback function does more than return JSX; it is not modeled`); return empty; } return expression(body.type === 'ParenthesizedExpression' ? body.expression : body); } return expression(f); };
     // a function child's returned JSX: an expression body, or a block that is only const declarations and one return
     // (any other statement may return something else: not modeled)
     const fnBody = fn => fn.body.type !== 'BlockStatement' ? fn.body
@@ -643,6 +699,41 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     const when = (list, test, held) => { const known = literalTruth(test); return known !== undefined ? (known === held ? list : []) : list.map(v => ({ html: v.html, choices: merge(v.choices, choice(test, held)) })).filter(v => v.choices); };
     if (kind === 'Dynamic') { unknown('U_REACT_COMPONENT', '<Dynamic>: the component it renders is chosen at run time; its markup is not known here'); return [{ html: boundary('component', 'Dynamic'), choices: {} }]; }
     if (kind === 'Portal') { unknown('U_REACT_PORTAL', '<Portal>: its content is rendered elsewhere in the document, not here; it is not checked'); return empty; }
+    if (kind === 'Index' && solid2) { unknown('U_REACT_REMOVED_API', '<Index> is Solid 1.x\'s, not 2.0\'s (<For keyed={false}>)'); return empty; }
+    // Solid 2.0's boundaries: the children, or the fallback while something under them is pending (Loading) or has thrown
+    // (Errored), each a state (#pending / #error, one per boundary). Reveal orders when its boundaries show their
+    // content: its children.
+    if (kind === 'Loading' || kind === 'Errored') {
+      const key = `#${kind === 'Loading' ? 'pending' : 'error'} <${kind}> at ${node.loc?.start.line}:${node.loc?.start.column + 1}`;
+      return [...content().map(v => ({ html: v.html, choices: merge(v.choices, choose(key, false)) })), ...fallback().map(v => ({ html: v.html, choices: merge(v.choices, choose(key, true)) }))].filter(v => v.choices);
+    }
+    // (collapsed hides the fallbacks after the first under the sequential order: a state the boundaries alone do not make.
+    // order="sequential" / "together" only hold content back, so the boundaries' states include theirs.)
+    if (kind === 'Reveal') {
+      const collapsed = prop('collapsed');
+      if (collapsed && literalTruth(collapsed) !== false) { unknown('U_REACT_EXPRESSION', '<Reveal collapsed>: which fallbacks it hides is not modeled'); return empty; }
+      return children(node.children);
+    }
+    // Repeat count={n}: its children n times (a function child (index) => JSX), the fallback when n is 0
+    if (kind === 'Repeat') {
+      const count = prop('count');
+      if (!count) { unknown('U_REACT_EXPRESSION', '<Repeat> without count'); return empty; }
+      // the child is repeated as one markup: its index may be read only as a text child ({i}, placeholder text)
+      const fn = node.children.find(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type))?.expression;
+      const index = new Set(fn ? fn.params.flatMap(p => patternNames(p)) : []);
+      if (index.size) {
+        const all = [...nodesOf(fn.body)];
+        const reads = all.filter(n => n.type === 'Identifier' && index.has(n.name)).length;
+        const asText = all.filter(n => n.type === 'JSXElement' || n.type === 'JSXFragment').flatMap(n => n.children).filter(c => c.type === 'JSXExpressionContainer' && c.expression.type === 'Identifier' && index.has(c.expression.name)).length;
+        if (reads !== asText) { unknown('U_REACT_EXPRESSION', `<Repeat>: its child reads the index ${[...index].join(', ')} other than as text, so the items may differ; not modeled`); return empty; }
+      }
+      const item = content(), none = fallback();
+      if (count.type === 'NumericLiteral') return count.value > 0 ? item.map(v => ({ html: v.html.repeat(count.value), choices: v.choices })) : none;
+      const listKey = `#for ${keyOf(count).key}`;
+      const { counts, assumption } = listItems(undefined, eachCounts, `<Repeat count={${text(count)}}>`);
+      assumptions.add(assumption);
+      return counts.flatMap(n => (n ? item.map(v => ({ html: v.html.repeat(n), choices: v.choices })) : none).map(v => ({ html: v.html, choices: merge(v.choices, choose(listKey, n)) }))).filter(v => v.choices);
+    }
     if (kind === 'Show') {
       const test = prop('when');
       if (!test) { unknown('U_REACT_EXPRESSION', '<Show> without when'); return empty; }
@@ -855,6 +946,12 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
  * @param {object} options veriss options plus pageCSS, page, css (an external stylesheet for plain classNames),
  *   component, maxStates, eachCounts
  */
+/** The modules a source imports (its import declarations; none when it does not parse). */
+export function importSources(source) {
+  try { return parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] }).program.body.filter(st => st.type === 'ImportDeclaration').map(st => st.source.value); }
+  catch { return []; }
+}
+
 export function analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, css = '', ...options } = {}) {
   let expanded;
   // A syntax error (in the component, or in a module it imports: error.module) means it does not build: Babel's error

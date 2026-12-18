@@ -6,7 +6,8 @@ viewport widths. Styles come from plain `class` strings with an external stylesh
 and [solid-styled-components](https://github.com/solidjs/solid-styled-components) (`styled('tag')`, `styled.tag`,
 `css` at the module level and in the JSX), and vanilla-extract `.css.ts` modules (with `file` and `resolveModule`,
 as in `veriss-react`). It is the React adapter's JSX expansion (`veriss-react`) read in Solid's dialect; there is one
-implementation ([ADR 0023](../../docs/adr/0023-solid-adapter.md)). Solid 1.x is the target.
+implementation ([ADR 0023](../../docs/adr/0023-solid-adapter.md)). Solid 1.x and 2.0 are read, each in its own
+dialect ([Solid 2.0](#solid-20)).
 
 ```sh
 npm install -D veriss-solid
@@ -46,6 +47,26 @@ console.log(formatText(lint(result, {file: 'Card.tsx', source})));
   `veriss-react`. A `css` written in the JSX (`class={css`width: ${props.wide ? '600px' : '100px'};`}`) is a class
   per value of its interpolations: module constants, literals, literal-union props and conditions of them. Anything
   else interpolated there is Unknown.
+
+## Solid 2.0
+
+A component is read as Solid 2.0's when `analyzeSolid` / `expandSolid` are given `{solid: 2}`, when it imports
+`@solidjs/web` (2.0's only), or when the `solid-js` in the `node_modules` nearest its `file` is 2.x (the CLI gives
+each file). `{solid: 1}` forces 1.x. In 2.0:
+
+- `class` is a string, `{ name: cond }` or an array of them (nested; `true`, `false`, `null` skipped). A class named in
+  more than one place (a key, a string, either branch of a condition) is Unknown: a later object's key overrides an
+  earlier one.
+- An attribute given `true` is present and empty, one given `false`, `null` or `undefined` is left out: `aria-expanded={open}`
+  with a boolean `open` is `aria-expanded=""` or absent, not `"true"` / `"false"`. A condition (`a === b`, `!a`) on any
+  attribute is present or absent; a prop or a variable is a placeholder value or absent.
+- `<Loading>` and `<Errored>` are their children, or their `fallback` (a state of its own per boundary: `#pending`,
+  `#error`). `<Reveal>` is its children (`collapsed` is Unknown). `<Repeat count>` repeats its child (0, 1 and 2 times when `count`
+  is not a literal); a child that reads its index other than as text (`{i}`) is Unknown. `<Dynamic>` and `<Portal>` come from `@solidjs/web`.
+- What 1.x read and 2.0 dropped is Unknown (`U_SOLID_REMOVED_API`), not read as 1.x reads it: `classList`, `className`,
+  `htmlFor`, `attr:`, `bool:` and `use:` (2.0 writes each as an attribute of that very name), and `<Index>`.
+
+[examples/solid2](../../examples/solid2/README.md) compares every state with what Solid 2.0 renders.
 
 ## Not checked (Unknown)
 
