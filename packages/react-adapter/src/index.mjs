@@ -701,19 +701,32 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     // a when known statically (a literal) keeps or drops the branch; otherwise it is a condition
     const when = (list, test, held) => { const known = literalTruth(test); return known !== undefined ? (known === held ? list : []) : list.map(v => ({ html: v.html, choices: merge(v.choices, choice(test, held)) })).filter(v => v.choices); };
     // The child of a list is repeated as one markup, which every item shares: its index (the function child's parameter
-    // at that position) may be read only as a text child ({i} or {i()}: placeholder text). Read elsewhere (i === 0, a
-    // class on it), the items differ by their index, which no one state of the list has. (An item's own values are the
-    // recorded assumption that all items take the same branch.)
+    // at that position) may be read only where the markup does not depend on it: in a text child that renders no element
+    // and chooses nothing ({i()}, {`#${i()}`}: placeholder text), in a handler or a ref (onClick, on:, ref, use:,
+    // prop:), or as a property name (item.index). Read elsewhere (i() === 0, a class or an attribute on it), the items
+    // differ by their index, which no one state of the list has. (An item's own values are the recorded assumption
+    // that all items take the same branch.)
     const indexAsText = at => {
       const fn = node.children.find(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type))?.expression;
       const index = new Set(fn?.params[at] ? patternNames(fn.params[at]) : []);
       if (!index.size) return true;
-      const all = [...nodesOf(fn.body)];
-      const reads = all.filter(n => n.type === 'Identifier' && index.has(n.name)).length;
-      const asText = all.filter(n => n.type === 'JSXElement' || n.type === 'JSXFragment').flatMap(n => n.children).map(c => c.type === 'JSXExpressionContainer' ? c.expression : null)
-        .filter(e => (e?.type === 'Identifier' && index.has(e.name)) || (e?.type === 'CallExpression' && !e.arguments.length && e.callee.type === 'Identifier' && index.has(e.callee.name))).length;
-      if (reads === asText) return true;
-      unknown('U_REACT_EXPRESSION', `<${kind}>: its child reads the index ${[...index].join(', ')} other than as text, so the items differ; not modeled`);
+      const chooses = e => [...nodesOf(e)].some(n => ['JSXElement', 'JSXFragment', 'ConditionalExpression', 'LogicalExpression'].includes(n.type));
+      const inert = n => n.type === 'JSXAttribute' && /^(?:on[A-Z]|on:|oncapture:|use:|prop:|ref$)/.test(n.name.type === 'JSXNamespacedName' ? `${n.name.namespace.name}:${n.name.name.name}` : n.name.name);
+      let read = false;
+      const visit = (n, parent) => {
+        if (read || !n || typeof n.type !== 'string') return;
+        if (inert(n)) return;
+        if (n.type === 'JSXExpressionContainer' && (parent?.type === 'JSXElement' || parent?.type === 'JSXFragment') && !chooses(n.expression)) return;
+        if (n.type === 'Identifier' && index.has(n.name) && !(parent?.type === 'MemberExpression' && parent.property === n && !parent.computed) && !(parent?.type === 'ObjectProperty' && parent.key === n && !parent.computed)) { read = true; return; }
+        for (const k of Object.keys(n)) {
+          if (k === 'loc' || k === 'start' || k === 'end' || k === 'extra' || k.endsWith('Comments')) continue;
+          const v = n[k];
+          if (Array.isArray(v)) for (const c of v) visit(c, n); else if (v && typeof v === 'object') visit(v, n);
+        }
+      };
+      visit(fn.body, null);
+      if (!read) return true;
+      unknown('U_REACT_EXPRESSION', `<${kind}>: its child reads the index ${[...index].join(', ')} where its markup depends on it, so the items differ; not modeled`);
       return false;
     };
     if (kind === 'Dynamic') { unknown('U_REACT_COMPONENT', '<Dynamic>: the component it renders is chosen at run time; its markup is not known here'); return [{ html: boundary('component', 'Dynamic'), choices: {} }]; }

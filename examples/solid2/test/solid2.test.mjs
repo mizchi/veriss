@@ -151,3 +151,24 @@ test('Solid 2.0 writes class, empty or not, for any class value but a literal fa
     assert.ok(states.some(s => shape(s.html) === real), `${a}: ${real} not in ${states.map(s => s.html)}`);
   }
 });
+
+test('a list child may read its index in handlers, refs, property names and text expressions', () => {
+  for (const body of [
+    '(x, i) => <li onClick={() => select(i())}>{x.name}</li>',
+    '(x, i) => <li ref={(el) => track(el, i())} />',
+    '(item, index) => <li>{item.index}</li>',
+    '(x, i) => <li title="t">{`#${i()}`}</li>',
+    '(x, i) => <li>{String(i())}</li>',
+  ]) {
+    const {unknowns, states} = expandSolid(`import { For } from 'solid-js';\nexport default function C(props) { return <ul><For each={props.xs}>{${body}}</For></ul>; }`, {solid: 2});
+    assert.deepEqual(unknowns, [], body);
+    assert.equal(states.length, 3, body);
+  }
+  // (a property named like the index is not the index, even where the markup depends on it)
+  assert.deepEqual(expandSolid(`import { For } from 'solid-js';\nexport default function C(props) { return <ul><For each={props.xs}>{(item, index) => <li class={item.index ? "a" : "b"} />}</For></ul>; }`, {solid: 2}).unknowns, []);
+  // in what the markup depends on, it is still Unknown
+  for (const body of ['(x, i) => <li>{i() ? <b /> : null}</li>', '(x, i) => <li data-first={i() === 0} />', '(x, i) => <li>{i() === 0 && <b />}</li>']) {
+    const {unknowns} = expandSolid(`import { For } from 'solid-js';\nexport default function C(props) { return <ul><For each={props.xs}>{${body}}</For></ul>; }`, {solid: 2});
+    assert.ok(unknowns.some(u => /index/.test(u.message)), body);
+  }
+});

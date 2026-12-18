@@ -42,7 +42,8 @@ console.log(formatText(lint(result, {file: 'Card.tsx', source})));
 - `on:`, `oncapture:`, `use:`, `prop:` and event handlers are not attributes; `attr:x` and `bool:x` are the attribute `x`.
 - Control flow is read only when imported from `solid-js`: a local component named `Show` is a child component.
   `<For>` and `<Index>` take 0, 1 and 2 items (`fallback` at 0), all items taking the same branch; a child that reads
-  its index other than as text (`{i}`, `{i()}`) is Unknown, since its items differ. `<Switch>` takes the first `<Match>`
+  its index where its markup depends on it (a condition, an attribute, a class) is Unknown, since its items differ; in
+  text, a handler, a ref or as a property name (`item.index`) it may. `<Switch>` takes the first `<Match>`
   that holds, or its `fallback`.
 - solid-styled-components: a `${prop => …}` interpolation is evaluated per state, as for styled-components in
   `veriss-react`. A `css` written in the JSX (`class={css`width: ${props.wide ? '600px' : '100px'};`}`) is a class
