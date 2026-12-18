@@ -229,14 +229,36 @@ Firefox では、違反の区間の端で例の文字列が N 行に収まるこ
 
 className のテンプレートリテラルは、補間が空白で区切られていれば(`` `${bar} ${active ? on : ''} wide` ``)、それぞれのクラスの並びとして展開する。`` `btn-${size}` `` のように文字とつながった補間はクラス名を作るので Unknown にする。
 
+## CSS Modules
+
+React と Solid のコンポーネントが import する `*.module.css`(`resolveModule` で、なければコンポーネントのファイルの隣をディスクから)
+を読む。モジュールのクラスと `@keyframes` の名前はそのモジュールのもので、`cm-<モジュール名>-<クラス名>` に置き換えて解析し、
+報告ではモジュールに書いた名前(`.list`)に戻す。`styles.card`、`styles['title-big']`、`styles[props.tone]`(literal union の props は
+状態ごと)、`cx(styles.a, cond && styles.b)`、Solid の `classList={{ [styles.open]: cond }}` がそのクラスになる。
+
+- モジュールのすべてのルール(CSS のネストを含む)を解析に入れ、セレクタの検査(`W_CSS_SELECTOR_UNMATCHED`、
+  `W_CSS_SELECTOR_RELATION`)を `.module.css` のファイルと行で報告する。どの要素にも当たらないクラスのルール、テンプレートの
+  親子関係と合わない結合子(`.list > .item` で `.item` が `li` の中にある)が分かる。
+- モジュールにないクラスを読む(`styles.itme`)と `E_CSS_MODULE_CLASS`(error)。要素にはそのモジュールのクラスが付かない。
+- `composes: a`、`composes: a from './other.module.css'`、`composes: a from global` は、そのクラスの export に加わる。
+- モジュールのクラスはコンポーネントのもの(スコープの `owned`)。モジュールのクラスのない compound だけのルール(`p {}`)は
+  `E_SCOPE_GLOBAL`、`:global(.dark) .panel` は `E_SCOPE_ESCAPE`。
+- 同じファイルのほかのコンポーネントなど、解析するコンポーネントの外でモジュールのクラスを読んでいれば、そのクラスのルールが
+  このコンポーネントの何にも当たらなくても `W_CSS_SELECTOR_UNMATCHED` にしない。ほかのファイルが読むクラスは分からないので、
+  モジュールを複数のファイルで共有すると、ほかのファイルのクラスのルールが報告される。
+- Unknown(`U_CSS_MODULES`): `@value`、`@layer`、id セレクタ(bundler がスコープする)、括弧のない `:global` / `:local`、
+  エスケープしたクラス名(これらを含むモジュールでは、ないクラスを読んでも `E_CSS_MODULE_CLASS` にせず Unknown)、解決できないモジュール、
+  静的に決まらないキー(`styles[name]`)、ダッシュを含むクラスの camelCase での参照(`styles.boxWide` と `.box-wide`。
+  bundler の `localsConvention` で変わる)。`.module.scss` などは読まない(import しても CSS Modules として扱わない)。
+
 ## コンポーネントのスコープ
 
 Svelte、Vue、Linaria、styled-components のコンポーネントでは、セレクタと、セレクタが前提にする親子関係を、そのコンポーネントの中で閉じたものとして扱う。どの要素にどのスタイルが当たるかがコンポーネントの定義だけから決まり、置かれる場所や子のコンポーネントの中身に左右されず、コンポーネントの CSS がコンポーネントの外の要素(ページ、親、兄弟、子のコンポーネント、children)に当たらないようにするためである(外向きの保証。ページの CSS がコンポーネントの要素に当たるかは見ない)。次の 4 つを error にする(recommended に含む)。
 
 | コード | 対象 | 内容 |
 |---|---|---|
-| `E_SCOPE_GLOBAL` | Vue の通常の `<style>`、ページ全体に効くコンポーネントの CSS | セレクタのどの compound にも、そのコンポーネントが生成するクラス(Linaria・styled-components のクラス)がない(`li`、`.list`、`*`、`.list > li`、`:root`)。ページのどこの要素にも当たる。`<style scoped>`、CSS-in-JS のクラスにするか、コンポーネントのクラスを通して選ぶ。scoped と通常の `<style>` を併用したコンポーネントでは、通常の `<style>` のセレクタだけを見る。 |
-| `E_SCOPE_ESCAPE` | Svelte の `:global(…)`、Vue の `:deep()` / `:slotted()` / `:global()`、Linaria の `:global(…)`、styled-components の `createGlobalStyle`(描いたところ) | コンポーネントの外(ページ、親、子のコンポーネント)の要素を選ぶ。スタイルはその要素を描くコンポーネントに書き、文脈はカスタムプロパティか props で渡す。 |
+| `E_SCOPE_GLOBAL` | Vue の通常の `<style>`、ページ全体に効くコンポーネントの CSS | セレクタのどの compound にも、そのコンポーネントが生成するクラス(Linaria・styled-components・CSS Modules のクラス)がない(`li`、`.list`、`*`、`.list > li`、`:root`)。ページのどこの要素にも当たる。`<style scoped>`、CSS-in-JS のクラスにするか、コンポーネントのクラスを通して選ぶ。scoped と通常の `<style>` を併用したコンポーネントでは、通常の `<style>` のセレクタだけを見る。 |
+| `E_SCOPE_ESCAPE` | Svelte の `:global(…)`、Vue の `:deep()` / `:slotted()` / `:global()`、Linaria と CSS Modules の `:global(…)`、styled-components の `createGlobalStyle`(描いたところ) | コンポーネントの外(ページ、親、子のコンポーネント)の要素を選ぶ。スタイルはその要素を描くコンポーネントに書き、文脈はカスタムプロパティか props で渡す。 |
 | `E_SCOPE_OUTSIDE` | Vue の scoped と通常の `<style>`、Linaria | 結合子の左側(祖先や兄弟)が、どの状態でもコンポーネントのどの要素にも当たらない(`.theme-dark .card`、Linaria の `.x &`)。ルールが置かれる場所に依存している。どれかの状態で自分の要素に付くクラス(`class:open` など)なら閉じているので報告しない。 |
 | `E_SCOPE_REACHES` | Linaria と styled-components | スタイルを当てる要素が、そのコンポーネントの持つクラスで固定されておらず、結合子の起点の下(`>` なら直下、子孫結合子なら中全体、`+` `~` なら同じ親)に子のコンポーネント、slot、`{children}`、`{@html}` / `v-html` がある。例えば `ul` の Linaria クラスに `& > li` と書き、`li` は `<Item>` が描く場合。その `li` のスタイルは `Item` に書く。 |
 
