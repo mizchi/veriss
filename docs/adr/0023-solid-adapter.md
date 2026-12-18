@@ -41,7 +41,19 @@ Solid のコンポーネントは JSX で書くが、React と DOM への出し�
 
 ## 見送ったもの
 
-- Solid 2.0(制御フローとクラスの書き方が変わる)。
 - `style` の camelCase のキー(Solid はそのまま書き、ブラウザーが捨てる)を警告にすること。今は未対応のプロパティとして
   `U_LAYOUT_CSS` になる。警告にするには 3 ブラウザーの実測と e2e が要る。
 - `<Suspense>` と `<ErrorBoundary>` の分岐(今は子コンポーネントの境界)。
+
+## 追記: Solid 2.0
+
+`jsx: 'solid2'` で読む。veriss-solid は `{solid: 2}`、`@solidjs/web` の import、file に近い `node_modules/solid-js` の版の順に
+決める(`require.resolve` は使わない。pnpm の bin shim が NODE_PATH に hoist 先を入れ、別の solid-js 2 を拾う)。
+2.0 で測った差は、`class` のオブジェクトと配列、true で空の属性・false/null/undefined で属性なし(aria- と data- も)、
+`Loading` / `Errored` / `Reveal` / `Repeat`。1.x にあって 2.0 で消えたもの(`classList`、`className`、`htmlFor`、
+`attr:`、`bool:`、`use:`、`<Index>`)は、2.0 では同名の属性として書かれるので 1.x の読み方をせず Unknown
+(`U_SOLID_REMOVED_API`)にする。確かめ方は `examples/solid2/test/`(Solid 2.0 の SSR と状態ごとに比べる)。solid-js 1 と 2 は
+同じ package に入れられない(`@solidjs/web` が solid-js 2 を要求する)ので、別の workspace package に置いた。
+
+測ったが合わせていないもの: 空の class(`class={[]}`、`class={null}`)を SSR は `class=""` と書き、こちらは属性なしにする
+(`[class]` セレクター以外で差は出ない。ブラウザー側の描画は属性を書かない)。`class={0}` は Unknown。

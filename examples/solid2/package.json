@@ -1,0 +1,20 @@
+{
+  "name": "veriss-example-solid2",
+  "private": true,
+  "type": "module",
+  "description": "Solid 2.0 components checked with veriss-solid ({solid: 2}), and the fidelity tests that compare its states with what Solid 2.0 renders.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.7",
+    "@solidjs/web": "2.0.5",
+    "babel-preset-solid": "2.0.0-rc.2",
+    "esbuild": "0.28.2",
+    "solid-js": "2.0.5",
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*",
+    "veriss-react": "workspace:*",
+    "veriss-solid": "workspace:*"
+  }
+}
