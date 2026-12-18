@@ -701,19 +701,40 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     // a when known statically (a literal) keeps or drops the branch; otherwise it is a condition
     const when = (list, test, held) => { const known = literalTruth(test); return known !== undefined ? (known === held ? list : []) : list.map(v => ({ html: v.html, choices: merge(v.choices, choice(test, held)) })).filter(v => v.choices); };
     // The child of a list is repeated as one markup, which every item shares: its index (the function child's parameter
-    // at that position) may be read only as a text child ({i} or {i()}: placeholder text). Read elsewhere (i === 0, a
-    // class on it), the items differ by their index, which no one state of the list has. (An item's own values are the
-    // recorded assumption that all items take the same branch.)
+    // at that position) may be read only where the markup does not depend on it: in a text child that renders no element
+    // and chooses nothing ({i()}, {`#${i()}`}: placeholder text), in a handler or a ref (onClick, on:, ref, use:,
+    // prop:), or as a property name (item.index). Read elsewhere (i() === 0, a class or an attribute on it), the items
+    // differ by their index, which no one state of the list has. (An item's own values are the recorded assumption
+    // that all items take the same branch.)
     const indexAsText = at => {
       const fn = node.children.find(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type))?.expression;
       const index = new Set(fn?.params[at] ? patternNames(fn.params[at]) : []);
       if (!index.size) return true;
-      const all = [...nodesOf(fn.body)];
-      const reads = all.filter(n => n.type === 'Identifier' && index.has(n.name)).length;
-      const asText = all.filter(n => n.type === 'JSXElement' || n.type === 'JSXFragment').flatMap(n => n.children).map(c => c.type === 'JSXExpressionContainer' ? c.expression : null)
-        .filter(e => (e?.type === 'Identifier' && index.has(e.name)) || (e?.type === 'CallExpression' && !e.arguments.length && e.callee.type === 'Identifier' && index.has(e.callee.name))).length;
-      if (reads === asText) return true;
-      unknown('U_REACT_EXPRESSION', `<${kind}>: its child reads the index ${[...index].join(', ')} other than as text, so the items differ; not modeled`);
+      // (in a text child, a call given the index, or an element of a list picked by it, may be elements that differ per
+      // item: only the index's own call i(), and String(…) / Number(…) of it, are text)
+      const readsIndex = e => [...nodesOf(e)].some(n => n.type === 'Identifier' && index.has(n.name));
+      const indexCall = n => n.type === 'CallExpression' && !n.arguments.length && n.callee.type === 'Identifier' && index.has(n.callee.name);
+      const chooses = e => [...nodesOf(e)].some(n => ['JSXElement', 'JSXFragment', 'ConditionalExpression', 'LogicalExpression'].includes(n.type)
+        || (['CallExpression', 'OptionalCallExpression'].includes(n.type) && !indexCall(n) && !(n.callee.type === 'Identifier' && ['String', 'Number'].includes(n.callee.name)) && readsIndex(n))
+        || (['MemberExpression', 'OptionalMemberExpression'].includes(n.type) && n.computed && readsIndex(n.property)));
+      // a handler (Solid's element reads any on… given an expression as one, as the attributes above), a directive, a
+      // property or a ref
+      const inert = n => n.type === 'JSXAttribute' && (n.name.type === 'JSXNamespacedName' ? /^(?:on|oncapture|use|prop)$/.test(n.name.namespace.name) : n.name.name === 'ref' || (/^on/.test(n.name.name) && n.value?.type === 'JSXExpressionContainer'));
+      let read = false;
+      const visit = (n, parent) => {
+        if (read || !n || typeof n.type !== 'string') return;
+        if (inert(n)) return;
+        if (n.type === 'JSXExpressionContainer' && (parent?.type === 'JSXElement' || parent?.type === 'JSXFragment') && !chooses(n.expression)) return;
+        if (n.type === 'Identifier' && index.has(n.name) && !(['MemberExpression', 'OptionalMemberExpression'].includes(parent?.type) && parent.property === n && !parent.computed) && !(parent?.type === 'ObjectProperty' && parent.key === n && !parent.computed)) { read = true; return; }
+        for (const k of Object.keys(n)) {
+          if (k === 'loc' || k === 'start' || k === 'end' || k === 'extra' || k.endsWith('Comments')) continue;
+          const v = n[k];
+          if (Array.isArray(v)) for (const c of v) visit(c, n); else if (v && typeof v === 'object') visit(v, n);
+        }
+      };
+      visit(fn.body, null);
+      if (!read) return true;
+      unknown('U_REACT_EXPRESSION', `<${kind}>: its child reads the index ${[...index].join(', ')} where its markup depends on it, so the items differ; not modeled`);
       return false;
     };
     if (kind === 'Dynamic') { unknown('U_REACT_COMPONENT', '<Dynamic>: the component it renders is chosen at run time; its markup is not known here'); return [{ html: boundary('component', 'Dynamic'), choices: {} }]; }
