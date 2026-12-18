@@ -55,5 +55,8 @@ Solid のコンポーネントは JSX で書くが、React と DOM への出し�
 (`U_SOLID_REMOVED_API`)にする。確かめ方は `examples/solid2/test/`(Solid 2.0 の SSR と状態ごとに比べる)。solid-js 1 と 2 は
 同じ package に入れられない(`@solidjs/web` が solid-js 2 を要求する)ので、別の workspace package に置いた。
 
-測ったが合わせていないもの: 空の class(`class={[]}`、`class={null}`)を SSR は `class=""` と書き、こちらは属性なしにする
-(`[class]` セレクター以外で差は出ない。ブラウザー側の描画は属性を書かない)。`class={0}` は Unknown。
+空の class: SSR は literal の `false` 以外なら `class=""` を書く(`class={[]}`、`class={null}`、条件が偽のとき)。SSR に合わせて書く。
+ブラウザー側だけの描画は `null` や空の配列で属性を書かないので、`[class]` セレクターだけはその描画と違いうる。`class={0}` は Unknown。
+
+`<For>` / `<Index>` / `<Repeat>` の子が index をテキスト以外で読むとき(`i() === 0`、class に使う)は Unknown。項目ごとに
+分岐が変わり、「すべての項目が同じ分岐をとる」という前提が必ず崩れるため。項目の値による分岐は、その前提として記録する。

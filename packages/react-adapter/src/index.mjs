@@ -543,6 +543,8 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     }
     else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-noshift') ? 'data-noshift' : undefined), choices: {} }]; }
     let classLists = [{ classes: [], choices: {} }], refLists = null;
+    // Solid 2.0 writes class for any class value but a literal false, empty when no class is on (class="")
+    let classWritten = false;
     const statics = [], attrLists = [];
     // The sizing attributes of an img, video, source or iframe bound at run time, named in veriss's reserved
     // data-veriss-dynamic attribute: their size may be declared there, so an undeclared size is Unknown, not an error.
@@ -609,6 +611,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
         }
         continue;
       }
+      if (solid2 && key === 'class' && !(value?.type === 'BooleanLiteral' && !value.value)) classWritten = true;
       if (key === 'className' || (solid && key === 'class')) { const variants = classVariants(value); classLists = classLists.flatMap(l => variants.map(v => { const choices = merge(l.choices, v.choices); return choices && { classes: [...l.classes, ...v.classes], choices }; })).filter(Boolean); continue; }
       if (key === 'style' && solid) {
         // Solid writes a style object's properties as given (setProperty): no camelCase conversion, no px on numbers
@@ -668,7 +671,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     for (const c of classLists) for (const r of refLists ?? [null]) for (const at of product(attrLists)) for (const s of scLists ?? [null]) {
       let choices = merge(c.choices, at.choices); if (r) choices = choices && merge(choices, r.choices); if (s) choices = choices && merge(choices, s.choices); if (!choices) continue;
       const list = [...baseClasses, ...(s ? s.classes : []), ...c.classes, ...(r ? [stylexClass(r.refs)] : [])];
-      own.push({ open: `<${tag}${list.length ? ` class="${escapeAttr(list.join(' '))}"` : ''}${statics.join('')}${at.html}${sourceLines ? ` data-src-line="${node.loc.start.line}"` : ''}>`, choices });
+      own.push({ open: `<${tag}${list.length || classWritten ? ` class="${escapeAttr(list.join(' '))}"` : ''}${statics.join('')}${at.html}${sourceLines ? ` data-src-line="${node.loc.start.line}"` : ''}>`, choices });
     }
     const inner = voidTags.has(tag) ? empty : children(node.children);
     const out = [];
@@ -697,6 +700,22 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     };
     // a when known statically (a literal) keeps or drops the branch; otherwise it is a condition
     const when = (list, test, held) => { const known = literalTruth(test); return known !== undefined ? (known === held ? list : []) : list.map(v => ({ html: v.html, choices: merge(v.choices, choice(test, held)) })).filter(v => v.choices); };
+    // The child of a list is repeated as one markup, which every item shares: its index (the function child's parameter
+    // at that position) may be read only as a text child ({i} or {i()}: placeholder text). Read elsewhere (i === 0, a
+    // class on it), the items differ by their index, which no one state of the list has. (An item's own values are the
+    // recorded assumption that all items take the same branch.)
+    const indexAsText = at => {
+      const fn = node.children.find(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type))?.expression;
+      const index = new Set(fn?.params[at] ? patternNames(fn.params[at]) : []);
+      if (!index.size) return true;
+      const all = [...nodesOf(fn.body)];
+      const reads = all.filter(n => n.type === 'Identifier' && index.has(n.name)).length;
+      const asText = all.filter(n => n.type === 'JSXElement' || n.type === 'JSXFragment').flatMap(n => n.children).map(c => c.type === 'JSXExpressionContainer' ? c.expression : null)
+        .filter(e => (e?.type === 'Identifier' && index.has(e.name)) || (e?.type === 'CallExpression' && !e.arguments.length && e.callee.type === 'Identifier' && index.has(e.callee.name))).length;
+      if (reads === asText) return true;
+      unknown('U_REACT_EXPRESSION', `<${kind}>: its child reads the index ${[...index].join(', ')} other than as text, so the items differ; not modeled`);
+      return false;
+    };
     if (kind === 'Dynamic') { unknown('U_REACT_COMPONENT', '<Dynamic>: the component it renders is chosen at run time; its markup is not known here'); return [{ html: boundary('component', 'Dynamic'), choices: {} }]; }
     if (kind === 'Portal') { unknown('U_REACT_PORTAL', '<Portal>: its content is rendered elsewhere in the document, not here; it is not checked'); return empty; }
     if (kind === 'Index' && solid2) { unknown('U_REACT_REMOVED_API', '<Index> is Solid 1.x\'s, not 2.0\'s (<For keyed={false}>)'); return empty; }
@@ -718,15 +737,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     if (kind === 'Repeat') {
       const count = prop('count');
       if (!count) { unknown('U_REACT_EXPRESSION', '<Repeat> without count'); return empty; }
-      // the child is repeated as one markup: its index may be read only as a text child ({i}, placeholder text)
-      const fn = node.children.find(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type))?.expression;
-      const index = new Set(fn ? fn.params.flatMap(p => patternNames(p)) : []);
-      if (index.size) {
-        const all = [...nodesOf(fn.body)];
-        const reads = all.filter(n => n.type === 'Identifier' && index.has(n.name)).length;
-        const asText = all.filter(n => n.type === 'JSXElement' || n.type === 'JSXFragment').flatMap(n => n.children).filter(c => c.type === 'JSXExpressionContainer' && c.expression.type === 'Identifier' && index.has(c.expression.name)).length;
-        if (reads !== asText) { unknown('U_REACT_EXPRESSION', `<Repeat>: its child reads the index ${[...index].join(', ')} other than as text, so the items may differ; not modeled`); return empty; }
-      }
+      if (!indexAsText(0)) return empty;
       const item = content(), none = fallback();
       if (count.type === 'NumericLiteral') return count.value > 0 ? item.map(v => ({ html: v.html.repeat(count.value), choices: v.choices })) : none;
       const listKey = `#for ${keyOf(count).key}`;
@@ -742,6 +753,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     if (kind === 'For' || kind === 'Index') {
       const each = prop('each');
       if (!each) { unknown('U_REACT_EXPRESSION', `<${kind}> without each`); return empty; }
+      if (!indexAsText(1)) return empty;
       const { key } = keyOf(each), listKey = `#for ${key}`;
       const { counts, assumption } = listItems(undefined, eachCounts, `<${kind} each={${text(each)}}>`);
       assumptions.add(assumption);

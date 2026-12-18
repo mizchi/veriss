@@ -41,8 +41,9 @@ console.log(formatText(lint(result, {file: 'Card.tsx', source})));
   Solid writes it: keys and values as given, so `fontSize` is not `font-size` and `width: 10` has no unit.
 - `on:`, `oncapture:`, `use:`, `prop:` and event handlers are not attributes; `attr:x` and `bool:x` are the attribute `x`.
 - Control flow is read only when imported from `solid-js`: a local component named `Show` is a child component.
-  `<For>` and `<Index>` take 0, 1 and 2 items (`fallback` at 0); `<Switch>` takes the first `<Match>` that holds, or
-  its `fallback`.
+  `<For>` and `<Index>` take 0, 1 and 2 items (`fallback` at 0), all items taking the same branch; a child that reads
+  its index other than as text (`{i}`, `{i()}`) is Unknown, since its items differ. `<Switch>` takes the first `<Match>`
+  that holds, or its `fallback`.
 - solid-styled-components: a `${prop => …}` interpolation is evaluated per state, as for styled-components in
   `veriss-react`. A `css` written in the JSX (`class={css`width: ${props.wide ? '600px' : '100px'};`}`) is a class
   per value of its interpolations: module constants, literals, literal-union props and conditions of them. Anything
@@ -54,7 +55,8 @@ A component is read as Solid 2.0's when `analyzeSolid` / `expandSolid` are given
 `@solidjs/web` (2.0's only), or when the `solid-js` in the `node_modules` nearest its `file` is 2.x (the CLI gives
 each file). `{solid: 1}` forces 1.x. In 2.0:
 
-- `class` is a string, `{ name: cond }` or an array of them (nested; `true`, `false`, `null` skipped). A class named in
+- `class` is a string, `{ name: cond }` or an array of them, written (`class=""` when no class is on) for any value but
+  a literal `false`, as 2.0's server render writes it (nested; `true`, `false`, `null` skipped). A class named in
   more than one place (a key, a string, either branch of a condition) is Unknown: a later object's key overrides an
   earlier one.
 - An attribute given `true` is present and empty, one given `false`, `null` or `undefined` is left out: `aria-expanded={open}`
