@@ -243,7 +243,11 @@ React と Solid のコンポーネントが import する `*.module.css`(`resolv
 - `composes: a`、`composes: a from './other.module.css'`、`composes: a from global` は、そのクラスの export に加わる。
 - モジュールのクラスはコンポーネントのもの(スコープの `owned`)。モジュールのクラスのない compound だけのルール(`p {}`)は
   `E_SCOPE_GLOBAL`、`:global(.dark) .panel` は `E_SCOPE_ESCAPE`。
-- Unknown(`U_CSS_MODULES`): `@value`、括弧のない `:global` / `:local`、エスケープしたクラス名、解決できないモジュール、
+- 同じファイルのほかのコンポーネントなど、解析するコンポーネントの外でモジュールのクラスを読んでいれば、そのクラスのルールが
+  このコンポーネントの何にも当たらなくても `W_CSS_SELECTOR_UNMATCHED` にしない。ほかのファイルが読むクラスは分からないので、
+  モジュールを複数のファイルで共有すると、ほかのファイルのクラスのルールが報告される。
+- Unknown(`U_CSS_MODULES`): `@value`、`@layer`、id セレクタ(bundler がスコープする)、括弧のない `:global` / `:local`、
+  エスケープしたクラス名(これらを含むモジュールでは、ないクラスを読んでも `E_CSS_MODULE_CLASS` にせず Unknown)、解決できないモジュール、
   静的に決まらないキー(`styles[name]`)、ダッシュを含むクラスの camelCase での参照(`styles.boxWide` と `.box-wide`。
   bundler の `localsConvention` で変わる)。`.module.scss` などは読まない(import しても CSS Modules として扱わない)。
 

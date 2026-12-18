@@ -341,14 +341,14 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
         const b = cmBindings.get(n.name), at = cm.files.get(b.specifier);
         if (!at) return [{ unresolved: true, choices: {} }];
         const ex = cm.exports.get(at);
-        return [b.name === 'default' || b.name === '*' ? { v: ex, of: ex, key: null, choices: {} } : { v: ex[b.name], of: ex, key: b.name, choices: {} }];
+        return [b.name === 'default' || b.name === '*' ? { v: ex, of: ex, key: null, file: at, choices: {} } : { v: ex[b.name], of: ex, key: b.name, file: at, choices: {} }];
       }
       if (n.type !== 'MemberExpression' && n.type !== 'OptionalMemberExpression') return null;
       const base = values(n.object);
       if (!base) return null;
       const keys = !n.computed ? [{ v: n.property.name, choices: {} }] : staticVariants(n.property);
       if (!keys) return [{ dynamic: true, choices: {} }];
-      return base.flatMap(b => b.unresolved || b.dynamic ? [b] : keys.map(k => { const choices = merge(b.choices, k.choices); return choices && { v: b.v && typeof b.v === 'object' && Object.hasOwn(b.v, k.v) ? b.v[k.v] : undefined, of: b.v, key: k.v, choices }; }).filter(Boolean));
+      return base.flatMap(b => b.unresolved || b.dynamic ? [b] : keys.map(k => { const choices = merge(b.choices, k.choices); return choices && { v: b.v && typeof b.v === 'object' && Object.hasOwn(b.v, k.v) ? b.v[k.v] : undefined, of: b.v, key: k.v, file: b.file, choices }; }).filter(Boolean));
     };
     const list = values(node);
     if (!list) return null;
@@ -358,6 +358,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       if (typeof r.v === 'string') return { classes: r.v.split(/\s+/).filter(Boolean), choices: r.choices };
       const dashed = typeof r.key === 'string' && String(r.key).replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
       if (r.of && typeof r.of === 'object' && dashed && dashed !== r.key && Object.hasOwn(r.of, dashed)) unknown('U_CSS_MODULES', `${text(node)}: the module has .${dashed}; whether ${r.key} names it depends on the bundler's localsConvention (camelCase)`);
+      else if (r.of && typeof r.of === 'object' && r.key !== null && cm.partial.has(r.file)) unknown('U_CSS_MODULES', `${text(node)}: the CSS module has no class .${r.key} in the parts that were read`);
       else if (r.of && typeof r.of === 'object' && r.key !== null) {
         const message = `${text(node)}: the CSS module has no class .${r.key}, so the element gets no class from it`;
         if (!cmReported.has(message)) { cmReported.add(message); templateErrors.push({ code: 'E_CSS_MODULE_CLASS', message, ...(node.loc ? { line: node.loc.start.line } : {}) }); }
@@ -435,9 +436,11 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     }
     if (node.type === 'CallExpression' && ['cx', 'clsx', 'classNames', 'classnames'].includes(text(node.callee))) {
       return node.arguments.reduce((acc, arg) => {
+        // (a key as Solid's classList reads it: a name, or a computed key known statically, as [styles.active])
         const parts = arg.type === 'ObjectExpression' ? arg.properties.reduce((a, p) => a.flatMap(l => {
-          const name = p.key.type === 'Identifier' ? p.key.name : p.key.value;
-          return [true, false].map(on => { const choices = merge(l.choices, choice(p.value, on)); return choices && { classes: on ? [...l.classes, name] : l.classes, choices }; }).filter(Boolean);
+          const names = keyClasses(p);
+          if (!names) { unknown('U_REACT_DYNAMIC_CLASS', `${text(node.callee)}({ ${text(p)} }): the key's class is not known statically`); return [l]; }
+          return [true, false].map(on => { const choices = merge(l.choices, choice(p.value, on)); return choices && { classes: on ? [...l.classes, ...names] : l.classes, choices }; }).filter(Boolean);
         }), [{ classes: [], choices: {} }]) : classVariants(arg);
         return acc.flatMap(l => parts.map(r => { const choices = merge(l.choices, r.choices); return choices && { classes: [...l.classes, ...r.classes], choices }; }).filter(Boolean));
       }, [{ classes: [], choices: {} }]);
@@ -916,6 +919,20 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   }
   let target = component ? functions.find(f => f.name === component) : functions.find(f => f.name === 'default');
   if (target?.ref) target = functions.find(f => f.name === target.ref);
+  // CSS module classes the module's other readers in this file read (another component, a helper): a rule for them that
+  // matches nothing in this component is theirs, not unused
+  const cmElsewhere = new Set();
+  if (cm && target?.fn) for (const n of nodesOf(ast.program)) {
+    if (n.start >= target.fn.start && n.end <= target.fn.end) continue;
+    // (the import that binds a name is no read of it)
+    if (ast.program.body.some(st => st.type === 'ImportDeclaration' && n.start >= st.start && n.end <= st.end)) continue;
+    const read = (n.type === 'MemberExpression' || n.type === 'OptionalMemberExpression') && n.object.type === 'Identifier' && cmBindings.has(n.object.name) ? { b: cmBindings.get(n.object.name), key: !n.computed ? n.property.name : n.property.type === 'StringLiteral' ? n.property.value : null }
+      : n.type === 'Identifier' && cmBindings.get(n.name)?.name !== 'default' && cmBindings.get(n.name)?.name !== '*' && cmBindings.has(n.name) ? { b: cmBindings.get(n.name), key: cmBindings.get(n.name).name } : null;
+    const ex = read && cm.exports.get(cm.files.get(read.b.specifier));
+    if (!ex) continue;
+    // (a key not known statically may be any class of the module)
+    for (const v of read.key === null ? Object.values(ex) : [ex[read.key]]) for (const c of String(v ?? '').split(/\s+/).filter(Boolean)) cmElsewhere.add(c);
+  }
   if (!target) { unknown('U_REACT_COMPONENT_NOT_FOUND', `no component ${component ?? 'default export'} in the module`); return { states: [], css: '', unknowns, assumptions: [], dynamics }; }
   // The props' type: an inline type literal or a local type alias / interface.
   const param = target.fn.params?.[0];
@@ -1020,7 +1037,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
   if (ignoredDynamics.size && !inject) assumptions.add(`dynamic values ignored by options.dynamicValues (${[...ignoredDynamics].sort().join(', ')}): their declarations are left out and not checked`);
   const used = new Set([...css.matchAll(/-veriss-dynamic\((\d+)\)/g)].map(m => Number(m[1])));
   for (const [selector, line] of [...linariaLines]) { const plain = selector.replace(/:global\(([^()]*)\)/g, '$1'); if (!linariaLines.has(plain)) linariaLines.set(plain, line); }
-  return { ...(ve ? { vanilla: ve.exports } : {}), states, css, unknowns, assumptions: [...assumptions], templateErrors, propLeaks: [...propLeaks.values()], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}), ...(cm?.names.size ? { cssModuleNames: cm.names } : {}) };
+  return { ...(ve ? { vanilla: ve.exports } : {}), states, css, unknowns, assumptions: [...assumptions], templateErrors, propLeaks: [...propLeaks.values()], dynamics: dynamics.filter(d => used.has(d.id)), ...(linariaLines.size ? { linariaLines } : {}), ...(scope ? { scope } : {}), ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}), ...(cm?.names.size ? { cssModuleNames: cm.names, cssModuleElsewhere: cmElsewhere } : {}) };
 }
 
 /**
@@ -1081,7 +1098,9 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
     const scoped = new RegExp(`\\b(?:${[...expanded.cssModuleNames.keys()].sort((a, b) => b.length - a.length).map(c => c.replace(/[-]/g, '\\-')).join('|')})(?![\\w-])`, 'g');
     const plain = text => typeof text === 'string' ? text.replace(scoped, c => expanded.cssModuleNames.get(c)) : text;
     report.findings = report.findings.map(f => ({ ...f, message: plain(f.message) }));
-    if (report.selectors) report.selectors = { ...report.selectors, warnings: report.selectors.warnings.map(w => ({ ...w, message: plain(w.message) })) };
+    // (a module rule that matches nothing here but names a class another reader in the file reads is not reported)
+    const theirs = w => w.code === 'W_CSS_SELECTOR_UNMATCHED' && [...String(w.selector).matchAll(/\.([\w-]+)/g)].some(m => expanded.cssModuleElsewhere.has(m[1]));
+    if (report.selectors) report.selectors = { ...report.selectors, warnings: report.selectors.warnings.filter(w => !theirs(w)).map(w => ({ ...w, message: plain(w.message) })) };
   }
   // Props that leak to the DOM: at the JSX attribute, in every state (the attribute is the source's, whatever renders).
   for (const leak of expanded.propLeaks ?? []) report.findings.push({ ...leak, box: `<${leak.component ?? leak.tag}>`, states: expanded.states.map(st => st.choices) });

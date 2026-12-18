@@ -31,6 +31,20 @@ const resolver = (resolveModule, importer) => specifier => {
 export function readCssModules(imports, resolveModule) {
   const modules = new Map(), bases = new Set(), unknowns = [], blocks = [], extra = [], escapes = [], files = new Map();
   const unknown = message => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code: 'U_CSS_MODULES', message }); };
+  // a part of the module not read: a class it may define is not known to be missing (mod.partial)
+  const unread = (mod, message) => { mod.partial = true; unknown(message); };
+  // The class (or keyframes name) a local name is renamed to: cm-<module>-<name>, or with the module's number when two
+  // modules would give the same one (a.module.css .b-c and a-b.module.css .c)
+  const taken = new Map();
+  const scoped = (mod, name, kind = 'class') => {
+    const key = `${kind}\u0000${mod.file}\u0000${name}`;
+    if (mod.scoped.has(key)) return mod.scoped.get(key);
+    let out = `cm-${mod.base}-${name}`;
+    if (taken.has(`${kind}\u0000${out}`) && taken.get(`${kind}\u0000${out}`) !== key) out = `cm${mod.id}-${mod.base}-${name}`;
+    taken.set(`${kind}\u0000${out}`, key);
+    mod.scoped.set(key, out);
+    return out;
+  };
 
   const load = (specifier, importer) => {
     const r = resolver(resolveModule, importer)(specifier);
@@ -39,7 +53,7 @@ export function readCssModules(imports, resolveModule) {
     let base = basename(r.file).replace(/\.module\.css$/, '').replace(/[^\w-]/g, '_') || 'module';
     for (let n = 2; bases.has(base); n++) base = `${base.replace(/-\d+$/, '')}-${n}`;
     bases.add(base);
-    const mod = { file: r.file, base, locals: new Set(), keyframes: new Set(), composes: new Map(), exports: null };
+    const mod = { file: r.file, base, id: modules.size + 1, locals: new Set(), keyframes: new Set(), composes: new Map(), scoped: new Map(), partial: false };
     modules.set(r.file, mod);
     read(mod, r.source);
     return mod;
@@ -49,10 +63,13 @@ export function readCssModules(imports, resolveModule) {
   const rename = (mod, selector) => {
     // (a selector reaching past the component: E_SCOPE_ESCAPE, by the selector as written)
     if (/:global\(/.test(selector) && !escapes.some(e => e.selector === selector.trim())) escapes.push({ selector: selector.trim(), kind: ':global' });
-    if (/\\/.test(selector)) { unknown(`${selector} in ${mod.file}: an escaped class name is not read`); return null; }
-    if (/:(?:global|local)(?!\()/.test(selector.replace(SCOPED, ''))) { unknown(`${selector} in ${mod.file}: :global / :local without parentheses (switching the mode for the rest of the selector) is not read`); return null; }
+    if (/\\/.test(selector)) { unread(mod, `${selector} in ${mod.file}: an escaped class name is not read`); return null; }
+    if (/:(?:global|local)(?!\()/.test(selector.replace(SCOPED, ''))) { unread(mod, `${selector} in ${mod.file}: :global / :local without parentheses (switching the mode for the rest of the selector) is not read`); return null; }
+    // (an id is scoped and exported by the bundler too, which is not modeled: the rule is not read)
+    const outside = selector.replace(SCOPED, (m, kind, inner) => kind === 'global' ? '' : inner).replace(/\[[^\]]*\]/g, '');
+    if (/#-?[_a-zA-Z]/.test(outside)) { unread(mod, `${selector} in ${mod.file}: an id selector in a CSS module (scoped by the bundler) is not read`); return null; }
     let out = '', at = 0;
-    const local = text => text.split(/(\[[^\]]*\])/).map((part, i) => i % 2 ? part : part.replace(/\.(-?[_a-zA-Z][\w-]*)/g, (m, name) => { mod.locals.add(name); return `.cm-${mod.base}-${name}`; })).join('');
+    const local = text => text.split(/(\[[^\]]*\])/).map((part, i) => i % 2 ? part : part.replace(/\.(-?[_a-zA-Z][\w-]*)/g, (m, name) => { mod.locals.add(name); return `.${scoped(mod, name)}`; })).join('');
     for (const m of selector.matchAll(SCOPED)) {
       out += local(selector.slice(at, m.index)) + (m[1] === 'global' ? m[2] : local(m[2]));
       at = m.index + m[0].length;
@@ -62,14 +79,15 @@ export function readCssModules(imports, resolveModule) {
 
   const read = (mod, source) => {
     let root;
-    try { root = postcss.parse(source, { from: mod.file }); } catch (error) { unknown(`${mod.file} does not parse: ${error.reason ?? error.message}`); return; }
+    try { root = postcss.parse(source, { from: mod.file }); } catch (error) { unread(mod, `${mod.file} does not parse: ${error.reason ?? error.message}`); return; }
     // keyframes first: an animation in any rule may name one
     root.walkAtRules(/keyframes$/i, a => { if (!/^:global\(/.test(a.params)) mod.keyframes.add(a.params.replace(/^:local\((.*)\)$/, '$1').trim()); });
-    const localName = name => mod.keyframes.has(name) ? `cm-${mod.base}-${name}` : name;
+    const localName = name => mod.keyframes.has(name) ? scoped(mod, name, 'keyframes') : name;
     const animations = node => node.walkDecls(/^animation(?:-name)?$/i, d => { d.value = d.value.split(/(\s*,\s*|\s+)/).map(t => localName(t)).join(''); });
     const rule = (r, wrappers) => {
-      const selector = rename(mod, r.selector);
-      if (selector === null) return;
+      // a selector list is a rule per selector (a nested rule's & is each of them)
+      const selectors = postcss.list.comma(r.selector).map(part => rename(mod, part));
+      if (selectors.some(x => x === null)) return;
       // composes: only on a rule of one class (its classes join that class's export); not CSS
       for (const d of r.nodes.filter(n => n.type === 'decl' && n.prop.toLowerCase() === 'composes')) {
         const own = /^\s*\.(-?[_a-zA-Z][\w-]*)\s*$/.exec(r.selector)?.[1];
@@ -93,26 +111,27 @@ export function readCssModules(imports, resolveModule) {
       const line = r.source.start.line + head.split('\n').length - 1;
       const prefix = wrappers.map(w => `@${w.name} ${w.params}{`).join('');
       const text = `${prefix}${body}${'}'.repeat(wrappers.length)}`;
-      blocks.push({ selector, text, head: 1, origin: { file: mod.file, line, name: mod.base, ...(prefix ? { lines: text.split('\n').map((_, i) => line + i) } : {}) } });
+      for (const selector of selectors) blocks.push({ selector, text, head: 1, origin: { file: mod.file, line, name: mod.base, ...(prefix ? { lines: text.split('\n').map((_, i) => line + i) } : {}) } });
     };
     const walk = (nodes, wrappers) => {
       for (const n of nodes) {
         if (n.type === 'rule') rule(n, wrappers);
         else if (n.type === 'atrule' && conditional.has(n.name.toLowerCase())) walk(n.nodes ?? [], [...wrappers, { name: n.name, params: n.params }]);
         else if (n.type === 'atrule' && /keyframes$/i.test(n.name)) { const name = n.params.replace(/^:(?:global|local)\((.*)\)$/, '$1').trim(); const copy = n.clone({ params: /^:global\(/.test(n.params) ? name : localName(name) }); extra.push(copy.toString()); }
-        else if (n.type === 'atrule' && n.name.toLowerCase() === 'value') unknown(`@value ${n.params} in ${mod.file}: CSS Modules values are not read`);
+        else if (n.type === 'atrule' && n.name.toLowerCase() === 'value') unread(mod, `@value ${n.params} in ${mod.file}: CSS Modules values are not read`);
         else if (n.type === 'atrule' && ['font-face', 'property', 'counter-style'].includes(n.name.toLowerCase())) extra.push(n.toString());
-        else if (n.type === 'atrule') unknown(`@${n.name} ${n.params} in ${mod.file}: not read in a CSS module`);
+        else if (n.type === 'atrule') unread(mod, `@${n.name} ${n.params} in ${mod.file}: not read in a CSS module`);
       }
     };
     walk(root.nodes, []);
   };
 
   // a class's export: its own class and the classes it composes (in order), each once
+  // (seen: the classes on the path to this one; a class composed through two others is not a cycle)
   const exported = (mod, name, seen = new Set()) => {
     const key = `${mod.file}\u0000${name}`;
     if (seen.has(key)) { unknown(`composes in ${mod.file}: .${name} composes itself`); return []; }
-    seen.add(key);
+    seen = new Set([...seen, key]);
     const out = [];
     for (const c of mod.composes.get(name) ?? []) {
       if (c.from === 'global') out.push(c.name);
@@ -120,7 +139,7 @@ export function readCssModules(imports, resolveModule) {
       else if (mod.locals.has(c.name)) out.push(...exported(mod, c.name, seen));
       else unknown(`composes: ${c.name} in ${mod.file}: the module has no class .${c.name}`);
     }
-    return [...new Set([`cm-${mod.base}-${name}`, ...out])];
+    return [...new Set([scoped(mod, name), ...out])];
   };
 
   for (const { specifier, importer } of imports) files.set(specifier, load(specifier, importer)?.file ?? null);
@@ -130,8 +149,10 @@ export function readCssModules(imports, resolveModule) {
     size = modules.size;
     for (const mod of [...modules.values()]) if (!exports.has(mod.file)) exports.set(mod.file, Object.fromEntries([...mod.locals].map(name => [name, exported(mod, name).join(' ')])));
   }
-  const classes = [...modules.values()].flatMap(mod => [...mod.locals].map(name => `cm-${mod.base}-${name}`));
+  const classes = [...modules.values()].flatMap(mod => [...mod.locals].map(name => scoped(mod, name)));
   // each class as written, by the class it is renamed to (for messages)
-  const names = new Map([...modules.values()].flatMap(mod => [...mod.locals].map(name => [`cm-${mod.base}-${name}`, name])));
-  return { exports, files, blocks, css: extra.join('\n'), classes, escapes, unknowns, names };
+  const names = new Map([...modules.values()].flatMap(mod => [...mod.locals].map(name => [scoped(mod, name), name])));
+  // the modules a part of which was not read
+  const partial = new Set([...modules.values()].filter(mod => mod.partial).map(mod => mod.file));
+  return { exports, files, blocks, css: extra.join('\n'), classes, escapes, unknowns, names, partial };
 }

@@ -328,7 +328,8 @@ export function lint(result, { file = '<component>', source = '', profile = 'rec
   // One element under different class combinations (cx(a, cond && b)) is one finding: merge by code and element.
   const merged = new Map();
   for (const f of result.findings) {
-    const key = `${f.code}\u0000${f.path ?? f.box}`;
+    // (the template's own errors have no box of their own: each is its line and message)
+    const key = `${f.code}\u0000${f.path ?? f.box}${f.box === 'template' && !f.path ? `\u0000${f.line}\u0000${f.message}` : ''}`;
     if (!merged.has(key)) merged.set(key, { ...f, states: [...f.states] });
     else merged.get(key).states.push(...f.states);
   }

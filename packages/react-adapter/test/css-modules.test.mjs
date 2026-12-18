@@ -129,3 +129,82 @@ test('CSS Modules: styles[prop] of a literal-union prop is a state per value; a 
   const named = expandReact(`import { card } from './T.module.css';\nexport default function T() { return <p className={card} />; }`, {file: 'T.tsx', resolveModule});
   assert.deepEqual(named.states.map(s => s.html), ['<p class="cm-T-card"></p>']);
 });
+
+// From the review of the first version
+
+test('CSS Modules: a selector list is one rule per selector, so & in a nested rule is each of them', () => {
+  const source = `import styles from './L.module.css';\nexport default function L() { return <div className={styles.a}><p className={styles.c}>x</p></div>; }`;
+  const css = '.a, .b {\n  & > .c {\n    color: red;\n  }\n}\n';
+  const out = expandReact(source, {file: 'L.jsx', resolveModule: modules({'./L.module.css': css})});
+  assert.doesNotMatch(out.css, /\.cm-L-a, \.cm-L-b > /);
+  assert.match(out.css, /\.cm-L-a > \.cm-L-c\{color:red\}/);
+  const report = analyzeReact(source, {pageCSS, viewport, selectors: true, file: 'L.jsx', resolveModule: modules({'./L.module.css': css})});
+  // (.c is there, under .a: .b > .c is the relation that does not hold, at the nested rule's line in the module)
+  const w = report.selectors.warnings.find(x => x.selector === '.cm-L-b > .cm-L-c');
+  assert.ok(w, JSON.stringify(report.selectors.warnings));
+  assert.deepEqual([w.code, w.file, w.line], ['W_CSS_SELECTOR_RELATION', 'L.module.css', 2]);
+});
+
+test('CSS Modules: a class in a part of the module that is not read is Unknown when read, not an error', () => {
+  const source = `import styles from './C.module.css';\nexport default function C() { return <div className={styles.card} />; }`;
+  const report = analyzeReact(source, {pageCSS, viewport, file: 'C.jsx', resolveModule: modules({'./C.module.css': '@layer components {\n  .card { display: grid; }\n}\n'})});
+  assert.ok(!report.findings.some(f => f.code === 'E_CSS_MODULE_CLASS'), JSON.stringify(report.findings.map(f => f.code)));
+  assert.ok(report.unknowns.some(u => u.code === 'U_CSS_MODULES' && /styles\.card/.test(u.message)), JSON.stringify(report.unknowns));
+});
+
+test('CSS Modules: a computed key of a clsx object is the module class', () => {
+  const source = `import styles from './N.module.css';\nexport default function N(props) { return <a className={clsx(styles.link, { [styles.active]: props.active })}>x</a>; }`;
+  const {states, unknowns} = expandReact(source, {file: 'N.jsx', resolveModule: modules({'./N.module.css': '.link { color: blue; }\n.active { color: red; }\n'})});
+  assert.deepEqual(unknowns, []);
+  assert.deepEqual(states.map(s => s.html).sort(), ['<a class="cm-N-link cm-N-active">x</a>', '<a class="cm-N-link">x</a>']);
+});
+
+test('CSS Modules: an id selector in a module is scoped by the bundler, which is not modeled: Unknown', () => {
+  const source = `import styles from './M.module.css';\nexport default function M() { return <div id="main" className={styles.box} />; }`;
+  const out = expandReact(source, {file: 'M.jsx', resolveModule: modules({'./M.module.css': '#main { width: 2000px; }\n.box { display: block; }\n'})});
+  assert.doesNotMatch(out.css, /#main/);
+  assert.ok(out.unknowns.some(u => u.code === 'U_CSS_MODULES' && /#main/.test(u.message)), JSON.stringify(out.unknowns));
+});
+
+test('CSS Modules: composing one class through two others is not a cycle', () => {
+  const source = `import styles from './D.module.css';\nexport default function D() { return <i className={styles.a} />; }`;
+  const {states, unknowns} = expandReact(source, {file: 'D.jsx', resolveModule: modules({'./D.module.css': '.base { color: red; }\n.b { composes: base; }\n.c { composes: base; }\n.a { composes: b c; }\n'})});
+  assert.deepEqual(unknowns, []);
+  assert.deepEqual(classOf(states[0].html, 'i').sort(), ['cm-D-a', 'cm-D-b', 'cm-D-base', 'cm-D-c']);
+});
+
+test('CSS Modules: two modules whose renamed classes would be the same get different classes', () => {
+  const source = `import a from './a.module.css';\nimport ab from './a-b.module.css';\nexport default function X() { return <div className={a['b-c']}><p className={ab.c}>x</p></div>; }`;
+  const {states} = expandReact(source, {file: 'X.jsx', resolveModule: modules({'./a.module.css': '.b-c { display: none; }\n', './a-b.module.css': '.c { color: red; }\n'})});
+  const [outer] = classOf(states[0].html, 'div'), [inner] = classOf(states[0].html, 'p');
+  assert.notEqual(outer, inner);
+});
+
+test('CSS Modules: a rule for a class another component of the file reads is not reported unmatched', () => {
+  const source = `import styles from './Card.module.css';
+export function CardHeader() { return <h2 className={styles.header}>t</h2>; }
+export default function Card() { return <div className={styles.card} />; }`;
+  const css = '.card { display: grid; }\n.header { font-size: 20px; }\n.unused { color: red; }\n';
+  const report = analyzeReact(source, {pageCSS, viewport, selectors: true, file: 'Card.jsx', resolveModule: modules({'./Card.module.css': css})});
+  const unmatched = report.selectors.warnings.filter(w => w.code === 'W_CSS_SELECTOR_UNMATCHED').map(w => w.line);
+  assert.deepEqual(unmatched, [3]);
+});
+
+test('CSS Modules: lint says every class the module does not define', async () => {
+  const {lint} = await import('veriss-adapter-core');
+  const source = `import styles from './B.module.css';
+export default function B() {
+  return <div className={styles.bxo}>
+    <p className={styles.ttle} />
+  </div>;
+}`;
+  const result = analyzeReact(source, {pageCSS, viewport, file: 'B.jsx', resolveModule: modules({'./B.module.css': '.box { display: block; }\n.title { margin: 0; }\n'})});
+  const errors = lint(result, {file: 'B.jsx', source}).filter(m => m.code === 'E_CSS_MODULE_CLASS');
+  assert.deepEqual(errors.map(e => e.line), [3, 4]);
+});
+
+test('CSS Modules: the named import that binds a class is no read of it elsewhere', () => {
+  const source = `import { card, unused } from './Card.module.css';\nexport default function Card() { return <div className={card} />; }`;
+  const report = analyzeReact(source, {pageCSS, viewport, selectors: true, file: 'Card.jsx', resolveModule: modules({'./Card.module.css': '.card { display: grid; }\n.unused { color: red; }\n'})});
+  assert.deepEqual(report.selectors.warnings.filter(w => w.code === 'W_CSS_SELECTOR_UNMATCHED').map(w => w.line), [2]);
+});
