@@ -5,7 +5,7 @@
 // (U_SOLID_*, where the React adapter says U_REACT_*).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expandReact, analyzeReact } from 'veriss-react';
+import { expandReact, analyzeReact, importSources } from 'veriss-react';
 
 const solidCode = code => code.replace(/^U_REACT_/, 'U_SOLID_');
 const renamed = list => list?.map(u => ({ ...u, code: solidCode(u.code) }));
@@ -19,7 +19,7 @@ export function solidVersion(source, { solid, file } = {}) {
     if (solid !== 1 && solid !== 2) throw new TypeError(`solid: 1 or 2, not ${solid}`);
     return solid;
   }
-  if (/\bfrom\s*['"]@solidjs\/web['"]/.test(source)) return 2;
+  if (importSources(source).includes('@solidjs/web')) return 2;
   for (let dir = file ? dirname(file) : null; dir; dir = dirname(dir) === dir ? null : dirname(dir)) {
     const manifest = join(dir, 'node_modules', 'solid-js', 'package.json');
     if (existsSync(manifest)) return Number(JSON.parse(readFileSync(manifest, 'utf8')).version.split('.')[0]) >= 2 ? 2 : 1;

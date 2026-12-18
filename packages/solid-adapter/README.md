@@ -55,12 +55,14 @@ A component is read as Solid 2.0's when `analyzeSolid` / `expandSolid` are given
 each file). `{solid: 1}` forces 1.x. In 2.0:
 
 - `class` is a string, `{ name: cond }` or an array of them (nested; `true`, `false`, `null` skipped). A class named in
-  more than one place is Unknown (a later object's key overrides an earlier one).
+  more than one place (a key, a string, either branch of a condition) is Unknown: a later object's key overrides an
+  earlier one.
 - An attribute given `true` is present and empty, one given `false`, `null` or `undefined` is left out: `aria-expanded={open}`
-  is `aria-expanded=""` or absent, not `"true"` / `"false"`.
+  with a boolean `open` is `aria-expanded=""` or absent, not `"true"` / `"false"`. A condition (`a === b`, `!a`) on any
+  attribute is present or absent; a prop or a variable is a placeholder value or absent.
 - `<Loading>` and `<Errored>` are their children, or their `fallback` (a state of its own per boundary: `#pending`,
-  `#error`). `<Reveal>` is its children. `<Repeat count>` repeats its child (0, 1 and 2 times when `count` is not a
-  literal). `<Dynamic>` and `<Portal>` come from `@solidjs/web`.
+  `#error`). `<Reveal>` is its children (`collapsed` is Unknown). `<Repeat count>` repeats its child (0, 1 and 2 times when `count`
+  is not a literal); a child that reads its index other than as text (`{i}`) is Unknown. `<Dynamic>` and `<Portal>` come from `@solidjs/web`.
 - What 1.x read and 2.0 dropped is Unknown (`U_SOLID_REMOVED_API`), not read as 1.x reads it: `classList`, `className`,
   `htmlFor`, `attr:`, `bool:` and `use:` (2.0 writes each as an attribute of that very name), and `<Index>`.
 

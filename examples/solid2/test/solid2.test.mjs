@@ -92,3 +92,43 @@ test('a bin shim\'s NODE_PATH (the hoisted packages, where solid-js 2 is) does n
   const script = `import('veriss-solid').then(m => console.log(m.solidVersion('', {file: ${JSON.stringify(file)}})))`;
   assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', script], {cwd: new URL('..', import.meta.url).pathname, env: {...process.env, NODE_PATH: hoisted}, encoding: 'utf8'}).trim(), '1');
 });
+
+test('a class named twice through any form a 2.0 class value takes is Unknown (a template literal, a condition)', () => {
+  for (const value of ['[`a`, { a: false }]', "[props.on ? 'a' : 'b', { a: props.x }]"]) {
+    const {unknowns} = expandSolid(`export default function C(props) { return <div class={${value}} />; }`, {solid: 2});
+    assert.ok(unknowns.some(u => u.code === 'U_SOLID_DYNAMIC_CLASS'), `${value}: ${JSON.stringify(unknowns)}`);
+  }
+});
+
+test('in Solid 2.0 a boolean condition leaves any attribute out when false, and a prop value may leave it out', async () => {
+  const source = `export default function C(props) { return <div title={props.open === true} aria-expanded={props.open} />; }`;
+  const {states} = expandSolid(source, {solid: 2});
+  for (const open of [true, false]) {
+    const real = shape(await renderSolid2(source, {open}));
+    assert.ok(states.some(s => shape(s.html).replace(/="dynamic"/g, '') === real), `${open}: ${real} in ${states.map(s => s.html)}`);
+  }
+});
+
+test('two Loading boundaries on one line are independent states', () => {
+  const {states} = expandSolid(`import { Loading } from 'solid-js';\nexport default function C() { return <p><Loading fallback={<b />}><i /></Loading><Loading fallback={<s />}><u /></Loading></p>; }`, {solid: 2});
+  assert.equal(states.length, 4, states.map(s => s.html).join(' '));
+});
+
+test('<Reveal collapsed> hides fallbacks after the first: Unknown', () => {
+  const {unknowns} = expandSolid(`import { Reveal, Loading } from 'solid-js';\nexport default function C() { return <Reveal collapsed><Loading fallback={<b />}><i /></Loading></Reveal>; }`, {solid: 2});
+  assert.ok(unknowns.some(u => /Reveal/.test(u.message)), JSON.stringify(unknowns));
+});
+
+test('a Repeat child that reads its index anywhere but as text is Unknown; as text, it is the same each time', async () => {
+  const {unknowns} = expandSolid(`import { Repeat } from 'solid-js';\nexport default function C() { return <p><Repeat count={2}>{(i) => i === 0 ? <b /> : <span />}</Repeat></p>; }`, {solid: 2});
+  assert.ok(unknowns.some(u => /Repeat/.test(u.message)), JSON.stringify(unknowns));
+  const source = `import { Repeat } from 'solid-js';\nexport default function C() { return <p><Repeat count={2}>{(i) => <i>{i}</i>}</Repeat></p>; }`;
+  const out = expandSolid(source, {solid: 2});
+  assert.deepEqual(out.unknowns, []);
+  assert.equal(shape(out.states[0].html).replace(/…/g, 'n'), shape(await renderSolid2(source)).replace(/\d/g, 'n'));
+});
+
+test('an @solidjs/web import in a comment or a string does not make a component 2.0', () => {
+  assert.equal(solidVersion(`// import { Portal } from '@solidjs/web';\nconst s = "import x from '@solidjs/web'";`), 1);
+  assert.equal(solidVersion(`/* note */ import { Portal } from '@solidjs/web';`), 2);
+});

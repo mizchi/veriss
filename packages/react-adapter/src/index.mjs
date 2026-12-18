@@ -335,10 +335,22 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     return null;
   };
   // The class names a Solid 2.0 class object or array writes in its keys and string items (null when a key is not known)
+  // (a condition names the classes of both its branches; a css`` in the JSX names a class of its own text; any other
+  // item: null, so the value is Unknown)
   const solidClassNames = node => {
-    if (node.type === 'ObjectExpression') { const all = node.properties.map(keyClasses); return all.some(n => !n) ? null : all.flat(); }
-    if (node.type === 'ArrayExpression') { const all = node.elements.map(el => !el ? [] : ['ObjectExpression', 'ArrayExpression'].includes(el.type) ? solidClassNames(el) : el.type === 'StringLiteral' ? el.value.split(/\s+/).filter(Boolean) : el.type === 'LogicalExpression' && el.right.type === 'StringLiteral' ? el.right.value.split(/\s+/).filter(Boolean) : el.type === 'NumericLiteral' ? null : []); return all.some(n => !n) ? null : all.flat(); }
-    return [];
+    if (!node || node.type === 'BooleanLiteral' || node.type === 'NullLiteral' || (node.type === 'Identifier' && node.name === 'undefined')) return [];
+    const split = t => String(t).split(/\s+/).filter(Boolean);
+    const all = node.type === 'ObjectExpression' ? node.properties.map(keyClasses)
+      : node.type === 'ArrayExpression' ? node.elements.map(solidClassNames)
+      : node.type === 'StringLiteral' ? [split(node.value)]
+      : node.type === 'TemplateLiteral' && !node.expressions.length ? [split(node.quasis[0].value.cooked)]
+      : node.type === 'Identifier' && !shadowed(node.name) && linaria.has(node.name) ? [[linaria.get(node.name)]]
+      : node.type === 'Identifier' && !shadowed(node.name) && typeof constants.get(node.name) === 'string' ? [split(constants.get(node.name))]
+      : node.type === 'LogicalExpression' && node.operator === '&&' ? [solidClassNames(node.right)]
+      : node.type === 'ConditionalExpression' ? [solidClassNames(node.consequent), solidClassNames(node.alternate)]
+      : node.type === 'TaggedTemplateExpression' && node.tag.type === 'Identifier' && node.tag.name === sc.names.cssClass ? [[]]
+      : [null];
+    return all.some(n => !n) ? null : all.flat();
   };
   const classVariants = node => {
     if (!node) return [{ classes: [], choices: {} }];
@@ -635,6 +647,14 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       const booleanAttrs = ['disabled', 'checked', 'hidden', 'required', 'readOnly', 'open', 'inert', 'selected', 'multiple', 'autoFocus'];
       // a boolean HTML attribute given a prop or a variable (disabled={disabled}) is present when it is truthy
       const truthy = booleanAttrs.includes(key) && ['Identifier', 'MemberExpression', 'OptionalMemberExpression', 'LogicalExpression'].includes(value.type);
+      if (solid2 && booleanValued) { attrLists.push([true, false].map(v => ({ html: v ? ` ${attrName(key)}` : '', choices: choice(value, v) }))); continue; }
+      // (a prop or a variable may be a string, written as the value, or false, null or undefined, which 2.0 leaves out)
+      if (solid2 && !truthy && ['Identifier', 'MemberExpression', 'OptionalMemberExpression'].includes(value.type)) {
+        assumptions.add(`dynamic attribute ${key} on <${tag}> is rendered with a non-empty placeholder value, or left out when its value is falsy`);
+        attrLists.push([true, false].map(v => ({ html: v ? ` ${attrName(key)}="dynamic"` : '', choices: choice(value, v) })));
+        bind(tag, attrName(key));
+        continue;
+      }
       if ((booleanValued && (/^(?:aria|data)-/.test(key) || booleanAttrs.includes(key))) || truthy) {
         attrLists.push([true, false].map(v => ({ html: /^(?:aria|data)-/.test(key) && !solid2 ? ` ${attrName(key)}="${v}"` : v ? ` ${attrName(key)}` : '', choices: choice(value, v) })));
         continue;
@@ -684,14 +704,29 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     // (Errored), each a state (#pending / #error, one per boundary). Reveal orders when its boundaries show their
     // content: its children.
     if (kind === 'Loading' || kind === 'Errored') {
-      const key = `#${kind === 'Loading' ? 'pending' : 'error'} <${kind}> at line ${node.loc?.start.line}`;
+      const key = `#${kind === 'Loading' ? 'pending' : 'error'} <${kind}> at ${node.loc?.start.line}:${node.loc?.start.column + 1}`;
       return [...content().map(v => ({ html: v.html, choices: merge(v.choices, choose(key, false)) })), ...fallback().map(v => ({ html: v.html, choices: merge(v.choices, choose(key, true)) }))].filter(v => v.choices);
     }
-    if (kind === 'Reveal') return children(node.children);
+    // (collapsed hides the fallbacks after the first under the sequential order: a state the boundaries alone do not make.
+    // order="sequential" / "together" only hold content back, so the boundaries' states include theirs.)
+    if (kind === 'Reveal') {
+      const collapsed = prop('collapsed');
+      if (collapsed && literalTruth(collapsed) !== false) { unknown('U_REACT_EXPRESSION', '<Reveal collapsed>: which fallbacks it hides is not modeled'); return empty; }
+      return children(node.children);
+    }
     // Repeat count={n}: its children n times (a function child (index) => JSX), the fallback when n is 0
     if (kind === 'Repeat') {
       const count = prop('count');
       if (!count) { unknown('U_REACT_EXPRESSION', '<Repeat> without count'); return empty; }
+      // the child is repeated as one markup: its index may be read only as a text child ({i}, placeholder text)
+      const fn = node.children.find(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type))?.expression;
+      const index = new Set(fn ? fn.params.flatMap(p => patternNames(p)) : []);
+      if (index.size) {
+        const all = [...nodesOf(fn.body)];
+        const reads = all.filter(n => n.type === 'Identifier' && index.has(n.name)).length;
+        const asText = all.filter(n => n.type === 'JSXElement' || n.type === 'JSXFragment').flatMap(n => n.children).filter(c => c.type === 'JSXExpressionContainer' && c.expression.type === 'Identifier' && index.has(c.expression.name)).length;
+        if (reads !== asText) { unknown('U_REACT_EXPRESSION', `<Repeat>: its child reads the index ${[...index].join(', ')} other than as text, so the items may differ; not modeled`); return empty; }
+      }
       const item = content(), none = fallback();
       if (count.type === 'NumericLiteral') return count.value > 0 ? item.map(v => ({ html: v.html.repeat(count.value), choices: v.choices })) : none;
       const listKey = `#for ${keyOf(count).key}`;
@@ -911,6 +946,12 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
  * @param {object} options veriss options plus pageCSS, page, css (an external stylesheet for plain classNames),
  *   component, maxStates, eachCounts
  */
+/** The modules a source imports (its import declarations; none when it does not parse). */
+export function importSources(source) {
+  try { return parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] }).program.body.filter(st => st.type === 'ImportDeclaration').map(st => st.source.value); }
+  catch { return []; }
+}
+
 export function analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, css = '', ...options } = {}) {
   let expanded;
   // A syntax error (in the component, or in a module it imports: error.module) means it does not build: Babel's error
