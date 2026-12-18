@@ -710,14 +710,22 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       const fn = node.children.find(c => c.type === 'JSXExpressionContainer' && ['ArrowFunctionExpression', 'FunctionExpression'].includes(c.expression.type))?.expression;
       const index = new Set(fn?.params[at] ? patternNames(fn.params[at]) : []);
       if (!index.size) return true;
-      const chooses = e => [...nodesOf(e)].some(n => ['JSXElement', 'JSXFragment', 'ConditionalExpression', 'LogicalExpression'].includes(n.type));
-      const inert = n => n.type === 'JSXAttribute' && /^(?:on[A-Z]|on:|oncapture:|use:|prop:|ref$)/.test(n.name.type === 'JSXNamespacedName' ? `${n.name.namespace.name}:${n.name.name.name}` : n.name.name);
+      // (in a text child, a call given the index, or an element of a list picked by it, may be elements that differ per
+      // item: only the index's own call i(), and String(…) / Number(…) of it, are text)
+      const readsIndex = e => [...nodesOf(e)].some(n => n.type === 'Identifier' && index.has(n.name));
+      const indexCall = n => n.type === 'CallExpression' && !n.arguments.length && n.callee.type === 'Identifier' && index.has(n.callee.name);
+      const chooses = e => [...nodesOf(e)].some(n => ['JSXElement', 'JSXFragment', 'ConditionalExpression', 'LogicalExpression'].includes(n.type)
+        || (['CallExpression', 'OptionalCallExpression'].includes(n.type) && !indexCall(n) && !(n.callee.type === 'Identifier' && ['String', 'Number'].includes(n.callee.name)) && readsIndex(n))
+        || (['MemberExpression', 'OptionalMemberExpression'].includes(n.type) && n.computed && readsIndex(n.property)));
+      // a handler (Solid's element reads any on… given an expression as one, as the attributes above), a directive, a
+      // property or a ref
+      const inert = n => n.type === 'JSXAttribute' && (n.name.type === 'JSXNamespacedName' ? /^(?:on|oncapture|use|prop)$/.test(n.name.namespace.name) : n.name.name === 'ref' || (/^on/.test(n.name.name) && n.value?.type === 'JSXExpressionContainer'));
       let read = false;
       const visit = (n, parent) => {
         if (read || !n || typeof n.type !== 'string') return;
         if (inert(n)) return;
         if (n.type === 'JSXExpressionContainer' && (parent?.type === 'JSXElement' || parent?.type === 'JSXFragment') && !chooses(n.expression)) return;
-        if (n.type === 'Identifier' && index.has(n.name) && !(parent?.type === 'MemberExpression' && parent.property === n && !parent.computed) && !(parent?.type === 'ObjectProperty' && parent.key === n && !parent.computed)) { read = true; return; }
+        if (n.type === 'Identifier' && index.has(n.name) && !(['MemberExpression', 'OptionalMemberExpression'].includes(parent?.type) && parent.property === n && !parent.computed) && !(parent?.type === 'ObjectProperty' && parent.key === n && !parent.computed)) { read = true; return; }
         for (const k of Object.keys(n)) {
           if (k === 'loc' || k === 'start' || k === 'end' || k === 'extra' || k.endsWith('Comments')) continue;
           const v = n[k];
