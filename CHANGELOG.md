@@ -1,12 +1,69 @@
 # Changelog
 
 All packages of the workspace are released together from one `v*` tag, at one version: `veriss`
-(packages/veriss), `veriss-adapter-core`, `veriss-react`, `veriss-svelte`, `veriss-linaria` and `veriss-vue`
-(the first npm version of `veriss-vue` is 0.2.0). `release.yml` takes the GitHub release notes from the section
-below whose heading starts with `## <version>`.
+(packages/veriss), `veriss-adapter-core`, `veriss-react`, `veriss-svelte`, `veriss-linaria`, `veriss-vue` and
+`veriss-solid` (the first npm version of `veriss-vue` is 0.2.0, of `veriss-solid` 0.3.0). `release.yml` takes the
+GitHub release notes from the section below whose heading starts with `## <version>`.
 
 Findings are part of the interface: a release that adds a rule, adds an Unknown code, or turns a decided result into
 another one is a minor release while veriss is 0.x, even when the API only gains exports.
+
+## 0.3.0 — 2026-12-20
+
+0.3.0 adds a Solid checker, and the component checkers read more of how components are styled: CSS Modules in React,
+Solid and Vue, vanilla-extract in React and Solid, and a Vue component together with the children it imports. One
+new error and several new Unknown codes can change a component's status.
+
+[Compare with 0.2.0](https://github.com/mizchi/veriss/compare/v0.2.0...v0.3.0).
+
+### Migration notes
+
+- **Peer ranges.** The checkers' peer ranges are `^0.3.0`. Install `veriss`, `veriss-adapter-core` and the checker you
+  use at 0.3.0 together; `^0.2.0` does not include 0.3.0.
+- **A new error.** `E_CSS_MODULE_CLASS`: a component reads a class its CSS module does not define (`styles.titel`,
+  `$style.titel`). The bundler gives `undefined`, so the element gets no class. A component that read such a class
+  was checked without that class before; it is `violated` now.
+- **`verified` may become `unknown`.** New Unknown codes: `U_CSS_MODULES` (a module class not known statically, a
+  dashed class read in camelCase, `@value`, an unresolved module), `U_VANILLA_EXTRACT` (a value not known statically,
+  or an API that is not read), `U_VUE_FALLTHROUGH` (attributes on a child's tag whose fall-through is not known,
+  including a `class` to a child whose props are not read, and `v-bind="obj"`), `U_VUE_STYLE` (a scoped `<style>`
+  that does not compile), `U_REACT_PORTAL` (Solid's `<Portal>`, whose content is rendered elsewhere), and `U_REACT_REMOVED_API` / `U_SOLID_REMOVED_API` (a Solid 1.x API in a
+  2.0 component). A `<For>` / `<Index>` child that branches on its index is Unknown in `veriss-solid`.
+- **`unknown` may become decided.** Components styled with CSS Modules or vanilla-extract, which were checked without
+  their CSS, now get it, and their selectors are checked against the markup (`W_CSS_SELECTOR_UNMATCHED`,
+  `W_CSS_SELECTOR_RELATION`, `E_SCOPE_*` at the module's file and line). `<style module>` in Vue, which was
+  `U_VUE_CSS_MODULE`, is read, as is `useCssModule()` as a top-level const in `<script setup>`. An inline-level box
+  alone between block siblings, grid items with inline auto margins, and text directly in a state's root are decided
+  where they were Unknown.
+
+### Added
+
+- `veriss-solid`, with the `veriss-solid` CLI: Solid 1.x and 2.0 components (`<Show>`, `<For>`, `<Index>`, `<Switch>`,
+  `classList`, `style` objects), styled with plain classes, solid-styled-components, CSS Modules or vanilla-extract
+  (#206, #207, #224).
+- CSS Modules (`*.module.css`) in `veriss-react` and `veriss-solid`, and `<style module>` in `veriss-vue`, with
+  `composes`, `:global(…)` and local keyframes (#227, #235).
+- vanilla-extract `.css.ts` modules in `veriss-react`, read statically with vanilla-extract's own CSS output (#208).
+- `veriss-vue --compose`: a component checked with the `.vue` children it imports, scoped as Vue scopes them (#205).
+
+### Changed
+
+- The style and layout stages do less repeated work on long pages: sheets are parsed once per text, measurements
+  with the same inputs are solved once, and style matching is indexed (#213, #215–#220, #222).
+
+### Fixed
+
+- `shorthandConflicts: 'warning'` applies to `style` attributes as it does to sheets, so a conflict in an inline
+  style no longer stops the layout checks (#234).
+- Grid column minimums count column flex items, growable row flex items and items placed by `place()`, which removes
+  a false `E_LAYOUT_ITEM_SIZE` for an auto item after one placed by `grid-column` (#214).
+
+### Not in the packages
+
+- `veriss-playwright` (`packages/playwright-adapter`) is not published yet. It analyses a live page after its scripts
+  ran (`analyzePage`, `checkPage`, `snapshotPage`), one element with its ancestors (`analyzeLocator`), and conditions
+  of one app state (`checkContracts`) (#199–#202, #236, #237).
+- `tools/blocker-weights.mjs` analyses pages in worker threads and splits a page into parts (`--split`) (#221, #223).
 
 ## 0.2.0 — 2026-12-12
 
