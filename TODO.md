@@ -492,7 +492,8 @@ engine から独立した Z3 の仕様で、engine(範囲全体で UNSAT)と 3 �
 - What a parent's scoped rule does to a child's root (`<BookCard class="card">`) is recognised but not laid out in
   either file; checking it needs both components at once.
 - `<style lang="scss|less">` is read as plain CSS (`U_VUE_STYLE_LANG`); compiling it first would check what it emits.
-- `<style module>` stays Unknown (`U_VUE_CSS_MODULE`).
+- `<style module>` is read as a CSS module (2026-12-19). Still Unknown (`U_VUE_CSS_MODULE`): `useCssModule()`, `<style module
+  scoped>`, a module in a preprocessor's language.
 
 ## veriss-solid: 続きの作業(2026-12-15、[ADR-0023](docs/adr/0023-solid-adapter.md))
 

@@ -1219,6 +1219,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   legend・option・figcaption)に `atRoot` を付け、component lint は info にする。構造の a11y 規則は配置が Unknown でも木だけで判定する。
   ARIA の必要な所有に `treegrid`・`rowgroup`・`feed` を足した。
 
+## K. CSS Modules
+
+- [x] **K1. モジュールにないクラス**(`E_CSS_MODULE_CLASS`): `styles.x` の `x` がモジュールのクラスにない。bundler は `undefined` を
+  返し、要素にそのクラスが付かない。ブラウザーの挙動ではなく bundler の出力の事実なので、ブラウザーでは測っていない。ダッシュを含む
+  クラスの camelCase での参照は bundler の設定(`localsConvention`)で変わるので Unknown。単体テストは
+  `packages/react-adapter/test/css-modules.test.mjs`。Vue の `<style module>`(`$style.x`)も同じで、Vue の SSR に解析器の
+  export を `$style` として渡し、展開した HTML と一致することを `packages/vue-adapter/test/css-modules.test.mjs` で確かめた。
+- [x] **K2. モジュールのセレクタと親子関係**: 新しい警告ではない。モジュールのルールを解析に入れ、既存の `W_CSS_SELECTOR_UNMATCHED` /
+  `W_CSS_SELECTOR_RELATION` と `E_SCOPE_GLOBAL` / `E_SCOPE_ESCAPE` を、モジュールのファイルと行で報告する。Vue の `<style module>`
+  では SFC の行で報告する。
+
 ## 済み(このチェックリストを作る前に済んだもの)
 
 - [x] easing の行き過ぎ(cubic-bezier、`linear()`)の極値でのシフト検査と CLS の上限、終わりの戻り、relative のオフセット、

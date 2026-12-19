@@ -34,13 +34,19 @@ what was assumed; they are never a pass.
 |---|---|---|
 | `ArticleMeta.vue` | a `<span>` that is never closed, which the SFC parser rejects | `E_ADAPTER_COMPILE` |
 | `BookList.vue` | `.list :deep(.title)`: the list restyles the inside of its child `BookCard` | `E_SCOPE_ESCAPE` |
+| `NavMenu.vue` | `<style module>` with `.menu > .link`, but the `<a :class="$style.link">` sits in an `<li>`, not directly in the list | `W_CSS_SELECTOR_RELATION` |
 | `NoticeBar.vue` | a plain `<style>` (no `scoped`): `.title` restyles every `.title` on the page | `E_SCOPE_GLOBAL` |
+| `ProductCard.vue` | `$style.titel`: a class the `<style module>` does not define, so the heading gets no class (and `.title` matches nothing) | `E_CSS_MODULE_CLASS`, `W_CSS_SELECTOR_UNMATCHED` |
 | `ProfileCard.vue` | `width: 480px` on the card, and an `<img>` with a CSS width only | `E_LAYOUT_ITEM_SIZE`, `E_LAYOUT_PAGE_OVERFLOW`, `E_LAYOUT_IMAGE_UNRESERVED` |
 | `PublishButton.vue` | a fixed `width: 80px` on a button whose label is declared one line (`data-text-one-line`) | `E_LAYOUT_CONTENT`, `W_LAYOUT_LONG_WORD` |
 | `SaveStatus.vue` | a `v-if` status message that pushes the canvas down, against its `data-noshift` contract | `E_LAYOUT_NOSHIFT` |
 | `SignupForm.vue` | a `<label>` next to the field but not tied to it | `E_A11Y_LABEL` |
 | `TagList.vue` | `<li v-for>` inside a `<div>`, and an icon-only remove button | `E_A11Y_NAME`, `E_A11Y_LIST` |
 | `ThemedPanel.vue` | `:global(.theme-dark .panel)`: the look depends on a class on the page | `E_SCOPE_ESCAPE`, `E_SCOPE_OUTSIDE`, `W_CSS_SELECTOR_RELATION` |
+| `ToastMessage.vue` | `:global(.dark) .toast` in a `<style module>`: the same dependency on the page, from a CSS module | `E_SCOPE_ESCAPE`, `E_SCOPE_OUTSIDE`, `W_CSS_SELECTOR_RELATION` |
+
+`<style module>` is read as a CSS module: the template's `$style.x` (or `name.x` for `<style module="name">`) gives
+the element the module's class, and the module's rules are checked against the markup at their lines in the SFC.
 
 `BookList.vue` renders `BookCard`, which is not in this example (the checker reads one file at a time and reports the
 child as `U_VUE_COMPONENT`); the fixed list still styles `.card`, the class it writes on `<BookCard>`, because Vue puts

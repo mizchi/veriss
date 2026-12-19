@@ -28,11 +28,11 @@ const codesByFile = text => {
   return out;
 };
 
-// README rows: | `File.svelte` | … | `CODE`, `CODE` | — the codes named for each broken file.
+// README rows: | `File.svelte` | … | `CODE`, `CODE` | — the codes named for each broken file (a CSS module's included).
 const codesInReadme = text => {
   const out = new Map();
   for (const line of text.split('\n')) {
-    const m = /^\|\s*`([^`]+\.(?:svelte|vue|tsx))`\s*\|/.exec(line);
+    const m = /^\|\s*`([^`]+\.(?:svelte|vue|tsx|module\.css))`\s*\|/.exec(line);
     if (!m) continue;
     out.set(m[1], new Set([...line.matchAll(/`([EW]_[A-Z0-9_]+)`/g)].map(c => c[1])));
   }

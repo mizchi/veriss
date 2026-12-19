@@ -544,3 +544,4 @@ export const notCompiled = compileErrors => ({ status: 'violated', states: [], u
 
 export { lint, formatText, recommended, strict } from './lint.mjs';
 export { lowerNested, relocateSelectorWarnings, relocateFindings } from './nested.mjs';
+export { readCssModules, isCssModule } from './css-modules.mjs';

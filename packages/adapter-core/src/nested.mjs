@@ -82,7 +82,9 @@ export function lowerNested(blocks) {
       }
       flush();
     };
-    walk(root.nodes[0], block.selector, [], [block.selector], null);
+    // (block.head: the text line its own first declarations are reported at, as a nested rule's are at its selector;
+    // by default the first declaration's line, where a template's text starts)
+    walk(root.nodes[0], block.selector, [], [block.selector], null, block.head ?? null);
   }
   return { css: lines.join('\n'), map };
 }

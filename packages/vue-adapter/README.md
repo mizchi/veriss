@@ -52,7 +52,12 @@ taking the same choices); the report's `coverage.assumptions` says so. `{{ expre
   written on a child's tag (`<BookCard class="card">`) is kept on the boundary, so the parent's `.card` (or
   `.item > .card`) is a selector that may style that root, not an unmatched one. The child's layout is not known
   here, so what the rule does to it is not checked in either file, unless the child is composed (below).
-- `<style module>` is Unknown (`U_VUE_CSS_MODULE`): the class names come from `$style` at run time.
+- `<style module>` is read as a CSS module (as `*.module.css` is in veriss-react): `$style.x` in the template
+  (`name.x` for `<style module="name">`), in `:class` strings, arrays, conditionals and `{ [$style.x]: cond }`, gives the
+  element the module's class, renamed `cm-<component>-<class>` for the analysis and named as written in what is
+  reported. The module's rules are checked against the markup at their lines in the SFC; a class it does not define
+  is `E_CSS_MODULE_CLASS`. `useCssModule()`, `<style module scoped>` and a module in a preprocessor's language are
+  `U_VUE_CSS_MODULE`.
 
 ## Child components (`--compose`)
 
@@ -72,7 +77,7 @@ directives (`v-show`) on the tag are `U_VUE_FALLTHROUGH`. Two tags of one child 
 ## Unknown
 
 Child components (`U_VUE_COMPONENT`: check the child's file too, or compose it), `<slot>`, `v-html`, `<component :is>`, a dynamic
-`:class` that is not a literal string, object, array or conditional, a dynamic `:style`, `<style module>`, other
+`:class` that is not a literal string, object, array or conditional, a dynamic `:style`, `<style module>` read through `useCssModule()`, scoped or in a preprocessor's language, other
 directives (`v-custom`), and more states than `maxStates` (default 64).
 
 ## Command line

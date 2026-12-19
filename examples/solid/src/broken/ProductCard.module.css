@@ -1,0 +1,13 @@
+.card {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+}
+
+.title {
+  font-size: 1rem;
+}
+
+.price {
+  font-weight: bold;
+}
