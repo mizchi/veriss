@@ -27,3 +27,5 @@ export function snapshotPage(page: PageLike): Promise<PageSnapshot>;
  */
 export function checkPage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<Record<string, any>>;
 export function analyzePage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<LayoutSummary>;
+
+export * from './contracts.d.mts';
