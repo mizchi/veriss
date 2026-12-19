@@ -28,4 +28,13 @@ export function snapshotPage(page: PageLike): Promise<PageSnapshot>;
 export function checkPage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<Record<string, any>>;
 export function analyzePage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<LayoutSummary>;
 
+/** The structural part of a Playwright Locator this adapter uses. */
+export interface LocatorLike { evaluateAll<T>(fn: (elements: Element[]) => T | Promise<T>): Promise<T> }
+/**
+ * analyzePage over the one element the locator matches: its ancestors as in the page, their other children left out
+ * where they cannot change its inline size (README). The inline axis only: viewport.height and block are rejected.
+ * Rejects when the locator matches no element, several, or one in a shadow tree.
+ */
+export function analyzeLocator(locator: LocatorLike, options: Omit<LayoutOptions, 'css' | 'cssFile' | 'block'> & Record<string, unknown>): Promise<LayoutSummary>;
+
 export * from './contracts.d.mts';

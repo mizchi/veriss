@@ -32,7 +32,7 @@ npx veriss-vue --viewport 320-1280 src/**/*.vue       # Vue 3 SFC
 ```
 
 導入の手順(インストール、出力の読み方、package.json と CI、指摘から構造を直す方法)は [導入ガイド](guide/README.md) に、壊れた例と直した例の組は
-[`examples/svelte/`](../examples/svelte/)、[`examples/vue/`](../examples/vue/)、[`examples/linaria/`](../examples/linaria/) にあります。
+[`examples/svelte/`](../examples/svelte/)、[`examples/vue/`](../examples/vue/)、[`examples/linaria/`](../examples/linaria/)、[`examples/solid/`](../examples/solid/) にあります。
 
 ## オプション
 
@@ -252,7 +252,9 @@ React と Solid のコンポーネントが import する `*.module.css`(`resolv
   bundler の `localsConvention` で変わる)。`.module.scss` などは読まない(import しても CSS Modules として扱わない)。
 - Vue: `<style module>` はテンプレートの `$style`、`<style module="name">` は `name` で読む。`:class` の `$style.card`、
   `$style['title-big']`、配列、三項演算子、`{ [$style.dark]: dark }` がそのクラスになり、モジュールのルールは SFC の行で報告する。
-  `useCssModule()`、`<style module scoped>`、`lang="scss"` などのモジュールは `U_VUE_CSS_MODULE`(Unknown)。
+  `<script setup>` の最上位の `const s = useCssModule()`(`useCssModule('name')`)は、テンプレートの `s.x` を同じモジュールとして読む。
+  それ以外の `useCssModule()`(`let`、関数の中、名前が文字列リテラルでない、通常の `<script>` の `setup()`)、名前に合う
+  `<style module>` がないもの、`<style module scoped>`、`lang="scss"` などのモジュールは `U_VUE_CSS_MODULE`(Unknown)。
 
 ## コンポーネントのスコープ
 
