@@ -1,0 +1,10 @@
+.menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+}
+
+.menu .link {
+  padding: 4px 8px;
+}
