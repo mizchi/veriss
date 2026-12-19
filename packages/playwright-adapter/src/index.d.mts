@@ -1,7 +1,7 @@
 import type {LayoutOptions, LayoutSummary} from 'veriss/src/layout-contracts.d.ts';
 
 /** The structural part of a Playwright Page this adapter uses (no import of playwright). */
-export interface PageLike { evaluate<T>(fn: () => T | Promise<T>): Promise<T> }
+export interface PageLike { evaluate<T, A = unknown>(fn: (arg: A) => T | Promise<T>, arg?: A): Promise<T> }
 
 export interface PageSnapshot {
   /** The live document as HTML: form values written back as attributes; the head cut to meta and title; script, style, link, noscript and template in the body replaced by an empty template. */
@@ -26,13 +26,34 @@ export function snapshotPage(page: PageLike): Promise<PageSnapshot>;
  * analyzeStates': status, findings, unknowns (U_ADAPTER_PAGE among them), coverage, states[].report.
  */
 export function checkPage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<Record<string, any>>;
-export function analyzePage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<LayoutSummary>;
+export function analyzePage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & { measure?: boolean } & Record<string, unknown>): Promise<MeasuredSummary>;
 
 /** The structural part of a Playwright Locator this adapter uses. */
-export interface LocatorLike { evaluateAll<T>(fn: (elements: Element[]) => T | Promise<T>): Promise<T> }
+export interface LocatorLike { evaluateAll<T, A = unknown>(fn: (elements: Element[], arg: A) => T | Promise<T>, arg?: A): Promise<T> }
 /**
  * analyzePage over the one element the locator matches: its ancestors as in the page, their other children left out
  * where they cannot change its inline size (README). The inline axis only: viewport.height and block are rejected.
  * Rejects when the locator matches no element, several, or one in a shadow tree.
  */
-export function analyzeLocator(locator: LocatorLike, options: Omit<LayoutOptions, 'css' | 'cssFile' | 'block'> & Record<string, unknown>): Promise<LayoutSummary>;
+export function analyzeLocator(locator: LocatorLike, options: Omit<LayoutOptions, 'css' | 'cssFile' | 'block'> & { measure?: boolean } & Record<string, unknown>): Promise<MeasuredSummary>;
+
+/** What `measure: true` (on analyzePage and analyzeLocator) adds to the report: the report is the last analysis. */
+export interface Measurement {
+  /**
+   * verified: the static analysis passed without measured values. violated: a violation in the first or the last
+   * analysis. observed-pass: passed only with values measured in this browser (its fonts, this DOM state). unknown:
+   * anything left unresolved. The report's status stays the core's.
+   */
+  outcome: 'verified' | 'violated' | 'observed-pass' | 'unknown';
+  /** The analysis before anything was measured. */
+  first: LayoutSummary;
+  /** Each measured contract, given to the analysis in options.boxes (with the font it was measured with). */
+  supplied: { path: string; box: string; code: string; minInlineSize: number; maxInlineSize: number; font: { family: string; size: number; lineHeight: number; weight: number; style: 'normal' }; source: 'range' }[];
+  /** A contract an Unknown needs that was not measured, and why. */
+  unresolved: { path: string; box: string; contract: 'minInlineSize' | 'maxInlineSize'; code: string; reason: string }[];
+  /** The violations of the first and the last analysis, each once. */
+  violations: LayoutSummary['diagnostics'];
+  /** Where it was measured. */
+  conditions?: { viewport: { width: number; height: number }; devicePixelRatio: number; fonts?: string; userAgent: string };
+}
+export type MeasuredSummary = LayoutSummary & { measurement?: Measurement };
