@@ -574,7 +574,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     const list = styleDeclarations(box.inlineStyle);
     if (list.unknown) { unknown('U_LAYOUT_CSS', `${box.label}: the style attribute is not modeled: ${list.unknown}`, undefined, box, file); continue; }
     for (const piece of list.dropped) attributeNotes.push({ code: 'W_CSS_STYLE_ATTRIBUTE_DROPPED', selector, text: piece.text, reason: piece.reason, file, line: 1 });
-    const parsed = parseLayoutCSS([{ css: `*{${list.css}}`, file }], (code, message, line, file, detail) => { if (detail) diagnostics.push({ code, message, ...detail }); else unknown(code, message, line, box, file); });
+    const parsed = parseLayoutCSS([{ css: `*{${list.css}}`, file }], (code, message, line, file, detail) => { if (detail) diagnostics.push({ code, message, ...detail }); else unknown(code, message, line, box, file); }, { shorthandConflicts: options.shorthandConflicts });
     // The notes about one declaration, named after the attribute (the rule is `*` only as a vehicle); those that need
     // the whole sheet (a missing @keyframes, a universal box-sizing) are not taken from the attribute alone.
     attributeNotes.push(...(parsed.notes ?? []).filter(note => styleAttributeNoteCodes.includes(note.code)).map(note => ({ ...note, selector })));

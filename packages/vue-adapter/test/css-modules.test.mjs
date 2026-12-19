@@ -101,8 +101,6 @@ test('<style module>: what is not read statically is Unknown', () => {
   assert.ok(scss.unknowns.some(u => u.code === 'U_VUE_CSS_MODULE'), JSON.stringify(scss.unknowns));
   const scoped = expandVue(sfc(`  <div :class="$style.a">x</div>`, '.a { color: red; }\n', 'module scoped'), {file: '/src/M.vue'});
   assert.ok(scoped.unknowns.some(u => u.code === 'U_VUE_CSS_MODULE'), JSON.stringify(scoped.unknowns));
-  const hook = expandVue(`<script setup>\nimport { useCssModule } from 'vue';\nconst s = useCssModule();\n</script>\n` + sfc(`  <div :class="s.a">x</div>`, '.a { color: red; }\n'), {file: '/src/H.vue'});
-  assert.ok(hook.unknowns.some(u => u.code === 'U_VUE_CSS_MODULE' && /useCssModule/.test(u.message)), JSON.stringify(hook.unknowns));
 });
 
 test('<style module>: composes from a module next to the SFC is read from disk', () => {
@@ -130,4 +128,33 @@ test('<style module> of two composed children named alike (a/Card.vue, b/Card.vu
   const size = report.findings.find(f => f.code === 'E_LAYOUT_ITEM_SIZE');
   assert.ok(size, JSON.stringify(report.findings.map(f => f.code)));
   assert.match(size.message, /^\.card requires 480px/);
+});
+
+test('useCssModule(): a top-level const in <script setup> reads the module like $style (the named one with its name)', () => {
+  const source = `<script setup>\nimport { useCssModule, useCssModule as named } from 'vue';\nconst s = useCssModule();\nconst c = named('classes');\n</script>\n\n`
+    + sfc(`  <div :class="[s.card, { [s.dark]: dark }]">\n    <p :class="c.note">x</p>\n    <p :class="s.titel">y</p>\n  </div>`, '.card { padding: 4px; }\n.dark { color: white; }\n')
+    + '\n<style module="classes">\n.note { margin: 0; }\n</style>\n';
+  const {states, unknowns, templateErrors} = expandVue(source, {file: '/src/Hook.vue'});
+  assert.deepEqual(unknowns, []);
+  const dark = states.find(s => s.choices.dark === true);
+  assert.deepEqual(classOf(dark.html, 'div'), ['cm-Hook-card', 'cm-Hook-dark']);
+  assert.deepEqual(classOf(dark.html, 'p'), ['cm-Hook-classes-note']);
+  assert.deepEqual(templateErrors.map(e => [e.code, e.line]), [['E_CSS_MODULE_CLASS', 10]]);
+});
+
+test('useCssModule(): what is not a top-level const with a literal name stays Unknown', () => {
+  const style = '.a { color: red; }\n';
+  const cases = {
+    'a name that is an expression': `const s = useCssModule(name);`,
+    'a call inside a function': `const f = () => useCssModule();\nconst s = f();`,
+    'a let': `let s = useCssModule();`,
+    'a module that is not there': `const s = useCssModule('missing');`,
+  };
+  for (const [what, code] of Object.entries(cases)) {
+    const source = `<script setup>\nimport { useCssModule } from 'vue';\n${code}\n</script>\n\n` + sfc(`  <div :class="s.a">x</div>`, style);
+    const {unknowns} = expandVue(source, {file: '/src/H.vue'});
+    assert.ok(unknowns.some(u => u.code === 'U_VUE_CSS_MODULE' && /useCssModule/.test(u.message)), `${what}: ${JSON.stringify(unknowns)}`);
+  }
+  const options = `<script>\nimport { useCssModule } from 'vue';\nexport default { setup() { return { s: useCssModule() }; } };\n</script>\n\n` + sfc(`  <div :class="s.a">x</div>`, style);
+  assert.ok(expandVue(options, {file: '/src/O.vue'}).unknowns.some(u => u.code === 'U_VUE_CSS_MODULE'), 'setup() in <script>');
 });

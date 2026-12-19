@@ -25,3 +25,24 @@ test("shorthandConflicts: 'warning' reports both declarations and analyses the l
   assert.deepEqual(w.css.map(c => [c.property, c.line]), [['border-top', 3], ['border', 2]]);
   assert.ok(r.sizes.some(s => s.box === '.a'));
 });
+
+// A style attribute is read under the same policy as the sheets (#228): with 'warning' the later declaration applies
+// and the box is still laid out, so a 602px box in a 375px viewport is reported.
+const inline = (where, options) => {
+  const style = 'width:600px;border:1px solid red;border-color:green';
+  return analyzeHTML(where === 'attribute' ? `<div style="${style}"></div>` : '<div></div>', {css: where === 'attribute' ? '' : `div{${style}}`, viewport: {min: 375, max: 375}, ...options});
+};
+
+test("shorthandConflicts: 'warning' applies to a style attribute as to a sheet", () => {
+  for (const where of ['sheet', 'attribute']) {
+    const r = inline(where, {shorthandConflicts: 'warning'});
+    assert.ok(!r.diagnostics.some(d => d.code === 'E_CSS_SHORTHAND_CONFLICT'), where);
+    assert.ok(r.diagnostics.some(d => d.code === 'E_LAYOUT_ITEM_SIZE'), `${where}: ${JSON.stringify(r.diagnostics)}`);
+    assert.ok(r.layoutWarnings?.some(w => w.code === 'W_CSS_SHORTHAND_CONFLICT'), `${where}: ${JSON.stringify(r.layoutWarnings)}`);
+  }
+});
+
+test('a shorthand conflict in a style attribute is an error by default', () => {
+  const r = inline('attribute', {});
+  assert.ok(r.diagnostics.some(d => d.code === 'E_CSS_SHORTHAND_CONFLICT'));
+});
