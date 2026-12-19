@@ -59,7 +59,8 @@ checker はファイルを 1 つずつ読みます。Vite の設定も `main.ts`
 `computed` や `ref` の中身は読まないので、`v-if="isEmpty"` と `v-if="items.length === 0"` は別の条件として扱われます。
 
 Unknown(not checked)になるもの: 子のコンポーネント(`U_VUE_COMPONENT`)、`<slot>`、`v-html`、`<component :is>`、
-リテラルの形でない `:class`(`:class="classes"`)、動的な `:style`、`<style module>`(`U_VUE_CSS_MODULE`)、知らない directive。
+リテラルの形でない `:class`(`:class="classes"`)、動的な `:style`、`useCssModule()` で読む `<style module>`(`U_VUE_CSS_MODULE`)、
+知らない directive。
 子のコンポーネントは、そのファイルも checker に渡して検査します。
 
 ## 例: 壊れたものと直したもの
@@ -242,7 +243,9 @@ checker は 2 つのファイルを並べて比べることはしません。sco
 - 子のコンポーネントのタグに書いた `class` は、子の root の要素に移ります(属性の fallthrough)。子の root が複数の要素
   (fragment)だと移らず、Vue は警告します。子が `inheritAttrs: false` にして `$attrs` を root に渡していなければ、root が 1 つでも
   移りません。checker はどちらも知らないので、root が 1 つであることと、属性の継承を止めていないことは子の側で確かめます。
-- `<style module>` は Unknown です(`$style.x` のクラス名は実行時に決まる)。CSS modules を使うコンポーネントは、今は検査できません。
+- `<style module>` は CSS Modules として読みます。テンプレートの `$style.x`(`<style module="name">` なら `name.x`)がモジュールの
+  クラスになり、モジュールにないクラスを読むと `E_CSS_MODULE_CLASS` です。モジュールのセレクタは SFC の行で報告します。
+  `useCssModule()` で script から読むもの、`<style module scoped>`、`lang="scss"` などのモジュールは `U_VUE_CSS_MODULE`(Unknown)です。
 - `<style scoped>` と通常の `<style>` が 1 つのファイルにあれば、シートごとにその種類で判定します。
 - `lang="scss"` などのプリプロセッサの `<style>` は、変換せずに CSS として読み、`U_VUE_STYLE_LANG`(not checked)を出します。
   CSS としても正しい部分(クラスと宣言だけの SCSS)は検査されます。`$gap: 4px;` のような変数はルールの外の宣言として読めず、

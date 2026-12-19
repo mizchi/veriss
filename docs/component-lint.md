@@ -232,7 +232,7 @@ className のテンプレートリテラルは、補間が空白で区切られ�
 ## CSS Modules
 
 React と Solid のコンポーネントが import する `*.module.css`(`resolveModule` で、なければコンポーネントのファイルの隣をディスクから)
-を読む。モジュールのクラスと `@keyframes` の名前はそのモジュールのもので、`cm-<モジュール名>-<クラス名>` に置き換えて解析し、
+と、Vue の `<style module>` を読む。モジュールのクラスと `@keyframes` の名前はそのモジュールのもので、`cm-<モジュール名>-<クラス名>` に置き換えて解析し、
 報告ではモジュールに書いた名前(`.list`)に戻す。`styles.card`、`styles['title-big']`、`styles[props.tone]`(literal union の props は
 状態ごと)、`cx(styles.a, cond && styles.b)`、Solid の `classList={{ [styles.open]: cond }}` がそのクラスになる。
 
@@ -250,6 +250,9 @@ React と Solid のコンポーネントが import する `*.module.css`(`resolv
   エスケープしたクラス名(これらを含むモジュールでは、ないクラスを読んでも `E_CSS_MODULE_CLASS` にせず Unknown)、解決できないモジュール、
   静的に決まらないキー(`styles[name]`)、ダッシュを含むクラスの camelCase での参照(`styles.boxWide` と `.box-wide`。
   bundler の `localsConvention` で変わる)。`.module.scss` などは読まない(import しても CSS Modules として扱わない)。
+- Vue: `<style module>` はテンプレートの `$style`、`<style module="name">` は `name` で読む。`:class` の `$style.card`、
+  `$style['title-big']`、配列、三項演算子、`{ [$style.dark]: dark }` がそのクラスになり、モジュールのルールは SFC の行で報告する。
+  `useCssModule()`、`<style module scoped>`、`lang="scss"` などのモジュールは `U_VUE_CSS_MODULE`(Unknown)。
 
 ## コンポーネントのスコープ
 

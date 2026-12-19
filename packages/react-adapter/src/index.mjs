@@ -33,7 +33,7 @@ const readsNames = (node, names) => [...nodesOf(node)].some(n => n.type === 'Ide
 import { typeMembers, literalValues, isTextType } from './types.mjs';
 import { propLeak } from './dom-props.mjs';
 import { readVanilla, isVanillaModule } from './vanilla-extract.mjs';
-import { readCssModules, isCssModule } from './css-modules.mjs';
+import { readCssModules, isCssModule } from 'veriss-adapter-core';
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');

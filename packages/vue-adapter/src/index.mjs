@@ -4,11 +4,12 @@
 // as the Svelte adapter. A condition is named by its expression source; !x negates x.
 //
 // Unknown (never verified): child components, <slot>, v-html, <component :is>, a dynamic :class or :style that is
-// not a literal shape, <style module>, and more states than maxStates. Scoped styles are unscoped (:deep(x) and
+// not a literal shape, a <style module> that is scoped, in a preprocessor's language or read through useCssModule(), and
+// more states than maxStates. Scoped styles are unscoped (:deep(x) and
 // :slotted(x) become x, and a selector holding :global(x) becomes x, as Vue compiles it): analysed alone, a component's scoped selectors match its own elements.
 import { parse, compileStyle } from 'vue/compiler-sfc';
 import { parseExpression, parse as parseScript } from '@babel/parser';
-import { product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree, authoredItems, listItems, itemsMisplaced } from 'veriss-adapter-core';
+import { product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree, authoredItems, listItems, itemsMisplaced, readCssModules, lowerNested, relocateSelectorWarnings, relocateFindings } from 'veriss-adapter-core';
 
 const ELEMENT = 1, TEXT = 2, COMMENT = 3, INTERPOLATION = 5, ATTRIBUTE = 6, DIRECTIVE = 7;
 const COMPONENT = 1, SLOT = 2, TEMPLATE = 3;
@@ -121,6 +122,31 @@ function attrFacts(descriptor) {
   return { props, inherit };
 }
 
+// The <style module> blocks of an SFC, read as CSS modules: the name each is bound to in the template ($style, or the
+// name given) to the key of its exports (null when it is not read), and readCssModules's result. Not read (Unknown): a
+// module that is also scoped (both renamings apply), one in a preprocessor's language, two under one name, and a module
+// read in the script through useCssModule() (what the script does with it is not followed).
+function readModules(descriptor, file, composed, unknown) {
+  const bindings = new Map(), imports = [];
+  const styles = descriptor.styles.filter(s => s.module);
+  if (!styles.length) return { bindings, cm: null };
+  const scripts = [descriptor.script, descriptor.scriptSetup].filter(Boolean).map(s => s.content).join('\n');
+  if (/\buseCssModule\b/.test(scripts)) unknown('U_VUE_CSS_MODULE', 'useCssModule() reads a <style module> in the script: the classes it gives there are not read');
+  const component = (file ? String(file).split(/[\\/]/).pop().replace(/\.vue$/, '') : 'component') + (composed && file ? `-${scopeIdOf(file).slice(0, 6)}` : '');
+  for (const s of styles) {
+    const name = s.module === true ? '$style' : String(s.module);
+    if (bindings.has(name)) { unknown('U_VUE_CSS_MODULE', `two <style module> blocks are bound to ${name}: its classes are not read`); bindings.set(name, null); continue; }
+    if (s.scoped) { unknown('U_VUE_CSS_MODULE', `<style module scoped> (${name}): both renamings apply, which is not modeled; its classes are not read`); bindings.set(name, null); continue; }
+    if (s.lang && !['css', 'postcss'].includes(s.lang)) { unknown('U_VUE_CSS_MODULE', `<style module lang="${s.lang}"> (${name}) is not compiled: its classes are not read`); bindings.set(name, null); continue; }
+    bindings.set(name, undefined);
+    imports.push({ specifier: name, importer: file, inline: { file, source: s.content, line: s.loc.start.line, base: name === '$style' ? component : `${component}-${name}` } });
+  }
+  const cm = imports.length ? readCssModules(imports) : null;
+  for (const u of cm?.unknowns ?? []) unknown(u.code, u.message);
+  for (const { specifier } of imports) bindings.set(specifier, cm.files.get(specifier));
+  return { bindings, cm };
+}
+
 export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, file, compose, composeChildren = false } = {}) {
   const { descriptor, errors } = parse(source);
   // compose: {stack (the files above), at (the top component's line of the tag), root: {classes, scope}} when this
@@ -132,14 +158,18 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   const findComponents = n => (n.children ?? []).flatMap(c => c.type === ELEMENT ? [...(c.tagType === COMPONENT ? [c.tag] : []), ...findComponents(c)] : []);
   // Scoped for real when this component is inside another or holds one that is expanded; alone, as before.
   const scopeId = compose || (descriptor.template && findComponents(descriptor.template.ast).some(resolvable)) ? scopeIdOf(file) : null;
-  const childCSS = [], childKeys = new Map(), instances = new Map();
+  const childCSS = [], childKeys = new Map(), instances = new Map(), childNames = new Map();
   const here = line => compose ? ` data-src-line="${compose.at}" data-src-in="${escapeAttr(`${pathMod.basename(file)}:${line}`)}"` : sourceLines ? ` data-src-line="${line}"` : '';
   const unknowns = [], assumptions = new Set(), templateErrors = [], forItems = new Map();
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
   // The SFC parser's errors (a missing end tag) mean it does not build: compile errors (E_ADAPTER_COMPILE in lint). The
   // parser recovers, and the template it recovered is still analysed.
   const compileErrors = errors.map(e => ({ message: e.message ?? String(e), line: e.loc?.start.line, column: e.loc?.start.column }));
-  for (const style of descriptor.styles) if (style.module) unknown('U_VUE_CSS_MODULE', '<style module> class names come from $style at run time');
+  // <style module> (CSS Modules, as Vite compiles them): its classes are local, renamed cm-<component>-<class> (the module
+  // name after the component's for <style module="name">), and the template reads them as $style.x (name.x). Its rules
+  // are the component's, reported at their lines in the SFC.
+  const cssModules = readModules(descriptor, file, Boolean(compose || composeChildren), unknown);
+  const cm = cssModules.cm, cmReported = new Set();
   // A preprocessor's <style lang="scss|sass|less|stylus"> is read as it is written, as CSS, never compiled: what only the
   // preprocessor understands ($variables, mixins, @use) is not checked.
   for (const style of descriptor.styles) if (style.lang && !['css', 'postcss'].includes(style.lang)) unknown('U_VUE_STYLE_LANG', `<style lang="${style.lang}"> is read as plain CSS, not compiled: its ${style.lang} syntax ($variables, mixins, @use, nesting rules of its own) is not checked`);
@@ -200,21 +230,47 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   const empty = [{ html: '', choices: {} }];
   const exprChoice = (text, value) => { const { key, negate } = conditionKey(text); return choose(key, value !== negate); };
 
-  // :class (and static class) to class-list variants.
-  function classVariants(expr) {
+  // A CSS module's class read in the template ($style.card, $style['title-big']): the classes it gives (none, with an
+  // error, when the module does not define it; none, with an Unknown, when that is not known); null when the expression
+  // does not read a module.
+  function moduleClasses(n, expr, line) {
+    if (!['MemberExpression', 'OptionalMemberExpression'].includes(n.type) || n.object.type !== 'Identifier' || !cssModules.bindings.has(n.object.name)) return null;
+    const at = cssModules.bindings.get(n.object.name), said = expr.slice(n.start, n.end);
+    if (at === null) return [];
+    const key = !n.computed ? n.property.name : n.property.type === 'StringLiteral' ? n.property.value : null;
+    if (key === null) { unknown('U_CSS_MODULES', `${said} is not a CSS module class known statically`); return []; }
+    const ex = cm.exports.get(at);
+    if (Object.hasOwn(ex, key)) return ex[key].split(/\s+/).filter(Boolean);
+    const dashed = key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
+    if (dashed !== key && Object.hasOwn(ex, dashed)) unknown('U_CSS_MODULES', `${said}: the module has .${dashed}; whether ${key} names it depends on the bundler's localsConvention (camelCase)`);
+    else if (cm.partial.has(at)) unknown('U_CSS_MODULES', `${said}: the CSS module has no class .${key} in the parts that were read`);
+    else {
+      const message = `${said}: the CSS module has no class .${key}, so the element gets no class from it`;
+      if (!cmReported.has(message)) { cmReported.add(message); templateErrors.push({ code: 'E_CSS_MODULE_CLASS', message, ...(line ? { line: line + n.loc.start.line - 1 } : {}) }); }
+    }
+    return [];
+  }
+
+  // :class (and static class) to class-list variants. (line: the line the expression starts at)
+  function classVariants(expr, line) {
     let node;
     try { node = parseExpression(expr); } catch { unknown('U_VUE_DYNAMIC_CLASS', `:class="${expr}" does not parse`); return null; }
     const of = n => {
       if (n.type === 'StringLiteral') return [{ classes: n.value.split(/\s+/).filter(Boolean), choices: {} }];
+      const fromModule = moduleClasses(n, expr, line);
+      if (fromModule) return [{ classes: fromModule, choices: {} }];
       if (n.type === 'ObjectExpression') {
         let acc = [{ classes: [], choices: {} }];
         for (const p of n.properties) {
-          if (p.type !== 'ObjectProperty' || p.computed) return null;
-          const name = p.key.type === 'Identifier' ? p.key.name : p.key.type === 'StringLiteral' ? p.key.value : null;
+          if (p.type !== 'ObjectProperty') return null;
+          // a computed key is a CSS module's class ({ [$style.dark]: dark }), or not read
+          const fromModule = p.computed ? moduleClasses(p.key, expr, line) : null;
+          if (p.computed && !fromModule) return null;
+          const name = fromModule ? fromModule.join(' ') : p.key.type === 'Identifier' ? p.key.name : p.key.type === 'StringLiteral' ? p.key.value : null;
           if (name === null) return null;
           const cond = expr.slice(p.value.start, p.value.end);
           const next = [];
-          for (const left of acc) for (const on of [true, false]) { const choices = merge(left.choices, exprChoice(cond, on)); if (choices) next.push({ classes: on ? [...left.classes, ...name.split(/\s+/)] : left.classes, choices }); }
+          for (const left of acc) for (const on of [true, false]) { const choices = merge(left.choices, exprChoice(cond, on)); if (choices) next.push({ classes: on ? [...left.classes, ...name.split(/\s+/).filter(Boolean)] : left.classes, choices }); }
           acc = next;
         }
         return acc;
@@ -275,7 +331,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
       if (p.name !== 'bind' || !p.arg?.content) { unknown('U_VUE_DIRECTIVE', `v-${p.name} on <${node.tag}> is not modeled`); continue; }
       const attr = p.arg.content, expr = p.exp?.content ?? attr;
       if (attr === 'key') continue;
-      if (attr === 'class') { const variants = classVariants(expr); if (variants) classLists = classLists.flatMap(l => variants.map(v => { const choices = merge(l.choices, v.choices); return choices && { classes: [...l.classes, ...v.classes], choices }; })).filter(Boolean); continue; }
+      if (attr === 'class') { const variants = classVariants(expr, p.exp?.loc.start.line); if (variants) classLists = classLists.flatMap(l => variants.map(v => { const choices = merge(l.choices, v.choices); return choices && { classes: [...l.classes, ...v.classes], choices }; })).filter(Boolean); continue; }
       if (attr === 'style') { unknown('U_VUE_DYNAMIC_STYLE', `<${node.tag}> has a dynamic :style`); bind('style'); continue; }
       let lit;
       try { lit = parseExpression(expr); } catch { lit = null; }
@@ -376,6 +432,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     for (const a of child.assumptions) assumptions.add(a);
     for (const e of child.templateErrors) templateErrors.push({ ...e, line: compose?.at ?? tagNode.loc.start.line, message: `${name}: ${e.message}${e.line ? ` (inside ${pathMod.basename(target)}:${e.line})` : ''}` });
     childCSS.push(...child.childCSS, child.css);
+    for (const [k, v] of child.cssModuleNames ?? []) childNames.set(k, v);
     for (const [k, o] of child.childKeys) childKeys.set(`${prefix}.${k}`, `${prefix}.${o}`);
     for (const st of child.states) for (const k of Object.keys(st.choices)) if (!child.childKeys.has(k)) childKeys.set(`${prefix}.${k}`, prefix);
     assumptions.add(`child components are checked with every state of their own (the props passed to them do not narrow it)`);
@@ -392,21 +449,42 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   // A component may have a scoped and a plain <style>: each sheet is judged by its own mode (lines of the joined CSS).
   let line = 1;
   const ranges = sheets.map(s => { const lines = unscopeVueCSS(s.content).split('\n').length, range = { mode: s.scoped ? 'scoped' : 'global', from: line, to: line + lines - 1 }; line += lines; return range; });
-  const scope = { mode: sheets.every(s => s.scoped) ? 'scoped' : 'global', owned: [], escapes: sheets.flatMap(s => scopeEscapes(s.content, ['deep', 'slotted', 'global'])), ...(new Set(ranges.map(r => r.mode)).size > 1 ? { sheets: ranges } : {}) };
+  // The CSS modules' rules come after the other sheets: CSS for the whole page (mode global) whose classes the component
+  // owns, so a rule with none of them is E_SCOPE_GLOBAL.
+  const lowered = cm?.blocks.length ? lowerNested(cm.blocks) : null;
+  const moduleCSS = [lowered?.css, cm?.css].filter(Boolean).join('\n');
+  const moduleRange = moduleCSS ? { mode: 'global', from: css ? css.split('\n').length + 1 : 1, to: (css ? css.split('\n').length : 0) + moduleCSS.split('\n').length } : null;
+  const allRanges = moduleRange ? [...ranges, moduleRange] : ranges;
+  const scope = { mode: sheets.every(s => s.scoped) ? 'scoped' : 'global', owned: cm?.classes ?? [], escapes: [...sheets.flatMap(s => scopeEscapes(s.content, ['deep', 'slotted', 'global'])), ...(cm?.escapes ?? [])], ...(moduleRange || new Set(ranges.map(r => r.mode)).size > 1 ? { sheets: allRanges } : {}) };
+  const names = new Map([...childNames, ...(cm?.names ?? [])]);
   // Composed, the children's choices multiply the states, and many give the same markup (a list of 0 items, whatever
   // its item's choices): one analysis each. (Alone, every state is kept, as before.)
   // (Each kept state lists the choices of the states it stands for, alike: data-noshift pairs states by them.)
   const byHtml = new Map();
   for (const st of states) { const kept = byHtml.get(st.html); if (kept) kept.alike.push(st.choices); else byHtml.set(st.html, { ...st, alike: [] }); }
   const out = scopeId ? [...byHtml.values()].map(({ alike, ...st }) => alike.length ? { ...st, alike } : st) : states;
-  return { states: out, css, unknowns, assumptions: [...assumptions], scope, compileErrors, templateErrors, childCSS, singleRoot, childKeys };
+  return { states: out, css: moduleCSS ? (css ? `${css}\n${moduleCSS}` : moduleCSS) : css, unknowns, assumptions: [...assumptions], scope, compileErrors, templateErrors, childCSS, singleRoot, childKeys, ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}), ...(names.size ? { cssModuleNames: names } : {}) };
 }
 
 /** Analyse every template state of a Vue SFC (options: veriss options, pageCSS, page, maxStates, eachCounts). */
 export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, compose = false, ...options } = {}) {
-  const { compileErrors, childCSS, singleRoot, childKeys, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines, file, composeChildren: compose });
+  const { compileErrors, childCSS, singleRoot, childKeys, styleMap, styleCSS, cssModuleNames, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines, file, composeChildren: compose });
   // The children's CSS is loaded before the parent's (Vite injects a module's styles as it is imported): it is CSS of the
   // page around this component, not the component's own (its selectors are the children's to check).
-  const result = analyzeStates(childKeys.size ? { ...expanded, childChoices: Object.fromEntries(childKeys) } : expanded, childCSS.length ? { ...options, pageCSS: `${options.pageCSS ?? ''}\n${childCSS.join('\n')}` } : options);
+  const pageCSS = childCSS.length ? `${options.pageCSS ?? ''}\n${childCSS.join('\n')}` : options.pageCSS ?? '';
+  const result = analyzeStates(childKeys.size ? { ...expanded, childChoices: Object.fromEntries(childKeys) } : expanded, childCSS.length ? { ...options, pageCSS } : options);
+  // The CSS modules' rules are reported at their lines in the SFC (the component's CSS follows the page's on a line of
+  // its own), and their classes as written (.card, not the renamed .cm-Card-card).
+  if (styleMap) {
+    const all = `${pageCSS}\n${expanded.css}`, offset = all.slice(0, all.lastIndexOf(styleCSS)).split('\n').length - 1;
+    if (result.selectors) result.selectors = { ...result.selectors, warnings: relocateSelectorWarnings(result.selectors.warnings, styleMap, { offset }) };
+    result.findings = relocateFindings(result.findings, styleMap, { offset });
+  }
+  if (cssModuleNames) {
+    const scoped = new RegExp(`\\b(?:${[...cssModuleNames.keys()].sort((a, b) => b.length - a.length).map(c => c.replace(/[-]/g, '\\-')).join('|')})(?![\\w-])`, 'g');
+    const plain = text => typeof text === 'string' ? text.replace(scoped, c => cssModuleNames.get(c)) : text;
+    result.findings = result.findings.map(f => ({ ...f, message: plain(f.message) }));
+    if (result.selectors) result.selectors = { ...result.selectors, warnings: result.selectors.warnings.map(w => ({ ...w, message: plain(w.message) })) };
+  }
   return compileErrors.length ? { ...result, status: 'violated', compileErrors } : result;
 }

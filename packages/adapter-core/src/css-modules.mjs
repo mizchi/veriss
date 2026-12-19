@@ -2,10 +2,13 @@
 // local class name to the class the bundler writes (here cm-<module>-<name>, with the classes it composes). Its rules,
 // renamed the same way, are blocks for lowerNested, each with the module file and line its CSS was written at, so the
 // selector checks (W_CSS_SELECTOR_*) and the scope checks (E_SCOPE_*: the local classes are the component's) see them
-// and report them in the module.
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, resolve as resolvePath, isAbsolute } from 'node:path';
+// and report them in the module. A module may also be inline (a Vue SFC's <style module>): its text, the file it is in
+// and the line its text starts at are given, and it is reported there.
+// node:fs and node:path are read only where they exist (Node), so this module still loads elsewhere.
 import postcss from 'postcss';
+
+const builtin = name => globalThis.process?.getBuiltinModule?.(name);
+const basename = file => String(file).split(/[\\/]/).pop();
 
 export const isCssModule = specifier => /\.module\.css$/.test(specifier);
 
@@ -17,14 +20,16 @@ const SCOPED = /:(global|local)\(((?:[^()]|\([^()]*\))*)\)/g;
 // The bundler's resolution, or the module next to the importing file on disk
 const resolver = (resolveModule, importer) => specifier => {
   if (resolveModule) return resolveModule(specifier, importer);
-  if (!/^\.\.?\//.test(specifier) || !importer || !isAbsolute(importer)) return null;
-  const file = resolvePath(dirname(importer), specifier);
-  return existsSync(file) ? { file, source: readFileSync(file, 'utf8') } : null;
+  const fs = builtin('node:fs'), path = builtin('node:path');
+  if (!fs || !path || !/^\.\.?\//.test(specifier) || !importer || !path.isAbsolute(importer)) return null;
+  const file = path.resolve(path.dirname(importer), specifier);
+  return fs.existsSync(file) ? { file, source: fs.readFileSync(file, 'utf8') } : null;
 };
 
 /**
  * The CSS modules a component imports, and those they compose from.
- * @param {{specifier: string, importer: string}[]} imports
+ * @param {{specifier: string, importer: string, inline?: {file?: string, source: string, line: number, base: string}}[]} imports
+ *   inline: a module written in the importer itself (its text starts at line; base names its classes, cm-<base>-<class>)
  * @returns {{exports: Map<string, object>, files: Map<string, string|null>, blocks: object[], css: string, classes: string[], escapes: object[], unknowns: object[]}}
  *   files: each import's specifier to its module file (null when it does not resolve)
  */
@@ -37,7 +42,7 @@ export function readCssModules(imports, resolveModule) {
   // modules would give the same one (a.module.css .b-c and a-b.module.css .c)
   const taken = new Map();
   const scoped = (mod, name, kind = 'class') => {
-    const key = `${kind}\u0000${mod.file}\u0000${name}`;
+    const key = `${kind}\u0000${mod.key}\u0000${name}`;
     if (mod.scoped.has(key)) return mod.scoped.get(key);
     let out = `cm-${mod.base}-${name}`;
     if (taken.has(`${kind}\u0000${out}`) && taken.get(`${kind}\u0000${out}`) !== key) out = `cm${mod.id}-${mod.base}-${name}`;
@@ -46,15 +51,17 @@ export function readCssModules(imports, resolveModule) {
     return out;
   };
 
-  const load = (specifier, importer) => {
-    const r = resolver(resolveModule, importer)(specifier);
+  // (an inline module is keyed by its importer and specifier: one file may hold several)
+  const load = (specifier, importer, inline) => {
+    const r = inline ? { file: inline.file, source: inline.source, key: `${importer}\u0000${specifier}` } : resolver(resolveModule, importer)(specifier);
     if (!r) { unknown(`${specifier} (imported by ${importer}) is not resolved: its classes are not known`); return null; }
-    if (modules.has(r.file)) return modules.get(r.file);
-    let base = basename(r.file).replace(/\.module\.css$/, '').replace(/[^\w-]/g, '_') || 'module';
+    const key = r.key ?? r.file;
+    if (modules.has(key)) return modules.get(key);
+    let base = (inline?.base ?? basename(r.file).replace(/\.module\.css$/, '')).replace(/[^\w-]/g, '_') || 'module';
     for (let n = 2; bases.has(base); n++) base = `${base.replace(/-\d+$/, '')}-${n}`;
     bases.add(base);
-    const mod = { file: r.file, base, id: modules.size + 1, locals: new Set(), keyframes: new Set(), composes: new Map(), scoped: new Map(), partial: false };
-    modules.set(r.file, mod);
+    const mod = { key, file: r.file, base, id: modules.size + 1, offset: (inline?.line ?? 1) - 1, locals: new Set(), keyframes: new Set(), composes: new Map(), scoped: new Map(), partial: false };
+    modules.set(key, mod);
     read(mod, r.source);
     return mod;
   };
@@ -92,7 +99,7 @@ export function readCssModules(imports, resolveModule) {
       for (const d of r.nodes.filter(n => n.type === 'decl' && n.prop.toLowerCase() === 'composes')) {
         const own = /^\s*\.(-?[_a-zA-Z][\w-]*)\s*$/.exec(r.selector)?.[1];
         const m = /^(.+?)(?:\s+from\s+(?:(global)|(['"])(.+)\3))?\s*$/.exec(d.value);
-        if (!own || !m) unknown(`composes: ${d.value} in ${mod.file} at line ${d.source.start.line}: composes is read on a rule of one class`);
+        if (!own || !m) unknown(`composes: ${d.value} in ${mod.file} at line ${mod.offset + d.source.start.line}: composes is read on a rule of one class`);
         else {
           const list = mod.composes.get(own) ?? [];
           for (const name of m[1].trim().split(/\s+/)) list.push({ name, from: m[2] ? 'global' : m[4] ?? null });
@@ -108,7 +115,7 @@ export function readCssModules(imports, resolveModule) {
       const head = (r.raws.selector?.raw ?? r.selector) + (r.raws.between ?? '');
       const whole = r.toString().replace(/^\s*/, '');
       const body = whole.slice(whole.indexOf('{', head.length - 1) + 1, whole.lastIndexOf('}'));
-      const line = r.source.start.line + head.split('\n').length - 1;
+      const line = mod.offset + r.source.start.line + head.split('\n').length - 1;
       const prefix = wrappers.map(w => `@${w.name} ${w.params}{`).join('');
       const text = `${prefix}${body}${'}'.repeat(wrappers.length)}`;
       for (const selector of selectors) blocks.push({ selector, text, head: 1, origin: { file: mod.file, line, name: mod.base, ...(prefix ? { lines: text.split('\n').map((_, i) => line + i) } : {}) } });
@@ -129,7 +136,7 @@ export function readCssModules(imports, resolveModule) {
   // a class's export: its own class and the classes it composes (in order), each once
   // (seen: the classes on the path to this one; a class composed through two others is not a cycle)
   const exported = (mod, name, seen = new Set()) => {
-    const key = `${mod.file}\u0000${name}`;
+    const key = `${mod.key}\u0000${name}`;
     if (seen.has(key)) { unknown(`composes in ${mod.file}: .${name} composes itself`); return []; }
     seen = new Set([...seen, key]);
     const out = [];
@@ -142,17 +149,18 @@ export function readCssModules(imports, resolveModule) {
     return [...new Set([scoped(mod, name), ...out])];
   };
 
-  for (const { specifier, importer } of imports) files.set(specifier, load(specifier, importer)?.file ?? null);
+  // (files: the key each import's exports are under; for a file, the file)
+  for (const { specifier, importer, inline } of imports) files.set(specifier, load(specifier, importer, inline)?.key ?? null);
   const exports = new Map();
   // (modules loaded while composing are exported too)
   for (let size = -1; size !== modules.size;) {
     size = modules.size;
-    for (const mod of [...modules.values()]) if (!exports.has(mod.file)) exports.set(mod.file, Object.fromEntries([...mod.locals].map(name => [name, exported(mod, name).join(' ')])));
+    for (const mod of [...modules.values()]) if (!exports.has(mod.key)) exports.set(mod.key, Object.fromEntries([...mod.locals].map(name => [name, exported(mod, name).join(' ')])));
   }
   const classes = [...modules.values()].flatMap(mod => [...mod.locals].map(name => scoped(mod, name)));
   // each class as written, by the class it is renamed to (for messages)
   const names = new Map([...modules.values()].flatMap(mod => [...mod.locals].map(name => [scoped(mod, name), name])));
   // the modules a part of which was not read
-  const partial = new Set([...modules.values()].filter(mod => mod.partial).map(mod => mod.file));
+  const partial = new Set([...modules.values()].filter(mod => mod.partial).map(mod => mod.key));
   return { exports, files, blocks, css: extra.join('\n'), classes, escapes, unknowns, names, partial };
 }
