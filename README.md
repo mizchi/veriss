@@ -1,51 +1,84 @@
 # veriss
 
-Static verification of responsive CSS over the DOM: layout (every viewport width at once, symbolically), accessibility, and CSS mistakes that the browser silently ignores — without rendering a page or running application code. Each check that reports a warning is measured in Chromium, Firefox and WebKit (`e2e/`).
+[日本語](README.ja.md)
 
-Unknown is never turned into success: what the model does not cover is reported as Unknown with its reason.
+veriss checks CSS against the markup it styles without opening a browser. It reads HTML or a component's source,
+expands the states the component can be in, and lays each state out over a whole range of viewport widths at once.
+What it reports is the width range where something breaks, not a screenshot at one width.
 
-**What it checks**: [the rule catalog](https://mizchi.github.io/veriss/) (Japanese) groups every check by role, says what can and cannot be checked, and shows each role with a detected (NG) and a corrected (OK) example as veriss judges them.
+```
+src/broken/ProfileCard.vue:7  error    E_LAYOUT_ITEM_SIZE  .card requires 480px but receives 400px on inline axis at viewport 400px × 690px (also: 1 box inside it reaches past the viewport)
+    fix: give the box room (a flexible track, max-width: 100%, min-width: 0) or let it shrink
+src/broken/ProductCard.vue:8  error    E_CSS_MODULE_CLASS  $style.titel: the CSS module has no class .titel, so the element gets no class from it
+    fix: name a class the module defines (or add the rule to the module)
+```
 
-[Replay an SPA navigation in the browser](https://mizchi.github.io/veriss/examples/#spa-skeleton) to compare footer movement and CLS with and without a packed skeleton at two viewport widths.
+Those two lines are from `examples/vue`, where each broken component sits next to its fix. Besides layout (overflow,
+tracks that cannot shrink, content shifting between states), veriss reports accessibility problems it can read from
+the markup and the CSS (unlabelled fields, contrast, lists that lose their semantics) and CSS that the browser
+silently ignores. Each check that reports a warning is measured in Chromium, Firefox and WebKit, and `e2e/` keeps
+comparing it with them.
 
-[Tune the NIGHT RELAY receiver](https://mizchi.github.io/veriss/examples/signal/) to see CSS keyframes checked at build time and the CLS and control positions measured during playback. [Open Signal Atlas](https://mizchi.github.io/veriss/examples/signal/patterns/) to scrub ten motion studies and compare their layout stability.
+A report says `verified`, `violated` or `unknown`. veriss does not model all of CSS, and when it reaches something it
+does not model, or browsers disagree, the answer is `unknown` with the reason. It never guesses a pass. In the
+component checkers' output those reasons are the `info` lines.
 
-[Print a night courier route in PRISM PRESS](https://mizchi.github.io/veriss/examples/press/). This Svelte 5 app checks the two states of its print button and the decorative keyframes at build time. Select a destination on the signpost and punch a time on the ticket to move the parcel and ink its trail. Save a stamped proof, inspect the measured positions and CLS, or try a 12 px counterexample. [Source and development commands](examples/browser/press/README.md).
+[The rule catalog](https://mizchi.github.io/veriss/) (Japanese) lists the checks by role, says which are complete,
+partial or Unknown, and shows an NG and an OK example of each.
 
-## Packages
+## Where to start
 
-| Package | Directory | |
+| What you have | Use | Entry point |
 | --- | --- | --- |
-| `veriss` | `packages/veriss` | the core: HTML/box tree + CSS → layout, accessibility and CSS-mistake findings; Z3 verification; text metrics from font files |
-| `veriss-adapter-core` | `packages/adapter-core` | shared component adapter: state expansion, analysis per state, lint findings |
-| `veriss-react` | `packages/react-adapter` | React (JSX) with StyleX and Linaria |
-| `veriss-vue` | `packages/vue-adapter` | Vue 3 SFC, with the `veriss-vue` CLI |
-| `veriss-svelte` | `packages/svelte-adapter` | Svelte 5, with the `veriss-svelte` CLI |
-| `veriss-linaria` | `packages/linaria` | Linaria (`css`` ` and `styled.tag`` `) through `veriss-react`, with the `veriss-linaria` CLI |
-| `veriss-playwright` | `packages/playwright-adapter` | a live page in Playwright after its scripts ran (rendered DOM, CSS-in-JS rules in the CSSOM); not published yet |
+| Svelte 5 components | `veriss-svelte` | `npx veriss-svelte src/**/*.svelte` |
+| Vue 3 single-file components | `veriss-vue` | `npx veriss-vue src/**/*.vue` |
+| React with Linaria | `veriss-linaria` | `npx veriss-linaria src/**/*.tsx` |
+| React with StyleX, vanilla-extract, CSS Modules, styled-components or plain `className` | `veriss-react` | `analyzeReact(source, options)` |
+| Solid 1.x or 2.0 components | `veriss-solid` (not on npm yet) | `veriss-solid src/**/*.tsx` |
+| HTML and CSS | `veriss` | `analyzeHTML(html, options)` from `veriss/html` |
+| A running app in Playwright | `veriss-playwright` (not on npm yet) | `analyzePage(page, options)` |
 
-Users: [mizchi/isle](https://github.com/mizchi/isle) checks its components' layout contracts with `veriss`.
+The component checkers treat each branch of the template as a state: `v-if`, `{#if}`, `<Show>`, `cond && <X/>`,
+a conditional class, a list at 0 and 2 items. A finding names the state it appears in, such as `[pinned=true]`.
+
+They also check that a component's CSS stays inside the component (`E_SCOPE_*`), so that reusing it somewhere its
+author did not plan for does not restyle other elements.
+
+[docs/component-lint.md](docs/component-lint.md) (Japanese) has the options and
+the output format, and [the adoption guide](docs/guide/README.md) (Japanese) walks through reading the findings and
+wiring the checkers into CI.
+
+`veriss-playwright` takes the other route. It reads the DOM after the app's scripts ran, including rules that
+CSS-in-JS inserted through the CSSOM, and analyses that snapshot over the whole width range.
+
+`analyzeLocator` limits
+the check to one element and its ancestors. `checkContracts` checks conditions that belong to one app state at the
+current viewport: that one element contains another, that two do not overlap, that a control can be clicked, that
+the page does not scroll sideways.
 
 ## Install
 
-`veriss` and the component checkers are on npm. Install the core, adapter core, and checkers at the same release
-version. The first npm release of `veriss-vue` is 0.2.0.
+Node.js 24 or later. Install the core, the adapter core and the checkers at the same version.
 
 ```sh
-npm install veriss
-npm install -D veriss-svelte    # npx veriss-svelte --viewport 320-1280 src/**/*.svelte
-npm install -D veriss-linaria   # npx veriss-linaria --viewport 320-1280 src/**/*.tsx
-npm install -D veriss-vue       # npx veriss-vue --viewport 320-1280 src/**/*.vue
+npm install -D veriss veriss-adapter-core veriss-svelte   # or veriss-vue, veriss-linaria, veriss-react
+npx veriss-svelte --viewport 320-1280 src/**/*.svelte
 ```
 
-The checkers' options and output are [docs/component-lint.md](docs/component-lint.md)'s; the exit status is 1 when any
-error is reported. What changed between versions, and what to adjust when upgrading, is in [CHANGELOG.md](CHANGELOG.md).
+The exit status is 1 when any error is reported, and 2 on a usage error. [CHANGELOG.md](CHANGELOG.md) says what to
+adjust when upgrading.
 
-[vlmkit](https://github.com/mizchi/vlmkit) runs it on rendered pages: `vlmkit check css <page>` hands veriss the DOM after the page's scripts ran and every stylesheet the page loaded.
+`veriss-solid` and `veriss-playwright` are not on npm yet. Depend on the package directory from git with pnpm:
 
-## Quick Start
+```json
+{ "devDependencies": { "veriss-solid": "github:mizchi/veriss#<commit>&path:packages/solid-adapter" } }
+```
 
-With Node.js 24 or later and `veriss` installed, save this as `check.mjs` and run `node check.mjs`.
+The same form works for any package and any commit, including unreleased changes to the published ones.
+
+## HTML and CSS from code
+
+Save this as `check.mjs` and run `node check.mjs`:
 
 ```js
 import { analyzeHTML } from 'veriss/html';
@@ -60,32 +93,53 @@ console.log(report.status);
 console.log(report.diagnostics.find(finding => finding.code === 'E_LAYOUT_ITEM_SIZE')?.range);
 ```
 
-The report is `violated` and identifies widths from 320px up to 360px, exclusive. See the [layout API and supported
-CSS](docs/layout-checking.md) for more examples.
+It prints `violated`, and a range from 320px (included) to 360px (excluded): the card is 360px wide and fits only
+from there up. [docs/layout-checking.md](docs/layout-checking.md) (Japanese) describes the layout model and the CSS
+it covers.
 
-## Use from git
+## Examples
 
-For an unreleased commit, depend on a package directory with pnpm (`path:packages/vue-adapter` for `veriss-vue`):
+`examples/` holds broken components next to their fixes, each checked by the repository's tests:
+[svelte](examples/svelte/), [vue](examples/vue/), [linaria](examples/linaria/) and [solid](examples/solid/).
+[vue-app](examples/vue-app/) and [svelte-app](examples/svelte-app/) are whole apps checked end to end.
 
-```json
-{ "dependencies": { "veriss": "github:mizchi/veriss#<commit>&path:packages/veriss" } }
-```
+Three demos run in the browser:
 
-## Contributing
+- [SPA skeleton](https://mizchi.github.io/veriss/examples/#spa-skeleton): replay a navigation and compare footer
+  movement and CLS with and without a skeleton, at two widths.
+- [NIGHT RELAY](https://mizchi.github.io/veriss/examples/signal/): keyframes checked at build time, with CLS and
+  control positions measured during playback. [Signal Atlas](https://mizchi.github.io/veriss/examples/signal/patterns/)
+  has ten more motion studies.
+- [PRISM PRESS](https://mizchi.github.io/veriss/examples/press/): a Svelte 5 app whose print button states and
+  decorative keyframes are checked at build time, with a 12px counterexample to try
+  ([source](examples/browser/press/README.md)).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and the release workflow.
+## Packages
+
+| Package | Directory | npm |
+| --- | --- | --- |
+| `veriss` | `packages/veriss` | 0.2.0 |
+| `veriss-adapter-core` | `packages/adapter-core` | 0.2.0 |
+| `veriss-react` | `packages/react-adapter` | 0.2.0 |
+| `veriss-vue` | `packages/vue-adapter` | 0.2.0 |
+| `veriss-svelte` | `packages/svelte-adapter` | 0.2.0 |
+| `veriss-linaria` | `packages/linaria` | 0.2.0 |
+| `veriss-solid` | `packages/solid-adapter` | not yet |
+| `veriss-playwright` | `packages/playwright-adapter` | not yet |
+
+Each package's README covers what it reads and what stays Unknown. `veriss` also exports
+[critical CSS](docs/critical-css.md) (`veriss/critical`) and [layout diff](docs/layout-diff.md) (`veriss/diff`), both
+documented in Japanese.
+[mizchi/isle](https://github.com/mizchi/isle) checks its components' layout contracts with `veriss`, and
+[vlmkit](https://github.com/mizchi/vlmkit) runs it on rendered pages (`vlmkit check css <page>`).
 
 ## Docs
 
-- [CSS layout diff and witness-driven VRT](docs/layout-diff.md) · [interactive comparison](https://mizchi.github.io/veriss/examples/diff/)
-- [Adopting the checkers](docs/guide/README.md) (Japanese) — install `veriss-svelte` / `veriss-vue` / `veriss-linaria`, read the output, wire it into CI, and follow the findings to correct structure; worked pairs in `examples/svelte/`, `examples/vue/` and `examples/linaria/`; a Vue 3 app checked end to end in `examples/vue-app/`
-- [Rule catalog](https://mizchi.github.io/veriss/) (`docs/rule-catalog.md`) — the checks by role, with NG / OK examples
-- `docs/critical-css.md` — critical CSS: the rules the first view needs on usual phones and PCs (`veriss/critical`)
-- `docs/adr/0018-coordinate-subset.md` — the coordinate subset L1 of Grid and Flex as an independent Z3 reference (`models/layout/`)
-- `docs/static-check-checklist.md` — every CSS×DOM pattern, how it was measured
-- `docs/layout-checking.md` — the layout model and its subset
-- `docs/adr/` — design decisions
+- [docs/static-check-checklist.md](docs/static-check-checklist.md) (Japanese): every CSS and DOM pattern checked, and
+  how each was measured in browsers
+- [docs/adr/](docs/adr/): design decisions
+- [CONTRIBUTING.md](CONTRIBUTING.md): setup, checks and the release workflow
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE)
