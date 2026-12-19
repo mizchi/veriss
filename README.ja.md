@@ -25,6 +25,20 @@ src/broken/ProductCard.vue:8  error    E_CSS_MODULE_CLASS  $style.titel: the CSS
 [検査ルール一覧](https://mizchi.github.io/veriss/)には、検査を役割ごとに分け、検査できるもの・一部だけのもの・
 Unknown になるものの区別と、役割ごとの NG と OK の例があります。
 
+## 安全なサブセットと、作ろうとしていた言語
+
+veriss という名前は verified stylesheet から来ています。veriss がサポートする安全なルールの範囲で書いた UI なら、
+レイアウトを形式化したモデルで、幅の範囲で崩れないことを検証します。その範囲での CSS の書き方は
+[docs/safe-subset.md](docs/safe-subset.md) にあります。
+
+本来は、AltCSS のようなスタイルシートの生成器を作るつもりでした。安全なサブセットのレイアウト言語をゼロから作り、
+そこから stylesheet を生成する形です。そこにはまだ辿り着いていません。
+
+CSS の表現力を損なわずに安全なレイアウトの命令だけを抜き出すことは、実質的に今の CSS を形式化することで、見込まれる作業量が膨大だからです。今あるのは、
+すでに書かれている CSS を検査する側の道具です。これまでに検討した言語の案は
+[ADR-0014](docs/adr/0014-component-style-language.md)、[ADR-0015](docs/adr/0015-checkable-style-languages-and-portable-layout.md)、
+[experiments/style-language/](experiments/style-language/README.md) にあります。
+
 ## どこから使うか
 
 | 手元にあるもの | 使う package | 入口 |

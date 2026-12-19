@@ -26,6 +26,20 @@ component checkers' output those reasons are the `info` lines.
 [The rule catalog](https://mizchi.github.io/veriss/) (Japanese) lists the checks by role, says which are complete,
 partial or Unknown, and shows an NG and an OK example of each.
 
+## The safe subset, and the language it was meant to be
+
+The name is short for verified stylesheet. For a UI written within the rules veriss supports as safe, it checks a
+formal model of the layout and verifies that the UI does not break over the width range.
+[docs/safe-subset.md](docs/safe-subset.md) (Japanese) says how to write CSS within those rules.
+
+The original plan was a stylesheet generator in the spirit of AltCSS: a safe-subset layout language invented from
+scratch, with the stylesheet generated from it. veriss has not got there.
+
+Extracting a safe subset of layout instructions without losing what CSS can express amounts to formalizing CSS as it
+is today, and the work that implies is enormous. What exists now is the checker for the CSS people already write.
+The language designs considered so far are in [ADR-0014](docs/adr/0014-component-style-language.md), [ADR-0015](docs/adr/0015-checkable-style-languages-and-portable-layout.md)
+and [experiments/style-language/](experiments/style-language/README.md) (all Japanese).
+
 ## Where to start
 
 | What you have | Use | Entry point |
