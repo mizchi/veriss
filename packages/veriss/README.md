@@ -21,6 +21,10 @@ The built text-metrics module (`text-metrics/_build/.../font_ffi.js`) is committ
 
 `veriss diff comparison.json` or `diffLayout` from `veriss/diff` compares selected IDs over a continuous width range at a fixed height. It reports exact layout-change intervals, reproducible widths, and the fit of each proposed fix. [Manifest, limits and VRT capture](https://github.com/mizchi/veriss/blob/main/docs/layout-diff.md)
 
+## Browser widths for a violation
+
+`witnessWidths(report)` from `veriss/widths` lists the integer viewport widths on both sides of each end of each violated interval in `report.diagnostics`, inside the analysed range, with the diagnostics that needed each width and whether it is inside their interval. An interval with no integer width keeps its exact counterexample instead of a rounded width. `testWidths` in [veriss-playwright](https://github.com/mizchi/veriss/tree/main/packages/playwright-adapter#testing-the-widths-around-a-violation) runs the plan in a browser.
+
 ## Sample animation tracks
 
 `veriss/motion` provides a pure numeric timeline for a renderer or test to seek. Steps run in sequence. Omit `to` to hold the previous value. Sample several tracks at the same time to overlap them, or offset the time to stagger repeated elements.

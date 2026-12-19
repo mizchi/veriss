@@ -27,3 +27,38 @@ export function snapshotPage(page: PageLike): Promise<PageSnapshot>;
  */
 export function checkPage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<Record<string, any>>;
 export function analyzePage(page: PageLike, options: Omit<LayoutOptions, 'css' | 'cssFile'> & Record<string, unknown>): Promise<LayoutSummary>;
+
+export {witnessWidths} from 'veriss/widths';
+export type {WidthPlan, WidthCase, WidthReason, ExactCounterexample, WitnessWidthsOptions} from 'veriss/widths';
+import type {WidthCase, WidthPlan} from 'veriss/widths';
+
+/** The part of a Playwright Page testWidths uses. */
+export interface WidthPage { setViewportSize(size: {width: number; height: number}): Promise<void>; viewportSize(): {width: number; height: number} | null }
+/** What setup and measure are told: the width and height now set, and what the plan predicts there. */
+export interface WidthAt extends WidthCase { height: number }
+export interface WidthRun extends WidthAt {
+  /** measure's value, or the message of what setup or measure threw. */
+  observed: ({violated: boolean} & Record<string, unknown>) | {error: string};
+  /** Whether the observation matches predicted; null when predicted is unknown or nothing was observed. */
+  agrees: boolean | null;
+}
+export interface WidthRunReport {
+  height: number;
+  /** mismatch: some observation contradicts its prediction; incomplete: some width was not compared; consistent:
+   * every sampled width agrees. It is about the sampled widths only: never a verdict on the widths between them. */
+  status: 'consistent' | 'mismatch' | 'incomplete';
+  runs: WidthRun[];
+  mismatches: WidthRun[];
+  /** The plan's counterexamples that no integer width (at this height) reproduces: not run. */
+  exact: WidthPlan['exact'];
+}
+/**
+ * For each width of the plan: set the viewport (the plan's height, else options.height, else the page's), run setup
+ * (load the page and do what the state needs), then measure. measure returns whether the violation is seen (a boolean,
+ * or an object with a boolean violated and anything else to keep).
+ */
+export function testWidths<P extends WidthPage>(page: P, plan: WidthPlan, options: {
+  setup: (page: P, at: WidthAt) => unknown | Promise<unknown>;
+  measure: (page: P, at: WidthAt) => boolean | ({violated: boolean} & Record<string, unknown>) | Promise<boolean | ({violated: boolean} & Record<string, unknown>)>;
+  height?: number;
+}): Promise<WidthRunReport>;

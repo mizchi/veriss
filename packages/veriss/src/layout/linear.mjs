@@ -50,6 +50,14 @@ export function contains(range, point) {
   const lo = cmp(point, range.min), hi = cmp(point, range.max);
   return (lo > 0 || (lo === 0 && range.minInclusive)) && (hi < 0 || (hi === 0 && range.maxInclusive));
 }
+export const floor = x => { const f = x.n / x.d; return f * x.d > x.n ? f - 1n : f; };
+export const ceil = x => -floor({ n: -x.n, d: x.d });
+/** The least integer in a range, or null when it holds none (between two integers, or a fractional point). */
+export function integerIn(range) {
+  const least = ceil(range.min), open = !range.minInclusive && least * range.min.d === range.min.n;
+  const point = { n: open ? least + 1n : least, d: 1n };
+  return contains(range, point) ? point : null;
+}
 export const midpoint = range => div(add(range.min, range.max), q(2));
 export const serializeRange = range => ({ min: number(range.min), max: number(range.max), minInclusive: range.minInclusive, maxInclusive: range.maxInclusive, minExact: exact(range.min), maxExact: exact(range.max) });
 /** The complete subset of a finite interval where affine slack is strictly negative. */

@@ -3,7 +3,7 @@
 import {analyzeHTML} from './html.mjs';
 import {createLayoutIR} from './layout-contract.mjs';
 import {rational} from './layout/smt.mjs';
-import {add, at, cells, cmp, contains, div, exact, intersect, midpoint, minus, mul, number, q, serializeRange, sub} from './layout/linear.mjs';
+import {add, at, cells, cmp, contains, div, exact, integerIn, intersect, midpoint, minus, mul, number, q, serializeRange, sub} from './layout/linear.mjs';
 
 const fields = ['inlineStart', 'blockStart', 'inlineSize', 'blockSize'];
 const rangeOf = range => ({...range, min: rational(range.minExact), max: rational(range.maxExact)});
@@ -46,13 +46,6 @@ function shortfalls(report, width, height) {
       required:exact(required),available:exact(available),shortfall:exact(sub(required,available))});
   }
   return failures;
-}
-
-function integerIn(range) {
-  const {n, d} = range.min;
-  const rounded = n / d + (n % d !== 0n || !range.minInclusive ? 1n : 0n);
-  const point = {n: rounded, d: 1n};
-  return contains(range, point) ? point : null;
 }
 
 function changedRanges(domain, left, right, spend) {
