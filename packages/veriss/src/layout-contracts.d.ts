@@ -139,6 +139,8 @@ export interface LayoutDiagnostic extends LayoutScenarioIdentity {
   axis?: 'inline' | 'block'; heightRange?: LayoutRange; region?: LayoutRegion;
   css?: { file: string; line: number; column?: number };
   hint?: string;
+  /** On an Unknown: the box contracts that, given in options.boxes, let the analysis go on past it (a measuring adapter reads these, not the message). */
+  needs?: { path: string; box: string; contract: 'minInlineSize' | 'maxInlineSize' }[];
   related?: { message:string; css:{file:string;line:number;column?:number} }[];
   conflict?: {properties:[string,string];longhands:string[]};
   source?: SourceSpan;

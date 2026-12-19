@@ -3873,9 +3873,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (!probe && (/auto-fill|auto-fit|subgrid/.test(source) || !/fr\b|\bauto\b|min-content|max-content|fit-content/.test(source))) return style;
     // (Named in the Unknown's wording: the columns sized from their items.)
     let columnWhat = 'a bare fr column (minmax(auto, fr))';
-    const unknown = why => { throw Object.assign(new Error(!probe ? `${box.label}: ${style.$implicitColumn ? 'the implicit column of a grid with no grid-template-columns' : columnWhat} ${why}; its minimum is not known`
+    const unknown = (why, needs) => { throw Object.assign(new Error(!probe ? `${box.label}: ${style.$implicitColumn ? 'the implicit column of a grid with no grid-template-columns' : columnWhat} ${why}; its minimum is not known`
       : within === 'shrink-to-fit' ? `${box.label}: its content ${why}; its shrink-to-fit (fit-content) width is not known (give it a px width)`
-      : `${box.label}: its content ${why}; its content width is not known (give it a px width or flex-basis)`), { code: !probe ? 'U_LAYOUT_GRID_FR' : within === 'shrink-to-fit' ? 'U_LAYOUT_GEOMETRY' : 'U_LAYOUT_FLEX', box, region }); };
+      : `${box.label}: its content ${why}; its content width is not known (give it a px width or flex-basis)`), { code: !probe ? 'U_LAYOUT_GRID_FR' : within === 'shrink-to-fit' ? 'U_LAYOUT_GEOMETRY' : 'U_LAYOUT_FLEX', box, region, ...(needs ? { needs } : {}) }); };
     let tokens; try { tokens = probe ? ['auto'] : expandTracks(source); } catch { return style; }
     const frOf = token => { const m = token.match(/^(\d+(?:\.\d+)?)fr$/) ?? token.match(/^minmax\(\s*auto\s*,\s*(\d+(?:\.\d+)?)fr\s*\)$/); return m ? m[1] : null; };
     const bare = tokens.map(frOf);
@@ -3943,7 +3943,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         const up = v => v === undefined ? undefined : Math.ceil(Number(v) * 1e6 - 1e-9) / 1e6;
         intrinsicRead(target);
         const value = up(!max ? target.contract?.minInlineSize : target.contract?.maxInlineSize ?? target.contract?.textMetrics?.width ?? (['nowrap', 'one-line'].includes(target.contract?.wrap) && target.contract?.font ? target.contract.minInlineSize : undefined));
-        if (value === undefined) unknown(`has text without a ${max ? 'max' : 'min'}-content width (${target.label}; give it a ${key} contract)`);
+        if (value === undefined) unknown(`has text without a ${max ? 'max' : 'min'}-content width (${target.label}; give it a ${key} contract)`, [{ path: target.path, box: target.label, contract: key }]);
         return add(q(String(value)), edges(st));
       }
       if (!target.pseudo && generatesInFlow(target, st, at)) unknown(`has generated content (${target.label}::before or ::after) whose width is not known`);
@@ -5944,7 +5944,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (error.code?.startsWith('E_LAYOUT_')) issue(error.code, error.message, error.box ?? box, error.region ?? region, error.axis);
       else if (error.code === 'U_LAYOUT_FIXED_CONTAINED') diagnostics.push({ code: error.code, severity: 'unknown', message: error.message, box: error.box.label, path: error.box.path, source: error.box.source, ancestor: error.ancestor, ancestorPath: error.ancestorPath, property: error.property, ...ranges(error.region) });
       else if (error.code === 'U_LAYOUT_SUBGRID') diagnostics.push({ code: error.code, severity: 'unknown', message: error.message, box: error.box.label, path: error.box.path, source: error.box.source, axis: error.axis, ...ranges(error.region) });
-      else { unknown(error.code?.startsWith('U_LAYOUT_') ? error.code : 'U_LAYOUT_GEOMETRY', error.message, error.css?.line, error.box ?? box,error.css?.file); if (error.work) diagnostics.at(-1).work = error.work; }
+      else { unknown(error.code?.startsWith('U_LAYOUT_') ? error.code : 'U_LAYOUT_GEOMETRY', error.message, error.css?.line, error.box ?? box,error.css?.file); if (error.work) diagnostics.at(-1).work = error.work; if (error.needs) diagnostics.at(-1).needs = error.needs; }
     }
     return results;
   }

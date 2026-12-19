@@ -41,6 +41,29 @@ otherwise once they are left out (`h1 + .host`) is Unknown, as in `analyzePage`.
 (`viewport.height` and `block` are rejected): without the siblings the block positions are not the page's. A locator
 matching no element, several elements, or an element in a shadow tree is rejected with the count.
 
+`measure: true` (on `analyzePage` and `analyzeLocator`) measures in the browser what an Unknown names as missing,
+and analyses again. The core marks such an Unknown with `needs: [{path, box, contract}]` (a text box without a
+`minInlineSize` / `maxInlineSize`), so nothing is read from the message. A text element whose content is one text node
+of ASCII words (no hyphen, slash or CJK, which break elsewhere than at spaces) with the default wrapping, spacing and
+transform, a px `line-height` and a font the contract can state is measured with a `Range` over its text: the widest
+word is its min-content width, its one line its max-content width (text the browser wrapped is not measured, as the
+box's own width is the width it was given, not its content width). Each contract carries the font it was measured
+with, so where the computed font differs (a media query at other widths, another state) the box stays Unknown. The
+contracts key on a class added to that box in the analysed tree only (the page is not changed); a stylesheet with a
+selector on the class attribute leaves them unused. The page is snapshot again after measuring, and a DOM or a
+stylesheet that changed meanwhile drops every measured value.
+
+The report is the last analysis; `report.measurement` keeps the rest:
+
+- `outcome`: `verified` (no measured value was needed), `violated` (a violation in the first or the last analysis),
+  `observed-pass` (it passed only with values measured in this browser, with its fonts and this DOM state: not a
+  static proof for another browser) or `unknown` (anything left unresolved). `report.status` stays the core's.
+- `first` (the analysis before measuring), `supplied` (each measured contract, its box, path, the code it resolved and
+  `source: 'range'`), `unresolved` (each need not measured, with the reason), `violations` (of both analyses, each
+  once) and `conditions` (viewport, devicePixelRatio, font loading state, user agent).
+
+Form controls without a px width (a UA size) are not measured yet: they stay in the Unknowns.
+
 What the snapshot takes, all in one task (no await in between, so the CSS and the HTML are of one moment):
 
 - Stylesheets in cascade order (`<style>`, `<link>`, then `document.adoptedStyleSheets`), a `media` attribute as
