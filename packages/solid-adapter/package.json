@@ -1,6 +1,6 @@
 {
   "name": "veriss-solid",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Solid (JSX) component checker for veriss, with solid-styled-components: a CLI and an API over veriss-react.",
   "license": "MIT",
@@ -19,9 +19,9 @@
     "LICENSE"
   ],
   "peerDependencies": {
-    "veriss": "^0.2.0",
-    "veriss-adapter-core": "^0.2.0",
-    "veriss-react": "^0.2.0"
+    "veriss": "^0.3.0",
+    "veriss-adapter-core": "^0.3.0",
+    "veriss-react": "^0.3.0"
   },
   "devDependencies": {
     "@babel/core": "7.29.7",
