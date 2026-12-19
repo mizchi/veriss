@@ -36,3 +36,5 @@ export interface LocatorLike { evaluateAll<T>(fn: (elements: Element[]) => T | P
  * Rejects when the locator matches no element, several, or one in a shadow tree.
  */
 export function analyzeLocator(locator: LocatorLike, options: Omit<LayoutOptions, 'css' | 'cssFile' | 'block'> & Record<string, unknown>): Promise<LayoutSummary>;
+
+export * from './contracts.mjs';

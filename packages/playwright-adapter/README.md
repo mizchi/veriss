@@ -77,5 +77,61 @@ Unknown (`U_ADAPTER_PAGE`):
 images as the earlier CDP capture (`CSS.getStyleSheetText`), and the same html but for one page whose module scripts
 now run (it is served over http; a `file:` page is an opaque origin whose stylesheets the page cannot read).
 
-Checks: `test/page.test.mjs`, in every installed engine (Chromium, Firefox, WebKit). In CI it runs in the e2e job's
+Checks: `test/page.test.mjs` and `test/contracts.test.mjs`, in every installed engine (Chromium, Firefox, WebKit). In CI it runs in the e2e job's
 Playwright container, one engine per job (`VERISS_PLAYWRIGHT_ENGINES`; an engine that fails to launch fails the run).
+
+## Contracts: conditions checked on the page as it stands
+
+`analyzePage` checks what the CSS guarantees over a viewport range. Some conditions belong to one app and one state:
+these two must not overlap, this button must be clickable after a shape was added. `checkContracts` checks such
+conditions on the live page, after the caller's interaction, at its current viewport and scroll position.
+
+```js
+import {checkContracts, clickable, contains, noHorizontalScroll, noOverlap} from 'veriss-playwright';
+
+await page.getByRole('button', {name: 'Rectangle'}).click();
+const report = await checkContracts(page, [
+  contains('.panel', '.color-picker'),
+  noOverlap('.toolbar', '.panel'),                                    // a toolbar over the canvas is fine: pick the pairs
+  clickable(page.getByRole('button', {name: 'Canvas', exact: true})),
+  noHorizontalScroll('html'),
+]);
+report.status;                       // pass | fail | unknown
+report.results[2].evidence.hit;      // {label: 'div.toolbar', isTarget: false, insideTarget: false}
+```
+
+A target is a CSS selector string (matched in the document with `querySelectorAll`, so not inside shadow roots) or
+a Playwright Locator (which pierces open shadow roots). It must match exactly one element: none (`missing`), several
+(`ambiguous`, with `matches`), an invalid selector, or a Locator into another frame makes that contract `unknown`
+with `problems`. It never passes.
+
+| Contract | Passes when | Evidence |
+| --- | --- | --- |
+| `contains(parent, child)` | the child's border box lies inside the parent's content box (inside its borders, padding and scrollbars) | `overflow` per edge in px, `edges`, both rects and the parent's `contentBox` |
+| `noOverlap(a, b)` | the two border boxes share no area (touching edges is no overlap; an inline box broken over lines is its fragments) | both rects, the `intersection` (the largest shared area), `nested` when one contains the other |
+| `clickable(target)` | the target is visible and enabled, its centre is in the viewport, and `elementFromPoint` there returns the target or a descendant (an icon in the button) | `visible`, `enabled` (`disabledBy`: `:disabled`, `aria-disabled`, `inert`), the `point`, `inViewport`, and the `hit` element |
+| `noHorizontalScroll(target)` | `scrollWidth − clientWidth` is 0 | `scope`, `scrollWidth`, `clientWidth`, `overflow`, `overflowX` |
+
+- `noOverlap` is about rectangles and `clickable` about hit testing, so they answer separately: a toolbar with
+  `pointer-events: none` over a button fails `noOverlap` and leaves the button `clickable`.
+- `noHorizontalScroll('html')` (the scrolling element) is the page: the root's scroll width against the viewport.
+  Children that scroll on their own (`overflow-x: auto | scroll`) hold their overflow and do not count; they are listed
+  in `scrollableChildren`. On any other element it is that element's own overflow. The page passing does not mean the
+  layout fits: at 679px a 600px child in a parent with 20px padding (and 20px on the body) leaves the page without a
+  scroll, and `contains` reports `overflow.right: 1`.
+- `clickable` aims at the centre of the target's first box fragment, as Playwright's click does, and does not scroll:
+  a centre outside the viewport fails at this scroll position.
+- A rotated, skewed or 3D-transformed box (on the element or an ancestor) has a client rect that only bounds it:
+  `contains` and `noOverlap` are `unknown` (`transformed`). For `contains` a scale or `zoom` is too, since the
+  borders and padding read from the computed style are not scaled. A box with no layout box is `unknown` for them, and
+  not visible (a failure) for `clickable`.
+
+Nothing on the page changes: there is no click, scroll, focus or hover; hit testing is `document.elementFromPoint`.
+All contracts are read in one `page.evaluate` (one moment); a Locator is resolved to its element just before.
+
+The report and every result carry `basis: 'browser-observation'`, and `observedAt` gives the viewport, scroll position
+and device pixel ratio. A pass holds for that state only: it is not the analysis's `verified` (which covers a
+viewport range), and a failure is a violation seen in that state.
+
+`test/contracts.test.mjs` puts each failing case next to its fix (the toolbar moved
+away, the icon inside the button, 680px against 679px).
