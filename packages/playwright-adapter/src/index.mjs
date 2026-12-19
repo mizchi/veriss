@@ -276,3 +276,4 @@ async function capture(targets) {
 }
 
 export {testWidths, witnessWidths} from './widths.mjs';
+export {checkContracts, clickable, contains, noHorizontalScroll, noOverlap} from './contracts.mjs';

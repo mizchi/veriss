@@ -71,3 +71,5 @@ export function testWidths<P extends WidthPage>(page: P, plan: WidthPlan, option
   measure: (page: P, at: WidthAt) => boolean | ({violated: boolean} & Record<string, unknown>) | Promise<boolean | ({violated: boolean} & Record<string, unknown>)>;
   height?: number;
 }): Promise<WidthRunReport>;
+
+export * from './contracts.mjs';
