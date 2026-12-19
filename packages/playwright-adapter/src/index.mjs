@@ -275,4 +275,5 @@ async function capture(targets) {
   return {html, body, css: css.join('\n'), sheets, images, problems};
 }
 
+export {testWidths, witnessWidths} from './widths.mjs';
 export {checkContracts, clickable, contains, noHorizontalScroll, noOverlap} from './contracts.mjs';

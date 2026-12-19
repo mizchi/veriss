@@ -80,6 +80,50 @@ now run (it is served over http; a `file:` page is an opaque origin whose styles
 Checks: `test/page.test.mjs` and `test/contracts.test.mjs`, in every installed engine (Chromium, Firefox, WebKit). In CI it runs in the e2e job's
 Playwright container, one engine per job (`VERISS_PLAYWRIGHT_ENGINES`; an engine that fails to launch fails the run).
 
+## Testing the widths around a violation
+
+A violated interval's ends are where a browser test is worth running: `witnessWidths(report)` (from `veriss/widths`,
+re-exported here) lists the integer widths on both sides of each end, and `testWidths` sets each one up and measures it.
+
+```js
+import {analyzeHTML} from 'veriss/html';
+import {testWidths, witnessWidths} from 'veriss-playwright';
+
+const report = analyzeHTML(html, {css, viewport: {min: 320, max: 1280}, hostInset: 40});
+const plan = witnessWidths(report);          // E_LAYOUT_ITEM_SIZE on [320, 680): widths 320, 321, 679, 680, 681
+const run = await testWidths(page, plan, {
+  setup: async page => { await page.goto(url); await page.click('#add'); },   // again at every width
+  measure: async page => {
+    const overflow = await page.evaluate(() => { /* how far #editor passes its parent's content box */ });
+    return {violated: overflow > 0, overflow};
+  },
+});
+run.status;                                  // consistent | mismatch | incomplete
+run.mismatches;                              // each with its width, prediction, observation and diagnostics
+```
+
+- Each `plan.widths[i]` has `width`, `predicted` (`violated`, `clear` or `unknown`) and `reasons`: every
+  diagnostic that needed the width (its index in `report.diagnostics`, code, box, path), its interval, whether the width
+  is `inside` it, and which `bounds` it is next to (`end`, exact `at`, `inclusive`, and `edge` when the end is the
+  analysed range's own, so the violation may go on past it). A width two diagnostics need is listed once with both.
+- Widths outside the analysed range are left out. An interval that holds no integer width (`[400.1, 400.2]`, or a single
+  fractional width) goes to `plan.exact` with its exact counterexample (`viewportExact`): no rounded width is offered as
+  reproducing it, and the widths around it are `clear`.
+- `predicted` is over the selected diagnostics (`select`, default every error with a range): `unknown` where an
+  Unknown diagnostic covers the width, never `clear`.
+- With a height range in the report, the plan is for one height (`witnessWidths(report, {height})`, default the range's
+  least integer) and each interval is the diagnostic's region at that height. A diagnostic that holds at other heights
+  only is in `plan.exact` (`other-height`). `testWidths` uses the plan's height.
+- At each width `testWidths` sets the viewport, then calls `setup(page, at)` and `measure(page, at)` (`at` has the
+  width, height, prediction and reasons). Load the page in `setup`, so an app whose start-up DOM depends on the width is
+  measured as it starts at that width. `measure` returns a boolean or `{violated, ...}` (kept as `observed`); a throw
+  is kept as `observed.error`.
+- `agrees` is null where the prediction is `unknown` or nothing was observed (`incomplete`). `consistent` is about
+  the sampled widths only: it does not verify the widths between them, and the report keeps its status.
+
+Checks: `test/widths.test.mjs` (every installed engine; #229's editor measures 1, 0 and 0px over at 679, 680 and
+681px) and `packages/veriss/test/widths.test.mjs` (no browser).
+
 ## Contracts: conditions checked on the page as it stands
 
 `analyzePage` checks what the CSS guarantees over a viewport range. Some conditions belong to one app and one state:

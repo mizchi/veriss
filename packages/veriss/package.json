@@ -79,6 +79,10 @@
     "./diff": {
       "types": "./src/diff.d.mts",
       "import": "./src/diff.mjs"
+    },
+    "./widths": {
+      "types": "./src/widths.d.mts",
+      "import": "./src/widths.mjs"
     }
   },
   "files": [

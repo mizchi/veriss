@@ -49,3 +49,18 @@ node tools/capture-layout-diff.mjs examples/browser/diff/comparison.json /tmp/ve
 各変更区間から最初に含まれる整数幅を取り、同じビューポートを重複排除する。
 整数幅のない区間は厳密な反例をレポートに残す。撮影には整数の幅と高さが必要。
 この撮影条件は既存の VRT に追加できる。色だけの差や `unknown` の評価には既存の撮影条件を使う。
+
+## 違反の区間から撮影・検査する幅
+
+通常の解析結果（`LayoutSummary.diagnostics` の `range` と `witness`）からも、同じ整数幅の考え方で検査する幅を取り出せる。
+`veriss/widths` の `witnessWidths(report)` は、違反した各区間の両端について、端の前後の整数幅を返す。
+`integerIn`（区間に含まれる最小の整数）は `diffLayout` と共通。
+
+- 各幅に、その幅を必要とした診断（`report.diagnostics` の番号、コード、対象）、区間、区間内か外か、隣接する端（開閉と、解析範囲の端と一致するか）を付ける。複数の診断が同じ幅を必要とした場合は 1 行にまとめ、対応付けをすべて残す。
+- 解析範囲の外の幅は除く。整数幅を含まない区間（分数の境界の間や分数の一点）は `exact` に厳密な反例を残し、丸めた幅を違反の再現幅として報告しない。
+- 各幅の `predicted` は選んだ診断が成り立つ幅で `violated`、Unknown が覆う幅で `unknown`、それ以外で `clear`。
+- 高さの範囲がある解析では、1 つの高さ（既定は範囲内の最小の整数）での区間を使う。ほかの高さだけで成り立つ診断は `exact` に `other-height` として残す。
+
+ブラウザーでの実行は veriss-playwright の `testWidths`（[README](../packages/playwright-adapter/README.md#testing-the-widths-around-a-violation)）。
+各幅でビューポートを設定してから利用者の `setup`（ページの読み込みと操作）と `measure` を実行し、予測と実測を対にして記録する。
+すべての幅で一致しても、検査した幅の間を検証したことにはならず、解析結果の状態も変えない。
