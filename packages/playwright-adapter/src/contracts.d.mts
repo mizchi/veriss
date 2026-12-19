@@ -1,8 +1,9 @@
 
-/** The structural part of a Playwright Locator these checks use (no import of playwright). */
-export interface LocatorLike { elementHandles(): Promise<{ dispose(): Promise<void> }[]>; toString(): string }
+/** The structural part of a Playwright Locator these checks use (no import of playwright). Named apart from index's
+ * LocatorLike (what analyzeLocator uses): index re-exports this module, and its own LocatorLike would hide this one. */
+export interface ContractLocatorLike { elementHandles(): Promise<{ dispose(): Promise<void> }[]>; toString(): string }
 /** A CSS selector string (matched in the document with querySelectorAll) or a Playwright Locator. It must match exactly one element. */
-export type ContractTarget = string | LocatorLike;
+export type ContractTarget = string | ContractLocatorLike;
 
 export type Contract =
   | { kind: 'contains'; parent: ContractTarget; child: ContractTarget }

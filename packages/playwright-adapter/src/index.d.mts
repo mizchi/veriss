@@ -37,4 +37,4 @@ export interface LocatorLike { evaluateAll<T>(fn: (elements: Element[]) => T | P
  */
 export function analyzeLocator(locator: LocatorLike, options: Omit<LayoutOptions, 'css' | 'cssFile' | 'block'> & Record<string, unknown>): Promise<LayoutSummary>;
 
-export * from './contracts.d.mts';
+export * from './contracts.mjs';
