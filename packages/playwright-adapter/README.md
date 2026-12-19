@@ -23,6 +23,24 @@ Text written directly in the body is a text box as an element's text is: its mar
 Its result has `status`, `findings` and `unknowns`; the core's own Unknowns are in `states[0].report.diagnostics`.
 [examples/styled-components-app](../../examples/styled-components-app/README.md) runs it on a styled-components page.
 
+`analyzeLocator(locator, options)` analyses the one element a Playwright locator matches, as the page stands after
+the test's interactions, so a part of the page is checked without a heading elsewhere leaving the whole report Unknown:
+
+```js
+await page.getByRole('button', {name: 'Rectangle'}).click();
+const report = await analyzeLocator(page.locator('.host'), {name: 'Editor', viewport: {min: 320, max: 1280}});
+```
+
+The element's ancestors stay as they are in the page, so their padding, the widths they give it at every viewport
+width, inherited values and custom properties are the page's (none of it is measured at the browser's current width).
+An ancestor's other children are left out (each replaced by an empty `<template>`, so `:nth-child` counts what the
+browser counted) only where they cannot change the element's inline size: the ancestor's parent is a horizontal,
+single-column block container and lays the ancestor out as a block-level box, and the child is not a float. In a
+flex or grid container, an inline context, multi-column or a vertical writing mode they stay. A selector that matches
+otherwise once they are left out (`h1 + .host`) is Unknown, as in `analyzePage`. Only the inline axis is checked
+(`viewport.height` and `block` are rejected): without the siblings the block positions are not the page's. A locator
+matching no element, several elements, or an element in a shadow tree is rejected with the count.
+
 What the snapshot takes, all in one task (no await in between, so the CSS and the HTML are of one moment):
 
 - Stylesheets in cascade order (`<style>`, `<link>`, then `document.adoptedStyleSheets`), a `media` attribute as
