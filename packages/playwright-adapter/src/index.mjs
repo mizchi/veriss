@@ -13,7 +13,23 @@ export function snapshotPage(page) {
 /** analyzeHTML over the live page: options are analyzeHTML's, without css (the page's stylesheets are the css). */
 export async function analyzePage(page, options) {
   if (!options || Object.hasOwn(options, 'css')) throw new TypeError('analyzePage reads the css from the page: leave out the css option');
-  const snapshot = await snapshotPage(page);
+  return analyzeSnapshot(await snapshotPage(page), options);
+}
+
+/**
+ * analyzePage over the one element a locator matches, with its ancestors as in the page and the rest of the page left
+ * out where it cannot change the width the element gets (see capture). The inline axis only: without the siblings
+ * the block positions are not the page's.
+ */
+export async function analyzeLocator(locator, options) {
+  if (!options || Object.hasOwn(options, 'css')) throw new TypeError('analyzeLocator reads the css from the page: leave out the css option');
+  if (options.viewport?.height || options.block) throw new TypeError('analyzeLocator checks the inline axis: leave out viewport.height and block (the elements left out would move the block positions)');
+  const snapshot = await locator.evaluateAll(capture);
+  if (snapshot.count !== undefined) throw new Error(snapshot.shadow ? 'analyzeLocator: the locator matches an element in a shadow tree, which the snapshot does not carry' : `analyzeLocator: the locator matches ${snapshot.count} elements; it must match exactly one`);
+  return analyzeSnapshot(snapshot, options);
+}
+
+function analyzeSnapshot(snapshot, options) {
   const {tree, diagnostics} = htmlBoxTree(snapshot.html);
   const {images, left} = imagesFor(snapshot, options);
   const problems = [...snapshot.problems, ...left].map(message => ({code: 'U_ADAPTER_PAGE', severity: 'unknown', message}));
@@ -67,7 +83,11 @@ function imagesFor(snapshot, options) {
 }
 
 // Runs in the page (serialized by page.evaluate): it may use nothing from this module.
-async function capture() {
+async function capture(targets) {
+  // From a locator (evaluateAll): the elements it matches, of which there must be one. From page.evaluate: none.
+  if (targets && targets.length !== 1) return {count: targets.length};
+  const target = targets?.[0];
+  if (target && !document.documentElement.contains(target)) return {count: 1, shadow: true};
   const problems = [], sheets = [];
   const rulesText = rules => [...rules].map(r => r.cssText).join('\n');
   const label = e => `${e.localName}${e.id ? `#${e.id}` : ''}${[...e.classList].map(c => `.${c}`).join('')}`;
@@ -114,8 +134,28 @@ async function capture() {
   const root = out.importNode(document.documentElement, true);
   const live = [document.documentElement, ...document.documentElement.querySelectorAll('*')], copy = [root, ...root.querySelectorAll('*')];
   const indexOf = new Map(copy.map((e, i) => [e, i]));
+  // A target (analyzeLocator): its ancestors stay, so their styles, inherited values, custom properties and the widths
+  // they give it are the page's. The ancestors' other children are left out (each replaced by an empty template, so
+  // :nth-child counts what the browser counted) only where they cannot change the inline size the target gets: the
+  // ancestor's parent is a horizontal block container laying it out as a block-level box, and the child is not a float
+  // (a float narrows a block formatting context beside it). In a flex or grid container, an inline context, a
+  // multi-column box or a vertical writing mode they stay.
+  const pruned = new Set();
+  if (target) {
+    const blockLevel = ['block', 'flow-root', 'list-item', 'flex', 'grid', 'table'];
+    for (let node = target; node.parentElement && node.parentElement !== document.documentElement; node = node.parentElement) {
+      const parent = node.parentElement, ps = getComputedStyle(parent), ns = getComputedStyle(node);
+      const drops = ['block', 'flow-root', 'list-item'].includes(ps.display) && blockLevel.includes(ns.display) && ps.columnCount === 'auto' && ps.columnWidth === 'auto'
+        && ps.writingMode === 'horizontal-tb' && ns.writingMode === 'horizontal-tb';
+      if (!drops) continue;
+      for (const sibling of parent.children) if (sibling !== node && getComputedStyle(sibling).float === 'none') pruned.add(copy[live.indexOf(sibling)]);
+      for (const text of [...copy[live.indexOf(parent)].childNodes].filter(n => n.nodeType === Node.TEXT_NODE)) text.remove();
+    }
+  }
+  const isPruned = c => [...pruned].some(r => r === c || r.contains(c));
   live.forEach((e, i) => {
     const c = copy[i];
+    if (isPruned(c)) return;
     if (e.shadowRoot) problems.push(`${label(e)} has a shadow root: its tree and styles are not in the snapshot`);
     if (e.matches(':modal')) problems.push(`${label(e)} is in the top layer (a modal dialog), which the analysis does not model`);
     if (e.matches(':popover-open')) problems.push(`${label(e)} is an open popover (the top layer), which the analysis does not model`);
@@ -141,11 +181,13 @@ async function capture() {
   // left out; in the body each is replaced by an empty <template>, so :nth-child and the sibling combinators count
   // what the browser counted. One the page's CSS renders (script { display: block }) would lose its box: Unknown.
   // An svg <title> is not one of them: it names its image.
-  const removed = new Set([...root.querySelectorAll('script, style, link, noscript, template, meta:not(head > meta), base, title:not(head > title)'), ...(root.querySelector('head')?.children ?? [])].filter(e => e.namespaceURI === 'http://www.w3.org/1999/xhtml' || e.localName !== 'title').filter(e => !(e.parentElement?.localName === 'head' && ['meta', 'title'].includes(e.localName))));
+  const removed = new Set([...pruned, ...root.querySelectorAll('script, style, link, noscript, template, meta:not(head > meta), base, title:not(head > title)'), ...(root.querySelector('head')?.children ?? [])].filter(e => e.namespaceURI === 'http://www.w3.org/1999/xhtml' || e.localName !== 'title').filter(e => !(e.parentElement?.localName === 'head' && ['meta', 'title'].includes(e.localName))));
   const kept = copy.map((e, i) => [e, i]).filter(([e]) => ![...removed].some(r => r === e || r.contains(e))).map(([, i]) => i);
   const placeholders = new Set();
   for (const e of removed) {
     if (e.parentElement?.localName === 'head') { e.remove(); continue; }
+    if (!pruned.has(e) && isPruned(e)) continue;
+    if (pruned.has(e)) { const placeholder = out.createElement('template'); placeholders.add(placeholder); e.replaceWith(placeholder); continue; }
     const display = getComputedStyle(live[indexOf.get(e)]).display;
     if (display !== 'none') problems.push(`${label(e)} renders a box (display: ${display}), which the snapshot replaces by an empty template`);
     const placeholder = out.createElement('template');
