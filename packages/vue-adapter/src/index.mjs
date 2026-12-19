@@ -122,16 +122,44 @@ function attrFacts(descriptor) {
   return { props, inherit };
 }
 
+// useCssModule() in <script setup>: each top-level `const x = useCssModule()` (or useCssModule('name')) binds x in the
+// template to that module. Any other use (a let, a call inside a function, a name that is not a literal, setup() in a
+// plain <script>) is not followed: Unknown. Returns the aliases (x to the module's name) and whether every use was read.
+function cssModuleHooks(descriptor) {
+  const aliases = new Map(), mentions = /\buseCssModule\b/;
+  if (descriptor.script && mentions.test(descriptor.script.content)) return { aliases, read: false };
+  if (!descriptor.scriptSetup || !mentions.test(descriptor.scriptSetup.content)) return { aliases, read: true };
+  let body;
+  try { body = parseScript(descriptor.scriptSetup.content, { sourceType: 'module', plugins: ['typescript'] }).program.body; } catch { return { aliases, read: false }; }
+  // the local names useCssModule is imported as from vue
+  const hooks = new Set(body.filter(d => d.type === 'ImportDeclaration' && d.source.value === 'vue').flatMap(d => d.specifiers.filter(x => x.type === 'ImportSpecifier' && (x.imported.name ?? x.imported.value) === 'useCssModule').map(x => x.local.name)));
+  let calls = 0;
+  const count = n => { if (!n || typeof n !== 'object') return; if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && hooks.has(n.callee.name)) calls++; for (const v of Object.values(n)) if (v && typeof v === 'object') Array.isArray(v) ? v.forEach(count) : count(v); };
+  body.forEach(count);
+  for (const d of body) {
+    if (d.type !== 'VariableDeclaration' || d.kind !== 'const') continue;
+    for (const v of d.declarations) {
+      const call = v.init;
+      if (v.id.type !== 'Identifier' || call?.type !== 'CallExpression' || call.callee.type !== 'Identifier' || !hooks.has(call.callee.name)) continue;
+      const [arg, ...rest] = call.arguments;
+      if (rest.length || (arg && arg.type !== 'StringLiteral')) continue;
+      aliases.set(v.id.name, arg ? arg.value : '$style');
+    }
+  }
+  // (a use not read: the name is used another way, or imported from elsewhere)
+  return { aliases, read: hooks.size > 0 && calls === aliases.size };
+}
+
 // The <style module> blocks of an SFC, read as CSS modules: the name each is bound to in the template ($style, or the
-// name given) to the key of its exports (null when it is not read), and readCssModules's result. Not read (Unknown): a
-// module that is also scoped (both renamings apply), one in a preprocessor's language, two under one name, and a module
-// read in the script through useCssModule() (what the script does with it is not followed).
+// name given, and the consts useCssModule() binds) to the key of its exports (null when it is not read), and
+// readCssModules's result. Not read (Unknown): a module that is also scoped (both renamings apply), one in a
+// preprocessor's language, two under one name, and a useCssModule() that cssModuleHooks does not follow.
 function readModules(descriptor, file, composed, unknown) {
   const bindings = new Map(), imports = [];
   const styles = descriptor.styles.filter(s => s.module);
-  if (!styles.length) return { bindings, cm: null };
-  const scripts = [descriptor.script, descriptor.scriptSetup].filter(Boolean).map(s => s.content).join('\n');
-  if (/\buseCssModule\b/.test(scripts)) unknown('U_VUE_CSS_MODULE', 'useCssModule() reads a <style module> in the script: the classes it gives there are not read');
+  const hooks = cssModuleHooks(descriptor);
+  if (!hooks.read) unknown('U_VUE_CSS_MODULE', 'useCssModule() is used other than as a top-level const in <script setup> with a literal name: the classes it gives are not read');
+  if (!styles.length) { for (const [alias, name] of hooks.aliases) unknown('U_VUE_CSS_MODULE', `useCssModule(${name === '$style' ? '' : `'${name}'`}) (${alias}): the SFC has no <style module${name === '$style' ? '' : `="${name}"`}>`); return { bindings, cm: null }; }
   const component = (file ? String(file).split(/[\\/]/).pop().replace(/\.vue$/, '') : 'component') + (composed && file ? `-${scopeIdOf(file).slice(0, 6)}` : '');
   for (const s of styles) {
     const name = s.module === true ? '$style' : String(s.module);
@@ -144,6 +172,10 @@ function readModules(descriptor, file, composed, unknown) {
   const cm = imports.length ? readCssModules(imports) : null;
   for (const u of cm?.unknowns ?? []) unknown(u.code, u.message);
   for (const { specifier } of imports) bindings.set(specifier, cm.files.get(specifier));
+  for (const [alias, name] of hooks.aliases) {
+    if (bindings.has(name)) bindings.set(alias, bindings.get(name));
+    else { unknown('U_VUE_CSS_MODULE', `useCssModule(${name === '$style' ? '' : `'${name}'`}) (${alias}): the SFC has no <style module${name === '$style' ? '' : `="${name}"`}>`); bindings.set(alias, null); }
+  }
   return { bindings, cm };
 }
 

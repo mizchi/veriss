@@ -56,8 +56,10 @@ taking the same choices); the report's `coverage.assumptions` says so. `{{ expre
   (`name.x` for `<style module="name">`), in `:class` strings, arrays, conditionals and `{ [$style.x]: cond }`, gives the
   element the module's class, renamed `cm-<component>-<class>` for the analysis and named as written in what is
   reported. The module's rules are checked against the markup at their lines in the SFC; a class it does not define
-  is `E_CSS_MODULE_CLASS`. `useCssModule()`, `<style module scoped>` and a module in a preprocessor's language are
-  `U_VUE_CSS_MODULE`.
+  is `E_CSS_MODULE_CLASS`. A top-level `const s = useCssModule()` (or `useCssModule('name')`) in `<script setup>` makes
+  `s.x` in the template read that module the same way. Any other use of `useCssModule()` (a `let`, a call inside a
+  function, a name that is not a string literal, `setup()` in a plain `<script>`), a name no `<style module>` has,
+  `<style module scoped>` and a module in a preprocessor's language are `U_VUE_CSS_MODULE`.
 
 ## Child components (`--compose`)
 
@@ -77,7 +79,7 @@ directives (`v-show`) on the tag are `U_VUE_FALLTHROUGH`. Two tags of one child 
 ## Unknown
 
 Child components (`U_VUE_COMPONENT`: check the child's file too, or compose it), `<slot>`, `v-html`, `<component :is>`, a dynamic
-`:class` that is not a literal string, object, array or conditional, a dynamic `:style`, `<style module>` read through `useCssModule()`, scoped or in a preprocessor's language, other
+`:class` that is not a literal string, object, array or conditional, a dynamic `:style`, `useCssModule()` other than as a top-level const in `<script setup>`, a `<style module>` that is scoped or in a preprocessor's language, other
 directives (`v-custom`), and more states than `maxStates` (default 64).
 
 ## Command line
