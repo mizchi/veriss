@@ -62,4 +62,4 @@ Yoga(ADR-0028)との違い:
 
 - 型付きの値(ADR-0026)の `toConfig` の出力を、そのまま Taffy に渡せる。Web 以外の描画先(Bevy、Dioxus など)で、
   同じ値が同じ箱になる根拠として使える。
-- 中身の幅 0 の床の扱いは、Taffy の上流に報告する価値がある(まだ報告していない)。
+- 中身の幅 0 の床の扱いは、Taffy の上流に報告した(DioxusLabs/taffy#1524、2026-12-20)。原因は `resolve_flexible_lengths` の min・max の違反を直す所で、border box を 0 で床打ちしていること。border-box で、書いた min-width が padding + border より小さい item だけに起きる。Chromium・Firefox・WebKit は同じ値になる。床を padding + border にする 1 行の修正を当てると、補正なしで 310,640 箱が Lean と一致した。上流で直れば、ここの補正は外せる。
