@@ -385,6 +385,20 @@ children に依存する中身の幅(Toggle のように、場所を grid の it
 (要約は親と children の組ごとに作り、cache の鍵に children の fingerprint を入れる)。関数として持つ形は、engine に
 内在的な幅の変数が入るまで見送る。
 
+### accessibility
+
+要約の `host` は配置の判定だけを持つ。accessibility の検査(`E_A11Y_*`、`U_A11Y_*`)のうち範囲を持つもの、つまり幅で結果が
+変わるもの(target size、画面の外に出る focus など)は、別の欄 `accessibility` に host の幅ごとの判定と理由として持つ。
+範囲を持たないもの(名前、コントラストなど)は、どの幅を与えても同じなので、子自身の検査が報告し、要約には入れない。
+
+- 配置が Unknown の幅では、accessibility の検査は置かれなかった箱を見ていないので、`accessibility` も Unknown にする。
+  block sizing をした解析(`blocks`)があれば、配置と同じく、そちらの判定を取る(target size は箱の高さが要る)。
+- 親は、子に与える幅 a(v) を `accessibility` とも照合する。違反と Unknown は子のタグの行に、子の理由のコードで出し、`via` に
+  子の理由と host の範囲を入れる。理由が配置のもので、`host` の Unknown と同じ幅のものは、`host` の行がすでに出すので出さない。
+  渡した children の要約の `accessibility` も、場所の幅で同じように照合する。
+- 残る穴: 子のコントラストは子自身の背景で測る。根に背景がない子を、親が別の背景の上に置くと、子の文字のコントラストは
+  親の背景で変わるが、要約の経路はそれを見ない。
+
 ## 段階
 
 1. veriss: 単独の解析から要約を推論する API(`inferSummary`)と型、ブラウザーとの照合。

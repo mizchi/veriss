@@ -43,6 +43,9 @@ function normalize(analysis) {
 }
 
 // The component root: the box the page places (an authored host's, or the one box at the top below html and body).
+// The accessibility findings (ADR-0031 "accessibility"): out of the host verdicts, in a column of their own.
+const a11yCode = code => /^[EUW]_A11Y_/.test(String(code ?? ''));
+
 function rootOf(report) {
   if (report.hosts?.length === 1) return report.hosts[0].path;
   const rows = (report.sizes ?? []).filter(s => !pageBox(s.box));
@@ -148,23 +151,27 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
     for (const k of s.checks) { bounds.push(k.range.min, k.range.max); const r = slackRoot(k.row); if (r) bounds.push(add(r, c)); }
     for (const d of [...s.errors, ...s.unknowns]) if (d.range) bounds.push(d.range.min, d.range.max);
   }
-  // A verdict per cell between the ends: violated in some state, else Unknown in some state, else verified.
-  const verdictAt = h => {
+  // A verdict per cell between the ends: violated in some state, else Unknown in some state, else verified. The layout's
+  // (host) leaves the accessibility findings out; the accessibility column reads only those that change with the width,
+  // the ones with a range (target size, a focus that goes off screen): one without a range (a name, a contrast) is the
+  // same at every width the child is given, and its own check reports it.
+  const kept = (d, column) => column === 'accessibility' ? a11yCode(d.row.code) && Boolean(d.range) : !a11yCode(d.row.code);
+  const verdictAt = (h, column = 'host') => {
     if (broken.length) return {status: 'unknown', reason: reasonOf(broken[0])};
     let unknown = null;
     for (const s of judged) {
       let failed = null, unsure = null;
-      for (const k of s.checks) {
+      if (column === 'host') for (const k of s.checks) {
         if (!contains(k.range, h)) continue;
         const v = judgeCheck(k.row, h, c);
         if (v === 'fail') { failed = k.row; break; }
         if (v === 'unknown') unsure ??= k.row;
       }
-      failed ??= s.errors.find(d => d.range ? contains(d.range, h) : /^E_LAYOUT_/.test(d.row.code))?.row;
+      failed ??= s.errors.find(d => kept(d, column) && (d.range ? contains(d.range, h) : /^E_LAYOUT_/.test(d.row.code)))?.row;
       if (failed) return {status: 'violated', reason: reasonOf(failed, s.choices)};
-      unsure ??= s.unknowns.find(d => !d.range || contains(d.range, h))?.row;
+      unsure ??= s.unknowns.find(d => kept(d, column) && (!d.range || contains(d.range, h)))?.row;
       // A state the analysis calls violated or Unknown that no row above explains: Unknown, never verified.
-      if (!unsure && s.status && s.status !== 'verified' && !s.errors.length && !s.unknowns.length) unsure = {code: 'U_SUMMARY_STATE', box: 'component'};
+      if (column === 'host' && !unsure && s.status && s.status !== 'verified' && !s.errors.length && !s.unknowns.length) unsure = {code: 'U_SUMMARY_STATE', box: 'component'};
       if (unsure) unknown ??= reasonOf(unsure, s.choices);
     }
     if (whole.length) return {status: 'unknown', reason: unknown ?? reasonOf(whole[0])};
@@ -174,20 +181,27 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   // verdict (an explicit height or a row track is Unknown without block sizing), unless the CSS may read the viewport's
   // height, which the analysis with block sizing covers only over the heights it was given.
   const sized = blocks && !input.states.some(st => heightDependent(String(css ?? ''), String(st.html ?? ''))) ? inferSummary(blocks, {component, css}) : null;
-  const sizedAt = h => {
+  const sizedAt = (h, column = 'host') => {
     if (!sized) return null;
-    for (const status of ['violated', 'verified']) { const p = sized.host[status].find(p => contains(range(p), h)); if (p) return {status, ...(p.reason ? {reason: p.reason} : {})}; }
+    // (In the accessibility column, its Unknown too: its reason says more than the stop on the inline axis.)
+    for (const status of column === 'host' ? ['violated', 'verified'] : ['violated', 'verified', 'unknown']) { const p = sized[column][status].find(p => contains(range(p), h)); if (p) return {status, ...(p.reason ? {reason: p.reason} : {})}; }
     return null;
   };
-  if (sized) for (const p of [...sized.host.verified, ...sized.host.violated, ...sized.host.unknown]) bounds.push(rational(p.minExact), rational(p.maxExact));
+  if (sized) for (const column of ['host', 'accessibility']) for (const p of [...sized[column].verified, ...sized[column].violated, ...sized[column].unknown]) bounds.push(rational(p.minExact), rational(p.maxExact));
+  const columnOf = column => {
   const pieces = [];
   for (const cell of cells(analyzed, bounds)) {
-    const at = cmp(cell.min, cell.max) === 0 ? cell.min : midpoint(cell), inline = verdictAt(at), verdict = inline.status === 'unknown' ? sizedAt(at) ?? inline : inline, last = pieces.at(-1);
+    // (Where the layout is Unknown, the accessibility checks did not run on what it did not place: Unknown too.)
+    const at = cmp(cell.min, cell.max) === 0 ? cell.min : midpoint(cell), own = verdictAt(at, column), layout = column === 'host' ? own : verdictAt(at),
+      inline = own.status === 'verified' && layout.status === 'unknown' ? layout : own, verdict = inline.status === 'unknown' ? sizedAt(at, column) ?? inline : inline, last = pieces.at(-1);
     if (last && last.status === verdict.status && (verdict.status === 'verified' || reasonKey(last.reason) === reasonKey(verdict.reason))) Object.assign(last.range, {max: cell.max, maxInclusive: cell.maxInclusive});
     else pieces.push({...verdict, range: {...cell}});
   }
-  const host = {analyzed: serializeRange(analyzed), verified: [], violated: [], unknown: []};
-  for (const p of pieces) host[p.status].push(p.status === 'verified' ? serializeRange(p.range) : {...serializeRange(p.range), reason: p.reason});
+  const out = {analyzed: serializeRange(analyzed), verified: [], violated: [], unknown: []};
+  for (const p of pieces) out[p.status].push(p.status === 'verified' ? serializeRange(p.range) : {...serializeRange(p.range), reason: p.reason});
+  return {pieces, out};
+  };
+  const {pieces, out: host} = columnOf('host'), accessibility = columnOf('accessibility').out;
 
   // fills: the root's border box is the host's width wherever it is not violated.
   const outside = r => pieces.every(p => p.status === 'violated' || !overlaps(p.range, r)), hostWidth = {a: one, b: c, h: zero};
@@ -222,7 +236,7 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
       }
     }
   }
-  const body = {host, root, slots: placed ? sized.slots : [...slots.values()].map(({contexts, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts)})), assumptions, dependencies: [...dependencies]};
+  const body = {host, accessibility, root, slots: placed ? sized.slots : [...slots.values()].map(({contexts, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts)})), assumptions, dependencies: [...dependencies]};
   if (root.intrinsic) root.intrinsic.children = body.slots.length > 0;
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
@@ -476,13 +490,18 @@ const decimalText = x => String(Number(x.n) / Number(x.d));
 // Where a width w(v) (affine on each row's viewport range) lands in a summary's host ranges: the violated and Unknown
 // ranges, and the widths outside what the summary analysed. Returns, per range of the summary, the viewport ranges
 // that reach it and the width on each.
-function judge(rows, summary) {
-  const analyzed = range(summary.host.analyzed);
+// (column: the summary's host verdicts, or its accessibility column, whose widths outside the analysed ones the host's
+// verdicts already report.)
+function judge(rows, summary, column = 'host') {
+  const analyzed = range(summary.host.analyzed), verdicts = summary[column];
+  if (!verdicts) return [];
   const pieces = [
-    ...summary.host.violated.map(r => ({severity: 'error', set: range(r), reason: r.reason, host: r})),
-    ...summary.host.unknown.map(r => ({severity: 'unknown', set: range(r), reason: r.reason, host: r})),
-    {severity: 'unknown', set: {...unbounded, max: analyzed.min, maxInclusive: !analyzed.minInclusive}, reason: null},
-    {severity: 'unknown', set: {...unbounded, min: analyzed.max, minInclusive: !analyzed.maxInclusive}, reason: null},
+    ...verdicts.violated.map(r => ({severity: 'error', set: range(r), reason: r.reason, host: r})),
+    ...verdicts.unknown.map(r => ({severity: 'unknown', set: range(r), reason: r.reason, host: r})),
+    ...(column === 'host' ? [
+      {severity: 'unknown', set: {...unbounded, max: analyzed.min, maxInclusive: !analyzed.minInclusive}, reason: null},
+      {severity: 'unknown', set: {...unbounded, min: analyzed.max, minInclusive: !analyzed.maxInclusive}, reason: null},
+    ] : []),
   ];
   const found = new Map();
   for (const {r, a} of rows) for (const piece of pieces) {
@@ -499,6 +518,12 @@ function judge(rows, summary) {
     return {severity: f.severity, reason: f.reason, host, range: serializeRange(r), witness: {viewport: Number(decimalText(w)), viewportExact: exact(w), allocated: Number(decimalText(given)), allocatedExact: exact(given)}, given};
   }));
 }
+// An accessibility Unknown whose reason is the layout's, over host widths where the host verdict is Unknown: the host's
+// finding already says so.
+const mirrorsHost = (f, s) => f.severity === 'unknown' && !a11yCode(f.reason?.code) && merged(s.host.unknown.map(range)).some(m => {
+  const x = range(f.host);
+  return (cmp(m.min, x.min) < 0 || (cmp(m.min, x.min) === 0 && (m.minInclusive || !x.minInclusive))) && (cmp(m.max, x.max) > 0 || (cmp(m.max, x.max) === 0 && (m.maxInclusive || !x.maxInclusive)));
+});
 const identity = s => ({component: s.component, file: s.file, fingerprint: s.fingerprint});
 const where = (s, reason) => `${reason.code} on ${reason.box}${s.file ? ` in ${s.file}${reason.line ? `:${reason.line}` : ''}` : ''}`;
 // The viewport ranges and allocations a(v) of a placed box, or the reason none can be read on a row.
@@ -519,7 +544,9 @@ export function checkChildren(report, children) {
   for (const d of report.diagnostics ?? []) {
     const c = childOf(d);
     if (!c) { diagnostics.push(d); continue; }
-    if (d.severity !== 'unknown') continue;
+    // (An accessibility finding on the box that stands for the child is about the placeholder's text, not the child's
+    // markup: the child's own check and its accessibility column cover that.)
+    if (d.severity !== 'unknown' || (a11yCode(d.code) && within(d.path))) continue;
     const height = /height/i.test(d.message);
     diagnostics.push({...d, code: 'U_LAYOUT_CHILD_SIZE', child: c.name, ...(height ? {axis: 'block'} : {}), ...(Number.isInteger(c.line) ? {line: c.line} : {}),
       message: `<${c.name}>: the parent's layout here depends on the child's ${height ? 'height' : 'own width (min- or max-content)'}, which its summary does not give (${d.message})`});
@@ -562,6 +589,11 @@ export function checkChildren(report, children) {
         via: [{...identity(s), ...(f.reason ?? {code: 'U_SUMMARY_ANALYZED', box: 'host'}), host: f.host}],
         message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and it ${what}`});
     }
+    // The accessibility findings that change with the width (the summary's accessibility column), at the width the
+    // parent gives: on the child's tag, with the child's reason.
+    for (const f of judge(usable, s, 'accessibility')) if (!mirrorsHost(f, s)) diagnostics.push({code: f.reason.code, severity: f.severity, ...base, range: f.range, witness: f.witness,
+      via: [{...identity(s), ...f.reason, host: f.host}],
+      message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and its accessibility check ${f.severity === 'error' ? 'fails' : 'is Unknown'} at that width (${where(s, f.reason)})`});
     if (!c.content) continue;
     // (A summary with no slot was made without the children rendered: where they go is not known.)
     if (!s.slots?.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', 'its summary has no slot for the children passed (it was made without them)')(row.r); continue; }
@@ -575,7 +607,7 @@ export function checkChildren(report, children) {
         return hit ? [{r: hit, a: compose(affine(piece.size), row.a)}] : [];
       }));
       const slotAt = {...identity(s), name: slot.name, path: slot.path};
-      for (const f of judge(widths, c.content)) {
+      for (const f of [...judge(widths, c.content), ...judge(widths, c.content, 'accessibility').filter(f => !mirrorsHost(f, c.content))]) {
         const reason = f.reason ?? {code: 'U_LAYOUT_CHILD_HOST', box: `<${c.name}> ${slot.name}`};
         diagnostics.push({code: reason.code, severity: f.severity, box: reason.box, child: c.name, ...(Number.isInteger(reason.line) ? {line: reason.line} : Number.isInteger(c.line) ? {line: c.line} : {}),
           range: f.range, witness: f.witness, via: [{...reason, host: f.host, slot: slotAt}],
@@ -647,7 +679,9 @@ export function checkSlots(report, slots) {
   for (const d of report.diagnostics ?? []) {
     const x = within(d.path) ?? placed.find(y => d.needs?.some(n => n.path === y.path));
     if (!x) { diagnostics.push(d); continue; }
-    if (d.severity !== 'unknown') continue;
+    // (An accessibility finding on the box that stands for the children is about the placeholder's text: the children
+    // passed are checked where they are passed, with their own accessibility column.)
+    if (d.severity !== 'unknown' || (a11yCode(d.code) && within(d.path))) continue;
     diagnostics.push({...d, code: 'U_LAYOUT_SLOT_SIZE', slot: 'children', ...(/height/i.test(d.message) ? {axis: 'block'} : {}), ...(Number.isInteger(x.line) ? {line: x.line} : {}), message: `{children}: the layout here depends on the size of the children passed (${d.message})`});
   }
   for (const x of placed) {
@@ -676,7 +710,7 @@ export function checkSlots(report, slots) {
 export function unknownSummary({component = 'Component', file = '', reason, max = 0, options, dependencies = []} = {}) {
   const analyzed = {min: 0, max, minInclusive: true, maxInclusive: true, minExact: '0', maxExact: String(max)};
   const why = {code: reason?.code ?? 'U_SUMMARY_STATE', box: reason?.box ?? 'component', ...(reason?.message ? {message: reason.message} : {}), ...(Number.isInteger(reason?.line) ? {line: reason.line} : {})};
-  const body = {host: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, root: {display: 'none', fills: false, inherits: null}, slots: [], assumptions: [], dependencies: [...dependencies]};
+  const body = {host: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, accessibility: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, root: {display: 'none', fills: false, inherits: null, block: null, intrinsic: null}, slots: [], assumptions: [], dependencies: [...dependencies]};
   const fingerprint = sha256(canonical({version: 1, component, file, options: options ?? null, ...body}));
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
 }

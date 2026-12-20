@@ -13,6 +13,15 @@ export interface ComponentSummary {
     violated: (LayoutRange & { reason: SummaryReason })[];
     unknown: (LayoutRange & { reason: SummaryReason })[];
   };
+  /** The accessibility findings that change with the host's width (those with a range: target size, a focus off
+   * screen), by host width; out of host, which is the layout's alone. One the same at every width (a name, a
+   * contrast) is not here: the component's own check reports it. */
+  accessibility: {
+    analyzed: LayoutRange;
+    verified: LayoutRange[];
+    violated: (LayoutRange & { reason: SummaryReason })[];
+    unknown: (LayoutRange & { reason: SummaryReason })[];
+  };
   /** fills: the root's border box is the allocated width wherever it is not violated (block-level, auto width, no inline margins). */
   /** inherits: the inherited values (layout-relevant inherited properties and lang) the root took where the summary was
    * made; null where they were not known or differed between states. A parent that gives other values is Unknown. */
