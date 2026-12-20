@@ -1,6 +1,6 @@
 {
   "name": "veriss-react",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "React (JSX) adapter for veriss with StyleX and Linaria style resolution: JSX branches as states.",
   "license": "MIT",
@@ -24,8 +24,8 @@
     "svg-element-attributes": "2.2.0"
   },
   "peerDependencies": {
-    "veriss": "^0.3.0",
-    "veriss-adapter-core": "^0.3.0"
+    "veriss": "^0.3.1",
+    "veriss-adapter-core": "^0.3.1"
   },
   "devDependencies": {
     "@babel/core": "7.29.7",

@@ -1,6 +1,6 @@
 {
   "name": "veriss-playwright",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "Playwright adapter for veriss: analyse a page after its scripts ran (the live DOM and every stylesheet, CSSOM-inserted rules included).",
@@ -12,8 +12,8 @@
     }
   },
   "peerDependencies": {
-    "veriss": "^0.3.0",
-    "veriss-adapter-core": "^0.3.0"
+    "veriss": "^0.3.1",
+    "veriss-adapter-core": "^0.3.1"
   },
   "devDependencies": {
     "playwright": "1.64.1",
