@@ -25,6 +25,16 @@ The built text-metrics module (`text-metrics/_build/.../font_ffi.js`) is committ
 
 `witnessWidths(report)` from `veriss/widths` lists the integer viewport widths on both sides of each end of each violated interval in `report.diagnostics`, inside the analysed range, with the diagnostics that needed each width and whether it is inside their interval. An interval with no integer width keeps its exact counterexample instead of a rounded width. `testWidths` in [veriss-playwright](https://github.com/mizchi/veriss/tree/main/packages/playwright-adapter#testing-the-widths-around-a-violation) runs the plan in a browser.
 
+## Summarise a component for its parents
+
+`inferSummary(analysis, {component, file, source, css})` from `veriss/component-summary` turns a component's own analysis
+(an adapter's `{states: [{choices, report}], unknowns, host}` or a list of reports) into the host widths, the inline size a
+parent allocates to its root, where every state fits (`host.verified`), where one overflows (`host.violated`, with the
+check's code, box and the state's choices) and where the analysis is Unknown (`host.unknown`). Ends are exact rationals
+(`minExact: '500/3'`). The viewport's widths stand for the host's only when the adapter placed the root by a host range
+or `css` shows the CSS reads no viewport; otherwise every width is Unknown. `root.fills` says whether the root's border
+box is the allocated width, and `fingerprint` hashes the inputs. [ADR 0031](https://github.com/mizchi/veriss/blob/main/docs/adr/0031-component-summary.md)
+
 ## Sample animation tracks
 
 `veriss/motion` provides a pure numeric timeline for a renderer or test to seek. Steps run in sequence. Omit `to` to hold the previous value. Sample several tracks at the same time to overlap them, or offset the time to stagger repeated elements.

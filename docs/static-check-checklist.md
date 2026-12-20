@@ -1230,6 +1230,19 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   `W_CSS_SELECTOR_RELATION` と `E_SCOPE_GLOBAL` / `E_SCOPE_ESCAPE` を、モジュールのファイルと行で報告する。Vue の `<style module>`
   では SFC の行で報告する。
 
+## L. コンポーネントの要約(ADR 0031)
+
+- [x] **L1. host の幅の推論**(`inferSummary`、段階 1): 新しい警告ではない。単独で解析したコンポーネントから、根に割り当てる幅
+  `h` ごとに verified / violated / Unknown を求める。`h` は根の親の content box(または viewport から host inset を引いた幅)で、
+  解析の viewport の幅 `v` に対して `v + c` でなければすべて Unknown(`U_SUMMARY_HOST`)。viewport を読む CSS(`@media`、viewport
+  単位、`position: fixed`)は host の幅で置き換えられないので、adapter が host の範囲で置いたか、CSS が viewport を読まないと
+  分かるときだけ判定する(`U_SUMMARY_VIEWPORT`)。e2e は `e2e/layout-component-summary.spec.mjs`、単体テストは
+  `packages/veriss/test/component-summary.test.mjs` と `packages/adapter-core/test/host-option.test.mjs`。
+  測ったこと: 4 例(96px / minmax(0,1fr) / 96px で中央に 16px の箱、同じ行で 16px と 40px の 2 状態、3fr / 7fr で 50px の箱、
+  gap 7.5px の 3 列で 33.25px の箱)を、推論した verified の端(248、272、500/3、499/4)の ±1px と端を挟む整数、各区間の 1/4・1/2・3/4 の
+  点で、その幅の host に描いた。箱の border box が親の content box から inline 方向にはみ出すのは violated の幅だけで、Chromium・
+  Firefox・WebKit で一致した。対照として、verified の端を 1px 内側と外側にずらした予測は、どの例でも標本のどこかで外れた。
+
 ## 済み(このチェックリストを作る前に済んだもの)
 
 - [x] easing の行き過ぎ(cubic-bezier、`linear()`)の極値でのシフト検査と CLS の上限、終わりの戻り、relative のオフセット、

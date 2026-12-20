@@ -83,6 +83,10 @@
     "./widths": {
       "types": "./src/widths.d.mts",
       "import": "./src/widths.mjs"
+    },
+    "./component-summary": {
+      "types": "./src/component-summary.d.mts",
+      "import": "./src/component-summary.mjs"
     }
   },
   "files": [

@@ -34,6 +34,14 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   `U_TSRX_CHILD_COMPONENT`, `U_TSRX_SPREAD`, `U_TSRX_STYLE`, `U_TSRX_DYNAMIC_CLASS`, `U_TSRX_STATEMENT`,
   `U_TSRX_STYLE_APPLY`, `U_TSRX_EXPRESSION` and `U_TSRX_LIMIT` (value dialect); `veriss-solid`'s Unknowns are reported as
   `U_TSRX_*`. See [ADR 0030](docs/adr/0030-tsrx-adapter.md).
+- `veriss/component-summary`: `inferSummary` infers a component's summary from its analysis: the host widths (the inline
+  size a parent allocates to the root) where every state fits, where one overflows and where the analysis is Unknown,
+  with exact rational ends, the reason of each range, `root.fills` and a fingerprint of the inputs. Where the
+  viewport's widths cannot stand for the host's, every width is Unknown (`U_SUMMARY_VIEWPORT`, `U_SUMMARY_HOST`,
+  `U_SUMMARY_ROOT`). Checked against Chromium, Firefox and WebKit (`e2e/layout-component-summary.spec.mjs`). See
+  [ADR 0031](docs/adr/0031-component-summary.md) (stage 1).
+- `veriss-adapter-core`: `analyzeStates` takes `host: {min, max}`, the authored `host: fill <min>px <max>px` given by
+  the caller, and the result carries the `host` it placed the root by.
 - `veriss-react`: `expandReact` and `analyzeReact` take `lineMap`, a function that maps a position in the module to the
   position in the source another compiler generated it from.
 

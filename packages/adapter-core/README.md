@@ -17,6 +17,19 @@ const messages = lint(result, {file: 'Card.vue', source});
 console.log(formatText(messages));
 ```
 
+## Host widths
+
+`host: {min, max}` places the component root at an allocated width of that range in place of the viewport, as
+`data-veriss="host: fill <min>px <max>px"` on the root does, without writing it in the source. CSS that reads the
+viewport (`@media`, viewport units, `position: fixed`) is then Unknown (`U_LAYOUT_HOST`), and a root that says another
+host is a conflict. The result carries `host`, which `inferSummary` from `veriss/component-summary` reads:
+
+```js
+import {inferSummary} from 'veriss/component-summary';
+const summary = inferSummary(analyzeStates(component, {pageCSS, viewport, host: {min: 0, max: 1200}}), {component: 'Card', file, source});
+summary.host.verified; // [{minExact: '360', maxExact: '1200', ...}]: the widths a parent may give the root
+```
+
 ## Choices and states
 
 `merge`, `choose`, `product(lists, {maxStates})` and `conditionKey` build the states: a choice names the
