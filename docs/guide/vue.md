@@ -117,21 +117,21 @@ src/broken/PublishButton.vue:4  error    E_LAYOUT_CONTENT  .save requires 86.72p
 src/broken/PublishButton.vue:4  warning  W_LAYOUT_LONG_WORD  .save wraps only between words (overflow-wrap: normal), …
 ```
 
-`data-text-one-line` と `--font` の組み合わせは Svelte と同じです([svelte.md](svelte.md#1-行のはずのラベルpublishbuttonsvelte))。
+`lines: 1` と `--font` の組み合わせは Svelte と同じです([svelte.md](svelte.md#1-行のはずのラベルpublishbuttonsvelte))。
 直した版は `width` を `min-width` にし、`justify-self: start` を足します。
 
 ### `v-if` の間のレイアウトシフト(`SaveStatus.vue`)
 
 ```vue
 <p v-if="saved" class="toast" role="status">Saved</p>
-<div class="canvas" data-noshift="canvas" data-noshift-on="saved"></div>
+<div class="canvas" data-veriss="noshift: canvas; noshift-on: saved"></div>
 ```
 
 ```
-src/broken/SaveStatus.vue:9  error    E_LAYOUT_NOSHIFT  [data-noshift="canvas"] moves between {saved: true} and {saved: false}: at 800px wide its top is 40px, then 0px (a layout shift its data-noshift contract rules out)
+src/broken/SaveStatus.vue:9  error    E_LAYOUT_NOSHIFT  [noshift: canvas] moves between {saved: true} and {saved: false}: at 800px wide its top is 40px, then 0px (a layout shift its noshift contract rules out)
 ```
 
-`v-if="saved"` が 2 つの状態を作り、`data-noshift-on="saved"` がその 2 つを比べさせます。直した版はメッセージを `position: absolute`
+`v-if="saved"` が 2 つの状態を作り、`noshift-on: saved` がその 2 つを比べさせます。直した版はメッセージを `position: absolute`
 で重ねます。`v-show` でも同じです(false の状態は `display: none`)。
 
 ### label のない入力欄(`SignupForm.vue`)
@@ -286,7 +286,7 @@ OS の実際のフォントと数 px ずれます。余裕のない箇所は、�
 
 - `{{ book.read ? 'Mark unread' : 'Mark read' }}` は placeholder(`…`)です。`<template v-if="book.read">Mark unread</template><template v-else>Mark read</template>`
   と書くと、2 つの文字がそれぞれの状態で測られます。
-- `{{ unread }} unread` のような動的な文字は、`data-text-one-line data-text-max-length="10" data-text-chars="0123456789 unread"`
+- `{{ unread }} unread` のような動的な文字は、`data-veriss="lines: 1; max-length: 10; chars: '0123456789 unread'"`
   で「1 行、10 文字まで、この文字だけ」と約束すると、最悪の文字列で測られます(例のバッジで 1 秒ほど)。
 - 2 行で切る見出し(`-webkit-line-clamp`)や、`text-overflow: ellipsis` で切る文字は、長さの約束を付けられません(1 行の文字だけが対象)。
   切り方を CSS で決めておき、長い値はブラウザーで確かめます。
@@ -313,4 +313,4 @@ OS の実際のフォントと数 px ずれます。余裕のない箇所は、�
 ### 子のコンポーネントは別々に検査する
 
 `App.vue` の中の `<AppHeader>` などは `U_VUE_COMPONENT`(not checked)です。子のファイルも同じコマンドに渡します。
-`data-noshift` は子のタグに付けず(`E_SCOPE_CONTRACT`)、自分の要素で包んでそこに付けます(例の `App.vue` の `.controls`)。
+`noshift` は子のタグに付けず(`E_SCOPE_CONTRACT`)、自分の要素で包んでそこに付けます(例の `App.vue` の `.controls`)。

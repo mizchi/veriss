@@ -6,7 +6,7 @@ defineProps({ saved: { type: Boolean, default: false } });
 <template>
   <div class="editor">
     <p v-if="saved" class="toast" role="status">Saved</p>
-    <div class="canvas" data-noshift="canvas" data-noshift-on="saved"></div>
+    <div class="canvas" data-veriss="noshift: canvas; noshift-on: saved"></div>
   </div>
 </template>
 

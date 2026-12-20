@@ -939,8 +939,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   Chromium(改行モデルの元)で違うのは小書きかなと `ー`(クラス CJ)の前だけ(strict では切らない)。Firefox はどこも同じ(auto が
   strict)。strict は継承して箱に残し、配置するテキストに小書きかなと `ー` がなく、測った文字だけなら auto と同じに配置する
   (`strictLineBreakIssue`、`src/text.mjs`)。見る文字は、箱と中の inline の要素の文字、生成内容(`::before` / `::after`)、契約が測った
-  文字、動的なテキストの `data-text-chars`(`data-text-max-length` だけなら印字できる ASCII)。中の inline の要素が strict のとき
-  (箱が auto でも、Chromium は要素の中に strict を使う)も、箱の文字全体を見る。1 行の契約(`data-text-one-line`)は折り返さないので
+  文字、動的なテキストの `chars`(`max-length` だけなら印字できる ASCII)。中の inline の要素が strict のとき
+  (箱が auto でも、Chromium は要素の中に strict を使う)も、箱の文字全体を見る。1 行の契約(`lines: 1`)は折り返さないので
   見ない。WebKit は対象外: strict では ASCII を ICU で切り(`e-mail`・`1/2`・`時間:〜18` が auto と違う)、折り返すテキストは
   WebKit の ua では元から Unknown(`textBrowserMismatch`)。`normal`・`loose`・`anywhere` は Unknown のまま。
   単体 `packages/veriss/test/line-break-strict.test.mjs`、e2e `e2e/layout-line-break-strict.spec.mjs`(受けた文字列が Chromium と
@@ -955,7 +955,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   どちらかの組で隣り合う組み合わせのあるテキストは Unknown(`autospaceIssue`)。`no-autospace` 以外の値は継承して箱に残し、
   1 行のテキストも見る(幅が変わる)。箱と中の inline の要素・生成内容の文字は、並び順が分からないので、端や空白の隣の文字どうしが
   隣り合いうるとみなす(`日本<b>ABC</b>` は Chromium と Firefox で空く。WebKit は要素の境目では空けない)。契約が測った文字列は
-  それだけで、`data-text-chars` は動的な文字として見る。どのブラウザーも読まない値は Unknown。空ける幅は模していない。
+  それだけで、`chars` は動的な文字として見る。どのブラウザーも読まない値は Unknown。空ける幅は模していない。
   面 1 では、Chromium は西夏文字・契丹小字・女書(U+16FE0–16FE1、U+17000–18DFF、U+1B170–1B2FF)を漢字の側に置き(Firefox と
   WebKit は英字の側)、Firefox と WebKit は面 1 のかな(U+1AFF0–1B16F)を英字の側、U+16FE2 を漢字の側に置く。ブロックの lang が
   中国語(主言語サブタグ `zh`・`yue`・`cmn`・`nan` など。2 文字と 3 文字のサブタグを総当たりで測った 20 個)のとき、Chromium は

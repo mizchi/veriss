@@ -5,7 +5,7 @@ import Tabs from './Tabs.vue'
 <template>
   <div class="page">
     <Tabs />
-    <div class="controls" data-noshift="controls"></div>
+    <div class="controls" data-veriss="noshift: controls"></div>
   </div>
 </template>
 

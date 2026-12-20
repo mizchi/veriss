@@ -60,7 +60,7 @@ test('without the file, a child component is left out as before', () => {
   assert.ok(result.unknowns.some(u => u.code === 'U_VUE_COMPONENT'));
 });
 
-test('data-noshift compares the parent\'s own states: a child\'s states do not count as the parent moving', () => {
+test('noshift compares the parent\'s own states: a child\'s states do not count as the parent moving', () => {
   // The tabs' count is a choice of the child alone (Tabs.#for): the parent has no state that moves the controls.
   assert.ok(!check('HoldStill.vue').out.some(f => f.code === 'E_LAYOUT_NOSHIFT'), 'no shift from the child\'s states');
   // control: a state of the parent's own (open) that moves them is still found, between states that agree on the child
@@ -79,7 +79,7 @@ test('an Unknown inside a child is placed at the child\'s tag, with the child\'s
 
 const has = (out, code, re = /./) => out.some(f => f.code === code && re.test(f.message));
 
-test('a child\'s own data-noshift contract still compares the child\'s own states', () => {
+test('a child\'s own noshift contract still compares the child\'s own states', () => {
   assert.ok(has(check('UsesChildShift.vue').out, 'E_LAYOUT_NOSHIFT'), 'the child\'s open moves its anchor');
 });
 
@@ -88,7 +88,7 @@ test('a child\'s place is found in the markup as analysed (after text runs are w
   assert.ok(out.some(f => f.code === 'E_LAYOUT_ITEM_SIZE' && /inside WideLead\.vue:4/.test(f.message)), JSON.stringify(out.filter(f => f.severity !== 'info')));
 });
 
-test('data-noshift-on pairs the choices a merged state stands for, with the held ones', () => {
+test('noshift-on pairs the choices a merged state stands for, with the held ones', () => {
   assert.ok(has(check('NoShiftOn.vue').out, 'E_LAYOUT_NOSHIFT'), 'a moves the anchor through the spacer');
 });
 
@@ -97,7 +97,7 @@ test('a child whose scoped style does not compile is not composed', () => {
   assert.ok(has(out, 'U_VUE_COMPONENT', /<BadStyle>/), JSON.stringify(out.filter(f => /^U_VUE/.test(f.code))));
 });
 
-test('data-noshift on a composed child\'s tag is still E_SCOPE_CONTRACT', () => {
+test('noshift on a composed child\'s tag is still E_SCOPE_CONTRACT', () => {
   assert.ok(has(check('ContractOnTag.vue').out, 'E_SCOPE_CONTRACT'));
 });
 

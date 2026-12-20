@@ -4,7 +4,7 @@ import Card from './Card.vue'
 
 <template>
   <div class="page">
-    <Card data-noshift="c" />
+    <Card data-veriss="noshift: c" />
   </div>
 </template>
 

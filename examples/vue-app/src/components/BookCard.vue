@@ -9,7 +9,7 @@ defineEmits(['toggle']);
     <h2 class="title">{{ book.title }}</h2>
     <p class="author">{{ book.author }}</p>
     <ul v-if="book.tags.length" class="tags" role="list">
-      <li v-for="tag in book.tags" :key="tag" class="tag" data-text-max-length="24">{{ tag }}</li>
+      <li v-for="tag in book.tags" :key="tag" class="tag" data-veriss="max-length: 24">{{ tag }}</li>
     </ul>
     <div class="row">
       <button class="button" type="button" @click="$emit('toggle')"><template v-if="book.read">Mark unread</template><template v-else>Mark read</template></button>

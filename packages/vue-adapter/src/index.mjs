@@ -9,9 +9,11 @@
 // :slotted(x) become x, and a selector holding :global(x) becomes x, as Vue compiles it): analysed alone, a component's scoped selectors match its own elements.
 import { parse, compileStyle } from 'vue/compiler-sfc';
 import { parseExpression, parse as parseScript } from '@babel/parser';
-import { product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree, authoredItems, listItems, itemsMisplaced, readCssModules, lowerNested, relocateSelectorWarnings, relocateFindings } from 'veriss-adapter-core';
+import { declaresNoshift, product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree, authoredItems, listItems, itemsMisplaced, readCssModules, lowerNested, relocateSelectorWarnings, relocateFindings } from 'veriss-adapter-core';
 
 const ELEMENT = 1, TEXT = 2, COMMENT = 3, INTERPOLATION = 5, ATTRIBUTE = 6, DIRECTIVE = 7;
+// An element or a child's tag that declares noshift in a static data-veriss (a bound one is not read).
+const ownsNoshift = node => node.props.some(p => p.type === ATTRIBUTE && p.name === 'data-veriss' && declaresNoshift(p.value?.content));
 const COMPONENT = 1, SLOT = 2, TEMPLATE = 3;
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
@@ -191,7 +193,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   // Scoped for real when this component is inside another or holds one that is expanded; alone, as before.
   const scopeId = compose || (descriptor.template && findComponents(descriptor.template.ast).some(resolvable)) ? scopeIdOf(file) : null;
   const childCSS = [], childKeys = new Map(), instances = new Map(), childNames = new Map();
-  const here = line => compose ? ` data-src-line="${compose.at}" data-src-in="${escapeAttr(`${pathMod.basename(file)}:${line}`)}"` : sourceLines ? ` data-src-line="${line}"` : '';
+  const here = line => compose ? ` data-veriss-src-line="${compose.at}" data-veriss-src-in="${escapeAttr(`${pathMod.basename(file)}:${line}`)}"` : sourceLines ? ` data-veriss-src-line="${line}"` : '';
   const unknowns = [], assumptions = new Set(), templateErrors = [], forItems = new Map();
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
   // The SFC parser's errors (a missing end tag) mean it does not build: compile errors (E_ADAPTER_COMPILE in lint). The
@@ -345,7 +347,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
       // A boundary holds at most 64 classes of at most 256 characters (veriss's tree limits): past that, none is kept
       // and the classes on the child's root are not checked (a truncated list would change which selectors match).
       if (rootClasses.length > 64 || rootClasses.some(c => c.length > 256)) { unknown('U_VUE_ROOT_CLASSES', `<${node.tag}> has ${rootClasses.length > 64 ? `${rootClasses.length} classes` : 'a class longer than 256 characters'} on its tag, more than a boundary holds: whether this component's selectors style the child's root is not checked`); rootClasses = []; }
-      return [{ html: boundary('component', node.tag, node.props.some(p => p.name === 'data-noshift' || p.arg?.content === 'data-noshift') ? 'data-noshift' : undefined, rootClasses), choices: {} }]; }
+      return [{ html: boundary('component', node.tag, ownsNoshift(node) ? 'noshift' : undefined, rootClasses), choices: {} }]; }
     if (node.tagType === SLOT) { unknown('U_VUE_SLOT', '<slot> content comes from the parent'); return [{ html: boundary('slot'), choices: {} }]; }
     if (node.tag === 'component') { unknown('U_VUE_DYNAMIC_COMPONENT', '<component :is> has a dynamic tag'); return empty; }
     const statics = [], classes = [];
@@ -381,7 +383,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
         const all = shown === null ? choices : merge(choices, exprChoice(show, shown)); if (!all) continue;
         const list = [...classes, ...c.classes];
         const rootOf = isRoot && singleRoot ? passed : null, all_ = rootOf ? [...list, ...rootOf.classes] : list;
-        const owned = compose && node.props.some(p => p.name === 'data-noshift' || p.arg?.content === 'data-noshift') ? ' data-veriss-owner=""' : '';
+        const owned = compose && ownsNoshift(node) ? ' data-veriss-owner=""' : '';
         own.push({ open: `<${node.tag}${all_.length ? ` class="${escapeAttr(all_.join(' '))}"` : ''}${statics.join('')}${(rootOf?.attrs ?? []).map(([n, v]) => v === null ? ` ${n}` : ` ${n}="${escapeAttr(v)}"`).join('')}${a.html}${shown === false ? ' style="display: none"' : ''}${scopeId ? ` data-v-${scopeId}=""` : ''}${(rootOf?.scopes ?? []).map(id => ` data-v-${id}=""`).join('')}${owned}${here(node.loc.start.line)}>`, choices: all });
       }
     }
@@ -444,7 +446,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     try { source_ = fsMod.readFileSync(target, 'utf8'); } catch { return null; }
     const statics = tagNode.props.filter(p => p.type === ATTRIBUTE);
     const classes = statics.filter(p => p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
-    const attrs = statics.filter(p => !['class', 'key', 'data-noshift', 'data-noshift-on'].includes(p.name)).map(p => [p.name, p.value ? p.value.content : null]);
+    const attrs = statics.filter(p => !['class', 'key'].includes(p.name) && !(p.name === 'data-veriss' && declaresNoshift(p.value?.content))).map(p => [p.name, p.value ? p.value.content : null]);
     const bound = tagNode.props.filter(p => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content && p.arg.content !== 'key').map(p => p.arg.content);
     // v-bind="obj" passes the object's keys, which are not read: Unknown like the other directives on the tag
     const spread = tagNode.props.some(p => p.type === DIRECTIVE && p.name === 'bind' && !p.arg);
@@ -457,8 +459,8 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     const child = expandVue(source_, { maxStates, eachCounts, sourceLines, file: target, composeChildren, compose: { stack, at: compose?.at ?? tagNode.loc.start.line, tag: tagNode.tag, root } });
     const name = `<${tagNode.tag}> (${pathMod.basename(target)})`;
     if (child.compileErrors.length || !child.states.length || child.unknowns.some(u => u.code === 'U_VUE_STYLE')) return null;
-    // data-noshift on the tag declares a contract on the child's element: the child's to declare (E_SCOPE_CONTRACT).
-    if (tagNode.props.some(p => p.name === 'data-noshift' || p.arg?.content === 'data-noshift')) templateErrors.push({ code: 'E_SCOPE_CONTRACT', line: tagNode.loc.start.line, message: `data-noshift on <${tagNode.tag}> declares a contract on another component's element: declare it inside ${tagNode.tag} (its own states), or wrap <${tagNode.tag}> in an element of this component and mark that` });
+    // noshift on the tag declares a contract on the child's element: the child's to declare (E_SCOPE_CONTRACT).
+    if (ownsNoshift(tagNode)) templateErrors.push({ code: 'E_SCOPE_CONTRACT', line: tagNode.loc.start.line, message: `noshift on <${tagNode.tag}> declares a contract on another component's element: declare it inside ${tagNode.tag} (its own states), or wrap <${tagNode.tag}> in an element of this component and mark that` });
     if ((classes.length || attrs.length) && !child.singleRoot) unknown('U_VUE_FALLTHROUGH', `${name} has more than one root element, so the attributes on its tag (${[...classes.length ? ['class'] : [], ...attrs.map(([a]) => a)].join(', ')}) are not passed to it`);
     for (const u of child.unknowns) unknown(u.code, `${name}: ${u.message}`);
     for (const a of child.assumptions) assumptions.add(a);
@@ -491,7 +493,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   const names = new Map([...childNames, ...(cm?.names ?? [])]);
   // Composed, the children's choices multiply the states, and many give the same markup (a list of 0 items, whatever
   // its item's choices): one analysis each. (Alone, every state is kept, as before.)
-  // (Each kept state lists the choices of the states it stands for, alike: data-noshift pairs states by them.)
+  // (Each kept state lists the choices of the states it stands for, alike: noshift pairs states by them.)
   const byHtml = new Map();
   for (const st of states) { const kept = byHtml.get(st.html); if (kept) kept.alike.push(st.choices); else byHtml.set(st.html, { ...st, alike: [] }); }
   const out = scopeId ? [...byHtml.values()].map(({ alike, ...st }) => alike.length ? { ...st, alike } : st) : states;

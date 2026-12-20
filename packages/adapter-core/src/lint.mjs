@@ -20,9 +20,9 @@ export const recommended = {
   // A CSS authoring error the analysis rejects (a shorthand and another declaration writing one longhand in one rule).
   E_CSS_SHORTHAND_CONFLICT: ['error', 'put the shorthand and the longhand in separate rules (the later rule wins), or write only longhands (font: inherit, then font-size in another rule)'],
   W_CSS_SHORTHAND_CONFLICT: ['warning', 'the later declaration wins within the rule; to make the override explicit, move it to a rule of its own or write only longhands'],
-  E_SCOPE_CONTRACT: ['error', 'declare data-noshift inside the child component, or wrap it in an element of this component and mark that'],
-  // Layout shift: an element the component marks data-noshift moves or resizes between its states.
-  E_LAYOUT_NOSHIFT: ['error', 'reserve the space the changing content needs (a fixed track or min-height), overlay it (position: absolute), or limit the contract to the states it should hold in (data-noshift-on)'],
+  E_SCOPE_CONTRACT: ['error', 'declare noshift inside the child component, or wrap it in an element of this component and mark that'],
+  // Layout shift: an element the component marks noshift (data-veriss) moves or resizes between its states.
+  E_LAYOUT_NOSHIFT: ['error', 'reserve the space the changing content needs (a fixed track or min-height), overlay it (position: absolute), or limit the contract to the states it should hold in (noshift-on)'],
   E_SCOPE_ESCAPE: ['error', 'drop :global/:deep/:slotted: style each element in the component that renders it'],
   E_A11Y_FIXED_HIDES: ['error', 'offset the content by the fixed bar\'s size (padding or margin), as the rest of the page is'],
   E_A11Y_TEXT_RESIZE: ['error', 'let the box grow with its text (no fixed height, min-width: 0, wrapping) so it holds at 200% text size'],
@@ -128,7 +128,7 @@ export const recommended = {
   W_CSS_EMPTY_WHITESPACE: ['warning', 'remove the whitespace in the element, or use :not(:has(*))'],
   W_CSS_MEDIA_NEVER: ['warning', 'check the order of the bounds: min-width below max-width'],
   W_LAYOUT_SCROLLBAR_SHIFT: ['warning', 'keep the scrollbar gutter with html { scrollbar-gutter: stable }'],
-  W_LAYOUT_BALANCE_LINES: ['warning', 'bound the text length (data-text-max-length), or use text-wrap: pretty'],
+  W_LAYOUT_BALANCE_LINES: ['warning', 'bound the text length (max-length in data-veriss), or use text-wrap: pretty'],
   W_A11Y_TRANSITION_MOTION: ['warning', 'set transition: none (or a short duration) under @media (prefers-reduced-motion: reduce)'],
   W_CSS_IMPORT_IGNORED: ['warning', 'move @import to the top of the sheet (before every other rule)'],
   W_CSS_KEYFRAME_IMPORTANT: ['warning', 'remove !important from the keyframe (it makes the declaration invalid there)'],
@@ -206,7 +206,7 @@ const describe = (states, total) => {
   return fixed.length ? fixed.join(', ') : `${states.length} of ${total} states`;
 };
 import { parseFragment } from 'parse5';
-// The source line of a finding's box: adapters given sourceLines mark each element with data-src-line; the box path
+// The source line of a finding's box: adapters given sourceLines mark each element with data-veriss-src-line; the box path
 // (name/0/… : html, body, then the component's elements) leads to it in the state's markup.
 const nodeAt = (html, path) => {
   if (!html || !path) return undefined;
@@ -215,10 +215,10 @@ const nodeAt = (html, path) => {
   for (const i of steps) { node = (node.childNodes ?? []).filter(c => c.tagName)[i]; if (!node) return undefined; }
   return node;
 };
-const lineAt = (html, path) => { const line = nodeAt(html, path)?.attrs?.find(a => a.name === 'data-src-line')?.value; return line ? Number(line) : undefined; };
-// A box of a child component expanded in place (ADR 0022) is reported at the child's tag; data-src-in names the
+const lineAt = (html, path) => { const line = nodeAt(html, path)?.attrs?.find(a => a.name === 'data-veriss-src-line')?.value; return line ? Number(line) : undefined; };
+// A box of a child component expanded in place (ADR 0022) is reported at the child's tag; data-veriss-src-in names the
 // child's file and line, which the message adds.
-const located = (f, at = nodeAt) => { const where = at(f.html, f.path)?.attrs?.find(a => a.name === 'data-src-in')?.value; return where ? `${f.message} (inside ${where})` : f.message; };
+const located = (f, at = nodeAt) => { const where = at(f.html, f.path)?.attrs?.find(a => a.name === 'data-veriss-src-in')?.value; return where ? `${f.message} (inside ${where})` : f.message; };
 // A fix that depends on the element: a table's columns are sized by its cells, not by grid tracks.
 // The spec tier: WAI-ARIA / HTML conformance errors in the markup alone. No rendering shows them (Chromium draws a
 // switch without aria-checked like any other), so no browser oracle confirms them: they are warnings tagged
@@ -386,7 +386,7 @@ export function lint(result, { file = '<component>', source = '', profile = 'rec
   const seen = new Set();
   for (const s of result.states) for (const d of s.report.diagnostics.filter(d => d.severity === 'unknown')) {
     // A box of a composed child: at the child's tag, with the child's file and line (ADR 0022).
-    const inside = at(s.html, d.path)?.attrs?.find(a => a.name === 'data-src-in')?.value;
+    const inside = at(s.html, d.path)?.attrs?.find(a => a.name === 'data-veriss-src-in')?.value;
     const key = `${d.code} ${d.box} ${inside ?? ''}`; if (seen.has(key)) continue; seen.add(key);
     // An exception inside the analysis is the checker's failure, not a property of the component: a warning, so a
     // regression in the checker cannot hide among the not-checked lines.

@@ -25,7 +25,7 @@ const fonts = {Roboto: {file: 'fonts/Roboto.ttf'}};
 const r = extractCriticalCSS(html, {css, textMetrics: await loadTextMetrics({fonts}), fonts});
 ```
 
-- **自由な文字列**(`data-text-free`、長さの上限だけを書いた `data-text-max-length`、adapter が式の値を表す `…`)は、どんな長さにもなりうる。
+- **自由な文字列**(`text: free`、長さの上限だけを書いた `max-length`、adapter が式の値を表す `…`)は、どんな長さにもなりうる。
   いくらでも伸びうるとし、配置は空(0 × 0)、つまり最も小さい場合で行う。ふつうの block の流れでは、文が長くなると後ろの要素は
   下に押されるだけなので、「ファーストビューに入りうるか」は最も小さい場合で決まる
 - 中身を中央や下に寄せる block コンテナ(`align-content` が start 系以外)では、文が長くなると前の要素が上に動くので、ふつうの block の
@@ -83,7 +83,7 @@ const r = extractCriticalCSS(html, {css, textMetrics: await loadTextMetrics({fon
 
 ```html
 <div class="banner"></div>
-<article id="story" data-noshift="story"></article>
+<article id="story" data-veriss="noshift: story"></article>
 ```
 
 ```css
@@ -131,9 +131,9 @@ try {
   直前の入力に伴うものを除き、間隔 1 秒未満・先頭から 5 秒未満の窓の合計の最大値を `cls` とする。
   iframe の集計、バックグラウンドで読み込んだページの除外、bfcache 復帰時の区切りなど、訪問単位の集計は行わない。
 - `sources` はブラウザーが示す動いた要素と前後の矩形。DOM 参照が失われた場合は位置を `null` にし、
-  要素が報告されないシフトもスコアに数える。`line` は実際の DOM に `data-src-line` がある場合に返す。
+  要素が報告されないシフトもスコアに数える。`line` は実際の DOM に `data-veriss-src-line` がある場合に返す。
   `assertBudget` が失敗すると、例外の `cause` から最大の窓で最も寄与した 1 回のシフトを読める。
-- `contract` は最も近い `data-noshift` の名前。動いた要素自身にその名前があり、解析結果と実 DOM の双方で一意なら
+- `contract` は最も近い `noshift` の名前。動いた要素自身にその名前があり、解析結果と実 DOM の双方で一意なら
   `target` から hover・focus・animation・carousel の静的な候補をたどれる。候補には解析した profile が付く。
   子孫だけの移動や、名前が重複するコンポーネントに親の違反を割り当てることはしない。
   契約がないページでも、スコアと動いた要素は取得できる。

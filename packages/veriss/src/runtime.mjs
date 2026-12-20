@@ -1,4 +1,7 @@
 // Observation is local to this document. Browser attribution identifies shifted nodes, not the cause.
+import {verissValue} from './veriss-attribute.mjs';
+
+const noshift = el => el.hasAttribute('data-veriss') ? verissValue(el.getAttribute('data-veriss'), 'noshift') : undefined;
 const rect = ({x, y, width, height}) => ({x, y, width, height});
 
 function locate(node) {
@@ -18,15 +21,16 @@ function locate(node) {
 
 function describe(source, contracts) {
   const el = source.node?.nodeType === 1 ? source.node : source.node?.parentElement;
-  const anchor = el?.closest('[data-noshift]');
-  const contract = anchor?.getAttribute('data-noshift') ?? null;
+  let anchor = el ?? null;
+  while (anchor && noshift(anchor) === undefined) anchor = anchor.parentElement;
+  const contract = anchor ? noshift(anchor) : null;
   // Names are scoped to components in the adapters. A page-level join needs an unambiguous instance.
   let target = null;
   if (contract && source.node === anchor && el.isConnected && el.getRootNode() === el.ownerDocument) {
     const named = contracts.get(contract);
-    if (named && el.ownerDocument.querySelectorAll(`[data-noshift="${CSS.escape(contract)}"]`).length === 1) target = named;
+    if (named && [...el.ownerDocument.querySelectorAll('[data-veriss]')].filter(e => noshift(e) === contract).length === 1) target = named;
   }
-  const line = Number(el?.getAttribute('data-src-line'));
+  const line = Number(el?.getAttribute('data-veriss-src-line'));
   return {selector: locate(el), line: Number.isSafeInteger(line) && line > 0 ? line : null,
     contract, target, previousRect: rect(source.previousRect), currentRect: rect(source.currentRect)};
 }

@@ -8,8 +8,8 @@
 // painting depends on its height (a background image or gradient).
 //
 // Text: with font files (options.textMetrics from loadTextMetrics, options.fonts), each text leaf is measured with the
-// font its computed style names, and laid out at the size its characters need. A free string (data-text-free, a
-// bounded one with data-text-max-length, or the adapters' '…' for an expression) may be any length: it is laid out
+// font its computed style names, and laid out at the size its characters need. A free string (text: free in data-veriss,
+// a bounded one with max-length there, or the adapters' '…' for an expression) may be any length: it is laid out
 // empty (0 x 0), the least it can take. In plain block flow a longer text only pushes what follows it further down,
 // so that is the case in which the most can start in the first view (a block container that centres or ends its
 // content, align-content, is not plain block flow: there a longer text moves what is before it up).
@@ -21,6 +21,7 @@ import {mayStartAboveFold} from './first-view-geometry.mjs';
 import {parse, serialize} from 'parse5';
 import {analyzeHTML, htmlBoxTree} from './html.mjs';
 import {compileSelector, matches, PARENT} from './layout/selectors.mjs';
+import {readVerissAttribute, verissValue} from './veriss-attribute.mjs';
 
 /** The usual first-view ranges: smartphones (portrait) and PCs. Scrollbars: overlay on phones; overlay or classic on PCs. */
 // A classic PC scrollbar (15px in Chrome and Safari, 17px in Firefox on Windows) narrows the layout by its width: the PC
@@ -65,8 +66,8 @@ function prepareDocument(html) {
     if (!kids.length || !kids.every(k => k.nodeName === '#text') || !kids.some(k => k.value.trim())) return svgPaint;
     const marker = `__vtext${leaves.length}`, attrs = node.attrs, cls = attrs.find(a => a.name === 'class');
     if (cls) cls.value = `${cls.value} ${marker}`.trim(); else attrs.push({name: 'class', value: marker});
-    const has = name => attrs.some(a => a.name === name);
-    leaves.push({marker, free: has('data-text-free') || has('data-text-max-length') || kids.some(k => k.value.includes('…'))});
+    const declared = readVerissAttribute(attrs.find(a => a.name === 'data-veriss')?.value ?? '').values;
+    leaves.push({marker, free: declared.text === 'free' || declared.maxLength !== undefined || kids.some(k => k.value.includes('…'))});
     return svgPaint;
   };
   visit(document);
@@ -161,7 +162,7 @@ export function extractCriticalCSS(source, {css, profiles = firstViewProfiles, e
   const critical = new Map(), profileResults = [];
   const contracts = new Map();
   if (explain) for (const box of treeBoxes) {
-    const key = box.attributes?.['data-noshift'];
+    const key = verissValue(box.attributes?.['data-veriss'], 'noshift');
     if (key) contracts.set(box.path, {name: key, path: box.path, candidates: []});
   }
   const mark = (box, reason) => { if (!critical.has(box)) critical.set(box, reason); };

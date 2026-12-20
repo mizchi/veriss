@@ -5,7 +5,7 @@ import Active from './Active.vue'
 <template>
   <div class="page">
     <Active v-if="show" />
-    <div class="anchor" data-noshift="x"></div>
+    <div class="anchor" data-veriss="noshift: x"></div>
   </div>
 </template>
 

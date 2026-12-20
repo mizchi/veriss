@@ -1,5 +1,5 @@
 // One input for both the static proof and the final browser DOM.
-export const content = '<section class="story"><div class="cover" data-skeleton>リリースノート</div><div class="summary" data-skeleton>レイアウトの更新</div></section>';
+export const content = '<section class="story"><div class="cover" data-veriss="skeleton: placeholder">リリースノート</div><div class="summary" data-veriss="skeleton: placeholder">レイアウトの更新</div></section>';
 export const header = '<header>更新情報</header>';
 export const footer = '<footer id="next-article">次の記事へ →</footer>';
 export const css = `*{box-sizing:border-box;margin:0}body{background:#fff;color:#203132;font:16px/24px sans-serif}

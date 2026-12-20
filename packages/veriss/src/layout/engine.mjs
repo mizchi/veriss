@@ -31,7 +31,7 @@ import {easedFrames} from './animation-extremes.mjs';
 const LAYOUT_ROUNDING = scalar('0.0625');
 import {textFontMismatch, fontFaceMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.mjs';
 import {strictLineBreakIssue, autospaceIssue} from '../text.mjs';
-// The characters of dynamic text bounded by data-text-max-length alone (as the adapters measure it).
+// The characters of dynamic text bounded by max-length alone (as the adapters measure it).
 const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
 import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
 import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
@@ -421,7 +421,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if(detail) diagnostics.push({code,message,...detail});
     else unknown(code,message,line,undefined,file);
   }, { shorthandConflicts: options.shorthandConflicts });
-  // The constraints the author wrote on each element (data-veriss, @veriss, data-text-*): box.authored (../authored.mjs).
+  // The constraints the author wrote on each element (data-veriss, @veriss): box.authored (../authored.mjs).
   // A rule that does not parse, or two sources that disagree, is an error; a rule that selects nothing in this tree is
   // a warning (an adapter keeps it only where no state has an element it selects).
   {
@@ -1592,7 +1592,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // … for an expression) with no length bound can grow past that and stop balancing.
     if (style['text-wrap-style'] === 'balance' && !['nowrap', 'pre'].includes(style['white-space']) && String(box.textContent ?? box.text ?? '').includes('…') && box.authored?.maxLength === undefined && !layoutWarnings.some(w => w.code === 'W_LAYOUT_BALANCE_LINES' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_BALANCE_LINES', severity: 'warning', box: box.label, path: box.path, css: style.$sources?.['text-wrap-style'] ? [{ property: 'text-wrap', file: style.$sources['text-wrap-style'].file, line: style.$sources['text-wrap-style'].line, selector: style.$sources['text-wrap-style'].selector }] : undefined,
-        message: `${box.label} balances dynamic text (text-wrap: balance) with no length bound: Chromium and Firefox balance only up to 6 lines (WebKit longer), so a long value stops being balanced there. Bound its length (data-text-max-length), or use text-wrap: pretty` });
+        message: `${box.label} balances dynamic text (text-wrap: balance) with no length bound: Chromium and Firefox balance only up to 6 lines (WebKit longer), so a long value stops being balanced there. Bound its length (max-length in data-veriss), or use text-wrap: pretty` });
     if (['balance', 'pretty'].includes(style['text-wrap-style']) && (box.text || box.inline?.length) && !['nowrap', 'pre'].includes(style['white-space'])) throw Object.assign(new Error(`${box.label} has text-wrap: ${style['text-wrap-style']}, which changes where its text wraps (the line profile assumes greedy breaking); keep it on one line or drop it`), { code: 'U_LAYOUT_CSS' });
     if (['grid', 'flex'].includes(style.display) && box.text) throw new Error('Wrap text in an explicit leaf; anonymous grid/flex text items need a layout adapter');
     // Main-axis auto margins of flex items absorb free space (resolved by the flex line).
@@ -2490,7 +2490,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   }
   // The text a box lays out under line-break: strict, checked with strictLineBreakIssue (text.mjs): its own and its
   // inline elements' text, its generated text, and the text (or characters) its contract measured; dynamic text by its
-  // data-text-chars (or printable ASCII with data-text-max-length alone). A one-line contract cannot wrap: not checked.
+  // chars (or printable ASCII with max-length alone). A one-line contract cannot wrap: not checked.
   function strictTextCheck(box) {
     if (box.contract?.wrap === 'one-line') return;
     const [segments, hint] = textSegments(box);
@@ -2552,7 +2552,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     if (issue) throw new Error(`Unsupported layout property: text-autospace (the space it inserts between ideographs and letters or digits is not modeled: ${box.label}'s text ${issue})`);
   }
   // A box's own and inline elements' text, its generated text and the text (or characters) its contract measured; and
-  // the characters of its dynamic text (data-text-chars, or printable ASCII with data-text-max-length alone).
+  // the characters of its dynamic text (chars, or printable ASCII with max-length alone).
   function textSegments(box, measured = true) {
     const segments = [], walk = b => { if (b.text && b.textContent === undefined) segments.push('…'); if (b.textContent !== undefined) segments.push(String(b.textContent)); for (const kind of ['before', 'after']) if (typeof b.generated?.[kind] === 'string') segments.push(b.generated[kind]); for (const c of [...(b.inline ?? []), ...(b.children ?? [])]) walk(c); };
     walk(box);
@@ -4812,7 +4812,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
             box = { ...box, text: true, inline: kids, children: [], contract: kids[0].contract, $foldedInline: true };
           // (One element of its own with no contract, nesting others: <p><a>Read the <span>guide</span></a></p>, the same.)
           else if (allInline && (kids.length > 1 || !kids[0].contract) && kids.some(textual) && box.contract) {
-            // (One element's declared text bounds, data-text-max-length and the like, are the whole text's.)
+            // (One element's declared text bounds, max-length and the like, are the whole text's.)
             box = { ...box, text: true, inline: kids, children: [], $foldedInline: true, ...(kids.length === 1 && kids[0].authored && !box.authored ? { authored: kids[0].authored } : {}) };
             // reportTextFonts saw the box before it was folded (a box of children, not a text): it is a text with inline
             // elements, reported as such (a caller that measured its children's texts did not measure this one).

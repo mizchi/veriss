@@ -54,7 +54,7 @@ const type = 'font-family:Roboto;font-size:16px;line-height:24px;font-weight:400
 const textPages = {
   text: {template: doc('<header class="bar">Site name</header><h1 class="title">A heading that wraps on narrow phones</h1><p class="lead">Some text in the first view, measured with the font file the browsers load too.</p><div class="gap"></div><footer class="foot">Below the fold</footer>'),
     css: `${fontCSS}*{margin:0}body{${type}}.bar{background:#123;color:#fff}.title{font-size:32px;line-height:40px}.gap{height:1200px;background:#eef}.foot{background:#222;color:#fff}`},
-  free: {template: doc('<header class="bar">Site name</header><p class="comment" data-text-free>{comment}</p><div class="gap"></div><footer class="foot">Below the fold</footer>'),
+  free: {template: doc('<header class="bar">Site name</header><p class="comment" data-veriss="text: free">{comment}</p><div class="gap"></div><footer class="foot">Below the fold</footer>'),
     values: ['', 'A short comment.', Array.from({length: 40}, (_, i) => `word${i}`).join(' ')],
     css: `${fontCSS}*{margin:0}body{${type}}.bar{background:#123;color:#fff}.comment{background:#ffe}.gap{height:1200px;background:#eef}.foot{background:#222;color:#fff}`},
 };

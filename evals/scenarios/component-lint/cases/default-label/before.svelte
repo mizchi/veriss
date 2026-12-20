@@ -4,7 +4,7 @@
 
 <div class="bar">
   <span class="status">3 unsaved edits</span>
-  <button class="save" type="button" data-text-max-length="12">{label}</button>
+  <button class="save" type="button" data-veriss="max-length: 12">{label}</button>
 </div>
 
 <style>

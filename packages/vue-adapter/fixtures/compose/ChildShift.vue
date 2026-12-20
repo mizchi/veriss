@@ -1,7 +1,7 @@
 <template>
   <div class="g">
     <p v-if="open" class="row">x</p>
-    <div class="anchor" data-noshift="a"></div>
+    <div class="anchor" data-veriss="noshift: a"></div>
   </div>
 </template>
 

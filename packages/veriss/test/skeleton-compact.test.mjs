@@ -8,8 +8,8 @@ import {unpackSkeleton} from 'veriss/skeleton/compact';
 const viewport = {min: 320, max: 1024, height: {min: 400, max: 900}};
 const sheet = '*{box-sizing:border-box;margin:0}.cards{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}header{height:34px}footer{height:100px}';
 function fixture(count, css) {
-  const cards = Array.from({length: count}, (_, i) => '<div data-skeleton class="p' + i + '"></div>').join('');
-  const html = '<html><body><header></header><main data-skeleton-outlet><section class="cards">' + cards + '</section></main><footer></footer></body></html>';
+  const cards = Array.from({length: count}, (_, i) => '<div data-veriss="skeleton: placeholder" class="p' + i + '"></div>').join('');
+  const html = '<html><body><header></header><main data-veriss="skeleton: outlet"><section class="cards">' + cards + '</section></main><footer></footer></body></html>';
   return generateSkeleton(html, {css: sheet + css, viewport});
 }
 

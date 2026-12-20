@@ -16,10 +16,10 @@ const add = title => books.value.push({id: nextId++, title, author: 'Unknown aut
 const toggle = id => { const b = books.value.find(x => x.id === id); b.read = !b.read; };
 </script>
 
-<!-- The page: the controls hold still (data-noshift) whether the list or the empty state is below them. -->
+<!-- The page: the controls hold still (noshift) whether the list or the empty state is below them. -->
 <template>
   <main class="page">
-    <div class="controls" data-noshift="controls">
+    <div class="controls" data-veriss="noshift: controls">
       <AppHeader :unread="unread" />
       <AddForm @add="add" />
       <FilterTabs v-model="filter" />

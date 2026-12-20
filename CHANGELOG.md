@@ -8,6 +8,37 @@ GitHub release notes from the section below whose heading starts with `## <versi
 Findings are part of the interface: a release that adds a rule, adds an Unknown code, or turns a decided result into
 another one is a minor release while veriss is 0.x, even when the API only gains exports.
 
+## Unreleased
+
+Every attribute an author writes for veriss is now a declaration in `data-veriss`. The attributes veriss read before
+are no longer read; each one still written is `E_CONTRACT_SYNTAX`, with the declaration that replaces it.
+
+### Migration notes
+
+- **Attributes.** Write these declarations in `data-veriss` (several in one attribute, separated by `;`):
+
+  | Before | Now |
+  |---|---|
+  | `data-text-max-length="40"` | `max-length: 40` |
+  | `data-text-chars="0123456789"` | `chars: '0123456789'` |
+  | `data-text-one-line` | `lines: 1` |
+  | `data-text-free` | `text: free` |
+  | `data-noshift="canvas"` | `noshift: canvas` (a name is required) |
+  | `data-noshift-on="open loading"` | `noshift-on: open loading` |
+  | `data-skeleton-outlet` | `skeleton: outlet` |
+  | `data-skeleton` | `skeleton: placeholder` |
+  | `data-a11y-equivalent="edit"` | `a11y-equivalent: edit` |
+  | `data-a11y-essential="map"` | `a11y-essential: 'map'` |
+
+  For example, `<h3 data-text-max-length="40" data-text-one-line>` becomes `<h3 data-veriss="max-length: 40; lines: 1">`.
+  `noshift`, `noshift-on`, `skeleton`, `text` and the `a11y-*` names are read from the attribute only: in an
+  `@veriss` rule they are `E_CONTRACT_SYNTAX`.
+- **Messages.** A noshift finding names its element `[noshift: canvas]` (it was `[data-noshift="canvas"]`).
+- **Generated attributes.** The adapters mark source lines with `data-veriss-src-line` and `data-veriss-src-in` (they
+  were `data-src-line` and `data-src-in`). `veriss/runtime` reads `data-veriss-src-line` for a shift's `line`.
+- **New exports.** `readVerissAttribute` and `verissValue` (`veriss`), and `declaresNoshift`
+  (`veriss-adapter-core`).
+
 ## 0.3.0 — 2026-12-20
 
 0.3.0 adds a Solid checker, and the component checkers read more of how components are styled: CSS Modules in React,

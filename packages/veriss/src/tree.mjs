@@ -1,5 +1,6 @@
 import {boxTags} from './layout/input.mjs';
 import {validateTargetMetadata} from './layout/target-metadata.mjs';
+import {readVerissAttribute} from './veriss-attribute.mjs';
 
 /**
  * DOM facts for the accessibility rules from an element's attributes
@@ -20,9 +21,12 @@ export function accessibilityFacts(tag, attributes) {
   const referenceNames = ['aria-labelledby', 'aria-describedby', 'aria-controls'].filter(has);
   const references = referenceNames.some(name => value(name) === undefined) ? 'dynamic' : referenceNames.flatMap(name => value(name).trim().split(/\s+/).filter(Boolean));
   const tabIndex = has('tabindex') && value('tabindex') !== undefined && /^\s*-?\d+\s*$/.test(value('tabindex')) ? Number(value('tabindex')) : undefined;
-  // SC 2.5.8 exceptions declared in the DOM: an equivalent control (id), or an essential presentation (reason).
-  const equivalent = has('data-a11y-equivalent') ? (value('data-a11y-equivalent') === undefined ? 'dynamic' : value('data-a11y-equivalent').trim() || undefined) : undefined;
-  const essential = has('data-a11y-essential') ? (value('data-a11y-essential') === undefined ? 'dynamic' : value('data-a11y-essential').trim() || undefined) : undefined;
+  // SC 2.5.8 exceptions declared in data-veriss: an equivalent control (id), or an essential presentation (reason). A
+  // dynamic data-veriss may declare either.
+  const declared = has('data-veriss') && value('data-veriss') !== undefined ? readVerissAttribute(value('data-veriss')).values : {};
+  const dynamicVeriss = has('data-veriss') && value('data-veriss') === undefined;
+  const equivalent = dynamicVeriss ? 'dynamic' : declared.a11yEquivalent;
+  const essential = dynamicVeriss ? 'dynamic' : declared.a11yEssential;
   // Image sizes (img and picture's source): the width/height attributes (non-negative integers, presentational
   // hints and the default aspect-ratio), the src, and a source's media.
   // Read by HTML's rules for parsing dimension values (leading whitespace, digits, an optional fraction, then % or

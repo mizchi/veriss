@@ -6,7 +6,7 @@ import Tabs from './Tabs.vue'
   <div class="page">
     <Tabs />
     <p v-if="open" class="msg">Saved</p>
-    <div class="controls" data-noshift="controls"></div>
+    <div class="controls" data-veriss="noshift: controls"></div>
   </div>
 </template>
 

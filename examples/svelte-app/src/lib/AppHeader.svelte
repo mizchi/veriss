@@ -5,7 +5,7 @@
 
 <header class="header">
   <h1 class="title">Reading list</h1>
-  <span class="badge" role="status" aria-label="{unread} unread" data-text-max-length="3" data-text-chars="0123456789">{unread}</span>
+  <span class="badge" role="status" aria-label="{unread} unread" data-veriss="max-length: 3; chars: '0123456789'">{unread}</span>
 </header>
 
 <style>

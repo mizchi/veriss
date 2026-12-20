@@ -75,7 +75,7 @@ Left Unknown or assumed (info), each judged in [REPORT.md](REPORT.md#what-is-lef
 - `U_A11Y_ORDER` in `BookList`: the order of the grid cells depends on the cards' content; nothing reorders them.
 - The dynamic texts (book title, author, badge count) are placeholders: their length is not known. The title is
   clamped to two lines and breaks anywhere, the author is ellipsised; the long-URL title was checked in the browser.
-  Tag chips (`data-text-max-length="20" data-text-one-line`) and the badge (`data-text-max-length="3"`) are bounded
+  Tag chips (`data-veriss="max-length: 20; lines: 1"`) and the badge (`data-veriss="max-length: 3"`) are bounded
   and measured.
 - Event attributes (`onclick`, `onsubmit`) are placeholders; the UA default colours, the 16px root font and the 200%
   text size are stated assumptions.

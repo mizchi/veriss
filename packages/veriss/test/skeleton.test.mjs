@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {generateSkeleton} from 'veriss/skeleton';
 
 const viewport = {min: 320, max: 900, height: {min: 400, max: 900}};
-const html = '<main><section><div class="hero" data-skeleton></div><div class="story" data-skeleton></div></section></main>';
+const html = '<main><section><div class="hero" data-veriss="skeleton: placeholder"></div><div class="story" data-veriss="skeleton: placeholder"></div></section></main>';
 const css = '*{margin:0}.hero{height:20vw;background:url(/hero.svg)}.story{height:40px;color:red}@media(min-width:600px){.story{height:80px}}';
 
 test('skeleton emits responsive geometry and no source content or paint', () => {
@@ -54,15 +54,15 @@ test('below-fold elements contribute to reserved height without adding placehold
 });
 
 test('document shells require one outlet and place its placeholders relative to that outlet', () => {
-  const document = '<!doctype html><html><body><header></header><main data-skeleton-outlet><div class="hero"></div></main><footer></footer></body></html>';
+  const document = '<!doctype html><html><body><header></header><main data-veriss="skeleton: outlet"><div class="hero"></div></main><footer></footer></body></html>';
   const sheet = '*{margin:0}header{height:10vh}.hero{height:100px}footer{height:90px}';
   const options = {css: sheet, viewport};
   const p = generateSkeleton(document, options);
   assert.equal(p.status, 'ready');
   assert.equal(p.parts, 1);
   assert.doesNotMatch(p.css, /10vh|90px/);
-  assert.equal(generateSkeleton(document.replace(' data-skeleton-outlet', ''), options).status, 'unknown');
-  assert.equal(generateSkeleton(document.replace('<footer>', '<footer data-skeleton-outlet>'), options).status, 'unknown');
+  assert.equal(generateSkeleton(document.replace(' data-veriss="skeleton: outlet"', ''), options).status, 'unknown');
+  assert.equal(generateSkeleton(document.replace('<footer>', '<footer data-veriss="skeleton: outlet">'), options).status, 'unknown');
 });
 
 test('real text and an image can reserve space without shipping the copy or asset URL', () => {
@@ -75,7 +75,7 @@ test('real text and an image can reserve space without shipping the copy or asse
 });
 
 test('child margins collapsing out of the outlet would move the rest of the shell', () => {
-  const shell = '<html><body><header></header><main data-skeleton-outlet><article></article></main><footer></footer></body></html>';
+  const shell = '<html><body><header></header><main data-veriss="skeleton: outlet"><article></article></main><footer></footer></body></html>';
   const css = '*{margin:0}header,footer{height:30px}article{height:100px;margin:20px 0 40px}';
   const plan = generateSkeleton(shell, {css, viewport});
   assert.equal(plan.status, 'unknown');
@@ -84,7 +84,7 @@ test('child margins collapsing out of the outlet would move the rest of the shel
 });
 
 test('selectors must keep matching the same shell elements while a route is reserved', () => {
-  const shell = '<html><body><header></header><main data-skeleton-outlet><article class="hero"></article></main><footer></footer></body></html>';
+  const shell = '<html><body><header></header><main data-veriss="skeleton: outlet"><article class="hero"></article></main><footer></footer></body></html>';
   const css = '*{margin:0}header,footer{height:20px}.hero{height:100px}';
   for (const rule of ['body:has(.hero) header{height:60px}', 'main[aria-busy="true"] + footer{height:5px}']) {
     assert.equal(generateSkeleton(shell, {css: css + rule, viewport}).status, 'unknown', rule);

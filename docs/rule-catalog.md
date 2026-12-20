@@ -214,7 +214,7 @@ css-lint は `--images <file.json>`)で渡す。`images` にないファイル�
 | `E_LAYOUT_HOVER_SHIFT` | `:hover` で配置が変わり、ほかの箱が動く | 検査可 |
 | `E_LAYOUT_ANIMATION_SHIFT` | 配置を動かすアニメーション(easing の行き過ぎ、`@starting-style`、スクロール連動を含む。A1〜A5) | 検査可 |
 | `E_LAYOUT_CAROUSEL_SHIFT` | 大きさの違うスライドの切り替え | 検査可 |
-| `E_LAYOUT_NOSHIFT` / `E_NOSHIFT_INLINE_START` / `_BLOCK_START` / `_INLINE_SIZE` / `_BLOCK_SIZE` / `_PRESENCE` | `data-noshift` を付けた要素が状態の間で動く・大きさが変わる・消える | 検査可 |
+| `E_LAYOUT_NOSHIFT` / `E_NOSHIFT_INLINE_START` / `_BLOCK_START` / `_INLINE_SIZE` / `_BLOCK_SIZE` / `_PRESENCE` | `noshift` を付けた要素が状態の間で動く・大きさが変わる・消える | 検査可 |
 | `W_LAYOUT_FOCUS_SHIFT` | フォーカスで `border-width` が変わる | 検査可 |
 | `W_LAYOUT_SCROLLBAR_SHIFT` | 状態によってスクロールバーが出たり消えたりする(E1) | 検査可 |
 | `W_LAYOUT_FONT_SWAP` | web フォントの差し替えで大きさが変わる箱 | 検査可 |

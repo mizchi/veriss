@@ -458,7 +458,7 @@ engine から独立した Z3 の仕様で、engine(範囲全体で UNSAT)と 3 �
 - Text in a multi-line clamp (`-webkit-line-clamp`) or with `text-overflow: ellipsis` has no length contract, so a long
   unbroken value (a URL title) is never checked; a contract for clamped text would close it.
 - `v-for` items all take the same branch choices: "exactly one active tab" is not a state.
-- A flex item whose text has a length domain (`data-text-max-length` on a chip) stays `U_LAYOUT_FLEX`.
+- A flex item whose text has a length domain (`max-length` on a chip) stays `U_LAYOUT_FLEX`.
 - What a parent's scoped rule does to a child's root (`<BookCard class="card">`) is recognised but not laid out in
   either file; checking it needs both components at once.
 - `<style lang="scss|less">` is read as plain CSS (`U_VUE_STYLE_LANG`); compiling it first would check what it emits.

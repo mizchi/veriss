@@ -2,15 +2,15 @@
   let { items = [], owner = '', code = '' } = $props();
 </script>
 
-<!-- Dynamic text bounded by data-text-max-length, inside {#each}: each bound is a search over every string of that
+<!-- Dynamic text bounded by max-length (data-veriss), inside {#each}: each bound is a search over every string of that
      length from its characters (printable ASCII by default). test/text-max-length.test.mjs pins this output. -->
 <ul class="tags">
   {#each items as item}
-    <li><span class="tag" data-text-max-length="12">{item}</span></li>
+    <li><span class="tag" data-veriss="max-length: 12">{item}</span></li>
   {/each}
 </ul>
-<p class="owner" data-text-one-line data-text-max-length="20" data-text-chars="abcdefghijklmnopqrstuvwxyz ">{owner}</p>
-<p class="code" data-text-one-line data-text-max-length="4" data-text-chars="あいう">{code}</p>
+<p class="owner" data-veriss="lines: 1; max-length: 20; chars: 'abcdefghijklmnopqrstuvwxyz '">{owner}</p>
+<p class="code" data-veriss="lines: 1; max-length: 4; chars: 'あいう'">{code}</p>
 
 <style>
   .tags { display: flex; gap: 4px; list-style: none; padding: 0; margin: 0; }

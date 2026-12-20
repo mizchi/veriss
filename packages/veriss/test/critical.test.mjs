@@ -83,19 +83,19 @@ test('text is measured with the font files and laid out at the size its characte
 
 test('a free string is laid out empty: what follows it may only be pushed further down', () => {
   // Free text above the gap: the footer is below the fold even with the text empty, so it is still dropped.
-  const free = extractCriticalCSS(article('<p class="free" data-text-free>{comment}</p>'), {css: articleCSS, textMetrics, fonts});
+  const free = extractCriticalCSS(article('<p class="free" data-veriss="text: free">{comment}</p>'), {css: articleCSS, textMetrics, fonts});
   assert.match(free.texts.find(t => /free/.test(t.sized)).sized, /laid out empty/);
   assert.equal(keptOf(free).foot, false); assert.equal(keptOf(free).free, true);
   // An adapter's '…' (an expression's value) is free too.
   assert.ok(extractCriticalCSS(article('<p class="free">…</p>'), {css: articleCSS, textMetrics, fonts}).texts.some(t => /free/.test(t.sized)));
   // In a block container that centres its content, a longer text moves what is before it up: not plain block flow.
-  const centred = extractCriticalCSS(page('<div class="box"><div class="late"></div><p class="free" data-text-free>{x}</p></div>'),
+  const centred = extractCriticalCSS(page('<div class="box"><div class="late"></div><p class="free" data-veriss="text: free">{x}</p></div>'),
     {css: `*{margin:0}body{${type}}.box{height:3000px;align-content:end}.late{height:10px}`, textMetrics, fonts});
   assert.equal(keptOf(centred).late, true); assert.match(centred.elements.find(e => e.classes[0] === 'late').reason ?? '', /first view|not in plain block flow/);
 });
 
 test('the optional first-view trace links CSS source locations and shift triggers to box paths', () => {
-  const html = page('<div class="banner"></div><div class="story" data-noshift="story"></div><footer></footer>');
+  const html = page('<div class="banner"></div><div class="story" data-veriss="noshift: story"></div><footer></footer>');
   const css = '*{margin:0}\n.banner{height:80px}\n@media (min-width:320px){\n.banner:hover{height:100px}}\n.story{height:1200px}\nfooter{height:20px}\n@font-face{font-family:X;src:url(x.woff2)}';
   const original = extractCriticalCSS(html, {css});
   const {criticalPath, ...result} = extractCriticalCSS(html, {css, explain: true});
@@ -135,8 +135,8 @@ test('retain paint rules for inline SVG contents, including a referenced definit
 });
 
 test('focus layout warnings join the named shifted box when accessibility analysis is requested', () => {
-  const html = page('<div class="trigger" tabindex="0" role="button" aria-label="More"></div><div data-noshift="story"></div>');
-  const css = '*{margin:0}.trigger{height:30px}.trigger:focus{height:45px}[data-noshift]{height:80px}';
+  const html = page('<div class="trigger" tabindex="0" role="button" aria-label="More"></div><div data-veriss="noshift: story"></div>');
+  const css = '*{margin:0}.trigger{height:30px}.trigger:focus{height:45px}[data-veriss]{height:80px}';
   const {criticalPath} = extractCriticalCSS(html, {css, explain: true, accessibility: true});
   assert.ok(criticalPath.contracts[0].candidates.some(c => c.code === 'W_LAYOUT_FOCUS_SHIFT' && c.triggerPath === 'page/0/0'));
 });

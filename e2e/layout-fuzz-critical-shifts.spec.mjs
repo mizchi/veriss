@@ -4,6 +4,8 @@ import {extractCriticalCSS} from '../packages/veriss/src/critical.mjs';
 import {paintCase, shiftCase, layerCase, inkCase} from './support/critical-shift-fuzz.mjs';
 
 const runtime = await readFile(new URL('../packages/veriss/src/runtime.mjs', import.meta.url), 'utf8');
+// runtime.mjs imports the data-veriss reader next to it.
+const verissAttribute = await readFile(new URL('../packages/veriss/src/veriss-attribute.mjs', import.meta.url), 'utf8');
 const seed = Number(process.env.FUZZ_SEED ?? 1), first = Number(process.env.FUZZ_FIRST ?? 0);
 const count = Number(process.env.FUZZ_CASES ?? 12);
 if (![first, count, seed].every(Number.isSafeInteger) || first < 0 || count < 0) throw new Error('Use an integer seed and nonnegative case range');
@@ -92,6 +94,7 @@ for (const [family, generate] of Object.entries(generators)) test(`fuzz critical
   test.setTimeout(90_000 + count * 6000);
   const rows = [];
   if (family === 'shift') await page.route('http://shift.test/runtime.mjs', route => route.fulfill({contentType: 'text/javascript', body: runtime}));
+  if (family === 'shift') await page.route('http://shift.test/veriss-attribute.mjs', route => route.fulfill({contentType: 'text/javascript', body: verissAttribute}));
   // CI uses FUZZ_CASES=0. Exercise the regressions, breakpoint edges, and several
   // controls that paint without moving a box even in that short run.
   const smoke = {ink: [0, 1, 3, 7, 10, 12, 25, 37, 50], paint: [0, 1, 2, 3, 4, 7, 8, 14], layer: [0, 1, 2, 3, 4, 8, 11, 12],

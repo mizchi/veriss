@@ -63,7 +63,7 @@ src/broken/ProfileCard.svelte  info     ASSUMPTION  1 text box(es) sized by assu
 `<MenuLink>` の中身を見ていないことを `U_REACT_COMPONENT` として出します。CI が通っても、その部分は検査されていません。
 `not checked` を減らすには、メッセージが求める情報を渡します(`--images` で画像の大きさ、`--font` でフォント、px の幅など)。
 メッセージの「give it a maxInlineSize contract」は API(`boxes` オプション)の名前で、CLI からは渡せません。静的なテキストなら
-`--font` で測られ、1 行の動的なテキストなら `data-text-max-length` と `data-text-one-line` で長さを約束します(下の「テキストの期待」)。
+`--font` で測られ、1 行の動的なテキストなら `data-veriss="max-length: 20; lines: 1"` で長さを約束します(下の「テキストの期待」)。
 
 ### 状態
 
@@ -72,7 +72,7 @@ src/broken/ProfileCard.svelte  info     ASSUMPTION  1 text box(es) sized by assu
 | `[dark=true]` | その指摘は `dark` が true の状態でだけ出る | `E_A11Y_CONTRAST  .title has contrast 2.24:1, below 4.5:1  [dark=true]` |
 | `[tags ×2]` | `{#each tags}` / `.map()` の要素が 2 個の状態(既定では 0 個と 2 個を検査する。`--each-counts` で変える) | `E_A11Y_NAME  .remove has no accessible name …  [tags ×2]` |
 | 表示なし | すべての状態で出る | |
-| `{saved: true} and {saved: false}` | `E_LAYOUT_NOSHIFT` の比べた 2 つの状態 | `[data-noshift="canvas"] moves between {saved: true} and {saved: false}` |
+| `{saved: true} and {saved: false}` | `E_LAYOUT_NOSHIFT` の比べた 2 つの状態 | `[noshift: canvas] moves between {saved: true} and {saved: false}` |
 | `(in chromium, webkit; not in firefox)` | `--ua` で複数のブラウザーを指定したとき、その一部でだけ成り立つ | 下の `--ua` |
 
 同じ要素の同じ指摘は 1 件にまとめ、状態の表示には、まとめた状態に共通する条件だけを出します。
@@ -217,7 +217,7 @@ checker の指摘は、コンポーネントの境界、HTML の仕様、状態�
 | `E_SCOPE_OUTSIDE` | Linaria の `.theme-dark &`、Vue の scoped の `.theme-dark .panel`(祖先や兄弟のクラスに頼る) | 同じく prop で状態にする。状態にすると、checker はその状態も検査する(例: `dark` の状態のコントラスト) |
 | `E_SCOPE_REACHES` | Linaria の `& a`、`& > li` が、子のコンポーネントの描く要素に当たる | そのスタイルを子のコンポーネントに書く(子のクラスか variant の prop) |
 | `E_SCOPE_GLOBAL` | コンポーネントのクラスを通らないセレクタ(Vue の通常の `<style>` など) | コンポーネントのクラスで選ぶ |
-| `E_SCOPE_CONTRACT` | 子のコンポーネントのタグに付けた `data-noshift` | 子の中で宣言するか、自分の要素で包んでそこに付ける |
+| `E_SCOPE_CONTRACT` | 子のコンポーネントのタグに付けた `noshift` | 子の中で宣言するか、自分の要素で包んでそこに付ける |
 
 `E_SCOPE_*` には `W_CSS_SELECTOR_RELATION`(「テンプレートの構造とセレクタが合わない」)が並んで出ることが多く、同じ原因です。
 直せば両方消えます。
@@ -241,26 +241,28 @@ Svelte はセレクタのすべての部分をスコープするので、`.theme
 
 内容モデルのルールは別の PR で増えています。一覧の文書ができたら、ここからリンクします。
 
-### レイアウトシフトの契約(`data-noshift`)
+### レイアウトシフトの契約(`noshift`)
 
-状態が変わっても動いてはいけない要素に `data-noshift="名前"` を付けます。checker は状態どうしを、検査するすべての幅で比べます。
+状態が変わっても動いてはいけない要素に `data-veriss="noshift: 名前"` を付けます。checker は状態どうしを、検査するすべての幅で比べます。
 
 ```svelte
-<div class="canvas" data-noshift="canvas" data-noshift-on="saved"></div>
+<div class="canvas" data-veriss="noshift: canvas; noshift-on: saved"></div>
 ```
 
-- `data-noshift-on="saved"`: `saved` だけが違う状態どうしを比べる(省略するとすべての組)。
+- `noshift-on: saved`: `saved` だけが違う状態どうしを比べる(省略するとすべての組)。
 - 動けば `E_LAYOUT_NOSHIFT`(error)。どの幅で、上・左・幅・高さのどれがいくつからいくつに変わるかが出る。
 - どちらかの状態で箱が決まらないときは `U_LAYOUT_NOSHIFT`(not checked)。合格ではない。
 
 直し方は、変わる中身の場所を先に確保する(固定のトラック、min-height)、重ねる(`position: absolute`)、契約を成り立つべき状態に
-絞る(`data-noshift-on`)のどれかです。例: [SaveStatus.svelte](../../examples/svelte/src/broken/SaveStatus.svelte)。
+絞る(`noshift-on`)のどれかです。例: [SaveStatus.svelte](../../examples/svelte/src/broken/SaveStatus.svelte)。
 
-### テキストの期待(`data-text-*`、`--font` と組み合わせる)
+### テキストの期待(`--font` と組み合わせる)
 
-- `data-text-one-line`: そのテキストは 1 行に収まるはず。収まらない幅で `E_LAYOUT_CONTENT`。例: [PublishButton.svelte](../../examples/svelte/src/broken/PublishButton.svelte)。
-- `data-text-max-length="16"`: 動的なテキスト(`{name}`)の最大文字数。その長さ以下のどの文字列でも収まるかを、最悪の幅で検査する。
-  文字集合は `data-text-chars="…"`(既定は印字可能な ASCII)。`white-space: nowrap` か `data-text-one-line` が要る。
+`data-veriss` に宣言を並べて書きます(例: `data-veriss="max-length: 16; lines: 1"`)。
+
+- `lines: 1`: そのテキストは 1 行に収まるはず。収まらない幅で `E_LAYOUT_CONTENT`。例: [PublishButton.svelte](../../examples/svelte/src/broken/PublishButton.svelte)。
+- `max-length: 16`: 動的なテキスト(`{name}`)の最大文字数。その長さ以下のどの文字列でも収まるかを、最悪の幅で検査する。
+  文字集合は `chars: '…'`(既定は印字可能な ASCII)。`white-space: nowrap` か `lines: 1` が要る。
   最悪の文字列を探すので重い(この repository の Mac で、2 項目の `{#each}` のタグ 1 つに付けて 39 秒かかった)。
 - props の型が文字列リテラルの union(`status: 'Active' | 'Pending review'`)なら、値ごとに状態を作って測る。
 

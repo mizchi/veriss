@@ -5,7 +5,7 @@
 
 <button class="btn" type="button" data-veriss="host: fit" aria-busy={busy ? "true" : "false"}>
   <svg class="icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12" stroke="currentColor" stroke-width="2"/></svg>
-  <span class="label" data-text-one-line>{label}</span>
+  <span class="label" data-veriss="lines: 1">{label}</span>
 </button>
 
 <style>

@@ -9,7 +9,7 @@ screenshot, the findings fixed, the mutants tried and the friction met using
 ```
 src/
   page.css                  the page around the components (imported by main.js, passed to the checker)
-  App.vue                   layout; the list or the empty state below controls that hold still (data-noshift)
+  App.vue                   layout; the list or the empty state below controls that hold still (noshift)
   components/
     AppHeader.vue           title + unread badge                       .row  .title
     AddForm.vue             label, input, Add button                    .row         .button
