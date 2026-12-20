@@ -1,6 +1,6 @@
 # ADR-0031: コンポーネントごとに要約を推論し、親子の関係を照合する
 
-状態: 採用(段階 3)
+状態: 採用(段階 4)
 
 ## 背景
 
@@ -267,6 +267,35 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
   `E_LAYOUT_BOX_EDGES`。`Page.tsrx` に Frame の要約を渡すと、2 つの `<Frame>` の children はどちらも指摘なしで、残る Unknown は
   要約のない `<Toggle>` だけ。Toggle の要約も渡すと、Toggle は `.controls` が grid で children が item になるので
   `U_LAYOUT_SLOT_SIZE`(Unknown)。
+
+### 段階 4 で決めたこと
+
+- veriss-tsrx の `analyzeTsrx` は、`resolve`(file → source)と `file` を受けると、その module が import する `.tsrx` を
+  解決し、component のグラフを作る(`src/modules.mjs`、`summarizeModules`)。名前つきの import、別名、default export
+  (`export default function`、`export default X`)、`export { a as b }`、`export { a } from`、`export * from`、
+  `import * as NS` の `<NS.X>` を、component の定義に対応付ける。相対の指定子だけを解決し、拡張子のない指定子は `.tsrx` を
+  足して試す。package からの import と、resolver が source を返さない import は、これまでどおり `U_TSRX_CHILD_COMPONENT`。
+- グラフの辺は「component → その本体で描くタグが指す component」。強連結成分(Tarjan)で循環を見つけ、葉から順に、
+  各 component を `host: {min: 0, max: viewport の最大}` で解析して `inferSummary` する。解析には、その component の
+  タグと、同じ module の子が展開されたときに描くタグの要約を渡す。同じ module の子も、グラフの要約で検査する。展開に戻る
+  のは、これまでどおり `U_LAYOUT_CHILD_SIZE` のときだけ(別の module の子は展開できないので Unknown のまま)。
+- 循環に入る component は `U_SUMMARY_CYCLE`、module が parse できない・component が見つからない子は、その理由で、
+  どの幅でも Unknown の要約(`unknownSummary`、`veriss/component-summary`)にする。親では `U_LAYOUT_CHILD_HOST` になり、
+  `via` に理由が載る。どの幅でも Unknown の要約は、受け継ぐ値の前提を比べずに、この理由で報告する。
+- 要約の option は呼ぶ側の option をそのまま使い、fingerprint に入れる(関数、読み込んだ font の計測、渡された要約を除く。
+  font は名前と file、host の範囲を足す)。子の要約の `fingerprint` は `dependencies` に入るので、葉が変われば上の要約の
+  fingerprint もすべて変わる。
+- 子の要約の前提(`assumptions`)は、親の `coverage.assumptions` に `<Child> (by its summary): …` として載る。
+- CLI(`veriss-tsrx`)は、渡したファイルの import をディスクから読む。
+- `.ts` からの値の import は、これまでどおり不明な値。状態の上限も同じ。
+
+### 段階 4 で測ったこと
+
+- 健全さ(`packages/tsrx-adapter/test/modules.test.mjs`): 子(96px / minmax(0,1fr) / 96px の行)を別の module に置いた
+  親 8 通りを、同じ component を一つの module にまとめて展開した source と比べた。展開で violated の 3 通りは violated、
+  verified の 2 通りは verified、展開で Unknown の 2 通り(auto の track、flex)は Unknown。親の `font-size: 40px` は、展開では
+  verified だが、要約では受け継ぐ値の違いで Unknown。展開で violated か Unknown のものを verified にしたものはなかった。
+- 新しい幾何の判定はないので、e2e は足していない。
 
 ## 段階
 

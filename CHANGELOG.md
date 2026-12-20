@@ -45,6 +45,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   recommended lint error), `U_LAYOUT_CHILD_HOST` (a width the summary calls Unknown or did not analyse) and
   `U_LAYOUT_CHILD_SIZE` (the parent's layout asks for the child's own width or height). Checked against Chromium, Firefox
   and WebKit (`e2e/layout-component-summary-parent.spec.mjs`).
+- `veriss-tsrx`: `analyzeTsrx` takes `resolve: file => source` and resolves the `.tsrx` modules a component imports;
+  `summarizeModules` summarizes the graph of components from its leaves (ADR 0031 stage 4). New code: `U_SUMMARY_CYCLE`.
+  `veriss/component-summary`: `unknownSummary`. `veriss-adapter-core`: the assumptions of the summaries used are listed
+  in `coverage.assumptions`. The CLI resolves the imports of the files it is given.
 - `veriss/component-summary`: `slotPlaceholder` and `checkSlots` read where a component renders its children (ADR 0031
   stage 3); `inferSummary` fills `slots`, and `checkChildren` checks the markup a parent passes (`content`) at the width
   of the child's slot. New codes: `OBLIGATION` (info: the width the children get) and `U_LAYOUT_SLOT_SIZE` (that width
