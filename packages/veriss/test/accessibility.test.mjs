@@ -2532,3 +2532,14 @@ test('text-contrast where the layout is Unknown: a warning over the ancestors\' 
   // A laid-out page keeps the error.
   assert.equal(find(run(card, cardCSS('.card { background: #fff; color: #777; }'), {boxes: cardBoxes}), 'E_A11Y_CONTRAST').length, 1);
 });
+
+test('target-size: a target whose height is not known (no viewport height) is Unknown where its width does not decide it', () => {
+  // A button in a grid, with a width contract and no height: the analysis on the inline axis only.
+  const tree = {tag: 'main', classes: ['row'], children: [{tag: 'button', classes: ['a'], named: true}]};
+  const report = run(tree, '.row { display: grid; }\n', {viewport: {min: 320, max: 1280}, boxes: {'.a': {minInlineSize: 0}}});
+  assert.equal(find(report, 'E_A11Y_TARGET_SIZE').length, 0);
+  assert.ok(find(report, 'U_A11Y_TARGET_SIZE').length > 0, JSON.stringify(report.diagnostics.map(d => d.code)));
+  // Its width alone decides it below 24px wide: a 16px button is too small at every height.
+  const narrow = run(tree, '.row { display: grid; grid-template-columns: 16px; }\n', {viewport: {min: 320, max: 1280}, boxes: {'.a': {minInlineSize: 0}}});
+  assert.equal(find(narrow, 'E_A11Y_TARGET_SIZE').length + find(narrow, 'U_A11Y_TARGET_SIZE').length > 0, true);
+});

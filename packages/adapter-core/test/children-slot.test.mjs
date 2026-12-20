@@ -58,3 +58,11 @@ test('the markup a parent passes is the parent\'s: its selectors that match it a
   // (.p > .row is not reported: the child's root, behind its boundary in .p, is an element the check does not see.)
   assert.deepEqual(warnings, ['W_CSS_SELECTOR_UNMATCHED .nothing']);
 });
+
+test('children with a control are checked with the accessibility checks on: their analysis does not fail on the inline axis', () => {
+  const r = analyzeStates({
+    states: [{html: `<main>${boundary('component', 'Frame', undefined, [], [], 9)}<!--isle-children:0--><div class="g" data-veriss-src-line="10"><button type="button">Add</button></div><!--/isle-children:0--></main>`, choices: {}}],
+    css: '.g{display:grid}'}, {pageCSS, viewport: {min: 320, max: 1200}, summaries: {Frame: summary}, assumeText: true, accessibility: true});
+  const messages = r.states[0].report.diagnostics.map(d => d.message);
+  assert.ok(!messages.some(m => /inherited values|analysis of this state failed/.test(m)), messages.join('\n'));
+});

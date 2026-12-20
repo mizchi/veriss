@@ -2382,7 +2382,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const note = (map, target, entry) => map.set(target.path, [...(map.get(target.path) ?? []), entry]);
   const S = q(targetSize), radius = div(S, q(2));
   const center = row => ({ inline: sum(row.origin.inline, times(row.inline, q(1 / 2))), block: sum(row.origin.block, times(row.block, q(1 / 2))) });
-  const undersized = row => { const narrow = below(row.region, row.inline, scalar(S)), wide = row.region && clip(row.region, diff(row.inline, scalar(S))); return [narrow, below(wide, row.block, scalar(S))].filter(Boolean); };
+  // (A row with no block size, from an analysis on the inline axis only, is undersized only where its width decides it;
+  // where it is wide enough, its height is not known: unsized.)
+  const wideOf = row => row.region && clip(row.region, diff(row.inline, scalar(S)));
+  const undersized = row => [below(row.region, row.inline, scalar(S)), row.block ? below(wideOf(row), row.block, scalar(S)) : null].filter(Boolean);
+  const unsized = row => !row.block && wideOf(row);
   // Inline targets (in a sentence) are exempt from SC 2.5.8 and 2.5.5.
   // A ::before/::after of the target that receives the pointer and contains its border box (the hit-area expansion,
   // inset: -10px) is the target's area where it holds.
@@ -2411,6 +2415,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
     for (const other of all) {
       if (other === target || related(other.path, target.path) || !other.origin) continue;
       let overlap = intersect(target.region, other.region);
+      if (overlap && !other.block) { note(undecided, target, { region: overlap, other, reason: `the height of ${other.box.label}, which may be painted over part of its enlarged hit area, is not known` }); rest = rest.flatMap(r => subtract(r, overlap)); continue; }
       overlap = below(overlap, other.origin.inline, right(target)); overlap = below(overlap, target.origin.inline, right(other));
       overlap = below(overlap, other.origin.block, bottom(target)); overlap = below(overlap, target.origin.block, bottom(other));
       if (!overlap || !paintsAbove(other, layer(other), target, layer(target))) continue;
@@ -2420,9 +2425,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
     return rest.map(region => ({ ...target, region }));
   });
   for (const target of exposed) {
-    const small = undersized(target);
+    const small = undersized(target), tall = unsized(target);
+    if (tall) note(undecided, target, { region: tall, other: null, reason: 'its height is not known (the layout was not sized on the block axis)' });
     if (!small.length) continue;
     if (targetLevel === 'AAA') { for (const region of small) note(violations, target, { region, other: null }); continue; }
+    if (!target.block) { for (const region of small) note(undecided, target, { region, other: null, reason: 'its height is not known, so the spacing exception cannot be checked' }); continue; }
     if (!target.origin) { for (const region of small) note(undecided, target, { region, other: null, reason: 'its position is not proved, so the spacing exception cannot be checked' }); continue; }
     const hits = [], doubtful = [];
     for (const other of exposed) {
@@ -2430,7 +2437,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
       for (const piece of small) {
         const shared = intersect(piece, other.region);
         if (!shared) continue;
-        if (!other.origin) { doubtful.push({ region: shared, other }); continue; }
+        if (!other.origin || !other.block) { doubtful.push({ region: shared, other }); continue; }
         // The circle against the other target's box: offset to the nearest point of the box.
         const c = center(target), left = other.origin.inline, top = other.origin.block, r = right(other), b = bottom(other);
         const axis = (value, low, high) => [[clip(shared, diff(low, value), true), diff(low, value)], [atMost(clip(shared, diff(value, low)), value, high), scalar(0)], [clip(shared, diff(value, high), true), diff(value, high)]];

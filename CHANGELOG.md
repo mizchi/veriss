@@ -76,6 +76,12 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss-react`: `expandReact` and `analyzeReact` take `lineMap`, a function that maps a position in the module to the
   position in the source another compiler generated it from.
 
+### Fixed
+
+- `veriss`: the target-size check (`accessibility`) no longer fails the analysis on a target whose height is not known
+  (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
+  decide it.
+
 ## 0.3.1 — 2026-12-20
 
 Every attribute an author writes for veriss is now a declaration in `data-veriss`. The attributes veriss read before
