@@ -1,6 +1,6 @@
 {
   "name": "veriss-linaria",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Linaria (css`` and styled.tag``) component checker for veriss: a CLI and an API over veriss-react.",
   "license": "MIT",

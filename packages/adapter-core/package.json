@@ -1,6 +1,6 @@
 {
   "name": "veriss-adapter-core",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Shared part of the component adapters: template states as choices, analysing every state, and the findings per state.",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "veriss-vue",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Vue 3 SFC adapter for veriss: v-if/v-show/v-for/:class branches as states, scoped styles, selector usage.",
   "license": "MIT",

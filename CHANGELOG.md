@@ -8,10 +8,14 @@ GitHub release notes from the section below whose heading starts with `## <versi
 Findings are part of the interface: a release that adds a rule, adds an Unknown code, or turns a decided result into
 another one is a minor release while veriss is 0.x, even when the API only gains exports.
 
-## Unreleased
+## 0.3.1 — 2026-12-20
 
 Every attribute an author writes for veriss is now a declaration in `data-veriss`. The attributes veriss read before
-are no longer read; each one still written is `E_CONTRACT_SYNTAX`, with the declaration that replaces it.
+are no longer read; each one still written is `E_CONTRACT_SYNTAX`, with the declaration that replaces it. This
+changes results, which would make it a minor release by the rule above; it is released as 0.3.1 so that the checkers'
+`^0.3.0` peer ranges take it, and the error names each rewrite.
+
+[Compare with 0.3.0](https://github.com/mizchi/veriss/compare/v0.3.0...v0.3.1).
 
 ### Migration notes
 

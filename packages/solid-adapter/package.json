@@ -1,6 +1,6 @@
 {
   "name": "veriss-solid",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Solid (JSX) component checker for veriss, with solid-styled-components: a CLI and an API over veriss-react.",
   "license": "MIT",

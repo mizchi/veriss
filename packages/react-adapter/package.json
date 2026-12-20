@@ -1,6 +1,6 @@
 {
   "name": "veriss-react",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "React (JSX) adapter for veriss with StyleX and Linaria style resolution: JSX branches as states.",
   "license": "MIT",
