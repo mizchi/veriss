@@ -144,3 +144,9 @@ test('a class on a child whose props are not read is Unknown, not passed to its 
 test('v-bind of an object on a child\'s tag is Unknown (what it passes is not read)', () => {
   assert.ok(has(check('UsesOpaque.vue').out, 'U_VUE_FALLTHROUGH', /v-bind/));
 });
+
+// Review of #255 (CodeRabbit): a literal bound to data-veriss is rendered as the attribute, so it declares as one does.
+test('a literal bound to data-veriss declares noshift as the attribute does', () => {
+  assert.ok(has(check('UsesChildShiftBound.vue').out, 'E_LAYOUT_NOSHIFT'), 'the child\'s open moves its anchor');
+  assert.ok(has(check('ContractOnTagBound.vue').out, 'E_SCOPE_CONTRACT'));
+});

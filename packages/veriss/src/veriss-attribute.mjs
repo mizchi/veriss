@@ -52,18 +52,22 @@ export const authoredNames = {
   'a11y-essential': { key: 'a11yEssential', parse: text, takes: 'the reason the presentation is essential', attributeOnly: true },
 };
 
-/** The attributes veriss read before data-veriss, and what to write in their place. */
+// A value as a quoted string the grammar reads back (string() above): a backslash and the quote are escaped.
+const quoted = v => `'${String(v).replace(/[\\']/g, c => `\\${c}`)}'`;
+
+/** The attributes veriss read before data-veriss, and the declaration to write in their place (from the old value). */
 export const retiredAttributes = {
-  'data-text-max-length': v => `max-length: ${v}`,
-  'data-text-chars': v => `chars: ${/'/.test(v) ? JSON.stringify(v) : `'${v}'`}`,
+  'data-text-max-length': v => `max-length: ${v.trim() || '<n>'}`,
+  // chars: every character counts, a space too, so the value is kept as written.
+  'data-text-chars': v => `chars: ${quoted(v)}`,
   'data-text-one-line': () => 'lines: 1',
   'data-text-free': () => 'text: free',
-  'data-noshift': v => `noshift: ${v || '<name>'}`,
-  'data-noshift-on': v => `noshift-on: ${v}`,
+  'data-noshift': v => `noshift: ${name(v.trim()) ?? '<name>'}`,
+  'data-noshift-on': v => `noshift-on: ${v.trim() || '<conditions>'}`,
   'data-skeleton': () => 'skeleton: placeholder',
   'data-skeleton-outlet': () => 'skeleton: outlet',
-  'data-a11y-equivalent': v => `a11y-equivalent: ${v || '<id>'}`,
-  'data-a11y-essential': v => `a11y-essential: '${v || '<reason>'}'`,
+  'data-a11y-equivalent': v => `a11y-equivalent: ${/^[\w-]+$/.test(v.trim()) ? v.trim() : v.trim() ? quoted(v.trim()) : '<id>'}`,
+  'data-a11y-essential': v => `a11y-essential: ${v.trim() ? quoted(v.trim()) : '<reason>'}`,
 };
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -72,7 +76,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function readDeclarations(declarations) {
   const values = {}, problems = [];
   for (const { prop, value } of declarations) {
-    const known = authoredNames[prop.toLowerCase()];
+    const key = prop.toLowerCase(), known = Object.hasOwn(authoredNames, key) ? authoredNames[key] : undefined;
     if (!known) { problems.push(`${prop} is not a veriss constraint (known: ${Object.keys(authoredNames).join(', ')})`); continue; }
     const parsed = known.parse(String(value).trim());
     if (parsed === undefined) { problems.push(`${prop}: ${value} is not ${known.takes}`); continue; }
@@ -116,4 +120,4 @@ export function readVerissAttribute(text) {
 }
 
 /** One key of an element's data-veriss (undefined when the attribute is absent, dynamic, or does not give it). */
-export const verissValue = (text, key) => typeof text === 'string' ? readVerissAttribute(text).values[key] : undefined;
+export const verissValue = (text, key) => { if (typeof text !== 'string') return undefined; const { values } = readVerissAttribute(text); return Object.hasOwn(values, key) ? values[key] : undefined; };

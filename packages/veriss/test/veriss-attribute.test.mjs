@@ -31,3 +31,27 @@ test('the names other modules read from the attribute are attribute-only: an @ve
   const r = analyzeHTML('<div class="a" data-veriss="noshift: a; skeleton: outlet"></div>', {name: 'Page', css: '.a{width:10px}', viewport: {min: 320, max: 800}});
   assert.equal(r.status, 'verified', r.diagnostics.map(d => d.message).join('\n'));
 });
+
+// Review of #255 (CodeRabbit).
+import {retiredAttributes, verissValue} from '../src/veriss-attribute.mjs';
+
+test('a name inherited from Object.prototype is not a veriss name, and no key is read from the prototype', () => {
+  assert.ok(readVerissAttribute('constructor: x').problems.length);
+  assert.equal(verissValue('', 'constructor'), undefined);
+  assert.equal(verissValue('noshift: a', 'toString'), undefined);
+});
+
+test('the replacement an old attribute names parses back to the value it had', () => {
+  for (const [attribute, value, key] of [['data-a11y-essential', "the control's proportions", 'a11yEssential'], ['data-text-chars', 'a\\b\'"', 'characters'],
+    ['data-text-chars', ' A ', 'characters'], ['data-a11y-equivalent', 'edit', 'a11yEquivalent'], ['data-noshift-on', 'open loading', 'noshiftOn']]) {
+    const {values, problems} = readVerissAttribute(retiredAttributes[attribute](value));
+    assert.deepEqual(problems, [], `${attribute}=${value}: ${retiredAttributes[attribute](value)}`);
+    assert.deepEqual(values[key], key === 'noshiftOn' ? value.split(' ') : value);
+  }
+});
+
+test('the message for an old attribute keeps its value as written (a space in chars is a character)', () => {
+  const r = analyzeHTML('<p class="a" data-text-chars=" A ">x</p>', {name: 'Page', css: '.a{width:10px}', viewport: {min: 320, max: 800}});
+  const d = r.diagnostics.find(d => d.code === 'E_CONTRACT_SYNTAX');
+  assert.ok(d?.message.includes("chars: ' A '"), d?.message);
+});

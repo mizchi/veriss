@@ -40,7 +40,7 @@ export const recommended = {
   // The constraints the author writes (data-veriss, @veriss): one that does not parse, or two sources that disagree.
   // lines: N: a string the max-length allows takes more lines than N at some width.
   E_LAYOUT_TEXT_LINES: ['error', 'give the text more room, allow more lines, or lower its max-length'],
-  E_CONTRACT_SYNTAX: ['error', 'write a known constraint (max-length, chars, lines) with a value it takes, outside @media and without states'],
+  E_CONTRACT_SYNTAX: ['error', 'write a known constraint (max-length, chars, lines, noshift, …) with a value it takes, in data-veriss (or @veriss for the text names, outside @media and without states)'],
   // A CSS module read for a class it does not define: the element gets no class from it.
   E_CSS_MODULE_CLASS: ['error', 'name a class the module defines (or add the rule to the module)'],
   E_CONTRACT_CONFLICT: ['error', 'give the constraint in one place (data-veriss or @veriss), or the same value in both'],

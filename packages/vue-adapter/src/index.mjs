@@ -9,11 +9,17 @@
 // :slotted(x) become x, and a selector holding :global(x) becomes x, as Vue compiles it): analysed alone, a component's scoped selectors match its own elements.
 import { parse, compileStyle } from 'vue/compiler-sfc';
 import { parseExpression, parse as parseScript } from '@babel/parser';
-import { declaresNoshift, product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree, authoredItems, listItems, itemsMisplaced, readCssModules, lowerNested, relocateSelectorWarnings, relocateFindings } from 'veriss-adapter-core';
+import { declaresNoshift, retiredOn, product, merge, choose, conditionKey, analyzeStates, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree, authoredItems, listItems, itemsMisplaced, readCssModules, lowerNested, relocateSelectorWarnings, relocateFindings } from 'veriss-adapter-core';
 
 const ELEMENT = 1, TEXT = 2, COMMENT = 3, INTERPOLATION = 5, ATTRIBUTE = 6, DIRECTIVE = 7;
-// An element or a child's tag that declares noshift in a static data-veriss (a bound one is not read).
-const ownsNoshift = node => node.props.some(p => p.type === ATTRIBUTE && p.name === 'data-veriss' && declaresNoshift(p.value?.content));
+// An element or a child's tag that declares noshift in data-veriss: written, or bound to a literal (or a conditional of
+// two), which the renderer writes as the attribute. Any other binding is not read.
+const ownsNoshift = node => node.props.some(p => {
+  if (p.type === ATTRIBUTE) return p.name === 'data-veriss' && declaresNoshift(p.value?.content);
+  if (p.type !== DIRECTIVE || p.name !== 'bind' || p.arg?.content !== 'data-veriss' || !p.exp) return false;
+  let e; try { e = parseExpression(p.exp.content); } catch { return false; }
+  return (e.type === 'ConditionalExpression' ? [e.consequent, e.alternate] : [e]).some(x => x.type === 'StringLiteral' && declaresNoshift(x.value));
+});
 const COMPONENT = 1, SLOT = 2, TEMPLATE = 3;
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
@@ -347,7 +353,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
       // A boundary holds at most 64 classes of at most 256 characters (veriss's tree limits): past that, none is kept
       // and the classes on the child's root are not checked (a truncated list would change which selectors match).
       if (rootClasses.length > 64 || rootClasses.some(c => c.length > 256)) { unknown('U_VUE_ROOT_CLASSES', `<${node.tag}> has ${rootClasses.length > 64 ? `${rootClasses.length} classes` : 'a class longer than 256 characters'} on its tag, more than a boundary holds: whether this component's selectors style the child's root is not checked`); rootClasses = []; }
-      return [{ html: boundary('component', node.tag, ownsNoshift(node) ? 'noshift' : undefined, rootClasses), choices: {} }]; }
+      return [{ html: boundary('component', node.tag, ownsNoshift(node) ? 'noshift' : undefined, rootClasses, retiredOn(node.props.map(p => p.type === ATTRIBUTE ? p.name : p.arg?.content))), choices: {} }]; }
     if (node.tagType === SLOT) { unknown('U_VUE_SLOT', '<slot> content comes from the parent'); return [{ html: boundary('slot'), choices: {} }]; }
     if (node.tag === 'component') { unknown('U_VUE_DYNAMIC_COMPONENT', '<component :is> has a dynamic tag'); return empty; }
     const statics = [], classes = [];

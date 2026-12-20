@@ -9,4 +9,5 @@ export function analyzeLayout(tree,options) {
 export { uaProfiles, resolveUAProfile } from './layout/ua-profile.mjs';
 export { suggestReset } from './layout/ua-reset.mjs';
 export { stripVerissRules, authoredItems } from './authored.mjs';
-export { readVerissAttribute, verissValue } from './veriss-attribute.mjs';
+export { readVerissAttribute, verissValue, retiredAttributes } from './veriss-attribute.mjs';
+export { retiredMessage } from './authored.mjs';

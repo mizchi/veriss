@@ -37,3 +37,7 @@ export function authoredItems(text:string|undefined):{min:number,max:number}|und
 export function readVerissAttribute(text:string):{values:Record<string,unknown>,problems:string[]};
 /** One key of a data-veriss attribute (undefined when the text is not a string or does not give it). */
 export function verissValue(text:string|undefined,key:string):unknown;
+/** The attributes veriss read before data-veriss: each gives the data-veriss declaration to write in its place. */
+export const retiredAttributes:Record<string,(value:string)=>string>;
+/** The E_CONTRACT_SYNTAX message for an attribute veriss no longer reads. */
+export function retiredMessage(attribute:string,value?:string):string;

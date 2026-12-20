@@ -28,6 +28,9 @@ export const authoredItems = text => typeof text === 'string' ? readVerissAttrib
 /** A data-veriss attribute's declaration list. */
 export const readAttribute = readVerissAttribute;
 
+/** The error message for an attribute veriss no longer reads: the data-veriss to write (HTML-escaped) in its place. */
+export const retiredMessage = (attribute, value = '') => `${attribute} is no longer read: write data-veriss="${retiredAttributes[attribute](value).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" in its place`;
+
 // The keys of the layout's contract (the text names); the other names are read by the modules they belong to.
 const contractKeys = new Set(Object.values(authoredNames).filter(n => n.text).map(n => n.key));
 
@@ -40,8 +43,7 @@ const contractKeys = new Set(Object.values(authoredNames).filter(n => n.text).ma
 export function authoredContract(attributes, rules = []) {
   const sources = [], problems = [];
   for (const [attribute, replacement] of Object.entries(retiredAttributes)) if (attributes && Object.hasOwn(attributes, attribute)) {
-    const value = typeof attributes[attribute] === 'string' ? attributes[attribute].trim() : '…';
-    problems.push({ code: 'E_CONTRACT_SYNTAX', message: `${attribute} is no longer read: write data-veriss="${replacement(value)}" in its place` });
+    problems.push({ code: 'E_CONTRACT_SYNTAX', message: retiredMessage(attribute, typeof attributes[attribute] === 'string' ? attributes[attribute] : '') });
   }
   if (attributes && typeof attributes['data-veriss'] === 'string') {
     const read = readVerissAttribute(attributes['data-veriss']);

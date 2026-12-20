@@ -6,9 +6,11 @@ import { linesBoundContract } from './lines-bound.mjs';
 import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 export { authoredItems } from 'veriss';
-import { verissValue } from 'veriss';
+import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
 /** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
 export const declaresNoshift = text => verissValue(text, 'noshift') !== undefined;
+/** Of an element's attribute names, those veriss no longer reads (a child tag's: the boundary carries them, see boundary). */
+export const retiredOn = names => names.filter(n => typeof n === 'string' && Object.hasOwn(retiredAttributes, n.toLowerCase())).map(n => n.toLowerCase());
 
 // items: <min>..<max> on the element around a list (an {#each}, v-for, .map()): the counts the adapter renders, every
 // one in the range, in place of eachCounts. listItems gives the counts and the assumption to record; itemsMisplaced
@@ -63,7 +65,9 @@ export const scopeEscapes = (css, kinds) => selectorsOf(css).flatMap(selector =>
 // attribute fallthrough). A selector of the caller's whose subject is one of them may style that root (selector usage).
 // Each class is percent-encoded past [\w-] (veriss's HTML reader decodes it), so `md:flex` stays `md:flex`.
 const encodeClass = c => String(c).replace(/[^\w-]/gu, ch => [...new TextEncoder().encode(ch)].map(b => `%${b.toString(16).toUpperCase().padStart(2, '0')}`).join(''));
-export const boundary = (kind, name, contract, rootClasses = []) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}-->`;
+// retired: attributes veriss no longer reads, written on the tag the boundary replaces (reported as E_CONTRACT_SYNTAX:
+// the markup that reaches veriss no longer has the tag).
+export const boundary = (kind, name, contract, rootClasses = [], retired = []) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}${retired.length ? ` retired=${retired.join(',')}` : ''}-->`;
 
 // Props typed as a union of string or number literals ('Active' | 'Pending review'; Babel and ESTree literal nodes):
 // name → values, from a props type's members (a type literal, or a local alias / interface). Optional props are left
@@ -516,12 +520,20 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   for (const [label, reason] of unmeasurable) { const message = `${label}: ${reason}; its text is only assumed to fit, so its overflow is not checked`; if (!unknowns.some(u => u.message === message)) unknowns.push({ code: 'U_TEXT_NOT_MEASURED', message }); }
   // noshift contracts (data-veriss) the component declares on its own elements, compared between its states.
   let finalStatus = [...grouped.values()].some(f => /^E_SCOPE_/.test(f.code)) ? 'violated' : unmeasurable.size && status === 'verified' ? 'unknown' : status, allUnknowns = unknowns;
-  if (results.some(r => /\bnoshift\s*:|contract=noshift\b/.test(r.html))) {
+  // (Only a cheap test of whether any state may hold a contract: the attribute is read by noShift, as the grammar reads it.)
+  if (results.some(r => /data-veriss=|contract=noshift\b/i.test(r.html))) {
     const shift = noShift(results.map((r, i) => ({ ...r, analyzed: analyzed.get(states[i]) })), { wrap, name, viewport: options.viewport, owners: childChoices });
     for (const f of shift.findings) grouped.set(`${f.code}\u0000${f.box}`, f);
     if (shift.findings.length) finalStatus = 'violated';
     else if (shift.unknowns.length && finalStatus === 'verified') finalStatus = 'unknown';
     allUnknowns = [...unknowns, ...shift.unknowns];
+  }
+  // An attribute veriss no longer reads, on a child component's tag the boundary replaced: an error, as on an element.
+  for (const r of results) for (const m of r.html.matchAll(/<!--isle-boundary:component (\S+)[^>]*? retired=([\w,-]+)-->/g)) for (const attribute of m[2].split(',')) {
+    const key = `E_CONTRACT_SYNTAX\u0000<${m[1]}> ${attribute}`;
+    if (grouped.has(key)) continue;
+    grouped.set(key, { code: 'E_CONTRACT_SYNTAX', severity: 'error', box: `<${m[1]}>`, rule: 'authored-contract', states: results.map(x => x.choices), message: `<${m[1]}>: ${retiredMessage(attribute)}` });
+    finalStatus = 'violated';
   }
   const out = { status: finalStatus, states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions }, findings: [...grouped.values()] };
   if (options.selectors) {
