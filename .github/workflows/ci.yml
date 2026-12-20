@@ -7,7 +7,10 @@
 #                 safe-subset fuzz runs only its fixed regression cases here (FUZZ_CASES=0); the seeded run is fuzz.yml's
 #   eval          the component-lint eval: the four attempts (before, run-1, run-2, run-3) run at once in one job, and
 #                 their results must reproduce evals/results/component-lint/
-# GitHub runs at most 20 jobs of an account at once: keep the total (unit 3, e2e 15, eval 1) under it, or the rest wait.
+#   lean          the comparisons with the Lean definition of L1 (models/lean), which skip where Lean is not installed:
+#                 Lean = the Z3 reference and the engine (tests/lean-*.test.mjs), Lean = Chromium, Firefox, WebKit
+#                 (e2e/layout-lean*.spec.mjs)
+# GitHub runs at most 20 jobs of an account at once: keep the total (unit 3, e2e 15, eval 1, lean 1) at 20, or the rest wait.
 name: ci
 on:
   pull_request:
@@ -173,4 +176,45 @@ jobs:
         with:
           name: component-lint-eval-logs
           path: eval-*.log
+          retention-days: 14
+
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # As e2e: in the Playwright image.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-resolute
+      options: --ipc=host
+    env:
+      HOME: /root
+      # A missing Lean fails the tests here instead of skipping them (models/lean/oracle.mjs).
+      L1_REQUIRE: 1
+      PLAYWRIGHT_HTML_OPEN: never
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # elan, the toolchain of models/lean/lean-toolchain, and `lake build` (the definitions, the proofs and the oracle).
+      - uses: leanprover/lean-action@v1.8.0
+        with:
+          lake-package-directory: models/lean
+          auto-config: false
+          build: true
+          use-mathlib-cache: false
+      - name: Lean = Z3 reference and engine
+        run: node --test tests/lean-*.test.mjs
+      - name: Lean = Chromium, Firefox, WebKit
+        if: success() || failure()
+        run: npx playwright test -c playwright.layout.config.mjs layout-lean --workers 2 --trace retain-on-failure --reporter list,html
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-lean
+          path: |
+            playwright-report/
+            test-results/
           retention-days: 14

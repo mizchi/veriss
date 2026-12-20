@@ -1,6 +1,7 @@
 // The Lean L1 oracle (models/lean, executable `l1`) from Node: builds it with lake and runs it on configurations.
 // Skips only where Lean is not installed; a build error is an error, not a skip. L1_ORACLE=<executable> runs another
-// oracle (a deliberately broken one, to show a comparison is not vacuous) without building.
+// oracle (a deliberately broken one, to show a comparison is not vacuous) without building. L1_REQUIRE=1 (ci.yml's lean
+// job) makes a missing Lean an error, so a job meant to compare with Lean cannot pass by skipping every comparison.
 import {spawnSync} from 'node:child_process';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
@@ -14,7 +15,10 @@ export function leanOracle() {
   let skip = false, buildError = null;
   if (!override) {
     // In the project directory, so lean-toolchain picks the toolchain (elan may have no default toolchain).
-    if (spawnSync('lake', ['--version'], {cwd: project, env}).status !== 0) skip = 'Lean (elan) is not installed: models/lean is not built';
+    if (spawnSync('lake', ['--version'], {cwd: project, env}).status !== 0) {
+      if (process.env.L1_REQUIRE === '1') throw new Error('L1_REQUIRE=1 but Lean (elan) is not installed');
+      skip = 'Lean (elan) is not installed: models/lean is not built';
+    }
     else {
       const b = spawnSync('lake', ['build', 'l1'], {cwd: project, encoding: 'utf8', env});
       if (b.status !== 0) buildError = `lake build l1 failed:\n${b.stdout}\n${b.stderr}`;
