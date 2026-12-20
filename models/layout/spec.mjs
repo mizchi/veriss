@@ -196,9 +196,10 @@ const edges = it => [
   it.border && `border-style:solid;border-width:${it.border.map(len).join(' ')}`,
   (it.margin || it.padding || it.border || it.boxSizing) && `box-sizing:${it.boxSizing ?? 'content-box'}`,
 ].filter(Boolean).map(s => `;${s}`).join('');
-/** A container's declarations. A nested container (models/lean/L1/Nest.lean) takes its height from its item. */
+/** A container's declarations. A nested container (models/lean/L1/Nest.lean) takes its height from its item. A grid with an
+ * auto row starts its rows at the top: with align-content normal a definite height left over would stretch the auto rows. */
 export function containerDecls(c, { nested = false } = {}) {
-  if (c.display === 'grid') return `display:grid;grid-template-columns:${c.columns.map(t => 'px' in t ? len(t.px) : `minmax(0,${t.fr}fr)`).join(' ')};grid-template-rows:${c.rows.map(t => len(t.px)).join(' ')};column-gap:${len(c.columnGap ?? 0)};row-gap:${len(c.rowGap ?? 0)}`;
+  if (c.display === 'grid') return `display:grid;grid-template-columns:${c.columns.map(t => 'px' in t ? len(t.px) : `minmax(0,${t.fr}fr)`).join(' ')};grid-template-rows:${c.rows.map(t => t.auto ? 'auto' : len(t.px)).join(' ')};column-gap:${len(c.columnGap ?? 0)};row-gap:${len(c.rowGap ?? 0)}${c.rows.some(t => t.auto) ? ';align-content:start' : ''}`;
   return `display:flex;flex-direction:row;flex-wrap:${c.wrap ?? 'nowrap'}${c.wrap === 'wrap' ? `;align-content:${c.alignContent ?? 'stretch'}` : ''}${nested ? '' : `;height:${len(c.height)}`};column-gap:${len(c.gap ?? 0)};justify-content:${c.justify ?? 'flex-start'};align-items:${c.alignItems ?? 'stretch'}`;
 }
 /** The declarations of item `it` of container `c`. */

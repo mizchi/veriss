@@ -99,10 +99,21 @@ content (§9.4 step 7), so a child there would feed its size back up: such an it
 partial def node (c : Json) (nested : Bool) : Except String Node := do
   if nested && (c.getObjVal? "height").isOk then throw "a nested container's height is its item's"
   let items ← arr c "items"
-  let kids ← items.toList.mapM fun it => match it.getObjVal? "child" with
-    | .ok ch => node ch true
-    | .error _ => pure Node.leaf
-  if str c "display" "flex" == "grid" then return .grid (← grid c) kids
+  let kids ← items.toList.mapM fun it => match it.getObjVal? "child", it.getObjVal? "content" with
+    | .ok _, .ok _ => throw "an item holds a child or content, not both"
+    | .ok ch, _ => node ch true
+    | _, .ok ct => do
+      let h ← num ct "height"
+      if h < 0 then throw "negative content height" else pure (Node.content h)
+    | _, _ => pure Node.leaf
+  if str c "display" "flex" == "grid" then
+    -- A row `{"auto": true}` is sized by its items (Nest.lean); it needs every child's content height and no item spanning it
+    -- with another row.
+    let auto := (← arr c "rows").toList.map fun r => (r.getObjValAs? Bool "auto").toOption.getD false
+    let g ← grid c
+    if auto.any id && ((Node.heights kids).bind (resolveRows g auto)).isNone then
+      throw "an auto row needs its items in it alone and every child's content height (a wrapping flex row has none)"
+    return .grid g auto kids
   let f ← flex c
   let autoNested := (f.items.zip kids).any fun (it, k) => it.height.isNone && !(k matches .leaf)
   if f.wrap && autoNested then throw "a nested container in a wrapping flex container needs a height (its line is sized by content)"

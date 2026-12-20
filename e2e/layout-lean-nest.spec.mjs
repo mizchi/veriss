@@ -8,9 +8,9 @@ import { leanOracle, fracToNumber } from '../models/lean/oracle.mjs';
 
 const { skip, run } = leanOracle();
 const widths = [0, 37, 120, 333, 640];
-for (const depth of [1, 2, 3]) test(`nested L1, depth ${depth}: the Lean boxes are the browser's`, async ({ page }) => {
+for (const [depth, auto] of [[1, false], [2, false], [3, false], [1, true], [2, true], [3, true]]) test(`nested L1, depth ${depth}${auto ? ', auto rows and content heights' : ''}: the Lean boxes are the browser's`, async ({ page }) => {
   test.skip(Boolean(skip), String(skip));
-  const configs = Array.from({ length: 60 }, (_, i) => randomNested(i + 1, { depth }));
+  const configs = Array.from({ length: 60 }, (_, i) => randomNested(i + 1, { depth, auto }));
   const out = run(configs.flatMap(config => widths.map(W => ({ config, W }))));
   const misses = [];
   let compared = 0;
@@ -18,7 +18,7 @@ for (const depth of [1, 2, 3]) test(`nested L1, depth ${depth}: the Lean boxes a
     const want = out[i * widths.length + j];
     if (!Array.isArray(want)) { misses.push(`seed ${i + 1} W ${W}: Lean says outside L1 (${want.outside})`); continue; }
     await page.setContent(`<!doctype html><style>*{margin:0;padding:0;border:0;box-sizing:border-box}.c{width:${W}px}${nestedCSS(c)}</style>${nestedHTML(c)}`);
-    const got = await page.evaluate(() => { const o = document.querySelector('.c').getBoundingClientRect(); return [...document.querySelectorAll('.c div')].map(e => { const r = e.getBoundingClientRect(); return [r.x - o.x, r.y - o.y, r.width, r.height]; }); });
+    const got = await page.evaluate(() => { const o = document.querySelector('.c').getBoundingClientRect(); return [...document.querySelectorAll('.c div[class^="b"]')].map(e => { const r = e.getBoundingClientRect(); return [r.x - o.x, r.y - o.y, r.width, r.height]; }); });
     expect(got.length).toBe(want.length);
     want.forEach((b, k) => {
       compared++;
