@@ -210,6 +210,29 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
   spread で渡す形は要約の経路にしない(これまでどおり展開か Unknown)。
 - host option だけを与えて viewport を与えない解析は、最初の解析が viewport なしで失敗していた。host の範囲を viewport にもする。
 
+### 置き換えた箱と author の規則
+
+子の箱と場所の箱は DOM にない。実際には、子の箱の位置には子の根の要素(div とは限らない)が、場所の位置には渡した要素が
+直接入る。author の selector が箱に当たると、検査が実物と食い違う。
+
+- 箱はカスタム要素にする(`<veriss-child class="__childN">`、`<veriss-slot class="__slotN">`)。解析では、規則の前から
+  `display: block` の箱として扱う。author が書く selector が、タグや class で当たらないようにするため。
+- selector の検査(scope の `E_SCOPE_*`、`W_CSS_SELECTOR_UNMATCHED`、`W_CSS_SELECTOR_RELATION`)は、箱を component の要素として
+  数えない。箱を置いても、元の境界の印(`<!--isle-boundary:component X-->`、`<!--isle-boundary:children-->`)は箱の隣に
+  残す。境界の先に別の component の要素があることは、この印で検査される(段階 2 では子の印を消していて、
+  `E_SCOPE_REACHES` が出なくなっていた)。
+- それでも規則が箱に当たる(`*`、`:not()`、`main > *` のような構造の selector。状態や疑似要素の規則も含める)とき、
+  engine は当たった規則と宣言を `placeholderRules` に出す。宣言のうち一つでも配置を変えうるものがあれば、子の箱は
+  `U_LAYOUT_CHILD_SIZE`(その子の要約と渡した children は判定しない)、場所の箱は `U_LAYOUT_SLOT_SIZE`(義務は出さない)。
+- 「配置を変えない」と見なす宣言は保守的に決める(`movesPlaceholder`)。塗りだけのもの(color、background の各
+  longhand、box-shadow、text-shadow、text-decoration、outline の色と style、border の色、cursor、caret-color、accent-color、
+  pointer-events、user-select、opacity、カスタムプロパティ)、margin・padding・border の幅を 0 にするもの、border-style を
+  none にするもの、box-sizing。これらは、箱が規則の前から持つ値か、幅も padding も border もない箱では効かない値。それ以外
+  (display、大きさ、0 でない margin、font、direction、疑似要素の content など)は、すべて配置を変えうるとする。
+- 子の要約を同じページの CSS で推論していても、例外にはしない。箱のタグと子の根のタグが違うので、当たる規則も違う。
+  `*{margin:0}` や `*{box-sizing:border-box}` のような reset は、上の規則で Unknown にならない。`*{font:inherit}` や
+  `*{min-width:0}` のような reset は Unknown になる。
+
 ### 段階 3 で測ったこと
 
 - `e2e/layout-component-summary-slot.spec.mjs`: 場所の幅が `h - 32` の frame を、`100px minmax(0,1fr)` gap 8px の親に置き

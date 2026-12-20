@@ -1260,6 +1260,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   200px、300px、387px で渡した箱が親の content box からはみ出し、388px、389px、800px でははみ出さない(Chromium・Firefox・WebKit)。
   対照の 40px の箱は verified で、同じ幅ではみ出さない。同じ markup を手で展開した source と比べて、展開で violated の 4 通りは
   要約でも violated、場所が grid / inline-block / flex の 3 通りは要約で Unknown になり、verified にしたものはない。
+  子と場所の箱はカスタム要素(`veriss-child`、`veriss-slot`)で、selector の検査では component の要素に数えない。author の
+  規則が箱に当たり、配置を変えうる宣言を持つなら Unknown(`packages/veriss/test/component-summary-placeholder.test.mjs`)。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 
