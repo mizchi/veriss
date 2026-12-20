@@ -32,8 +32,8 @@ followed by `fix:`. `info` lines are what was not checked or what was assumed; t
 |---|---|---|
 | `ArticleMeta.svelte` | a `<div>` byline inside a `<p>`, which Svelte refuses to compile (the HTML parser would close the `<p>`) | `E_ADAPTER_COMPILE` |
 | `ProfileCard.svelte` | `width: 480px` on the card, and an `<img>` with a CSS width only | `E_LAYOUT_ITEM_SIZE`, `E_LAYOUT_PAGE_OVERFLOW`, `E_LAYOUT_IMAGE_UNRESERVED` |
-| `PublishButton.svelte` | a fixed `width: 80px` on a button whose label is declared one line (`data-text-one-line`) | `E_LAYOUT_CONTENT`, `W_LAYOUT_LONG_WORD` |
-| `SaveStatus.svelte` | a status message that pushes the canvas down, against its `data-noshift` contract | `E_LAYOUT_NOSHIFT` |
+| `PublishButton.svelte` | a fixed `width: 80px` on a button whose label is declared one line (`lines: 1`) | `E_LAYOUT_CONTENT`, `W_LAYOUT_LONG_WORD` |
+| `SaveStatus.svelte` | a status message that pushes the canvas down, against its `noshift` contract | `E_LAYOUT_NOSHIFT` |
 | `SignupForm.svelte` | a `<label>` next to the field but not tied to it | `E_A11Y_LABEL` |
 | `TagList.svelte` | `<li>` inside a `<div>`, and an icon-only remove button | `E_A11Y_NAME`, `E_A11Y_LIST` |
 | `ThemedPanel.svelte` | `:global(.theme-dark) .panel`: the look depends on a class on the page | `E_SCOPE_ESCAPE`, `W_CSS_SELECTOR_RELATION` |

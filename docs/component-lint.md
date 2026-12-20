@@ -146,12 +146,20 @@ CSS の `@veriss` ルールにセレクターと同じ宣言を書く。
 
 | 名前 | 値 | 意味 |
 |---|---|---|
-| `max-length` | 1〜1024 の整数 | 動的なテキストの最大文字数(下の `data-text-max-length`) |
-| `chars` | 引用符で囲んだ文字列 | その文字集合(`data-text-chars`。既定は印字可能な ASCII) |
-| `lines` | 正の整数 | `1` は 1 行に収まるはず(`data-text-one-line`)。2 以上は下の「行数(`lines: N`)」 |
+| `max-length` | 1〜1024 の整数 | 動的なテキストの最大文字数(下の「テキストの期待」) |
+| `chars` | 引用符で囲んだ文字列 | その文字集合(既定は印字可能な ASCII) |
+| `lines` | 正の整数 | `1` は 1 行に収まるはず。2 以上は下の「行数(`lines: N`)」 |
 | `host` | `fill`、`fit`、`fill <min>px <max>px` | コンポーネントの根に書く。ページがその根をどう置くか(下の「置かれ方」) |
 | `items` | 件数 `N` か範囲 `<min>..<max>`(0〜1024) | 一覧を包む要素の `data-veriss` にだけ書く。中身が 1 つの `{#each}`(Vue は `v-for` の要素、React は `.map()`)のとき、その範囲のすべての件数を展開して調べる(書かなければ `eachCounts` の件数だけを調べ、残りは前提)。template の制約で CSS からは見えないので、`@veriss` に書くと `E_CONTRACT_SYNTAX`。中身が 1 つの一覧でない要素に書いても `E_CONTRACT_SYNTAX` |
+| `noshift` | 名前 | 状態の間でその要素の箱が変わらない(下の「レイアウトシフトの契約」) |
+| `noshift-on` | 条件の名前(空白区切り) | `noshift` で比べる状態の組を、その条件だけが違う組に絞る |
+| `skeleton` | `outlet` か `placeholder` | `veriss/skeleton` の outlet と、塗るプレースホルダー([spa-skeleton.md](spa-skeleton.md)) |
+| `text` | `free` | `veriss/critical` で、そのテキストはどんな長さにもなりうる([critical-css.md](critical-css.md)) |
+| `a11y-equivalent` | 同じ働きの操作対象の id | SC 2.5.8 の equivalent 例外([layout-checking.md](layout-checking.md)) |
+| `a11y-essential` | 理由(引用符で囲む) | SC 2.5.8 の essential 例外 |
 
+- `items` から `a11y-essential` までの 7 つは `data-veriss` 属性にだけ書く。adapter や runtime などが要素の属性だけを読むので、`@veriss` に書くと `E_CONTRACT_SYNTAX`。
+- veriss 0.3 までの属性(`data-text-max-length`、`data-text-chars`、`data-text-one-line`、`data-text-free`、`data-noshift`、`data-noshift-on`、`data-skeleton`、`data-skeleton-outlet`、`data-a11y-equivalent`、`data-a11y-essential`)は読まない。書かれていれば、置き換える `data-veriss` の宣言を示して `E_CONTRACT_SYNTAX` にする(黙って無視すると、検査したように見えて検査しない)。
 - 制約はどの幅でもどの状態でも成り立つものなので、`@veriss` を `@media` などの条件付きのルールや `@layer`、`@scope` の中に書くこと、
   セレクターに状態(`:hover`)や擬似要素を書くことは、`E_CONTRACT_SYNTAX`(error)になる。知らない名前、受け付けない値も同じ。
   読めない制約を捨てると、検査していないテキストが検査したように見えるため。
@@ -205,12 +213,12 @@ Firefox では、違反の区間の端で例の文字列が N 行に収まるこ
 `examples/safe-subset/svelte/` の例を、宣言した置かれ方で 3 ブラウザーに描き、解析が決めた箱の幅と高さが一致することを確かめた
 (`e2e/layout-safe-subset.spec.mjs`)。
 
-## テキストの期待を書く属性(`--font` と組み合わせる)
+## テキストの期待(`--font` と組み合わせる)
 
-以前からの属性で、上の `data-veriss` と同じ意味を持つ。
+`data-veriss` か `@veriss` に書く。
 
-- `data-text-one-line`: その要素のテキストは 1 行に収まるはず(CSS が折り返しを許していても)。収まらない幅で `E_LAYOUT_CONTENT` を出す。
-- `data-text-max-length="12"`: 動的なテキスト(`{name}` など、adapter は「…」として描画する)の最大文字数。その長さ以下のどの文字列でも収まるかを、最悪の幅で検査する。文字集合は `data-text-chars="…"` で指定する(既定は印字可能な ASCII)。折り返し位置は決まらないので、`white-space: nowrap` か `data-text-one-line` が要る(なければ仮定のまま)。
+- `lines: 1`: その要素のテキストは 1 行に収まるはず(CSS が折り返しを許していても)。収まらない幅で `E_LAYOUT_CONTENT` を出す。
+- `max-length: 12`: 動的なテキスト(`{name}` など、adapter は「…」として描画する)の最大文字数。その長さ以下のどの文字列でも収まるかを、最悪の幅で検査する。文字集合は `chars: '…'` で指定する(既定は印字可能な ASCII)。折り返し位置は決まらないので、`white-space: nowrap` か `lines: 1` が要る(なければ仮定のまま)。
 - props の型が文字列・数値リテラルの union なら(`status: 'Active' | 'Pending review'`)、その props のテキストは型の値のどれかである。adapter は値ごとに状態を作り、そのテキストを測る。`{#if status === 'Active'}` のような比較は、選んだ値と矛盾しない状態だけを残す。React は props の引数の型(型リテラル、ローカルの type / interface)、Svelte は `let { … }: Props = $props()`、Vue は `defineProps<Props>()`(`<script setup lang="ts">`)を読む。省略可能な props(`status?:`)は渡されないことがあるので、これまでどおり測らない。既定値は実際の値と違いうるので使わない。
 - 既定値のある props(`let { label = 'Save changes' } = $props()`、`({ label = '…' })`、Vue の `withDefaults` と `default`)は、呼び出し側が渡さないときに既定値を描くので、既定値の状態を 1 つ加えて測る(ほかの値の状態は、これまでどおり「…」)。
 - フォントファイルで測れないテキスト(ファイルにない文字を含む、など)は、黙って「収まると仮定」にしない。理由を付けて `U_TEXT_NOT_MEASURED` の Unknown にする(コンポーネントの status も unknown)。
@@ -220,7 +228,7 @@ Firefox では、違反の区間の端で例の文字列が N 行に収まるこ
 - テキスト入力欄の `placeholder` も、入力欄のフォントで測る。入力欄の内容の箱より広い幅では、末尾が切れて見えないので `W_A11Y_PLACEHOLDER_CLIPPED`(警告)を出す(Chromium の描画と照合した)。
 
 ```svelte
-<span class="name" data-text-one-line data-text-max-length="20">{user.name}</span>
+<span class="name" data-veriss="lines: 1; max-length: 20">{user.name}</span>
 ```
 
 ## Linaria
@@ -271,15 +279,15 @@ Svelte はセレクタのすべての compound をスコープするので、コ
 
 adapter は、子のコンポーネントなどの境界を、状態のマークアップに `<!--isle-boundary:component Item-->` のようなコメントとして残す。veriss の `scope` オプション(`{mode: 'scoped' | 'global', ancestors?: 'scoped', owned?: [...], firstLine?}`)が、これと解析した木を照合する。
 
-## レイアウトシフトの契約(`data-noshift`)
+## レイアウトシフトの契約(`noshift`)
 
-親子の配置についての契約も、コンポーネントの定義として書く。コンポーネントは、自分の要素に `data-noshift="名前"` を付けて、その要素の箱(位置と大きさ)が状態の間で変わらないことを宣言する。adapter が展開した状態どうしを、検査する viewport の全区間で比べる。
+親子の配置についての契約も、コンポーネントの定義として書く。コンポーネントは、自分の要素に `data-veriss="noshift: 名前"` を付けて、その要素の箱(位置と大きさ)が状態の間で変わらないことを宣言する。adapter が展開した状態どうしを、検査する viewport の全区間で比べる。
 
-- `data-noshift-on="open loading"`: その条件(props の名前、`.map` / `v-for` / `{#each}` のリスト)だけが違う状態どうしを比べる。省略すると、すべての状態の組を比べる。
+- `noshift-on: open loading`: その条件(props の名前、`.map` / `v-for` / `{#each}` のリスト)だけが違う状態どうしを比べる。省略すると、すべての状態の組を比べる。
 - 要素がない状態は比べない(条件付きの要素がないことはシフトではない)。
 - `E_LAYOUT_NOSHIFT`(error): 要素が動くか大きさが変わる。反例の幅と、上・左・幅・高さのどれがいくつからいくつに変わるかを示す。Chromium で 2 つの状態を描いて比べ、判定が一致することを確かめた(`e2e/layout-svelte.spec.mjs`)。
 - `U_LAYOUT_NOSHIFT`: どちらかの状態で箱が決まらない(その状態が Unknown か、検査する幅の一部しか分からない)。成功にはしない。
-- `E_SCOPE_CONTRACT`(error): 子のコンポーネントのタグに `data-noshift` を付けた。その要素は子のコンポーネントのものなので、子の中で宣言するか、このコンポーネントの要素で包んで、その要素に付ける。
+- `E_SCOPE_CONTRACT`(error): 子のコンポーネントのタグに `noshift` を付けた。その要素は子のコンポーネントのものなので、子の中で宣言するか、このコンポーネントの要素で包んで、その要素に付ける。
 
 ## 要素と並ぶテキスト(匿名の flex / grid item)
 
@@ -290,7 +298,7 @@ flex や grid の容器で、テキストが button や div、文字のない sp
 ## 状態とソース行
 
 - 状態はテンプレートの分岐で決まります。Svelte の `{#if}` / `class:`、Vue の `v-if` / `v-show` / `:class`、JSX の `&&` / 三項演算子 / `cx()` / `stylex.props()` が分岐になります。同じ要素が複数のクラスの組み合わせで出す検出は 1 件にまとめ、状態の表示（`[compact=false]` など）にはすべての状態に共通する条件だけを出します。
-- adapter に `sourceLines: true` を渡すと、各要素に `data-src-line` が付きます。lint は検出したボックスのパスをたどってその行を報告します。行がたどれないときは、最初のクラス名が出てくる行を代わりに使います。
+- adapter に `sourceLines: true` を渡すと、各要素に `data-veriss-src-line` が付きます。lint は検出したボックスのパスをたどってその行を報告します。行がたどれないときは、最初のクラス名が出てくる行を代わりに使います。
 
 ## 扱えるマークアップ
 

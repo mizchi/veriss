@@ -25,7 +25,7 @@ test('strict: dynamic text is checked over its declared characters, and unknown 
   assert.match(strictLineBreakIssue(['価格 …']), /dynamic/);
   assert.equal(strictLineBreakIssue(['価格 …'], {characters: '0123456789'}), null);
   assert.match(strictLineBreakIssue(['…'], {characters: 'アー'}), /under strict/);
-  // Bounded dynamic text (data-text-max-length alone): printable ASCII, which strict breaks as auto does.
+  // Bounded dynamic text (max-length alone): printable ASCII, which strict breaks as auto does.
   const ascii = Array.from({length: 95}, (_, i) => String.fromCharCode(32 + i)).join('');
   assert.equal(strictLineBreakIssue(['…'], {characters: ascii}), null);
 });
@@ -46,7 +46,7 @@ test('line-break: strict on body: boxes without text and text without affected c
   assert.equal(leaf('日本<b>ショップ</b>').status, 'unknown');
   assert.equal(leaf('日本<b>語</b>').status, 'verified');
   // Bounded dynamic text: its characters are printable ASCII.
-  assert.ok(!reasons(leaf('<span data-text-max-length="8">…</span>')).some(m => /line-break/.test(m)));
+  assert.ok(!reasons(leaf('<span data-veriss="max-length: 8">…</span>')).some(m => /line-break/.test(m)));
 });
 
 test('strict on an inline element inside an auto text: the whole text is checked', () => {
@@ -79,7 +79,7 @@ test('strict: generated text (::before / ::after) is checked', async () => {
 });
 
 test('strict: the text a contract measured is checked, not only the DOM', async () => {
-  const r = await measuredRun('body{line-break:strict}', '<p class="t" data-text-chars="ち">…</p>', 'ちょちょちょちょちょちょ');
+  const r = await measuredRun('body{line-break:strict}', '<p class="t" data-veriss="chars: \'ち\'">…</p>', 'ちょちょちょちょちょちょ');
   assert.equal(r.status, 'unknown');
   assert.ok(reasons(r).some(m => /line-break/.test(m)), reasons(r).join('\n'));
   const dom = await measuredRun('body{line-break:strict}', '<p class="t">ちちちちちちちちちちちち</p>', 'ちょちょちょちょちょちょ');

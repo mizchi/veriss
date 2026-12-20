@@ -69,7 +69,7 @@ export function shiftCase(seed, index) {
   const layout = ['block', 'grid', 'flex'][(index + seed) % 3];
   const container = {block: 'display:block', grid: 'display:grid;grid-template-columns:minmax(0,1fr)', flex: 'display:flex;flex-direction:column'}[layout];
   const css = `*{margin:0}main{${container}}#story{height:64px;background:#08a}${base}@media ${media}{${rule}}`;
-  const html = doc('<div style="height:16px"></div><main>' + trigger + '<div id="story" data-noshift="story"></div></main>');
+  const html = doc('<div style="height:16px"></div><main>' + trigger + '<div id="story" data-veriss="noshift: story"></div></main>');
   return {seed, index, action, effect, gated, layout, width, height, html, css};
 }
 
@@ -111,6 +111,6 @@ export function inkCase(seed, index) {
     (mode === 'clipped' ? '.holder{overflow:hidden}' : '') +
     (mode.endsWith('media') ? `@media(min-width:${width + Number(mode === 'inactive-media')}px){${ink}}` : ink);
   const html = doc('<div class="lead"></div><div class="gap"></div><div class="holder">' +
-    `<div class="ink"${mode === 'inline' ? ` style="${decl}"` : ''}><div class="body" data-text-free>${effect === 'text' ? 'Ink' : ''}</div></div></div><div class="tail"></div>`);
+    `<div class="ink"${mode === 'inline' ? ` style="${decl}"` : ''}><div class="body" data-veriss="text: free">${effect === 'text' ? 'Ink' : ''}</div></div></div><div class="tail"></div>`);
   return {seed, index, width, height, effect, mode, distance, reach, html, css};
 }

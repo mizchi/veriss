@@ -6,7 +6,7 @@
   {#if saved}
     <p class="toast" role="status">Saved</p>
   {/if}
-  <div class="canvas" data-noshift="canvas" data-noshift-on="saved"></div>
+  <div class="canvas" data-veriss="noshift: canvas; noshift-on: saved"></div>
 </div>
 
 <style>

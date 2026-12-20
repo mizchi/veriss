@@ -4,7 +4,7 @@
 
 <div class="tags">
   {#each tags as tag}
-    <span class="chip" data-text-max-length="16">{tag}</span>
+    <span class="chip" data-veriss="max-length: 16">{tag}</span>
   {/each}
 </div>
 

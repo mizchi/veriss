@@ -51,12 +51,12 @@ export async function buildDemo(out) {
   const dir = join(out, 'examples');
   mkdirSync(dir, {recursive: true});
   const page = (inner, style = css) => `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>読み込み比較用の記事</title>${style ? '<style>' + style + '</style>' : ''}</head><body>${inner}</body></html>`;
-  const plan = generateSkeleton(page(header + '<main data-skeleton-outlet>' + content + '</main>' + footer, ''), {css, viewport, boxes});
+  const plan = generateSkeleton(page(header + '<main data-veriss="skeleton: outlet">' + content + '</main>' + footer, ''), {css, viewport, boxes});
   if (plan.status !== 'ready') throw new Error('Could not verify the example: ' + plan.reasons.join(', '));
   const packed = JSON.stringify(packSkeleton(plan));
   writeFileSync(join(dir, 'route.json'), packed);
-  writeFileSync(join(dir, 'frame.html'), page(header + '<main data-skeleton-outlet></main><template id="content">' + content + '</template><template id="footer">' + footer + '</template><script type="module" src="frame.mjs"></script>'));
-  for (const f of ['runtime.mjs', 'motion.mjs', 'skeleton-unpack.mjs', 'skeleton-vocabulary.mjs']) copyFileSync(join(runtimeDir, f), join(dir, f));
+  writeFileSync(join(dir, 'frame.html'), page(header + '<main data-veriss="skeleton: outlet"></main><template id="content">' + content + '</template><template id="footer">' + footer + '</template><script type="module" src="frame.mjs"></script>'));
+  for (const f of ['runtime.mjs', 'veriss-attribute.mjs', 'motion.mjs', 'skeleton-unpack.mjs', 'skeleton-vocabulary.mjs']) copyFileSync(join(runtimeDir, f), join(dir, f));
   for (const f of ['frame.mjs', 'lab.mjs']) copyFileSync(join(exampleDir, f), join(dir, f));
   buildLayoutDiff(dir, exampleDir, siteHeader('../../'));
   buildModalPreview(dir, exampleDir, siteHeader('../../'));

@@ -87,7 +87,7 @@ test('text-autospace: generated text and the text a contract measured are checke
   const after = await measuredRun('body{text-autospace:normal}.t::after{content:"A"}', '<p class="t">ちちちちち</p>', 'ちちちちち');
   assert.equal(after.status, 'unknown');
   assert.ok(reasons(after).some(m => /text-autospace/.test(m)), reasons(after).join('\n'));
-  const contract = await measuredRun('body{text-autospace:normal}', '<p class="t" data-text-chars="ち">…</p>', 'ちちA');
+  const contract = await measuredRun('body{text-autospace:normal}', '<p class="t" data-veriss="chars: \'ち\'">…</p>', 'ちちA');
   assert.equal(contract.status, 'unknown');
   // The contract's text is the whole text, not a piece of it: its spaces part ideographs from letters.
   const spaced = await measuredRun('body{text-autospace:normal}', '<p class="t">英語 ABC 本日</p>', '英語 ABC 本日');

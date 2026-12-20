@@ -191,7 +191,7 @@ const hex = c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0
 export function strictLineBreakIssue(segments, {characters} = {}) {
   const texts = segments.map(t => String(t).replace(/[\t\n\r\f]/g, ' '));
   const dynamic = texts.some(t => t.includes('…'));
-  if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (data-text-chars)';
+  if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (chars in data-veriss)';
   const all = [...texts.join(''), ...(dynamic ? characters : '')];
   const outside = all.find(c => c !== ' ' && c !== '…' && !lineClass(c) && !strictExtras.has(c));
   if (outside) return `has ${hex(outside)}, outside the characters measured under strict`;
@@ -267,7 +267,7 @@ export function autospaceIssue(segments, {characters, lang} = {}) {
     if (autospaceWideNotHangul(a) && autospaceWideNotHangul(b) && (((x & 4) && (y & 8)) || ((x & 8) && (y & 4)))) return `has ${a} and ${b} across a line break in the source, which Firefox removes between wide characters (they meet: an ideograph next to a letter), where text-autospace inserts space`;
   }
   const dynamic = texts.some(t => t.includes('…'));
-  if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (data-text-chars)';
+  if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (chars in data-veriss)';
   const several = texts.length > 1 || dynamic, edges = [];
   const bitsOf = c => autospaceBits(c, chinese);
   for (const text of texts) {

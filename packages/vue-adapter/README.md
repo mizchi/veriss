@@ -73,7 +73,7 @@ more than 4 levels stay `U_VUE_COMPONENT`. The static `class` and attributes on 
 Vue passes them (on through a child whose root is another child, and not to a child with `inheritAttrs: false` or a
 prop of that name). Attributes on a child with more than one root, bound attributes (`:class`, `:style`, `:id`) and
 directives (`v-show`) on the tag are `U_VUE_FALLTHROUGH`. Two tags of one child take their states apart (`Toggle`,
-`Toggle#2`), and a `data-noshift` contract compares only the states of the component that declares it. The states multiply, so a composed check takes longer
+`Toggle#2`), and a `noshift` contract compares only the states of the component that declares it. The states multiply, so a composed check takes longer
 ([ADR 0022](../../docs/adr/0022-component-composition.md)).
 
 ## Unknown

@@ -33,7 +33,7 @@ const readsNames = (node, names) => [...nodesOf(node)].some(n => n.type === 'Ide
 import { typeMembers, literalValues, isTextType } from './types.mjs';
 import { propLeak } from './dom-props.mjs';
 import { readVanilla, isVanillaModule } from './vanilla-extract.mjs';
-import { readCssModules, isCssModule } from 'veriss-adapter-core';
+import { readCssModules, isCssModule, declaresNoshift, retiredOn } from 'veriss-adapter-core';
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
@@ -592,7 +592,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       unknown('U_STYLED_GLOBAL', `<${tag}> (createGlobalStyle) styles the whole page; its CSS is not applied in this analysis`);
       return [{ html: '', choices: {} }];
     }
-    else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-noshift') ? 'data-noshift' : undefined), choices: {} }]; }
+    else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-veriss' && declaresNoshift(a.value?.type === 'StringLiteral' ? a.value.value : a.value?.expression?.type === 'StringLiteral' ? a.value.expression.value : undefined)) ? 'noshift' : undefined, [], retiredOn(node.openingElement.attributes.map(a => a.name?.name))), choices: {} }]; }
     let classLists = [{ classes: [], choices: {} }], refLists = null;
     // Solid 2.0 writes class for any class value but a literal false, empty when no class is on (class="")
     let classWritten = false;
@@ -722,7 +722,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     for (const c of classLists) for (const r of refLists ?? [null]) for (const at of product(attrLists)) for (const s of scLists ?? [null]) {
       let choices = merge(c.choices, at.choices); if (r) choices = choices && merge(choices, r.choices); if (s) choices = choices && merge(choices, s.choices); if (!choices) continue;
       const list = [...baseClasses, ...(s ? s.classes : []), ...c.classes, ...(r ? [stylexClass(r.refs)] : [])];
-      own.push({ open: `<${tag}${list.length || classWritten ? ` class="${escapeAttr(list.join(' '))}"` : ''}${statics.join('')}${at.html}${sourceLines ? ` data-src-line="${node.loc.start.line}"` : ''}>`, choices });
+      own.push({ open: `<${tag}${list.length || classWritten ? ` class="${escapeAttr(list.join(' '))}"` : ''}${statics.join('')}${at.html}${sourceLines ? ` data-veriss-src-line="${node.loc.start.line}"` : ''}>`, choices });
     }
     const inner = voidTags.has(tag) ? empty : children(node.children);
     const out = [];

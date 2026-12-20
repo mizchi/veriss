@@ -17,7 +17,7 @@ import { supportsCondition, supportsFunctionToken } from './supports.mjs';
 import { flattenNesting } from './nesting.mjs';
 import {customName,variableValue,variableEnvironment,substituteDeclaration} from './variables.mjs';
 
-import { readDeclarations } from '../authored.mjs';
+import { authoredNames, readDeclarations } from '../authored.mjs';
 import { compileSelector, matches, greaterRank, scopeProximity, inTreeScope, currentTreeScope, hostSubject } from './selectors.mjs';
 export { matches, simpleSelector } from './selectors.mjs';
 const pointSize = /^(?:\d+(?:\.\d{1,20})?px|0)$/;
@@ -1113,7 +1113,12 @@ export function parseLayoutCSS(sheets, diagnostic, { shorthandConflicts = 'error
         if (!selectors.length) { fail('needs a selector'); continue; }
         const { values, problems } = readDeclarations(node.nodes.filter(n => n.type === 'decl'));
         for (const p of problems) fail(p);
-        if (values.items !== undefined) { fail('items bounds the template\'s {#each}, which CSS does not see: write it in the data-veriss attribute of the element around the list'); delete values.items; }
+        // A name another module reads from the element's attribute alone (an adapter, the runtime, critical, skeleton):
+        // in a rule it would read as stated while nothing reads it.
+        for (const [prop, known] of Object.entries(authoredNames)) if (known.attributeOnly && values[known.key] !== undefined) {
+          fail(prop === 'items' ? 'items bounds the template\'s {#each}, which CSS does not see: write it in the data-veriss attribute of the element around the list' : `${prop} is read from the element's data-veriss attribute only: write it there`);
+          delete values[known.key];
+        }
         authoredRules.push({ source: node.params.trim(), selectors, values, file: filename, line });
         continue;
       }

@@ -33,3 +33,11 @@ export function analyzeLayout(tree:BoxTree,options:LayoutOptions):LayoutSummary;
 /** The stylesheet without its @veriss rules (the author's constraints), for a production build. */
 export function stripVerissRules(css:string):string;
 export function authoredItems(text:string|undefined):{min:number,max:number}|undefined;
+/** A data-veriss attribute's declarations: values by key (maxLength, noshift, skeleton, …) and a message for each part that does not parse. */
+export function readVerissAttribute(text:string):{values:Record<string,unknown>,problems:string[]};
+/** One key of a data-veriss attribute (undefined when the text is not a string or does not give it). */
+export function verissValue(text:string|undefined,key:string):unknown;
+/** The attributes veriss read before data-veriss: each gives the data-veriss declaration to write in its place. */
+export const retiredAttributes:Record<string,(value:string)=>string>;
+/** The E_CONTRACT_SYNTAX message for an attribute veriss no longer reads. */
+export function retiredMessage(attribute:string,value?:string):string;

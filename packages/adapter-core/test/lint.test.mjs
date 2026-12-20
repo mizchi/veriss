@@ -220,29 +220,47 @@ test('scope (Linaria): a nested selector may not style the li another component 
   assert.equal(out.find(m => m.code === 'E_SCOPE_REACHES')?.severity, 'error');
 });
 
-test('noshift (component-declared): data-noshift on its own element is compared between its states', () => {
+test('noshift (component-declared): noshift on its own element is compared between its states', () => {
   const g = 'display: grid; grid-template-columns: minmax(0, 1fr);';
-  const svelte = (banner, extra = '', attrs = 'data-noshift="content"') => analyzeSvelte(`<script>let { open = false, wide = false } = $props();</script>\n<div class="page">{#if open}<div class="banner"></div>{/if}<main class="content" class:wide ${attrs}></main></div>\n<style>.page { ${g} } .banner { ${banner} } .content { height: 100px; } .wide { margin-left: 20px; } ${extra}</style>`, scopeOptions);
+  const svelte = (banner, extra = '', attrs = 'data-veriss="noshift: content"') => analyzeSvelte(`<script>let { open = false, wide = false } = $props();</script>\n<div class="page">{#if open}<div class="banner"></div>{/if}<main class="content" class:wide ${attrs}></main></div>\n<style>.page { ${g} } .banner { ${banner} } .content { height: 100px; } .wide { margin-left: 20px; } ${extra}</style>`, scopeOptions);
   const shifted = svelte('height: 48px;');
   const f = shifted.findings.find(f => f.code === 'E_LAYOUT_NOSHIFT');
   assert.ok(f, JSON.stringify(shifted.findings.map(f => f.code)));
-  assert.match(f.message, /\[data-noshift="content"\] moves between .* its (top|left) is/);
+  assert.match(f.message, /\[noshift: content\] moves between .* its (top|left) is/);
   assert.equal(shifted.status, 'violated');
   // The banner overlays (absolute) instead of pushing the content, and .wide is outside the contract's conditions.
-  const kept = svelte('position: absolute; top: 0; left: 0; width: 100px; height: 48px;', '.page { position: relative; }', 'data-noshift="content" data-noshift-on="open"');
+  const kept = svelte('position: absolute; top: 0; left: 0; width: 100px; height: 48px;', '.page { position: relative; }', 'data-veriss="noshift: content; noshift-on: open"');
   assert.deepEqual(kept.findings.filter(f => f.code === 'E_LAYOUT_NOSHIFT'), []);
-  // Without data-noshift-on, the .wide state is compared too: its margin moves the content.
+  // Without noshift-on, the .wide state is compared too: its margin moves the content.
   assert.ok(svelte('position: absolute; top: 0; left: 0; width: 100px; height: 48px;', '.page { position: relative; }').findings.some(f => f.code === 'E_LAYOUT_NOSHIFT'));
   // The contract belongs to the component that owns the element: on a child component's tag it is an error.
-  const foreign = analyzeSvelte(`<div class="page"><Panel data-noshift="p" /></div>\n<style>.page { ${g} }</style>`, scopeOptions);
+  const foreign = analyzeSvelte(`<div class="page"><Panel data-veriss="noshift: p" /></div>\n<style>.page { ${g} }</style>`, scopeOptions);
   assert.deepEqual(foreign.findings.filter(f => f.code === 'E_SCOPE_CONTRACT').map(f => f.box), ['<Panel>']);
+});
+
+// Review of #255 (CodeRabbit): the names are read as the grammar reads them (case, comments), and an old attribute on a
+// child component's tag, which the boundary replaces, is still reported.
+test('noshift is found however the grammar lets it be written; an old attribute on a child tag is an error', () => {
+  const g = 'display: grid; grid-template-columns: minmax(0, 1fr);';
+  const svelte = attrs => analyzeSvelte(`<script>let { open = false } = $props();</script>\n<div class="page">{#if open}<div class="banner"></div>{/if}<main class="content" ${attrs}></main></div>\n<style>.page { ${g} } .banner { height: 48px; } .content { height: 20px; }</style>`, scopeOptions);
+  for (const attrs of ['data-veriss="NOSHIFT: content"', 'data-veriss="noshift/**/: content"']) assert.ok(svelte(attrs).findings.some(f => f.code === 'E_LAYOUT_NOSHIFT'), attrs);
+  for (const tag of ['<Panel data-noshift="p" />', '<Panel data-text-one-line />']) {
+    const r = analyzeSvelte(`<div class="page">${tag}</div>\n<style>.page { ${g} }</style>`, scopeOptions);
+    assert.ok(r.findings.some(f => f.code === 'E_CONTRACT_SYNTAX' && /no longer read: write data-veriss=/.test(f.message)), `${tag}: ${r.findings.map(f => f.code)}`);
+  }
+  const retired = r => r.findings.some(f => f.code === 'E_CONTRACT_SYNTAX' && /<Panel>: data-noshift is no longer read: write data-veriss="noshift: <name>"/.test(f.message));
+  assert.ok(retired(analyzeVue(`<template><div class="page"><Panel data-noshift="p" /></div></template>\n<style scoped>.page { ${g} }</style>`, scopeOptions)), 'Vue');
+  assert.ok(retired(analyzeReact(`export default function P() { return <div><Panel data-noshift="p" /></div>; }`, scopeOptions)), 'React');
+  // Control: the new spelling on a child tag is the scope error it was, not a syntax error.
+  const moved = analyzeSvelte(`<div class="page"><Panel data-veriss="text: free" /></div>\n<style>.page { ${g} }</style>`, scopeOptions);
+  assert.ok(!moved.findings.some(f => f.code === 'E_CONTRACT_SYNTAX'), moved.findings.map(f => f.message).join('\n'));
 });
 
 test('noshift (Vue, React): the same contract, and the same error on a child component tag', () => {
   const g = 'display: grid; grid-template-columns: minmax(0, 1fr);';
-  const vue = analyzeVue(`<template><div class="page"><div v-if="open" class="banner"></div><main class="content" data-noshift="content"></main><Panel data-noshift="p" /></div></template>\n<script setup>defineProps({ open: Boolean });</script>\n<style scoped>.page { ${g} } .banner { height: 48px; } .content { height: 100px; }</style>`, scopeOptions);
+  const vue = analyzeVue(`<template><div class="page"><div v-if="open" class="banner"></div><main class="content" data-veriss="noshift: content"></main><Panel data-veriss="noshift: p" /></div></template>\n<script setup>defineProps({ open: Boolean });</script>\n<style scoped>.page { ${g} } .banner { height: 48px; } .content { height: 100px; }</style>`, scopeOptions);
   assert.deepEqual(vue.findings.filter(f => ['E_LAYOUT_NOSHIFT', 'E_SCOPE_CONTRACT'].includes(f.code)).map(f => f.code).sort(), ['E_LAYOUT_NOSHIFT', 'E_SCOPE_CONTRACT']);
-  const react = analyzeReact(`import { css } from '@linaria/core';\nconst page = css\`${g}\`;\nconst banner = css\`height: 48px;\`;\nconst content = css\`height: 100px;\`;\nexport default function P({ open }) { return <div className={page}>{open && <div className={banner}></div>}<main className={content} data-noshift="content"></main></div>; }`, scopeOptions);
+  const react = analyzeReact(`import { css } from '@linaria/core';\nconst page = css\`${g}\`;\nconst banner = css\`height: 48px;\`;\nconst content = css\`height: 100px;\`;\nexport default function P({ open }) { return <div className={page}>{open && <div className={banner}></div>}<main className={content} data-veriss="noshift: content"></main></div>; }`, scopeOptions);
   assert.deepEqual(react.findings.filter(f => f.code === 'E_LAYOUT_NOSHIFT').length, 1);
 });
 

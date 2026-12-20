@@ -7,7 +7,7 @@ defineProps({unread: {type: Number, required: true}});
 <template>
   <header class="row">
     <h1 class="title">Reading list</h1>
-    <p class="badge" data-text-one-line data-text-max-length="10" data-text-chars="0123456789 unread">{{ unread }} unread</p>
+    <p class="badge" data-veriss="lines: 1; max-length: 10; chars: '0123456789 unread'">{{ unread }} unread</p>
   </header>
 </template>
 

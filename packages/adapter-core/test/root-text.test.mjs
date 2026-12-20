@@ -50,9 +50,9 @@ test('the page CSS is checked too before text runs are wrapped in spans (it coul
   assert.ok(!wide.findings.some(f => f.code === 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(wide.findings.map(f => `${f.code} ${f.box}`)));
 });
 
-test('data-noshift finds its element in the markup as analysed (after text runs are wrapped)', () => {
+test('noshift finds its element in the markup as analysed (after text runs are wrapped)', () => {
   const css = 'html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;margin:0}.d{height:10px}';
-  const plain = [{html: 'Hello <div class="d" data-noshift="d"></div>', choices: {moved: false}}, {html: 'Hello <div class="d" data-noshift="d" style="margin-top:20px"></div>', choices: {moved: true}}];
+  const plain = [{html: 'Hello <div class="d" data-veriss="noshift: d"></div>', choices: {moved: false}}, {html: 'Hello <div class="d" data-veriss="noshift: d" style="margin-top:20px"></div>', choices: {moved: true}}];
   const result = analyzeStates({states: plain, css}, {viewport, assumeText: true});
   assert.ok(result.findings.some(f => f.code === 'E_LAYOUT_NOSHIFT'), JSON.stringify({status: result.status, findings: result.findings.map(f => f.code), unknowns: result.unknowns}));
 });

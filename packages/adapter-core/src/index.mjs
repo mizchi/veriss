@@ -6,6 +6,11 @@ import { linesBoundContract } from './lines-bound.mjs';
 import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 export { authoredItems } from 'veriss';
+import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
+/** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
+export const declaresNoshift = text => verissValue(text, 'noshift') !== undefined;
+/** Of an element's attribute names, those veriss no longer reads (a child tag's: the boundary carries them, see boundary). */
+export const retiredOn = names => names.filter(n => typeof n === 'string' && Object.hasOwn(retiredAttributes, n.toLowerCase())).map(n => n.toLowerCase());
 
 // items: <min>..<max> on the element around a list (an {#each}, v-for, .map()): the counts the adapter renders, every
 // one in the range, in place of eachCounts. listItems gives the counts and the assumption to record; itemsMisplaced
@@ -60,7 +65,9 @@ export const scopeEscapes = (css, kinds) => selectorsOf(css).flatMap(selector =>
 // attribute fallthrough). A selector of the caller's whose subject is one of them may style that root (selector usage).
 // Each class is percent-encoded past [\w-] (veriss's HTML reader decodes it), so `md:flex` stays `md:flex`.
 const encodeClass = c => String(c).replace(/[^\w-]/gu, ch => [...new TextEncoder().encode(ch)].map(b => `%${b.toString(16).toUpperCase().padStart(2, '0')}`).join(''));
-export const boundary = (kind, name, contract, rootClasses = []) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}-->`;
+// retired: attributes veriss no longer reads, written on the tag the boundary replaces (reported as E_CONTRACT_SYNTAX:
+// the markup that reaches veriss no longer has the tag).
+export const boundary = (kind, name, contract, rootClasses = [], retired = []) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}${retired.length ? ` retired=${retired.join(',')}` : ''}-->`;
 
 // Props typed as a union of string or number literals ('Active' | 'Pending review'; Babel and ESTree literal nodes):
 // name → values, from a props type's members (a type literal, or a local alias / interface). Optional props are left
@@ -238,7 +245,7 @@ const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(
 function measuredContract(facts, textMetrics, fonts, defaultFontSize) {
   // Dynamic text ({expression}, {{ … }}) is rendered as the placeholder '…': its real string is not known, so it is
   // never measured (a literal '…' in the template stays assumed too).
-  // A maximum length (data-text-max-length, with data-text-chars or printable ASCII) measures every string of that
+  // A maximum length (max-length in data-veriss, with chars or printable ASCII) measures every string of that
   // many characters instead: dynamic text can be checked that way.
   const domain = facts && !facts.varied && /^\d+$/.test(String(facts.maxLength ?? '')) ? { characters: facts.characters ?? printableASCII, maxLength: Number(facts.maxLength) } : null;
   if (!facts || facts.varied || (!domain && (!facts.text || facts.text.includes('…')))) return null;
@@ -249,7 +256,7 @@ function measuredContract(facts, textMetrics, fonts, defaultFontSize) {
   const lineHeight = px(facts.lineHeight) ?? (/^\d+(?:\.\d+)?$/.test(String(facts.lineHeight)) && size ? Number(facts.lineHeight) * size : undefined);
   const weight = facts.weight === 'normal' ? 400 : facts.weight === 'bold' ? 700 : /^\d+$/.test(String(facts.weight)) ? Number(facts.weight) : undefined;
   if (!family || !size || !lineHeight || !weight || facts.style !== 'normal' || facts.letterSpacing !== 'normal') return null;
-  // data-text-one-line: expected to fit on one line whatever white-space allows. A length domain has no fixed line
+  // lines: 1: expected to fit on one line whatever white-space allows. A length domain has no fixed line
   // breaks, so it needs one line (nowrap CSS or the attribute).
   // lines: N (above 1) on dynamic text with a length bound that wraps anywhere, greedily: a bound on its lines
   // (lines-bound.mjs). Any other text with lines: N is left to the engine's Unknown.
@@ -395,11 +402,11 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       for (let pass = 0; pass < 6; pass++) try {
         const first = analyzeHTML(wrap(html, { rootClass }), { name, ...options, ...knownFonts, boxes, css: allCSS, reportTextFonts: true, expandedMarkup: true });
         // The markers that became text boxes (a marked inline run laid out as a grid or flex container is not one).
-        // Dynamic text ('…', the adapters' rendering of {expression}) kept on one line (nowrap or data-text-one-line) with no
-        // length bound (data-text-max-length) and no truncation (ellipsis): a long value runs past its box.
+        // Dynamic text ('…', the adapters' rendering of {expression}) kept on one line (nowrap or lines: 1) with no
+        // length bound (max-length) and no truncation (ellipsis): a long value runs past its box.
         for (const facts of first.textFonts ?? []) if (facts && !facts.varied && !facts.placeholder && String(facts.text).includes('…') && facts.maxLength === undefined
           && (['nowrap', 'pre'].includes(facts.whiteSpace) || facts.oneLine) && !(facts.textOverflow === 'ellipsis' && ['hidden', 'clip'].includes(facts.overflowX)))
-          unbounded.set(facts.path, { code: 'W_TEXT_DYNAMIC_UNBOUNDED', box: facts.label, path: facts.path, severity: 'warning', message: `${facts.label} shows dynamic text on one line (white-space: ${facts.whiteSpace}${facts.oneLine ? ', data-text-one-line' : ''}) with no length bound: a long value runs past the box, and its width is not checked. Bound it (data-text-max-length), truncate it (overflow: hidden; text-overflow: ellipsis) or let it wrap`, states: [state.choices], html: state.html });
+          unbounded.set(facts.path, { code: 'W_TEXT_DYNAMIC_UNBOUNDED', box: facts.label, path: facts.path, severity: 'warning', message: `${facts.label} shows dynamic text on one line (white-space: ${facts.whiteSpace}${facts.oneLine ? ', lines: 1' : ''}) with no length bound: a long value runs past the box, and its width is not checked. Bound it (max-length in data-veriss), truncate it (overflow: hidden; text-overflow: ellipsis) or let it wrap`, states: [state.choices], html: state.html });
         var textLeaves = new Set((first.textFonts ?? []).filter(facts => !facts.placeholder).flatMap(facts => (facts.classes ?? []).filter(c => /^__text\d+$/.test(c))));
         const measured = {};
         for (const facts of first.textFonts ?? []) {
@@ -511,14 +518,22 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   }
   // Texts the given font files could not measure: their size is only assumed, so what depends on it is not checked.
   for (const [label, reason] of unmeasurable) { const message = `${label}: ${reason}; its text is only assumed to fit, so its overflow is not checked`; if (!unknowns.some(u => u.message === message)) unknowns.push({ code: 'U_TEXT_NOT_MEASURED', message }); }
-  // data-noshift contracts the component declares on its own elements, compared between its states.
+  // noshift contracts (data-veriss) the component declares on its own elements, compared between its states.
   let finalStatus = [...grouped.values()].some(f => /^E_SCOPE_/.test(f.code)) ? 'violated' : unmeasurable.size && status === 'verified' ? 'unknown' : status, allUnknowns = unknowns;
-  if (results.some(r => /data-noshift/.test(r.html))) {
+  // (Only a cheap test of whether any state may hold a contract: the attribute is read by noShift, as the grammar reads it.)
+  if (results.some(r => /data-veriss=|contract=noshift\b/i.test(r.html))) {
     const shift = noShift(results.map((r, i) => ({ ...r, analyzed: analyzed.get(states[i]) })), { wrap, name, viewport: options.viewport, owners: childChoices });
     for (const f of shift.findings) grouped.set(`${f.code}\u0000${f.box}`, f);
     if (shift.findings.length) finalStatus = 'violated';
     else if (shift.unknowns.length && finalStatus === 'verified') finalStatus = 'unknown';
     allUnknowns = [...unknowns, ...shift.unknowns];
+  }
+  // An attribute veriss no longer reads, on a child component's tag the boundary replaced: an error, as on an element.
+  for (const r of results) for (const m of r.html.matchAll(/<!--isle-boundary:component (\S+)[^>]*? retired=([\w,-]+)-->/g)) for (const attribute of m[2].split(',')) {
+    const key = `E_CONTRACT_SYNTAX\u0000<${m[1]}> ${attribute}`;
+    if (grouped.has(key)) continue;
+    grouped.set(key, { code: 'E_CONTRACT_SYNTAX', severity: 'error', box: `<${m[1]}>`, rule: 'authored-contract', states: results.map(x => x.choices), message: `<${m[1]}>: ${retiredMessage(attribute)}` });
+    finalStatus = 'violated';
   }
   const out = { status: finalStatus, states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions }, findings: [...grouped.values()] };
   if (options.selectors) {

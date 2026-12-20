@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {expandReact} from '../src/index.mjs';
 
-const shape = html => html.replace(/ class="[^"]*"/g, '').replace(/<!--isle-boundary:[^>]*-->/g, '').replace(/ data-src-line="\d+"/g, '').replace(/\s*\/>/g, '>').replace(/>\s+</g, '><').trim();
+const shape = html => html.replace(/ class="[^"]*"/g, '').replace(/<!--isle-boundary:[^>]*-->/g, '').replace(/ data-veriss-src-line="\d+"/g, '').replace(/\s*\/>/g, '>').replace(/>\s+</g, '><').trim();
 const agrees = async (source, props = {}) => {
   const {renderStyled} = await import('./ssr.mjs');
   const r = expandReact(source, {});

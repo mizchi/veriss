@@ -5,7 +5,7 @@
 <div class="field" data-veriss="host: fill 240px 480px">
   <label class="label" for="email">Email</label>
   <input class="input" id="email" type="email" aria-invalid={invalid ? "true" : "false"} aria-describedby="email-msg" />
-  <p class="msg" id="email-msg" class:error={invalid} data-noshift="msg" data-noshift-on="invalid">
+  <p class="msg" id="email-msg" class:error={invalid} data-veriss="noshift: msg; noshift-on: invalid">
     {#if invalid}<span>Enter a valid address</span>{:else}<span>We never share it</span>{/if}
   </p>
 </div>

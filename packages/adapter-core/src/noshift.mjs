@@ -1,10 +1,11 @@
-// Component-declared noshift: an element of the component marked data-noshift="name" keeps its box (position and
-// size, at every viewport width and height checked) between the component's states. data-noshift-on="open loading"
+// Component-declared noshift: an element of the component marked data-veriss="noshift: name" keeps its box (position
+// and size, at every viewport width and height checked) between the component's states. noshift-on: open loading
 // limits the comparison to states that differ only in those conditions (prop names, or the list of a .map / v-for /
 // {#each}); without it every two states are compared. A state without the element is not compared (a conditional
 // element's absence is not a shift). The contract is part of the component's definition: on a child component's tag
 // it is E_SCOPE_CONTRACT (that component's own elements are its to declare).
 import { parse } from 'parse5';
+import { readVerissAttribute } from 'veriss';
 
 const attr = (node, name) => node.attrs?.find(a => a.name === name)?.value;
 // The analysis' box paths: the page root is `name`, then the index among element children (head is not a box).
@@ -13,8 +14,9 @@ function marked(html, name) {
   const walk = (node, path) => {
     const kids = (node.childNodes ?? []).filter(n => n.tagName && !(node.tagName === 'html' && n.tagName === 'head'));
     kids.forEach((child, i) => {
-      const p = `${path}/${i}`, key = attr(child, 'data-noshift');
-      if (key !== undefined) out.set(key || p, { path: p, owner: attr(child, 'data-veriss-owner') ?? '', on: (attr(child, 'data-noshift-on') ?? '').split(/\s+/).filter(Boolean), label: `[data-noshift="${key}"]` });
+      const p = `${path}/${i}`, text = attr(child, 'data-veriss');
+      const { noshift: key, noshiftOn = [] } = text === undefined ? {} : readVerissAttribute(text).values;
+      if (key !== undefined) out.set(key, { path: p, owner: attr(child, 'data-veriss-owner') ?? '', on: noshiftOn, label: `[noshift: ${key}]` });
       walk(child.tagName === 'template' ? child.content : child, p);
     });
   };
@@ -40,7 +42,7 @@ const differsOnlyIn = (a, b, names) => Object.keys({ ...a, ...b }).every(k => a[
 const describe = choices => Object.keys(choices).length ? `{${Object.entries(choices).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')}}` : 'the only state';
 const sides = { inlineStart: 'left', blockStart: 'top', inlineSize: 'width', blockSize: 'height' };
 
-/** Findings and Unknowns of the data-noshift contracts over analysed states ({choices, html, report}). */
+/** Findings and Unknowns of the noshift contracts over analysed states ({choices, html, report}). */
 // owners: for each choice of a composed child component (ADR 0022), the child instance it belongs to ('Card', 'Card.Tag');
 // the top component's own choices are not listed. A contract is its component's promise about its own states (the
 // element's data-veriss-owner, none for the top component's): two states are compared only where every other
@@ -81,12 +83,12 @@ export function noShift(results, { wrap, name, viewport, owners = {} }) {
     if (broken) {
       const r = v => Math.round(v * 100) / 100;
       findings.push({ code: 'E_LAYOUT_NOSHIFT', severity: 'error', box: label, path: broken.A.marks.get(key).path, rule: 'noshift', states: broken.met, html: broken.A.html,
-        message: `${label} moves between ${describe(broken.met[0])} and ${describe(broken.met[1])}: at ${r(broken.width)}px wide its ${sides[broken.moved]} is ${r(broken.a)}px, then ${r(broken.b)}px (a layout shift its data-noshift contract rules out)` });
-    } else if (unknown) unknowns.push({ code: 'U_LAYOUT_NOSHIFT', message: `${label}: its box is not known in ${describe(unknown.A.choices)} or ${describe(unknown.B.choices)}, so its data-noshift contract is not checked` });
+        message: `${label} moves between ${describe(broken.met[0])} and ${describe(broken.met[1])}: at ${r(broken.width)}px wide its ${sides[broken.moved]} is ${r(broken.a)}px, then ${r(broken.b)}px (a layout shift its noshift contract rules out)` });
+    } else if (unknown) unknowns.push({ code: 'U_LAYOUT_NOSHIFT', message: `${label}: its box is not known in ${describe(unknown.A.choices)} or ${describe(unknown.B.choices)}, so its noshift contract is not checked` });
   }
   // A contract on another component's tag: the boundary comment carries it.
-  const foreign = new Set(results.flatMap(r => [...r.html.matchAll(/<!--isle-boundary:component (\S+) contract=data-noshift(?: [^>]*?)?-->/g)].map(m => m[1])));
+  const foreign = new Set(results.flatMap(r => [...r.html.matchAll(/<!--isle-boundary:component (\S+) contract=noshift(?: [^>]*?)?-->/g)].map(m => m[1])));
   for (const tag of foreign) findings.push({ code: 'E_SCOPE_CONTRACT', severity: 'error', box: `<${tag}>`, rule: 'component-scope', states: results.map(r => r.choices),
-    message: `data-noshift on <${tag}> declares a contract on another component's element: declare it inside ${tag} (its own states), or wrap <${tag}> in an element of this component and mark that` });
+    message: `noshift on <${tag}> declares a contract on another component's element: declare it inside ${tag} (its own states), or wrap <${tag}> in an element of this component and mark that` });
   return { findings, unknowns };
 }

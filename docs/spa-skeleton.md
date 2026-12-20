@@ -11,7 +11,7 @@ SPA はこの小さなプランを最初の描画で適用し、データとル�
 import {writeFile} from 'node:fs/promises';
 import {generateSkeleton, packSkeleton} from 'veriss/skeleton';
 
-const route = '<main><section class="hero" data-skeleton></section><section class="results" data-skeleton></section></main>';
+const route = '<main><section class="hero" data-veriss="skeleton: placeholder"></section><section class="results" data-veriss="skeleton: placeholder"></section></main>';
 const css = '*{margin:0}.hero{height:20vw}.results{height:52px}@media(min-width:600px){.results{height:100px}}';
 const plan = generateSkeleton(route, {
   css, viewport: {min: 320, max: 1440, height: {min: 320, max: 1000}},
@@ -21,9 +21,9 @@ await writeFile('route-skeleton.json', JSON.stringify(packSkeleton(plan)));
 ```
 
 入力は、SPA が中身を入れ替える要素（outlet）をルートにした断片。ヘッダーの高さや兄弟セレクタが効く画面では、最終状態の HTML 文書を渡し、
-outlet を1つだけ `data-skeleton-outlet` で指定する。解析用の CSS は `css` にまとめて渡す。測定済みの文字の契約は `boxes`、画像の自然寸法は `images` で指定できる。
+outlet を1つだけ `data-veriss="skeleton: outlet"` で指定する。解析用の CSS は `css` にまとめて渡す。測定済みの文字の契約は `boxes`、画像の自然寸法は `images` で指定できる。
 
-`data-skeleton` を付けた要素を塗る。指定を省略すると outlet の直下のボックスを使う。全対象サイズで初期画面より下にあるボックスは塗りを省き、その分の高さは予約する。
+`data-veriss="skeleton: placeholder"` を付けた要素を塗る。指定を省略すると outlet の直下のボックスを使う。全対象サイズで初期画面より下にあるボックスは塗りを省き、その分の高さは予約する。
 CSS には最終コンテンツの文字列、画像 URL、アプリのセレクタは入らない。連続する画面幅・高さに対する寸法式を使い、単一のブレイクポイントで共通の寸法は1回だけ出力する。
 
 ## SPA の最初の描画と差し替え

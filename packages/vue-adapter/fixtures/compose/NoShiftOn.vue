@@ -6,7 +6,7 @@ import Tabs from './Tabs.vue'
   <div class="page">
     <Tabs />
     <template v-if="a"><div v-if="b" class="spacer"></div></template>
-    <div class="anchor" data-noshift="x" data-noshift-on="a" :data-extra="b ? 'same' : 'same'"></div>
+    <div class="anchor" data-veriss="noshift: x; noshift-on: a" :data-extra="b ? 'same' : 'same'"></div>
   </div>
 </template>
 

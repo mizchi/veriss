@@ -82,7 +82,7 @@ function analyzeParsed({tree,diagnostics},html,options) {
 /**
  * The HTML parser's restructurings of a document or single-root fragment (checklist F27, J1, J2) as W_HTML_RESTRUCTURED
  * warnings, without analyzing anything else. An adapter whose markup is re-serialized before the analysis (which loses
- * the source's structure) reads them from the markup as written; `line` is the element's data-src-line.
+ * the source's structure) reads them from the markup as written; `line` is the element's data-veriss-src-line.
  */
 export function htmlRestructurings(html,name='Page',{dom=false}={}) {
   const {root}=normalizeTree(htmlBoxTree(html).tree,name), out=[];
@@ -90,7 +90,7 @@ export function htmlRestructurings(html,name='Page',{dom=false}={}) {
   // the element whose block closed the paragraph.)
   let last;
   (function walk(box) {
-    const own=Number(box.attributes?.['data-src-line']); if(Number.isSafeInteger(own)) last=own;
+    const own=Number(box.attributes?.['data-veriss-src-line']); if(Number.isSafeInteger(own)) last=own;
     // dom: the markup is built through the DOM API (an adapter's React or Vue template), where no parser restructures it:
     // a paragraph holding flow content is E_HTML_PARAGRAPH_CONTENT on that paragraph, and the empty <p> the parser
     // makes of its end tag is not reported.

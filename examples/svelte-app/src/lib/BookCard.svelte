@@ -8,7 +8,7 @@
   <p class="author">{author}</p>
   <ul class="tags" role="list">
     {#each tags as tag}
-      <li class="tag" data-text-max-length="20" data-text-one-line>{tag}</li>
+      <li class="tag" data-veriss="max-length: 20; lines: 1">{tag}</li>
     {/each}
   </ul>
   <button class="button" type="button" onclick={ontoggle}>{#if read}Mark unread{:else}Mark read{/if}</button>

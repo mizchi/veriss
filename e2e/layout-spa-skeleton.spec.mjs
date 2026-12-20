@@ -3,14 +3,16 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {generateSkeleton, packSkeleton} from '../packages/veriss/src/skeleton.mjs';
 
 const runtime = await readFile(new URL('../packages/veriss/src/runtime.mjs', import.meta.url), 'utf8');
+// runtime.mjs imports the data-veriss reader next to it.
+const verissAttribute = await readFile(new URL('../packages/veriss/src/veriss-attribute.mjs', import.meta.url), 'utf8');
 const codecModules = await Promise.all(['skeleton-unpack.mjs', 'skeleton-vocabulary.mjs'].map(async name =>
   [name, await readFile(new URL('../packages/veriss/src/' + name, import.meta.url), 'utf8')]));
-const content = '<section class="cards"><div class="hero" data-skeleton></div><div class="summary" data-skeleton></div></section>';
+const content = '<section class="cards"><div class="hero" data-veriss="skeleton: placeholder"></div><div class="summary" data-veriss="skeleton: placeholder"></div></section>';
 const css = '*{box-sizing:border-box;margin:0}.cards{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}' +
   '.hero{height:20vw;background:#8ac}.summary{height:52px;background:#9a8}' +
   '@media(min-width:600px){.summary{height:100px}}';
 const viewport = {min: 320, max: 1024, height: {min: 400, max: 900}};
-const shell = '<!doctype html><html lang="en"><body><header></header><main data-skeleton-outlet>' + content + '</main><footer id="footer"></footer></body></html>';
+const shell = '<!doctype html><html lang="en"><body><header></header><main data-veriss="skeleton: outlet">' + content + '</main><footer id="footer"></footer></body></html>';
 const sheet = css + 'header{height:34px}#footer{height:100px;background:#758}body{overflow-anchor:none}';
 const plan = generateSkeleton(shell, {css: sheet, viewport});
 
@@ -19,8 +21,9 @@ async function openRoute(page) {
     await page.route('http://skeleton.test/' + name, r => r.fulfill({contentType: 'text/javascript', body}));
   }
   await page.route('http://skeleton.test/runtime.mjs', r => r.fulfill({contentType: 'text/javascript', body: runtime}));
+  await page.route('http://skeleton.test/veriss-attribute.mjs', route => route.fulfill({contentType: 'text/javascript', body: verissAttribute}));
   await page.route('http://skeleton.test/', r => r.fulfill({contentType: 'text/html', body:
-    `<!doctype html><html lang="en"><head><style>${sheet}</style></head><body><header></header><main data-skeleton-outlet></main></body></html>`}));
+    `<!doctype html><html lang="en"><head><style>${sheet}</style></head><body><header></header><main data-veriss="skeleton: outlet"></main></body></html>`}));
   await page.goto('http://skeleton.test/');
 }
 // The SPA installs the reservation and its persistent footer in the same initial render.
@@ -60,7 +63,7 @@ test('responsive geometry reserves the route and prevents the footer shift on SP
     const after = await top();
     if (reserved) {
       expect(before).toBe(after);
-      expect(blocks).toEqual(await rectangles(page.locator('[data-skeleton]')));
+      expect(blocks).toEqual(await rectangles(page.locator('[data-veriss="skeleton: placeholder"]')));
     } else expect(after - before).toBeGreaterThan(100);
     if (browserName === 'chromium' && !reserved) await expect.poll(() => page.evaluate(() => window.monitor.cls)).toBeGreaterThan(0);
     const result = await page.evaluate(() => {const {supported, cls} = window.monitor; window.monitor.disconnect(); return {supported, cls};});
@@ -94,7 +97,7 @@ test('navigation ownership, resize, and framework cleanup', async ({page}) => {
 });
 
 test('reserving the border box alone loses margins collapsed outside the outlet', async ({page}) => {
-  const shell = '<html><body><header></header><main data-skeleton-outlet><article></article></main><footer></footer></body></html>';
+  const shell = '<html><body><header></header><main data-veriss="skeleton: outlet"><article></article></main><footer></footer></body></html>';
   const css = '*{margin:0}header,footer{height:30px}article{height:100px;margin:20px 0 40px}';
   expect(generateSkeleton(shell, {css, viewport}).status).toBe('unknown');
   await page.setContent(shell);
@@ -120,18 +123,18 @@ test('seeded responsive grids retain card and footer geometry', async ({page}, i
   for (let i = 0; i < 24; i++) {
     const width = pick(330, 990), height = pick(410, 860), gap = pick(0, 22), breakpoint = pick(435, 800), count = pick(2, 4);
     const columns = pick(1, 2), unit = pick(0, 1) ? 'vw' : 'vh';
-    const cards = Array.from({length: count}, (_, j) => '<div data-skeleton class="p' + j + '"></div>').join('');
+    const cards = Array.from({length: count}, (_, j) => '<div data-veriss="skeleton: placeholder" class="p' + j + '"></div>').join('');
     const sheet = '*{box-sizing:border-box;margin:0}header{height:' + pick(10, 70) + 'px}footer{height:70px}' +
       'section{display:grid;gap:' + gap + 'px;grid-template-columns:repeat(' + columns + ',minmax(0,1fr))}' +
       Array.from({length: count}, (_, j) => '.p' + j + '{height:calc(' + pick(5, 50) + 'px + ' + pick(2, 12) + unit + ')}').join('') +
       '@media(min-width:' + breakpoint + 'px){.p0{height:' + pick(80, 160) + 'px}}';
-    const shell = '<!doctype html><html><body><header></header><main data-skeleton-outlet><section>' + cards + '</section></main><footer></footer></body></html>';
+    const shell = '<!doctype html><html><body><header></header><main data-veriss="skeleton: outlet"><section>' + cards + '</section></main><footer></footer></body></html>';
     const plan = generateSkeleton(shell, {css: sheet, viewport: {min: 320, max: 1000, height: {min: 400, max: 900}}});
     expect(plan.status, 'case ' + i).toBe('ready');
     await page.setViewportSize({width, height});
     await page.setContent(shell);
     await page.addStyleTag({content: sheet});
-    const expected = await rectangles(page.locator('[data-skeleton]'));
+    const expected = await rectangles(page.locator('[data-veriss="skeleton: placeholder"]'));
     const footerTop = () => page.locator('footer').evaluate(el => el.getBoundingClientRect().top);
     const top = await footerTop();
     await page.evaluate(async packed => {
@@ -169,7 +172,7 @@ test('a navigation started by the aria-busy callback keeps ownership', async ({p
 });
 
 test('a shell that changes height through :has cannot keep its footer still', async ({page}) => {
-  const shell = '<html><body><header></header><main data-skeleton-outlet><article class="hero"></article></main><footer></footer></body></html>';
+  const shell = '<html><body><header></header><main data-veriss="skeleton: outlet"><article class="hero"></article></main><footer></footer></body></html>';
   const css = '*{margin:0}header,footer{height:20px}body:has(.hero) header{height:60px}.hero{height:100px}';
   await page.setContent(shell);
   await page.addStyleTag({content: css});
@@ -181,7 +184,7 @@ test('a shell that changes height through :has cannot keep its footer still', as
 });
 
 test('compact grid selectors retain responsive overrides and the viewport bounds', async ({page}) => {
-  const html = '<main><section>' + '<div data-skeleton></div>'.repeat(12) + '</section></main>';
+  const html = '<main><section>' + '<div data-veriss="skeleton: placeholder"></div>'.repeat(12) + '</section></main>';
   const css = '*{margin:0}section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}section>div{height:30px}' +
     '@media(min-width:500px){section>div:nth-child(3n){height:60px}}' +
     '@media(min-width:700px){section>div:nth-child(3n){height:80px}}';
@@ -192,7 +195,7 @@ test('compact grid selectors retain responsive overrides and the viewport bounds
     await page.setViewportSize({width, height: 700});
     await page.setContent(html);
     await page.addStyleTag({content: css});
-    const expected = await rectangles(page.locator('[data-skeleton]'));
+    const expected = await rectangles(page.locator('[data-veriss="skeleton: placeholder"]'));
     const originalHeight = await page.locator('main').evaluate(el => el.offsetHeight);
     await page.evaluate(async packed => {
       const {applySkeleton} = await import('/runtime.mjs');

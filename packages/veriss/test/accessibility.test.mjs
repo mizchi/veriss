@@ -390,10 +390,10 @@ test('target-size essential exception: recorded as exempted with the stated reas
   assert.equal(report.accessibility.exempted.find(e => e.box === '#a').reason, 'essential: map pin positions are data');
 });
 
-test('HTML adapter: data-a11y-equivalent and data-a11y-essential', async () => {
+test('HTML adapter: a11y-equivalent and a11y-essential in data-veriss', async () => {
   const {analyzeHTML} = await import('../src/html.mjs');
   const css = reset + '.row { display: flex; align-items: flex-start; block-size: 60px; }\n.a, .b { appearance: none; display: block; flex: none; padding: 0; border: 0; min-width: 0; min-height: 0; }\n.a { width: 20px; height: 20px; }\n.b { width: 24px; height: 24px; }\n';
-  const report = analyzeHTML('<main class="row"><button class="a" aria-label="x" data-a11y-equivalent="big"></button><button class="b" id="big" aria-label="y"></button></main>', {name: 'Page', css, viewport: domain, accessibility: true});
+  const report = analyzeHTML('<main class="row"><button class="a" aria-label="x" data-veriss="a11y-equivalent: big"></button><button class="b" id="big" aria-label="y"></button></main>', {name: 'Page', css, viewport: domain, accessibility: true});
   assert.equal(find(report, 'E_A11Y_TARGET_SIZE').length, 0);
   assert.equal(report.accessibility.exempted.length, 1);
 });

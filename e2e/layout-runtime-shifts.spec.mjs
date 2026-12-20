@@ -3,7 +3,9 @@ import {test, expect} from '@playwright/test';
 import {extractCriticalCSS} from '../packages/veriss/src/critical.mjs';
 
 const runtime = await readFile(new URL('../packages/veriss/src/runtime.mjs', import.meta.url), 'utf8');
-const html = '<!doctype html><html lang="en"><body><div class="banner"></div><div id="story" class="story" data-noshift="story" data-src-line="12"></div><footer></footer></body></html>';
+// runtime.mjs imports the data-veriss reader next to it.
+const verissAttribute = await readFile(new URL('../packages/veriss/src/veriss-attribute.mjs', import.meta.url), 'utf8');
+const html = '<!doctype html><html lang="en"><body><div class="banner"></div><div id="story" class="story" data-veriss="noshift: story" data-veriss-src-line="12"></div><footer></footer></body></html>';
 
 for (const reserved of [false, true]) test(`hover shift from a banner (space reserved: ${reserved})`, async ({page, browserName}) => {
   const css = `*{margin:0}
@@ -19,6 +21,7 @@ footer{height:25px}`;
   await page.route('http://runtime.test/', route => route.fulfill({contentType: 'text/html',
     body: html.replace('<body>', `<head><style>${firstView}</style></head><body>`)}));
   await page.route('http://runtime.test/runtime.mjs', route => route.fulfill({contentType: 'text/javascript', body: runtime}));
+  await page.route('http://runtime.test/veriss-attribute.mjs', route => route.fulfill({contentType: 'text/javascript', body: verissAttribute}));
   await page.goto('http://runtime.test/');
   await page.mouse.move(300, 200);
   const supported = await page.evaluate(async trace => {

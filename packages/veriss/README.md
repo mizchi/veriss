@@ -233,8 +233,8 @@ take focus, focusable scroll regions, reflow at
 320px, obscured focus, zero-size focus, pointer-disabled targets and SC 2.5.8
 target size (with the 24px-circle spacing exception, decided exactly for
 constant or single-axis offsets and between inner and outer polygons
-otherwise; `data-a11y-equivalent` exempts it where the referenced control
-renders and passes, `data-a11y-essential` records a stated exemption, and
+otherwise; `a11y-equivalent` in `data-veriss` exempts it where the referenced control
+renders and passes, `a11y-essential` records a stated exemption, and
 `targetLevel: 'AAA'` requires 44px without the spacing exception) are errors;
 visual order, positive tabindex, multiple main landmarks and text below 12px
 are warnings (`report.accessibility.warnings`). Contrast follows ADR-0007: no
@@ -374,8 +374,8 @@ For first-view CSS, call `extractCriticalCSS(html, {css, explain: true})` from
 `veriss/critical`. Its `criticalPath` links retained rules to CSS source lines
 and model box paths. In browser tests, pass that trace to `observeLayoutShifts`
 from `veriss/runtime` and call `assertBudget(0)` after rendering the transition.
-A failed budget includes the shifted elements in the error's `cause`. Named
-`data-noshift` elements can link those observations to static shift diagnostics.
+A failed budget includes the shifted elements in the error's `cause`. Elements
+named with `noshift` in `data-veriss` can link those observations to static shift diagnostics.
 [Worked example](https://github.com/mizchi/veriss/blob/main/docs/critical-css.md)
 
 ## SPA route skeletons

@@ -66,7 +66,7 @@ WAI-ARIA 1.2 の「Required Owned Elements / Required Context Role」に照ら�
 - **配置が Unknown の箱**: マークアップだけで決まる構造の規則(`E_A11Y_LIST`、`E_A11Y_DL`、`E_A11Y_ROLE_PARENT`、`E_A11Y_ROLE_CHILDREN`)は、
   配置が決まらない状態(`U_LAYOUT_FLEX` など)でも木だけで判定する(以前は、どこかが Unknown だと a11y の規則全体が走らず消えていた)。
 - **解析し直した木**: adapter は文字の印を付けるためにマークアップを解析して書き直すので、解析の段では組み替えが見えなくなる。そこで
-  `htmlRestructurings`(`veriss/html`)が書いたままのマークアップから組み替えを探し、`data-src-line` の行で報告する。
+  `htmlRestructurings`(`veriss/html`)が書いたままのマークアップから組み替えを探し、`data-veriss-src-line` の行で報告する。
   adapter のテンプレート(React・Vue)は DOM の API で組み立てられ、ブラウザーの中では組み替わらないので、`<p>` の中の flow の要素は
   解析の組み替え(空の `<p>`)ではなく `E_HTML_PARAGRAPH_CONTENT`(spec 層)として、その `<p>` の行で報告する(`{dom: true}`)。
   Svelte はコンパイラーがこの入れ子を拒む。

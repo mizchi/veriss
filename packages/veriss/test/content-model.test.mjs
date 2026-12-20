@@ -99,7 +99,7 @@ test('J7: a paragraph holding flow content in a tree built through the DOM (no p
   for (const tag of ['span', 'strong', 'a', 'img']) assert.equal(found([{tag, classes: ['d']}]).length, 0, tag);
   // Markup an adapter builds through the DOM API (React, Vue): the paragraph as written, at its line, instead of the
   // parser's empty <p> (which a DOM-built tree never has).
-  const dom = htmlRestructurings('<html lang="en"><body><main><p class="q" data-src-line="3">b<div class="d" data-src-line="3">x</div></p></main></body></html>', 'C', {dom: true});
+  const dom = htmlRestructurings('<html lang="en"><body><main><p class="q" data-veriss-src-line="3">b<div class="d" data-veriss-src-line="3">x</div></p></main></body></html>', 'C', {dom: true});
   assert.deepEqual(dom.map(w => `${w.code}:${w.line}`), ['E_HTML_PARAGRAPH_CONTENT:3']);
   // Parsed as HTML (a page, a server-rendered component) it stays the parser's restructuring.
   assert.deepEqual(htmlRestructurings('<html lang="en"><body><main><p class="q">b<div class="d">x</div></p></main></body></html>', 'C').map(w => w.code), ['W_HTML_RESTRUCTURED']);

@@ -71,9 +71,9 @@ const cases = [
     css: `.row{display:flex;column-gap:1px;align-items:flex-start;block-size:24px}.i,.f{${button}flex:none}.i{width:20px;height:20px}.f{width:24px;height:24px}@media (width >= 600px){.row{column-gap:2px}}`},
   {name: 'stacked-small-links', html: '<main class="list"><a class="l1" href="#1" aria-label="One"></a><a class="l2" href="#2" aria-label="Two"></a></main>',
     css: '.list{display:grid;grid-template-columns:120px;grid-template-rows:16px 16px;row-gap:6px}.l1,.l2{display:block}@media (width >= 700px){.list{row-gap:10px}}'},
-  {name: 'icon-with-equivalent', html: '<main class="row"><button class="i" aria-label="Edit" data-a11y-equivalent="edit"></button><button class="j" aria-label="More"></button><button class="t" id="edit">Edit</button></main>',
+  {name: 'icon-with-equivalent', html: '<main class="row"><button class="i" aria-label="Edit" data-veriss="a11y-equivalent: edit"></button><button class="j" aria-label="More"></button><button class="t" id="edit">Edit</button></main>',
     css: `.row{display:flex;column-gap:1px;align-items:flex-start;block-size:30px;background:#fff;color:#000;${type}}.i,.j,.t{${button}flex:none}.i,.j{width:20px;height:20px}.t{width:60px;height:30px}@media (width < 600px){.t{display:none}}`, boxes: {'.t': label}},
-  {name: 'aaa-forty-pixel-buttons', html: '<main class="row"><button class="b1" aria-label="A"></button><button class="b2" aria-label="B" data-a11y-essential="fixed control panel"></button></main>',
+  {name: 'aaa-forty-pixel-buttons', html: '<main class="row"><button class="b1" aria-label="A"></button><button class="b2" aria-label="B" data-veriss="a11y-essential: \'fixed control panel\'"></button></main>',
     css: `.row{display:flex;column-gap:40px;align-items:flex-start;block-size:60px}.b1,.b2{${button}flex:none;width:40px;height:40px}`, accessibility: {targetLevel: 'AAA'}},
   {name: 'images-and-image-links', html: '<div class="page"><img class="p1" src="data:," ><img class="p2" src="data:," alt=""><a class="go" href="#h"><img class="p3" src="data:," alt="Home"></a><a class="bad" href="#x"><img class="p4" src="data:," alt=""></a></div>',
     css: `.page{display:grid;grid-template-columns:120px;grid-auto-rows:40px;row-gap:4px;background:#fff}.p1,.p2,.p3,.p4{display:block;inline-size:120px;block-size:40px}.go,.bad{display:grid;grid-template-columns:minmax(0,1fr)}@media (width < 600px){.p1{display:none}}`},
@@ -371,8 +371,10 @@ async function runtime(page, sample) {
     for (const t of targets) {
       // The user-agent control exception: a checkbox or radio the browser still draws (appearance not none).
       if (t.n.matches('input[type=checkbox], input[type=radio]') && getComputedStyle(t.n).appearance !== 'none') continue;
-      if (!failing(t) || t.n.hasAttribute('data-a11y-essential')) continue;
-      const equivalent = t.n.dataset.a11yEquivalent && targets.find(o => o.n.id === t.n.dataset.a11yEquivalent);
+      // The exceptions an author declares in data-veriss (a11y-essential: 'why', a11y-equivalent: id).
+      const declared = name => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(t.n.getAttribute('data-veriss') ?? '')?.[1].trim().replace(/^(['"])(.*)\1$/, '$2');
+      if (!failing(t) || declared('a11y-essential')) continue;
+      const id = declared('a11y-equivalent'), equivalent = id && targets.find(o => o.n.id === id);
       if (equivalent && !failing(equivalent)) continue;
       out.push(pathOf(t.n));
     }

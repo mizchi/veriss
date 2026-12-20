@@ -1,7 +1,7 @@
 <!-- min-width instead of width: the button grows to its label (justify-self: start keeps it from stretching across the bar). -->
 <template>
   <div class="bar">
-    <button class="save" type="button" data-text-one-line>Publish now</button>
+    <button class="save" type="button" data-veriss="lines: 1">Publish now</button>
   </div>
 </template>
 

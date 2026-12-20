@@ -97,7 +97,7 @@ src/broken/ProfileCard.svelte:7  error    E_LAYOUT_IMAGE_UNRESERVED  .avatar has
 ### 1 行のはずのラベル(`PublishButton.svelte`)
 
 ```svelte
-<button class="save" type="button" data-text-one-line>Publish now</button>
+<button class="save" type="button" data-veriss="lines: 1">Publish now</button>
 .save { display: block; width: 80px; … }
 ```
 
@@ -106,7 +106,7 @@ src/broken/PublishButton.svelte:3  error    E_LAYOUT_CONTENT  .save requires 86.
 src/broken/PublishButton.svelte:3  warning  W_LAYOUT_LONG_WORD  .save wraps only between words (overflow-wrap: normal), and its longest word is wider than the box: it sticks out. …
 ```
 
-`data-text-one-line` が「このラベルは 1 行」という期待で、`--font Roboto=…` のフォントファイルで「Publish now」を測った幅(86.72px)が、
+`lines: 1` が「このラベルは 1 行」という期待で、`--font Roboto=…` のフォントファイルで「Publish now」を測った幅(86.72px)が、
 padding を引いた 62px に入りません。直した版は `width` を `min-width` にし、`justify-self: start` で grid の幅いっぱいに伸びるのを止めます。
 `--font` を渡さないと、テキストは測られず、この error は出ません。
 
@@ -116,11 +116,11 @@ padding を引いた 62px に入りません。直した版は `width` を `min-
 {#if saved}
   <p class="toast" role="status">Saved</p>
 {/if}
-<div class="canvas" data-noshift="canvas" data-noshift-on="saved"></div>
+<div class="canvas" data-veriss="noshift: canvas; noshift-on: saved"></div>
 ```
 
 ```
-src/broken/SaveStatus.svelte:9  error    E_LAYOUT_NOSHIFT  [data-noshift="canvas"] moves between {saved: true} and {saved: false}: at 800px wide its top is 40px, then 0px (a layout shift its data-noshift contract rules out)
+src/broken/SaveStatus.svelte:9  error    E_LAYOUT_NOSHIFT  [noshift: canvas] moves between {saved: true} and {saved: false}: at 800px wide its top is 40px, then 0px (a layout shift its noshift contract rules out)
 ```
 
 `saved` になると「Saved」が流れの中に入り、canvas を 40px 押し下げます。直した版は、メッセージを `position: absolute` で
@@ -237,7 +237,7 @@ its markup is analysed with that component, not here`)。親と子を組み合�
    `E_LAYOUT_ITEM_SIZE  .card.read requires 300px but receives 294px … at viewport 326px` を出しました(ブラウザーでも、320px で
    カードの右端がタブより 12px 外に出る)。
 3. **親子にまたがる約束は、ブラウザーで確かめる**。カードのボタンが行をまたいで揃うこと、空の一覧と最初のカードが同じ高さに
-   来ること、空になってもヘッダーが動かないこと(`data-noshift` は 1 つのコンポーネントの状態どうししか比べない)は、
+   来ること、空になってもヘッダーが動かないこと(`noshift` は 1 つのコンポーネントの状態どうししか比べない)は、
    どのファイルの検査にも現れません。`examples/svelte-app/visual/shoot.mjs` のように描いて測ります。
 
 ### ページの CSS(`--page-css`)に何を渡すか
@@ -261,7 +261,7 @@ its markup is analysed with that component, not here`)。親と子を組み合�
 |---|---|---|
 | `U_SVELTE_COMPONENT`(親のファイル) | 子の中身はここでは見ていない | 子のファイルを、置かれる場所の `--page-css` で別に検査しているので、残してよい |
 | `U_A11Y_ORDER  .item and .item: their visual order depends on content another component renders` | grid のセルの大きさを決める中身が子にあり、見た目の順と DOM の順が一致するかを決められない | 1 列の grid に DOM の順で並べるだけで、`order` も `grid-row` もないので残してよい。並べ替えを足したらブラウザーで確かめる |
-| `ASSUMPTION  {expression} text is rendered as placeholder text` / `N text box(es) sized by assumption` | 動的なテキスト(題名、著者)は長さが分からない | 題名は 2 行で切り、著者は 1 行で省略する CSS にした上で、ブラウザーで長い URL の題名を確かめた。1 行のテキスト(タグ)は `data-text-max-length` と `data-text-one-line` で長さを約束すると測られる |
+| `ASSUMPTION  {expression} text is rendered as placeholder text` / `N text box(es) sized by assumption` | 動的なテキスト(題名、著者)は長さが分からない | 題名は 2 行で切り、著者は 1 行で省略する CSS にした上で、ブラウザーで長い URL の題名を確かめた。1 行のテキスト(タグ)は `max-length` と `lines: 1` で長さを約束すると測られる |
 | `ASSUMPTION  dynamic attribute onclick …` | イベントの属性を placeholder の値で描いた | 配置にもアクセシビリティにも効かない。残してよい |
 | `ASSUMPTION  text of props typed as literal unions (filter) …` | union の値ごとに検査した | 残してよい(これが欲しい動き) |
 | 「outside the recommended rules」の info(例: `W_A11Y_FORCED_COLORS`、`E_A11Y_FOCUS_CONTRAST`、`W_A11Y_P_AS_HEADING`) | ブラウザーと照合していないルールの指摘 | 合格ではないので読む。例のアプリでは 3 つとも本当の問題だった(タブのフォーカス枠のコントラスト 2.16:1、枠のない塗りのボタン、太字の `<p>` を見出しに)ので直した |
@@ -270,8 +270,8 @@ its markup is analysed with that component, not here`)。親と子を組み合�
 名前で、CLI やテンプレートからは渡せません。Svelte では次のどれかです。
 
 - 静的なテキスト: `--font` でフォントファイルを渡すと測られる(例: `.title` の「Reading list」、ボタンの「Mark read」)。
-- 1 行の動的なテキスト: `data-text-max-length="20"` と `data-text-one-line`(または `white-space: nowrap`)を付ける。
-  `data-text-max-length` は 1 行のテキストにしか効かない(複数行で折り返す題名の「切れ目のない長い語」は書けない。
+- 1 行の動的なテキスト: `data-veriss="max-length: 20; lines: 1"` を付ける(`lines: 1` の代わりに `white-space: nowrap` でもよい)。
+  `max-length` は 1 行のテキストにしか効かない(複数行で折り返す題名の「切れ目のない長い語」は書けない。
   `docs/issues-drafts/07-dynamic-multiline-long-word.md`)。
 - 箱に px の幅を与える。
 
@@ -288,8 +288,8 @@ its markup is analysed with that component, not here`)。親と子を組み合�
   `grid-template-columns: minmax(0, 1fr)` と `text-align: center` にしました。
 - `E_A11Y_TEXT_RESIZE  at 200% text size … .tab requires 101.41px but receives 95.54px`: 文字を 200% にすると、3 等分のタブに
   「Unread」が収まりません。`overflow-wrap: anywhere` で語の途中で折れるようにしました。
-- バッジの `{unread}` に `white-space: nowrap` を付けると `W_TEXT_DYNAMIC_UNBOUNDED` です。`data-text-max-length="3"
-  data-text-chars="0123456789"` で 3 桁までと約束すると、その最悪の幅で検査されます。
+- バッジの `{unread}` に `white-space: nowrap` を付けると `W_TEXT_DYNAMIC_UNBOUNDED` です。`data-veriss="max-length: 3;
+  chars: '0123456789'"` で 3 桁までと約束すると、その最悪の幅で検査されます。
 
 ## スコープ付きの CSS と衝突
 

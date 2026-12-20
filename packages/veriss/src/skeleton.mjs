@@ -7,6 +7,7 @@ import {normalizeTree} from './tree.mjs';
 import {analyzeHTML, htmlBoxTree} from './html.mjs';
 import {exact, sub} from './layout/linear.mjs';
 import {mayStartAboveFold} from './first-view-geometry.mjs';
+import {verissValue} from './veriss-attribute.mjs';
 export {packSkeleton} from './skeleton-pack.mjs';
 
 const unknown = (...reasons) => ({status: 'unknown', reasons});
@@ -111,12 +112,13 @@ export function generateSkeleton(source, {css, viewport, boxes, images, trustIma
     for (const [i, child] of (box.inline ?? []).entries()) visit(child, `${path}/inline-${i}`);
   }
   visit(tree, document ? 'page' : 'page/0/0');
-  const outlets = document ? nodes.filter(({box}) => Object.hasOwn(box.attributes ?? {}, 'data-skeleton-outlet')) : [nodes[0]];
-  if (outlets.length !== 1) return unknown('Mark exactly one outlet with data-skeleton-outlet in the document');
+  const skeleton = box => verissValue(box.attributes?.['data-veriss'], 'skeleton');
+  const outlets = document ? nodes.filter(({box}) => skeleton(box) === 'outlet') : [nodes[0]];
+  if (outlets.length !== 1) return unknown('Mark exactly one outlet with data-veriss="skeleton: outlet" in the document');
   const {box: outlet, path: name} = outlets[0];
   const changed = changedShellSelector(html, name, css);
   if (changed) return unknown('The loading shell may change selector matches: ' + changed);
-  const marked = nodes.filter(({box, path}) => path.startsWith(name + '/') && Object.hasOwn(box.attributes ?? {}, 'data-skeleton')).map(n => n.path);
+  const marked = nodes.filter(({box, path}) => path.startsWith(name + '/') && skeleton(box) === 'placeholder').map(n => n.path);
   const paths = marked.length ? marked : (outlet.children ?? []).map((_, i) => `${name}/${i}`);
   const selected = new Set([name, ...paths]);
   const rows = report.sizes.filter(r => selected.has(r.path));

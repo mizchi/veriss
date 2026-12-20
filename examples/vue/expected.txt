@@ -61,8 +61,8 @@ src/broken/PublishButton.vue  info     ASSUMPTION  1 text box(es) measured with 
 src/broken/PublishButton.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/PublishButton.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/PublishButton.vue  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
-src/broken/SaveStatus.vue:9  error    E_LAYOUT_NOSHIFT  [data-noshift="canvas"] moves between {saved: true} and {saved: false}: at 800px wide its top is 40px, then 0px (a layout shift its data-noshift contract rules out)
-    fix: reserve the space the changing content needs (a fixed track or min-height), overlay it (position: absolute), or limit the contract to the states it should hold in (data-noshift-on)
+src/broken/SaveStatus.vue:9  error    E_LAYOUT_NOSHIFT  [noshift: canvas] moves between {saved: true} and {saved: false}: at 800px wide its top is 40px, then 0px (a layout shift its noshift contract rules out)
+    fix: reserve the space the changing content needs (a fixed track or min-height), overlay it (position: absolute), or limit the contract to the states it should hold in (noshift-on)
 src/broken/SaveStatus.vue  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
 src/broken/SaveStatus.vue  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/SaveStatus.vue  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked

@@ -1192,7 +1192,7 @@ test('F103: margin auto on an inline-level box in a block container does not cen
   assert.deepEqual(hit('.a{display:flex}.s{display:inline-block;width:100px;margin:0 auto}'), []);
   assert.deepEqual(hit('.s{display:inline-block;width:100px;margin:0 10px}'), []);
   // inline in a line of text
-  assert.deepEqual(hit('.s{display:inline-block;width:10px;margin:0 auto}', '<p class="a" data-text-one-line>ab <span class="s"></span> cd</p>'), ['.s']);
+  assert.deepEqual(hit('.s{display:inline-block;width:10px;margin:0 auto}', '<p class="a" data-veriss="lines: 1">ab <span class="s"></span> cd</p>'), ['.s']);
 });
 
 test('F105: justify-self / justify-items in block layout: Chromium and WebKit align, Firefox does not', () => {

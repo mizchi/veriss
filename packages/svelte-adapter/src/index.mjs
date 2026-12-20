@@ -14,7 +14,7 @@
 // conditional, style: directives and style={…}, <svelte:element>, and more states than `maxStates`.
 import { parse } from 'svelte/compiler';
 import { stripVerissRules, authoredItems } from 'veriss';
-import { listItems, itemsMisplaced } from 'veriss-adapter-core';
+import { listItems, itemsMisplaced, declaresNoshift, retiredOn } from 'veriss-adapter-core';
 import { analyzeStates, notCompiled, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree } from 'veriss-adapter-core';
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -141,7 +141,7 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
         for (const a of own) for (const b of inner) {
           const choices = merge(a.choices, b.choices); if (!choices) continue;
           const cls = a.classList.length ? ` class="${escapeAttr(a.classList.join(' '))}"` : '';
-          out.push({ html: `<${node.name}${cls}${a.statics}${sourceLines ? ` data-src-line="${source.slice(0, node.start).split('\n').length}"` : ''}>${voidTags.has(node.name) ? '' : `${b.html}</${node.name}>`}`, choices });
+          out.push({ html: `<${node.name}${cls}${a.statics}${sourceLines ? ` data-veriss-src-line="${source.slice(0, node.start).split('\n').length}"` : ''}>${voidTags.has(node.name) ? '' : `${b.html}</${node.name}>`}`, choices });
         }
         return out;
       }
@@ -171,7 +171,7 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
       case 'HtmlTag': unknown('U_SVELTE_HTML', '{@html …} inserts markup that is not known statically'); return [{ html: boundary('html'), choices: {} }];
       case 'RenderTag': unknown('U_SVELTE_RENDER', '{@render …} inserts a snippet from the caller; its markup is not known here'); return [{ html: boundary('children'), choices: {} }];
       case 'SlotElement': unknown('U_SVELTE_SLOT', '<slot> content comes from the caller'); return [{ html: boundary('slot'), choices: {} }];
-      case 'Component': case 'SvelteComponent': case 'SvelteSelf': unknown('U_SVELTE_COMPONENT', `child component <${node.name}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', node.name, node.attributes?.some(a => a.name === 'data-noshift') ? 'data-noshift' : undefined), choices: {} }];
+      case 'Component': case 'SvelteComponent': case 'SvelteSelf': unknown('U_SVELTE_COMPONENT', `child component <${node.name}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', node.name, node.attributes?.some(a => a.type === 'Attribute' && a.name === 'data-veriss' && Array.isArray(a.value) && a.value.every(p => p.type === 'Text') && declaresNoshift(a.value.map(p => p.data).join(''))) ? 'noshift' : undefined, [], retiredOn((node.attributes ?? []).map(a => a.name))), choices: {} }];
       case 'SvelteElement': unknown('U_SVELTE_ELEMENT', '<svelte:element> has a dynamic tag'); return [{ html: '', choices: {} }];
       default: unknown('U_SVELTE_NODE', `unsupported template node ${node.type}`); return [{ html: '', choices: {} }];
     }
