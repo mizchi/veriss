@@ -7,6 +7,7 @@ import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 export { authoredItems } from 'veriss';
 import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
+import { viewportDependent } from 'veriss/component-summary';
 /** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
 export const declaresNoshift = text => verissValue(text, 'noshift') !== undefined;
 /** Of an element's attribute names, those veriss no longer reads (a child tag's: the boundary carries them, see boundary). */
@@ -281,6 +282,8 @@ const resizeCodes = new Set(['E_LAYOUT_CONTENT', 'E_LAYOUT_ITEM_SIZE', 'E_LAYOUT
 // browser only is told apart from what breaks everywhere.
 export function analyzeStates(component, allOptions = {}) {
   const { uas, ...rest } = allOptions;
+  if (rest.host !== undefined && !(rest.host && Number.isFinite(rest.host.min) && Number.isFinite(rest.host.max) && rest.host.min >= 0 && rest.host.min <= rest.host.max))
+    throw new TypeError('Invalid host option: { min, max } in px, 0 <= min <= max');
   if (!Array.isArray(uas) || !uas.length) return analyzeOneProfile(component, rest);
   const results = uas.map(ua => ({ ua, result: analyzeOneProfile(component, { ...rest, ua }) }));
   const base = results[0].result;
@@ -302,17 +305,17 @@ export function analyzeStates(component, allOptions = {}) {
 // host (an authored constraint on the component root, veriss/src/authored.mjs): how the page places the component.
 // fill puts it in a block body (it fills the allocated width), fit in a flex row (content-sized); fill <min> <max>
 // makes that range the allocated width in place of the viewport's. The roots' hosts come from a first analysis; a
-// component that declares one is analysed again so placed. A range is a slot, not the viewport: where the CSS depends
+// component that declares one is analysed again so placed. The host option ({ min, max }) is a fill <min> <max> on every
+// root, written by the caller instead of the source (ADR-0031: a summary is inferred over the widths a parent may give). A range is a slot, not the viewport: where the CSS depends
 // on the viewport (@media, viewport units, position: fixed) the two differ, which is not modeled (Unknown).
-const viewportDependent = css => /@media\b|(?:^|[^\w-])\d*\.?\d+[sld]?v(?:w|h|i|b|min|max)\b|position\s*:\s*fixed/i.test(css);
 const placementCSS = { fill: 'body{display:block}', fit: 'body{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start}' };
 function placed(component, first, options) {
   // (A state that renders no element, as {#if open} closed, has no root to place: it does not count.)
   const reported = first.states.filter(s => Array.isArray(s.report?.hosts) && /<[a-z]/i.test(s.html ?? '<x'));
-  const values = new Map();
-  for (const s of reported) for (const h of s.report.hosts.length ? s.report.hosts : [{ host: null }]) {
-    const key = JSON.stringify(h.host);
-    if (!values.has(key)) values.set(key, { host: h.host, states: [] });
+  const values = new Map(), given = options.host ? { mode: 'fill', min: options.host.min, max: options.host.max } : null;
+  for (const s of reported) for (const h of [...(s.report.hosts.length ? s.report.hosts.map(h => h.host) : [given]), ...(given ? [given] : [])]) {
+    const key = JSON.stringify(h);
+    if (!values.has(key)) values.set(key, { host: h, states: [] });
     if (!values.get(key).states.includes(s.choices)) values.get(key).states.push(s.choices);
   }
   if (values.size > 1) return { conflict: { code: 'E_CONTRACT_CONFLICT', severity: 'error', box: 'host', rule: 'authored-contract', states: [...values.values()].flatMap(v => v.states),
@@ -340,6 +343,7 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
   if (placement.unknown) return { ...first, status: 'unknown', unknowns: [...first.unknowns, placement.unknown], findings: first.findings.filter(f => /^[EW]_CONTRACT_/.test(f.code)) };
   if (placement.options) allOptions = placement.options;
   const result = placement.options ? analyzeStatesOnce(component, allOptions) : first;
+  if (placement.host) result.host = placement.host;
   if (placement.host) result.coverage.assumptions = [...result.coverage.assumptions, `the component is placed as its host says: ${placement.host.mode === 'fit' ? 'content-sized in a flex row' : 'filling a block'}${placement.host.min !== undefined ? ` ${placement.host.min}px to ${placement.host.max}px wide (in place of the viewport)` : ''}`];
   // textResize (with defaultFontSize and measured fonts): the component analysed again with the default font size
   // doubled (rem, em, % and keyword font sizes follow it); what breaks only then is E_A11Y_TEXT_RESIZE.
@@ -358,7 +362,7 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
 
 // The markup is the adapter's expansion, not the DOM the framework renders (its text nodes, comments and anchors
 // differ): analyzeHTML is told so (expandedMarkup), and no text in it is taken as one text node.
-function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, ...options } = {}) {
+function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, ...options } = {}) {
   // (file and compose: the component's path and whether to expand the child components it imports, which adapters
   // read; not layout options.)
   // unmeasured: text boxes (markers the analysis laid out as text) left at the assumed size; null until fonts were reported.
