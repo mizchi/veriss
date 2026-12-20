@@ -116,40 +116,10 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 - [ ] クリティカル CSS の、文字と要素が混ざった段落と `%` の長さ([critical-css](docs/critical-css.md))
 - [ ] Vue アダプターの制約(下の「veriss-vue: gaps found building examples/vue-app」)
 
-## 0.2.0 のリリース前確認
-
-2026-12-11 に `main` の `47c545d8` を確認。GitHub の公開済みリリースと npm の5パッケージの `latest` は 0.1.2。
-公開候補の6マニフェストは 0.2.0 で、内部 peer range はすべて `^0.2.0`。
-`main` の CI は19ジョブ成功し、6パッケージを使ったローカルの tarball 検査も3テスト成功した。
-[CI](https://github.com/mizchi/veriss/actions/runs/48792014303) · [公開済みリリース](https://github.com/mizchi/veriss/releases/tag/v0.1.2) · [公開ワークフロー](.github/workflows/release.yml)
-
-### 公開前に確認すること
-
-- **画像サイズの判定** — 確定高の列 flex で読み込み前に高さが決まる場合を判定できるようにした。
-  自動最小サイズや inline-block 内の割合幅の固定レイアウト表に依る場合は `U_LAYOUT_IMAGE`。
-  誤検出があった2パターンと、実際にサイズが変わる対照を3ブラウザーで照合した。
-  [元の報告](https://github.com/mizchi/veriss/pull/159) · [画像とメディア](docs/rule-catalog.md#7-画像とメディア)
-- **日次 fuzz の判定** — 12月9日と10日(UTC)に不一致だった4ケースを固定回帰に追加した。
-  Grid の測定から padding・border を除き、実測された文字のはみ出しに座標比較の許容差を重ねていた条件を直した。
-  [12月9日](https://github.com/mizchi/veriss/actions/runs/48373202521) · [12月10日](https://github.com/mizchi/veriss/actions/runs/48616097125) · [縮約ケース](https://github.com/mizchi/veriss/blob/fuzz-data/history/2026-12-10.json)
-- **公開範囲** — 0.2.0 は6パッケージを同じタグから公開する。既存5パッケージを公開したあと、同じ実行の tarball から
-  `veriss-vue` を初回公開する。GitHub Release は Vue の公開を確認してから作成する。
-  [公開手順](.github/workflows/release.yml) · [Vue の peer](packages/vue-adapter/package.json)
-- **リリースノート** — [CHANGELOG の 0.2.0](CHANGELOG.md) に作者が書く制約、quirks mode、
-  実験ルール、インライン行と解析予算の変更を追記した。README に core API の Quick Start とライセンスへの導線を設け、
-  開発・公開の手順を [CONTRIBUTING.md](CONTRIBUTING.md) にまとめた。
-  [0.1.2 からの main の差分](https://github.com/mizchi/veriss/compare/v0.1.2...47c545d8)
-
-| seed / index | ブラウザー | 確認結果 |
-| --- | --- | --- |
-| 1 / 4229 | Chromium・Firefox・WebKit | Grid の第2行は 30px、項目は 40px で実際に 10px はみ出す。比較用の測定は padding を残したまま伸ばしたため、第3行の終端を選び、はみ出しを見落とした。3ブラウザーの縮約ケースで、比較用の padding と border を 0 にすると行境界が一致した。 |
-| 1 / 2525 | Chromium | 実測の文字のはみ出しは 7/64px。直接測ったはみ出しを比較に使うことで一致した。 |
-| 2 / 1272、3 / 293 | Firefox | Linux 上の Firefox 157 で両方の seed/index を再実行し、一致を確認した。 |
-
-### 継続課題
+## 継続課題
 
 - [#165](https://github.com/mizchi/veriss/issues/165) と [#166](https://github.com/mizchi/veriss/issues/166) はオープン。
-  行ごとのベースライン、入れ子の inline と本文のアイコンの対応をリリース候補に含めた。残りは上の「対応できていない形」の inline の行。
+  行ごとのベースライン、入れ子の inline と本文のアイコンの対応は 0.2.0 に含めた。残りは上の「対応できていない形」の inline の行。
 - [#27](https://github.com/mizchi/veriss/issues/27) は、フレームワークとスタイル解析を共通 IR で分離する設計課題。
   [モジュールの分割](docs/adr/0016-module-decomposition.md)・[座標計算の参照仕様](docs/adr/0018-coordinate-subset.md)も次の開発で扱う計画。
 - 判定が Unknown に留まる範囲は、上の「対応できていない形」にまとめた。

@@ -111,18 +111,6 @@ jobs:
       contents: write   # gh release create
     steps:
       - uses: actions/checkout@v6
-      - name: Wait for the first Vue npm release
-        if: github.ref_name == 'v0.2.0'
-        timeout-minutes: 20
-        run: |
-          for _ in {1..60}; do
-            if curl --fail --silent --max-time 5 https://registry.npmjs.org/veriss-vue/latest | jq -e '.version == "0.2.0"' > /dev/null; then
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "::error::Rerun this job after veriss-vue@0.2.0 is published as latest."
-          exit 1
       - name: GitHub release from the changelog
         run: |
           version=${GITHUB_REF_NAME#v}
