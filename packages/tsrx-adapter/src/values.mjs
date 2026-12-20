@@ -118,6 +118,8 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
   const locals = localComponents(ast);
   // the summarized children used, and which of them are defined in the module (so they can be expanded instead)
   const summarizedUsed = new Set();
+  // ids of the children passed to a summarized child (<!--isle-children:ID-->)
+  let passedIds = 0;
   // the components rendered: the one checked and those expanded in it (whose <style> blocks the check reads)
   const used = new Set();
   const unknowns = [], assumptions = new Set();
@@ -365,6 +367,13 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
       if (isKnown(l)) return l.v ? expression(node.right, env) : textOf(l, node);
       return [...within(expression(node.right, env), choice(node.left, true, env)), ...within(empty, choice(node.left, false, env))];
     }
+    // {children} (ADR-0031 stage 3): where the caller's markup goes, a slot with no size of its own, not text. (A child
+    // given children is never expanded here, so children is never the caller's markup.)
+    const named = node.type === 'Identifier' ? node.name : node.type === 'MemberExpression' && !node.computed ? node.property.name : null;
+    if (named === 'children') {
+      const value = evaluate(node, env);
+      if (!isKnown(value) && !value.fn && !value.object) return [{ html: boundary('slot', 'children', undefined, [], [], node.loc?.start.line), choices: {} }];
+    }
     return textOf(evaluate(node, env), node);
   }
   function textOf(value, node) {
@@ -453,9 +462,16 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
       return [{ html: boundary('component', tag), choices: {} }];
     };
     const fn = locals.get(tag);
-    if (summaries.includes(tag) && !node.children.some(c => c.type !== 'JSXText' || c.value.trim())) {
+    // A child with a summary is its tag; the children passed (ADR-0031 stage 3) follow it between markers, rendered
+    // here in this component's states, and are checked at the width of the child's slot. (Children given as an
+    // attribute are not read: the child is expanded or Unknown as before.)
+    const attributeChildren = node.openingElement.attributes.some(a => a.type !== 'JSXAttribute' || a.name.name === 'children');
+    if (summaries.includes(tag) && !attributeChildren) {
       summarizedUsed.add(tag);
-      return [{ html: boundary('component', tag, undefined, [], [], node.loc?.start.line), choices: {} }];
+      const mark = [{ html: boundary('component', tag, undefined, [], [], node.loc?.start.line), choices: {} }];
+      if (!node.children.some(c => c.type !== 'JSXText' || c.value.trim())) return mark;
+      const id = passedIds++;
+      return join([mark, [{ html: `<!--isle-children:${id}-->`, choices: {} }], join(node.children.map(c => child(c, env))), [{ html: `<!--/isle-children:${id}-->`, choices: {} }]]);
     }
     if (!fn) return notHere(tag.includes('.') ? '' : ' is not defined in this module');
     if (stack.includes(tag)) return notHere(' uses itself');

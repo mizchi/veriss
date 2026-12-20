@@ -276,8 +276,12 @@ export function checkChildren(report, children) {
     const s = c.summary, base = {box: `<${c.name}>`, path: c.path, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {})};
     const rows = allocations(report, c.path), usable = [];
     const unusable = (code, why) => r => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
+    // (A summary Unknown at every width it analysed is Unknown at whatever width the child gets: its own reason is the
+    // one to report, even where its root's size was never read.)
+    const unknownEverywhere = !s.host.verified.length && !s.host.violated.length && s.host.unknown.length > 0;
     for (const row of rows) {
-      if (!s.root.fills || !row.fills) unusable('U_LAYOUT_CHILD_SIZE', s.root.fills ? 'the parent sizes the child\'s tag itself (a width, a margin)' : `its root does not fill the width it is given (display: ${s.root.display})`)(row.r);
+      if (unknownEverywhere) usable.push(row);
+      else if (!s.root.fills || !row.fills) unusable('U_LAYOUT_CHILD_SIZE', s.root.fills ? 'the parent sizes the child\'s tag itself (a width, a margin)' : `its root does not fill the width it is given (display: ${s.root.display})`)(row.r);
       else if (cmp(row.a.h, zero) !== 0) unusable('U_LAYOUT_CHILD_HOST', 'the width the parent gives depends on the viewport height')(row.r);
       else usable.push(row);
     }
