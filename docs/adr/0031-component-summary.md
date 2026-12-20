@@ -87,8 +87,9 @@ box、ソースの行、状態の選択)を付ける。`analyzed` の外は判�
 - `unknown` か `analyzed` の外に入れば `U_LAYOUT_CHILD_HOST`。
 - 親の配置が子の内在的な大きさに依存するとき(`auto` の track、内容で決まる flex-basis、shrink-to-fit)は、子の要約に大きさが
   ないので `U_LAYOUT_CHILD_SIZE`。
-- 子の高さは要約にない。親の block 軸の検査のうち、子の高さに依存するもの(後に続く箱の `noshift`、block の溢れ)は Unknown。
-  幅の判定は、高さを切った解析から取る(「block 軸」の節)。
+- 子の高さは、要約が高さを持つ(`root.block`)とき、子の箱にその高さを与えて親の block 軸を検査する(「子の高さ」の節)。
+  持たないとき、親の block 軸の検査のうち子の高さに依存するもの(後に続く箱の `noshift`、block の溢れ)は Unknown で、幅の
+  判定は高さを切った解析から取る(「block 軸」の節)。
 
 ### 場所と children
 
@@ -327,6 +328,34 @@ viewport の高さを与えた検査(CLI の既定は 480〜900px)では、親�
 - 置換要素(img、video、canvas、svg、iframe、object、embed、picture)がある markup での、% か `stretch` の高さ。比率を持つ
   置換要素の幅が、block sizing の決める高さに従う。
 
+### 子の高さ
+
+要約は、根の border box の高さを、host の幅 h ごとに持つ(`root.block`)。高さは、block sizing をした 2 つ目の解析
+(`inferSummary` の `blocks`)から読む。幅の判定(`host`)は、これまでどおり block sizing をしない解析から取る。
+
+- 一片は `{range, size: {coefficient, constant}}`(h の一次関数)か、`{range, reason}`(Unknown)。範囲(min, max)では持たない。
+  範囲を与えると、後ろの箱の位置も範囲になり、それを扱えない検査が多いので、決まらないところは Unknown にする。
+- Unknown にするところ: 高さが viewport の高さに従う(行に高さの係数がある、高さの範囲で行が分かれる)。根に block の margin
+  がある、または page が根より高い(html の高さが根と違う)。解析に Unknown がある(`U_A11Y_*` を除く)。状態ごとに高さが
+  違う。CSS か markup に、高さで変わりうる形がある(「block 軸」の節の一覧。`heightDependent` として veriss に移した)。
+- 親では、子の箱(`veriss-child`)の文字に、高さを `intrinsicBlockSize` の profile(幅ごとの段)として与える(`blockProfile`)。
+  文字の幅は子の箱の幅、つまり割り当て a(v) なので、合成は engine が行う。幅の契約は与えない(子の中身の幅を問う配置は
+  Unknown のまま)。profile は段の幅を含む側から新しい高さを取るので、境目が前の片に含まれる形や、小数で正確に書けない
+  境目は表せない。そのときは高さを与えない(これまでどおり Unknown)。
+- 要約の高さは、根を auto の高さで置いたときのもの。親が子の箱に別の高さを与える(grid や flex の item として伸ばす、固定の
+  高さ)ときは、子はその高さで置かれ、要約はその形を述べないので、その範囲は `U_LAYOUT_CHILD_SIZE`(`axis: 'block'`)。
+- 幅の判定で、block sizing をしない解析が Unknown のところ(明示の高さや行の track は block sizing なしで判定しない)は、
+  block sizing をした解析の判定を取る。高さで変わりうる形があるときは取らない。根を置かない解析(明示の高さで止まる)では、
+  根の表示と `fills`、場所も、block sizing をした解析から取る。
+
+場所(`{children}`)を持つ子の高さは、渡した children の高さで決まる。block sizing をした解析で場所の箱に `block-size: 100vh`
+を与え、viewport の高さ(0 から 100000px)を children の高さ s の代わりにする(`slotHeights`)。engine は根の高さを (h, s) の
+一次関数として、s の範囲ごとに分けて返すので、要約はそれを s の範囲ごとの片(`childrenHeight`、`size.children`)として持つ。
+h と s をまたぐ制約で分かれる片は Unknown。親が渡した children は、それ自身の要約(幅と高さ)を場所の幅で読み、s を決め、
+子の高さを h ごとに合成する。何も渡さなければ s = 0。children の要約の高さは、body の高さ(複数の箱を並べる)で、
+html と同じ高さのとき(margin が外へ出ない)だけ持つ。場所の箱の style 属性は veriss のものなので、author の規則として
+数えない。
+
 ## 段階
 
 1. veriss: 単独の解析から要約を推論する API(`inferSummary`)と型、ブラウザーとの照合。
@@ -337,7 +366,7 @@ viewport の高さを与えた検査(CLI の既定は 480〜900px)では、親�
 
 ## 見送ったもの
 
-- 子の高さと内在的な大きさ(min-content、max-content)の要約。親の配置がそれに依存する形は Unknown のまま。高さを要約に
-  入れれば block 軸も判定できるが、子の高さは幅と内容で変わるので、区分的な一次関数では書けない。
+- 子の内在的な大きさ(min-content、max-content)の要約。親の配置がそれに依存する形は Unknown のまま。
+- 子の高さを範囲で持つこと。状態ごとに高さが違う子は Unknown にしている。
 - 親が渡す props で要約の状態を絞ること。状態ごとの要約を props の値で選べば、誤検出を減らせる。
 - 要約の照合を Z3 で行うこと。1 次元の区分的な一次関数の比較なので、有理数で直接求める。

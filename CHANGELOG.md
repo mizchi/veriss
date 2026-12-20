@@ -75,6 +75,13 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   the caller, and the result carries the `host` it placed the root by.
 - `veriss-react`: `expandReact` and `analyzeReact` take `lineMap`, a function that maps a position in the module to the
   position in the source another compiler generated it from.
+- `veriss/component-summary`: a summary records the root's height at each host width (`root.block`, from an analysis
+  with block sizing given as `inferSummary`'s `blocks`), and a parent checks its block axis with it: the boxes after a
+  child, its own height, a fixed height that holds the child (`blockProfile`, `heightDependent`). A child that renders
+  its children has its height as a function of theirs (`veriss-adapter-core`'s `slotHeights`), composed with the
+  children the parent passes. A parent that stretches or fixes the child's height is `U_LAYOUT_CHILD_SIZE` on the block
+  axis. `veriss-tsrx` summarizes with heights when the component checked has a viewport height. Checked against Chromium,
+  Firefox and WebKit (`e2e/layout-component-summary-height.spec.mjs`).
 
 ### Fixed
 
