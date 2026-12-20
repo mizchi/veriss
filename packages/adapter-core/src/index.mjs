@@ -7,7 +7,8 @@ import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 export { authoredItems } from 'veriss';
 import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
-import { viewportDependent, childPlaceholder, checkChildren } from 'veriss/component-summary';
+import { viewportDependent, childPlaceholder, checkChildren, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
+import { lineAt } from './source-line.mjs';
 /** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
 export const declaresNoshift = text => verissValue(text, 'noshift') !== undefined;
 /** Of an element's attribute names, those veriss no longer reads (a child tag's: the boundary carries them, see boundary). */
@@ -163,7 +164,7 @@ function wrapTextRuns(html) {
         return span;
       }).filter(c => !(c.nodeName === '#text' && !c.value.trim()));
     }
-    for (const child of node.childNodes ?? []) if (child.tagName !== 'svg') walk(child);
+    for (const child of node.childNodes ?? []) if (child.tagName !== 'svg' && !isSlot(child)) walk(child);
   };
   walk(fragment);
   return { html: serialize(fragment), count: n };
@@ -201,6 +202,8 @@ function keptWhiteSpace(text, whiteSpace) {
   return false;
 }
 
+// The box standing for {children} (slotPlaceholder): its text is not the component's, so it is not a text box.
+const isSlot = node => node.attrs?.some(a => a.name === 'class' && /(?:^|\s)__slot\d+(?:\s|$)/.test(a.value));
 function markText(html, start = 0) {
   const fragment = parseFragment(html);
   let n = start;
@@ -209,7 +212,7 @@ function markText(html, start = 0) {
   const phrasing = node => phrasingTags.has(node.tagName) && (node.childNodes ?? []).filter(c => c.tagName).every(phrasing);
   const walk = node => {
     // An inline svg is one replaced box: its <title>/<text> are not CSS text boxes.
-    if (node.tagName === 'svg') return;
+    if (node.tagName === 'svg' || isSlot(node)) return;
     const ownText = (node.childNodes ?? []).some(c => c.nodeName === '#text' && c.value.trim());
     const folds = (node === fragment || node.tagName) && ownText && (node.childNodes ?? []).filter(c => c.tagName).every(phrasing);
     if (!folds) for (const child of node.childNodes ?? []) walk(child);
@@ -285,6 +288,8 @@ export function analyzeStates(component, allOptions = {}) {
   const { uas, ...rest } = allOptions;
   if (rest.host !== undefined && !(rest.host && Number.isFinite(rest.host.min) && Number.isFinite(rest.host.max) && rest.host.min >= 0 && rest.host.min <= rest.host.max))
     throw new TypeError('Invalid host option: { min, max } in px, 0 <= min <= max');
+  // (A host with no viewport: the first analysis, which reads the roots' hosts, needs a viewport; the host's range is one.)
+  if (rest.host && !rest.viewport) rest.viewport = { min: rest.host.min, max: rest.host.max };
   if (!Array.isArray(uas) || !uas.length) return analyzeOneProfile(component, rest);
   const results = uas.map(ua => ({ ua, result: analyzeOneProfile(component, { ...rest, ua }) }));
   const base = results[0].result;
@@ -363,7 +368,8 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
 
 // The markup is the adapter's expansion, not the DOM the framework renders (its text nodes, comments and anchors
 // differ): analyzeHTML is told so (expandedMarkup), and no text in it is taken as one text node.
-function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, ...options } = {}) {
+function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, allOptions = {}) {
+  let { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, ...options } = allOptions;
   // (file and compose: the component's path and whether to expand the child components it imports, which adapters
   // read; not layout options.)
   // unmeasured: text boxes (markers the analysis laid out as text) left at the assumed size; null until fonts were reported.
@@ -393,8 +399,36 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   const summarized = name => Object.hasOwn(summaries, name);
   unknowns = unknowns.filter(u => !(u.child && summarized(u.child)));
   const used = new Map();
+  // The markup a parent passes as a summarized child's children (<!--isle-children:ID-->…<!--/isle-children:ID--> after
+  // its boundary) is taken out of the parent's layout and checked at the width of the child's slot (ADR-0031 stage 3):
+  // as a component of its own, placed in a host of any width up to the viewport's, in the parent's CSS.
+  const contents = new Map();
+  const contentSummary = (child, content, max) => {
+    const key = JSON.stringify([child, content, max]);
+    if (contents.has(key)) return contents.get(key);
+    const { uas: _uas, textResize: _resize, viewport: _viewport, ...rest } = allOptions;
+    const result = analyzeStates({ states: [{ html: content, choices: {} }], css, scope }, { ...rest, name: `${child}-children`, host: { min: 0, max } });
+    // (A summary's reasons carry the source line of their box: the parent's lines, where the markup was written.)
+    const lined = (s, rows) => rows?.map(d => { const line = Number.isInteger(d.line) ? d.line : lineAt(s.analysedHtml ?? s.html, d.path); return Number.isInteger(line) ? { ...d, line } : d; });
+    for (const s of result.states) if (s.report) s.report = { ...s.report, diagnostics: lined(s, s.report.diagnostics) ?? [], ...(s.report.checks ? { checks: lined(s, s.report.checks) } : {}) };
+    const summary = inferSummary(result, { component: `${child} children`, file: _file ?? '', css: allCSS });
+    contents.set(key, summary);
+    return summary;
+  };
   const results = states.map(state => {
     let html = state.html, boxes = options.boxes, rootClass = null, texts = {};
+    const passed = new Map(), slots = [];
+    html = html.replace(/(<!--isle-boundary:component (\S+)([^>]*)-->)<!--isle-children:(\w+)-->([\s\S]*?)<!--\/isle-children:\4-->/g, (whole, mark, child, rest, id, content) => {
+      if (!summarized(child) || / root-class=/.test(rest)) return whole;
+      passed.set(id, content);
+      return `${mark}<!--isle-passed:${id}-->`;
+    });
+    // {children} (ADR-0031 stage 3): a box with no size, as a child's placeholder; checkSlots reads it.
+    html = html.replace(/<!--isle-boundary:slot children([^>]*)-->/g, (whole, rest) => {
+      const line = / line=(\d+)/.exec(rest)?.[1], slot = slotPlaceholder(slots.length, line ? Number(line) : undefined);
+      slots.push(slot);
+      return slot.html;
+    });
     // (The page's CSS could match the added spans as much as the component's.)
     if (wrapsSafely(allCSS)) html = wrapTextRuns(html).html;
     if (assumeText) {
@@ -403,11 +437,12 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       const lineHeight = typeof assumeText === 'object' && assumeText.lineHeight ? assumeText.lineHeight : 24;
       boxes = { ...Object.fromEntries(Array.from({ length: marked.count }, (_, i) => [`.__text${i}`, { minInlineSize: 0, intrinsicBlockSize: lineHeight }])), ...(options.boxes ?? {}) };
     }
+    for (const slot of slots) boxes = { ...(boxes ?? {}), ...slot.boxes };
     const children = [];
-    html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->/g, (whole, child, rest) => {
+    html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->(?:<!--isle-passed:(\w+)-->)?/g, (whole, child, rest, id) => {
       if (!summarized(child) || / root-class=/.test(rest)) return whole;
       const line = / line=(\d+)/.exec(rest)?.[1], slot = childPlaceholder(child, children.length, line ? Number(line) : undefined);
-      children.push({ name: child, summary: summaries[child], slot });
+      children.push({ name: child, summary: summaries[child], slot, ...(id ? { content: passed.get(id) } : {}) });
       boxes = { ...(boxes ?? {}), ...slot.boxes };
       return slot.html;
     });
@@ -456,8 +491,11 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     try { report = analyzeHTML(wrap(html, { rootClass }), { name, ...options, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) }); }
     catch (error) { report = { status: 'unknown', diagnostics: [{ code: 'U_ADAPTER_ANALYSIS', severity: 'unknown', message: `the analysis of this state failed: ${error.message}` }], sizes: [] }; }
     if (report.selectors) report = { ...report, selectors: ownSelectors(report.selectors) };
+    if (slots.length && report.sizes) report = checkSlots(report, slots.map(slot => slot.find(report)));
     if (children.length && report.sizes) {
-      report = checkChildren(report, children.map(c => ({ name: c.name, summary: c.summary, ...c.slot.find(report) })));
+      const max = Number(report.scope?.viewport?.maxExact);
+      report = checkChildren(report, children.map(c => ({ name: c.name, summary: c.summary, ...c.slot.find(report),
+        ...(c.content !== undefined ? { content: contentSummary(c.name, c.content, Number.isFinite(max) ? Math.ceil(max) : 0) } : {}) })));
       for (const d of report.dependencies) used.set(d.fingerprint, d);
     }
     report = namedMarkers(report, html, name, rootClass);
@@ -476,9 +514,9 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   const status = statuses.includes('violated') ? 'violated' : unknowns.length || statuses.includes('unknown') || !results.length ? 'unknown' : 'verified';
   // Every error and warning of every state, grouped by code and box, with the states (choices) it holds in.
   const grouped = new Map();
-  for (const r of results) for (const d of [...r.report.diagnostics.filter(d => d.severity !== 'unknown'), ...(r.report.layoutWarnings ?? []), ...(r.report.accessibility?.warnings ?? []), ...(r.report.integrity?.warnings ?? [])]) {
+  for (const r of results) for (const d of [...r.report.diagnostics.filter(d => d.severity !== 'unknown'), ...(r.report.obligations ?? []), ...(r.report.layoutWarnings ?? []), ...(r.report.accessibility?.warnings ?? []), ...(r.report.integrity?.warnings ?? [])]) {
     const key = `${d.code}\u0000${d.box ?? ''}`;
-    if (!grouped.has(key)) grouped.set(key, { code: d.code, box: d.box, path: d.path, severity: d.severity, message: d.message, rule: d.rule, css: d.css, ...(d.related ? { related: d.related } : {}), ...(d.layout ? { layout: d.layout } : {}), ...(d.fix ? { fix: d.fix } : {}), ...(d.atRoot ? { atRoot: true } : {}), ...(d.child ? { child: d.child, ...(d.via ? { via: d.via } : {}), ...(d.witness ? { witness: d.witness } : {}), ...(d.range ? { range: d.range } : {}), ...(Number.isInteger(d.line) ? { line: d.line } : {}) } : {}), states: [], html: r.html });
+    if (!grouped.has(key)) grouped.set(key, { code: d.code, box: d.box, path: d.path, severity: d.severity, message: d.message, rule: d.rule, css: d.css, ...(d.related ? { related: d.related } : {}), ...(d.layout ? { layout: d.layout } : {}), ...(d.fix ? { fix: d.fix } : {}), ...(d.atRoot ? { atRoot: true } : {}), ...(d.child || d.slot ? { ...(d.child ? { child: d.child } : {}), ...(d.slot ? { slot: d.slot, size: d.size } : {}), ...(d.via ? { via: d.via } : {}), ...(d.witness ? { witness: d.witness } : {}), ...(d.range ? { range: d.range } : {}), ...(Number.isInteger(d.line) ? { line: d.line } : {}) } : {}), states: [], html: r.html });
     const entry = grouped.get(key);
     if (!entry.states.includes(r.choices)) entry.states.push(r.choices);
   }

@@ -73,3 +73,11 @@ test('children that fit are verified; a content-sized slot is U_LAYOUT_SLOT_SIZE
   assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_SLOT_SIZE'));
   assert.equal(r.status, 'unknown');
 });
+
+test('children passed to a child whose summary has no slot are Unknown, never dropped', () => {
+  const {report, css} = frame();
+  const summary = {...inferSummary([report], {component: 'Frame', css}), slots: []};
+  const r = parentWith(passed(60), summary);
+  assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_SLOT_SIZE' && d.child === 'Frame'), JSON.stringify(r.diagnostics.map(d => d.code)));
+  assert.equal(r.status, 'unknown');
+});

@@ -288,6 +288,8 @@ export function checkChildren(report, children) {
         message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and it ${what}`});
     }
     if (!c.content) continue;
+    // (A summary with no slot was made without the children rendered: where they go is not known.)
+    if (!s.slots?.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', 'its summary has no slot for the children passed (it was made without them)')(row.r); continue; }
     // The children the parent passes, in each slot of the child: at slot(a(v)) wide.
     for (const slot of s.slots ?? []) {
       if (slot.sizedByContent) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the width of its ${slot.name} depends on what is passed`)(row.r); continue; }

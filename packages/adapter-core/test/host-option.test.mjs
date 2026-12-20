@@ -36,3 +36,8 @@ test('inferSummary reads an adapter result placed by the host option', () => {
   assert.deepEqual(summary.host.violated.map(r => `${interval(r)} ${r.reason.code}`), ['[0, 360) E_LAYOUT_ITEM_SIZE']);
   assert.deepEqual(summary.root, {display: 'grid', fills: true});
 });
+
+test('a host with no viewport option is analysed over the host range', () => {
+  const r = analyzeStates({ states: [{ html: '<div class="row"></div>', choices: {} }], css: '.row{width:300px}' }, { pageCSS: '*{margin:0}', host: { min: 0, max: 1200 } });
+  assert.equal(r.status, 'violated', JSON.stringify(r.states[0].report.diagnostics));
+});
