@@ -33,6 +33,10 @@ summary.host.verified; // [{minExact: '360', maxExact: '1200', ...}]: the widths
 `summaries: {Name: ComponentSummary}` checks the child components an adapter marks with a boundary against their
 summaries (`checkChildren`), in place of leaving them Unknown; the result lists them in `dependencies`. An adapter passes
 the tag's line in `boundary(kind, name, contract, rootClasses, retired, line)` so a finding about the child is at the tag.
+An adapter marks `{children}` with `boundary('slot', 'children', undefined, [], [], line)`: a box with no size, reported
+as an info `OBLIGATION` (the width the children must fit) or `U_LAYOUT_SLOT_SIZE`. Markup passed to a child with a
+summary goes between `<!--isle-children:ID-->` and `<!--/isle-children:ID-->` right after the child's boundary; it is
+analysed in each of the parent's states and checked at the width of the child's slot, on the parent's lines.
 
 ## Choices and states
 
