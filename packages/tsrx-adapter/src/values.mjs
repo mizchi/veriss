@@ -112,8 +112,12 @@ function literal(node) {
  * @param {object} ast the .tsrx module (@tsrx/core's parseModule)
  * @param {object} fn the component's function node
  */
-export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachCounts = [0, 1, 2], maxStates = 64, sourceLines = false, maxDepth = 8 } = {}) {
+// summaries: the names of child components checked by their summaries (ADR-0031): each use is a boundary at its tag's
+// line, not expanded and not Unknown here (veriss-adapter-core checks the summary), unless it is given children.
+export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachCounts = [0, 1, 2], maxStates = 64, sourceLines = false, maxDepth = 8, summaries = [] } = {}) {
   const locals = localComponents(ast);
+  // the summarized children used, and which of them are defined in the module (so they can be expanded instead)
+  const summarizedUsed = new Set();
   // the components rendered: the one checked and those expanded in it (whose <style> blocks the check reads)
   const used = new Set();
   const unknowns = [], assumptions = new Set();
@@ -449,6 +453,10 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
       return [{ html: boundary('component', tag), choices: {} }];
     };
     const fn = locals.get(tag);
+    if (summaries.includes(tag) && !node.children.some(c => c.type !== 'JSXText' || c.value.trim())) {
+      summarizedUsed.add(tag);
+      return [{ html: boundary('component', tag, undefined, [], [], node.loc?.start.line), choices: {} }];
+    }
     if (!fn) return notHere(tag.includes('.') ? '' : ' is not defined in this module');
     if (stack.includes(tag)) return notHere(' uses itself');
     if (stack.length >= maxDepth) return notHere(` is nested more than ${maxDepth} deep`);
@@ -555,7 +563,7 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
     unknown('U_TSRX_LIMIT', `the component has more than ${maxStates} states; only the first ${maxStates} are checked`);
     if (states.length > maxStates) states.length = maxStates;
   }
-  return { states, unknowns, assumptions: [...assumptions], templateErrors: [], dynamics: [], components: [...used] };
+  return { states, unknowns, assumptions: [...assumptions], templateErrors: [], dynamics: [], components: [...used], summarized: [...summarizedUsed].map(name => ({ name, local: locals.has(name) })) };
 }
 
 // The components defined in a module, by name: function declarations (exported or not) and consts bound to a function.
