@@ -45,6 +45,16 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   recommended lint error), `U_LAYOUT_CHILD_HOST` (a width the summary calls Unknown or did not analyse) and
   `U_LAYOUT_CHILD_SIZE` (the parent's layout asks for the child's own width or height). Checked against Chromium, Firefox
   and WebKit (`e2e/layout-component-summary-parent.spec.mjs`).
+- `veriss-tsrx`: `analyzeTsrx` takes `resolve: file => source` and resolves the `.tsrx` modules a component imports;
+  `summarizeModules` summarizes the graph of components from its leaves (ADR 0031 stage 4). New code: `U_SUMMARY_CYCLE`.
+  `veriss/component-summary`: `unknownSummary`. `veriss-adapter-core`: the assumptions of the summaries used are listed
+  in `coverage.assumptions`. The CLI resolves the imports of the files it is given.
+- `veriss-adapter-core`: with a viewport height, a state whose layout stops on a child's or the children's height
+  (`U_LAYOUT_CHILD_SIZE` / `U_LAYOUT_SLOT_SIZE` with `axis: 'block'`) is read again without block sizing, and its
+  inline-axis results are kept (the report's `blockAxis` says the block axis is Unknown); not where the inline axis may
+  follow heights (a scrollbar with a width, `vh` and other height-relative lengths, `aspect-ratio`, vertical writing
+  modes, height queries, multi-column, % heights with replaced elements). `veriss/component-summary`:
+  `withBlockAxisUnknown`.
 - `veriss/component-summary`: `slotPlaceholder` and `checkSlots` read where a component renders its children (ADR 0031
   stage 3); `inferSummary` fills `slots`, and `checkChildren` checks the markup a parent passes (`content`) at the width
   of the child's slot. New codes: `OBLIGATION` (info: the width the children get) and `U_LAYOUT_SLOT_SIZE` (that width
@@ -65,6 +75,12 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   the caller, and the result carries the `host` it placed the root by.
 - `veriss-react`: `expandReact` and `analyzeReact` take `lineMap`, a function that maps a position in the module to the
   position in the source another compiler generated it from.
+
+### Fixed
+
+- `veriss`: the target-size check (`accessibility`) no longer fails the analysis on a target whose height is not known
+  (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
+  decide it.
 
 ## 0.3.1 — 2026-12-20
 

@@ -49,3 +49,10 @@ test('a child checked by its summary still renders elements a selector of the pa
     assert.deepEqual(scope(run('.list > div { padding: 4px; }', summaries)), ['E_SCOPE_REACHES'], Object.keys(summaries).join());
   }
 });
+
+test('the assumptions a child\'s summary was made under are the parent\'s too', () => {
+  const item = inferSummary(analyzeStates({states: [{html: '<li class="item">{x}</li>', choices: {}}], css: '', assumptions: ['the item\'s text is placeholder text']}, {pageCSS: '*{margin:0}', host: {min: 0, max: 800}, assumeText: true}), {component: 'Item'});
+  assert.ok(item.assumptions.includes('the item\'s text is placeholder text'), item.assumptions.join('\n'));
+  const r = analyzeStates({states: [{html: `<ul class="list">${boundary('component', 'Item', undefined, [], [], 4)}</ul>`, choices: {}}], css: ''}, {pageCSS: '*{margin:0}', viewport: {min: 320, max: 800}, summaries: {Item: item}});
+  assert.ok(r.coverage.assumptions.includes('<Item> (by its summary): the item\'s text is placeholder text'), r.coverage.assumptions.join('\n'));
+});

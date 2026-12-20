@@ -92,6 +92,8 @@ export interface ChildHostDiagnostic extends LayoutDiagnostic {
  * a(v), over every viewport range, in the child's host ranges. Findings inside a placeholder are dropped; an Unknown it
  * causes (the parent asks for its own size or its height) is U_LAYOUT_CHILD_SIZE. `dependencies` lists the summaries used.
  */
+/** A state read without block sizing, joined with the block-axis Unknowns of the reading with heights (ADR-0031). */
+export function withBlockAxisUnknown<R extends LayoutSummary>(inline: R, stopped: readonly LayoutDiagnostic[]): R & { blockAxis: { status: 'unknown'; diagnostics: number } };
 export function checkChildren<R extends LayoutSummary>(report: R, children: readonly ChildPlacement[]): R & { dependencies: SummaryDependency[] };
 
 /** ADR-0031 stage 3: the markup and box contract that stand for the children a component renders ({children}). */
@@ -105,3 +107,5 @@ export interface SlotObligation { code: 'OBLIGATION'; severity: 'info'; box: '{c
 export function checkSlots<R extends LayoutSummary>(report: R, slots: readonly { path: string | null; line?: number }[]): R & { obligations: SlotObligation[] };
 /** Whether a declaration of a rule that reaches a placeholder box may change where it is (ADR 0031): conservative. */
 export function movesPlaceholder(declaration: { property: string; value: string }): boolean;
+/** A summary Unknown at every host width in [0, max] for the reason given (a cycle, a module that did not compile). */
+export function unknownSummary(input: { component?: string; file?: string; reason: SummaryReason & { message?: string }; max?: number; options?: unknown; dependencies?: SummaryDependency[] }): ComponentSummary;

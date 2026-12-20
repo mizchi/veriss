@@ -1265,6 +1265,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   要約は根が受け継ぐ値を前提として持ち、親の値が違えば Unknown。Roboto で測る行(nowrap の文字と 100px の箱)は、16px で
   作った要約が親の `font-size: 40px` で verified にならない(同じ markup の展開は violated)。場所の祖先の `font-size: 40px` は
   渡した markup の解析に反映され、violated になる(`packages/adapter-core/test/summary-inherit.test.mjs`)。
+- [x] **L4. module のグラフ**(`U_SUMMARY_CYCLE`、段階 4): 新しい幾何の判定ではない。veriss-tsrx が `.tsrx` の import を
+  解決し、component のグラフを葉から要約して、子を要約で検査する。循環と、要約を作れない子は、どの幅でも Unknown の要約に
+  なり、親で `U_LAYOUT_CHILD_HOST`。単体テストは `packages/tsrx-adapter/test/modules.test.mjs`。測ったこと: 別の module の子を
+  持つ親 8 通りを、一つの module にまとめて展開した source と比べ、展開で violated か Unknown のものを verified にしない。
+- [x] **L5. block 軸で止まった状態の幅**(新しい code はない、ADR-0031「block 軸」): viewport の高さを与えた検査で、子や場所の
+  高さを問うて layout が止まった状態を、高さを切ってもう一度解析し、inline 軸の判定(`E_LAYOUT_CHILD_HOST`、children、幅の
+  checks、selector)を取る。block 軸は `U_LAYOUT_CHILD_SIZE`(`axis: 'block'`)のまま。高さで inline 軸が変わりうる形(幅の
+  ある scrollbar、`vh` などの長さ、`aspect-ratio`、縦書き、高さを読む query、段組、置換要素と % の高さ)が CSS か markup に
+  あれば、高さを切った解析を使わない。単体テストは `packages/adapter-core/test/child-block-axis.test.mjs`。測ったこと: 狭い親
+  (高さあり)が `E_LAYOUT_CHILD_HOST` になる。収まる親は子のタグの幅の checks が出て、Unknown は block 軸だけ。対照として、
+  `min-height: 50vh` と、幅 15px の scrollbar の profile では幅の checks を出さない(高さなしの解析では出るので、対照は空振り
+  でない)。ブラウザーで新しく測る幾何の判定はないので、e2e は足していない。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 
