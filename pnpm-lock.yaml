@@ -336,6 +336,9 @@ importers:
       '@solidjs/web':
         specifier: 2.0.5
         version: 2.0.5(solid-js@2.0.5)
+      '@tsrx/react':
+        specifier: 0.5.21
+        version: 0.5.21(react@19.1.10)
       '@tsrx/solid':
         specifier: 0.4.21
         version: 0.4.21(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
@@ -345,6 +348,12 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      react:
+        specifier: 19.1.10
+        version: 19.1.10
+      react-dom:
+        specifier: 19.1.10
+        version: 19.1.10(react@19.1.10)
       solid-js:
         specifier: 2.0.5
         version: 2.0.5
@@ -538,6 +547,9 @@ importers:
 
   packages/tsrx-adapter:
     dependencies:
+      '@babel/parser':
+        specifier: 7.29.12
+        version: 7.29.12
       '@jridgewell/sourcemap-codec':
         specifier: 1.6.0
         version: 1.6.0
@@ -1608,6 +1620,16 @@ packages:
 
   '@tsrx/core@0.13.3':
     resolution: {integrity: sha512-FWHgRiADKsSTy4NWuZjsknh33IwvzHhBc2+HJxUH6qdl5uTgWvgWvCwFxHE1oW0RbYNHjnsQqfLLNWC5YBBlGg==}
+
+  '@tsrx/react-runtime@0.2.1':
+    resolution: {integrity: sha512-iNeeeqGQOfHHRzJHTUSg5EPH5ph91+X5DqyyKslgtK4B6Vt0RL1WOB2u9xNX2Pb/h3IcWUimjQ2CTn5qzUk2uw==}
+    peerDependencies:
+      react: '>=18'
+
+  '@tsrx/react@0.5.21':
+    resolution: {integrity: sha512-ggHd+W+plcbtuWtAN7nRW8LqC1iKvK1J/1Zjgj+0cvvsMd2yl1GNkqex9Q6wHL4U8i8EdAfjfzGiInW9uZ5ipA==}
+    peerDependencies:
+      react: '>=18'
 
   '@tsrx/runtime@0.2.6':
     resolution: {integrity: sha512-89G4IbOW36PcXalOgHSroRksPNm0mZ3B0kt0rmkh3M3cexNPeQfE542urNS6OHVP18VfOUGh/HculdpfaGRc0w==}
@@ -3415,6 +3437,21 @@ snapshots:
       esrap: 2.4.2
       get-tsconfig: 5.0.0-beta.6
       magic-string: 0.30.21
+      zimmerframe: 1.1.5
+    transitivePeerDependencies:
+      - '@typescript-eslint/types'
+
+  '@tsrx/react-runtime@0.2.1(react@19.1.10)':
+    dependencies:
+      '@tsrx/runtime': 0.2.6
+      react: 19.1.10
+
+  '@tsrx/react@0.5.21(react@19.1.10)':
+    dependencies:
+      '@tsrx/core': 0.13.3
+      '@tsrx/react-runtime': 0.2.1(react@19.1.10)
+      esrap: 2.4.2
+      react: 19.1.10
       zimmerframe: 1.1.5
     transitivePeerDependencies:
       - '@typescript-eslint/types'

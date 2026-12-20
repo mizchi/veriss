@@ -32,5 +32,17 @@ src/broken/Search.tsrx  info     U_LAYOUT_INLINE  not checked: button@Component/
 src/broken/Search.tsrx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
 src/broken/Search.tsrx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/Search.tsrx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/Steps.tsrx:6  error    E_LAYOUT_TRACKS  .steps.tsrx-b8e4ac92 requires 428px but receives 374px on inline axis at viewport 374px × 690px (also: 2 boxes inside it reach past the viewport)  [steps ×2]
+    fix: let the items shrink (flex-shrink: 1 with min-width: 0 and a flexible width), wrap them (flex-wrap: wrap), or scroll the row (overflow-x: auto)
+src/broken/Steps.tsrx:8  info     E_LAYOUT_PROTRUSION  outside the recommended rules: .step.first.tsrx-b8e4ac92 sticks out of its parent .steps.tsrx-b8e4ac92 on the inline axis  [steps ×2]
+src/broken/Steps.tsrx:8  info     E_LAYOUT_PROTRUSION  outside the recommended rules: .step.tsrx-b8e4ac92 sticks out of its parent .steps.tsrx-b8e4ac92 on the inline axis  [steps ×2]
+src/broken/Steps.tsrx:8  info     E_A11Y_REFLOW  outside the recommended rules: .step.first.tsrx-b8e4ac92 makes the page scroll horizontally at 320 CSS px  [steps ×2]
+src/broken/Steps.tsrx:8  info     E_A11Y_REFLOW  outside the recommended rules: .step.tsrx-b8e4ac92 makes the page scroll horizontally at 320 CSS px  [steps ×2]
+src/broken/Steps.tsrx  info     ASSUMPTION  steps is checked at 0, 2 items
+src/broken/Steps.tsrx  info     ASSUMPTION  @for (… of steps): what an item's fields decide is taken alike for every item
+src/broken/Steps.tsrx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
+src/broken/Steps.tsrx  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/Steps.tsrx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Steps.tsrx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 
-5 error(s), 1 warning(s), 22 not checked or assumed
+6 error(s), 1 warning(s), 32 not checked or assumed

@@ -27,7 +27,23 @@ const result = analyzeTsrx(source, {file: 'Card.tsrx', pageCSS, viewport: {min: 
 console.log(formatText(lint(result, {file: 'Card.tsrx', source})));
 ```
 
-## How TSRX is read
+## Two dialects
+
+What an expression means depends on the target the component is compiled with, so the target picks the dialect it is
+read in (`target` option; without it, the module's imports: `isle` or `react` → that target, otherwise `solid`):
+
+| `target` | Dialect | An `@for` item and its index |
+| --- | --- | --- |
+| `'isle'`, `'react'` | value: the language's own meaning, read from the `.tsrx` itself | the item's value; the index 0, 1, … |
+| `'solid'` | what the TSRX Solid target renders, read from its output | Solid 2.0 accessors in a keyed `@for` (Unknown) |
+
+In the value dialect a boolean or literal-union prop is enumerated, an array prop is checked at 0, 1 and 2 items (and
+`@empty` at 0), each item is expanded with its own index, and an item's fields are placeholders: what a field decides is
+taken alike for every item. A condition on a value not known statically is a choice of the state, the same wherever it
+is tested. `@switch` takes the case of each value, `@try` is its body, `@pending` and `@catch`. The scope classes of a
+`<style>` are the compiler's in both dialects. `examples/tsrx` compares every state with the React target's render.
+
+## How the solid dialect reads TSRX
 
 A `.tsrx` module is compiled by the TSRX Solid target (`@tsrx/solid`, pinned) and the output, Solid 2.0 TSX, is read by
 `veriss-solid` in its 2.0 dialect ([ADR 0030](../../docs/adr/0030-tsrx-adapter.md)). The states and the scope classes
@@ -38,11 +54,20 @@ source map.
 - A scoped `<style>` applies to its siblings and everything below them, through a `tsrx-<hash>` class on each element
   in scope. The element that holds the `<style>` is not in scope: a rule for its own class is left out, as TSRX leaves
   it out. The hash comes from the file's base name and the CSS, so the output does not depend on the checkout path.
-- `target` (option): `'solid'`, the only target read. Any other is Unknown (`U_TSRX_TARGET`), never a pass.
+- `target` (option): `'solid'`, `'react'` or `'isle'` ([Two dialects](#two-dialects)). Any other is Unknown
+  (`U_TSRX_TARGET`), never a pass.
 - A `.tsrx` that does not compile is a compile error at its line, with TSRX's own code (`TSRX2011`, …) for a rule of
   the language.
 
 ## Not checked (Unknown)
+
+In the value dialect: a child component (`U_TSRX_CHILD_COMPONENT`), a spread (`U_TSRX_SPREAD`), a `style` given an
+expression (`U_TSRX_STYLE`), a class not known statically (`U_TSRX_DYNAMIC_CLASS`), a setup statement other than
+`const` / `let` / a function declaration (`U_TSRX_STATEMENT`), a `<style>` assigned to a name or applied with
+`apply` (`U_TSRX_STYLE_APPLY`), an expression it does not evaluate where it is not text (`U_TSRX_EXPRESSION`), and
+more states than `maxStates` (`U_TSRX_LIMIT`).
+
+In the solid dialect:
 
 - A keyed `@for` whose markup reads its item (`U_TSRX_FOR_KEYED_ITEM`): the Solid target compiles it to
   `<For keyed={…}>`, whose children Solid 2.0 calls with the item as an accessor, so `{item.title}` renders empty

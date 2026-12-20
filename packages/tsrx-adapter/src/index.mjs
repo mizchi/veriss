@@ -1,5 +1,12 @@
-// veriss-tsrx: TSRX components (.tsrx) checked by veriss. A .tsrx module is compiled by its target's own compiler and
-// the result is read by the adapter that already reads that target: the Solid target (@tsrx/solid) writes Solid 2.0 TSX
+// veriss-tsrx: TSRX components (.tsrx) checked by veriss, in one of two dialects chosen by the target (options.target):
+//
+// - 'react' and 'isle': the value dialect (values.mjs). An expression is a JavaScript value, as the language says and
+//   as these targets render it: an @for item is the item and its index a number.
+// - 'solid' (the default): what the Solid target renders. Its Solid 2.0 output does not keep that meaning everywhere
+//   (a keyed @for hands its children accessors), so it is read from the output itself, as follows.
+//
+// In the solid dialect a .tsrx module is compiled by the target's compiler and the result is read by the adapter that
+// already reads that target: the Solid target (@tsrx/solid) writes Solid 2.0 TSX
 // (@if as <Show>, @for as <For> with its key, @switch as <Switch> / <Match>, @try as <Errored> / <Loading>, a scoped
 // <style> as a class on every element in its scope and the CSS that selects them), which veriss-solid reads in its 2.0
 // dialect. Reading the compiler's output, not the .tsrx syntax, keeps the states and the scope classes the ones the
@@ -9,11 +16,14 @@ import { parseModule } from '@tsrx/core';
 import { decode } from '@jridgewell/sourcemap-codec';
 import { basename } from 'node:path';
 import { expandSolid, analyzeSolid } from 'veriss-solid';
-import { notCompiled } from 'veriss-adapter-core';
+import { notCompiled, analyzeStates } from 'veriss-adapter-core';
+import { expandValues, scopeClasses } from './values.mjs';
 
 const tsrxCode = code => code.replace(/^U_(?:SOLID|REACT)_/, 'U_TSRX_');
 const renamed = list => list?.map(u => ({ ...u, code: tsrxCode(u.code) }));
-const targets = ['solid'];
+// the targets read, and the dialect each is read in
+const dialects = { solid: 'solid', react: 'value', isle: 'value' };
+const targets = Object.keys(dialects);
 
 // The nodes under a node, position data skipped; a function's body is left out when skipFunctions (what a handler
 // reads is not markup).
@@ -47,6 +57,15 @@ function exportedComponents(ast) {
   if (ast.body.some(n => n.type === 'ExportDefaultDeclaration')) return ['default'];
   return ast.body.filter(n => n.type === 'ExportNamedDeclaration' && n.declaration?.type === 'FunctionDeclaration').map(n => n.declaration.id.name);
 }
+// The function node of a component ('default' or an exported name).
+function componentNode(ast, name) {
+  for (const n of ast.body) {
+    if (name === 'default' && n.type === 'ExportDefaultDeclaration' && /Function/.test(n.declaration?.type)) return n.declaration;
+    if (n.type === 'ExportNamedDeclaration' && n.declaration?.type === 'FunctionDeclaration' && n.declaration.id.name === name) return n.declaration;
+    if (n.type === 'FunctionDeclaration' && n.id?.name === name) return n;
+  }
+  return null;
+}
 
 // A position in the compiled module ({line: 1-based, column: 0-based}) as the position in the .tsrx source it was
 // compiled from: the last mapped segment at or before it on its line.
@@ -60,11 +79,11 @@ const positionMap = map => {
 };
 
 /**
- * Compile a .tsrx module with the target's compiler.
+ * Compile a .tsrx module with the Solid target's compiler: the solid dialect's input, and in every dialect the scoped
+ * CSS and the scope classes on each element (TSRX's scope pre-pass, shared by its targets).
  * @returns {{code: string, css: string, scopeClass: string | null, lineMap: Function}}
  */
-export function compileTsrx(source, { file = 'component.tsrx', target = 'solid' } = {}) {
-  if (target !== 'solid') throw new TypeError(`target: one of ${targets.join(', ')}, not ${target}`);
+export function compileTsrx(source, { file = 'component.tsrx' } = {}) {
   // The scope class is a hash of the file name and the CSS: the base name keeps it (and the output that names it) the
   // same wherever the file is checked out.
   const name = basename(file);
@@ -79,34 +98,67 @@ const unknownResult = unknowns => ({ status: 'unknown', states: [], unknowns, co
 
 // What every entry point does first: the target, the compile and the component. Returns either {result} (nothing to
 // read further) or the compiled module and the options for veriss-solid.
-function prepare(source, { target = 'solid', component, file, ...options }) {
-  if (!targets.includes(target)) return { result: unknownResult([{ code: 'U_TSRX_TARGET', message: `the ${target} target is not read: only ${targets.join(', ')}` }]) };
+// The target a module is written for, when the options do not say: the one it imports from (isle, react, solid-js or
+// @solidjs/web), else the Solid target.
+function importedTarget(ast) {
+  const from = ast.body.filter(n => n.type === 'ImportDeclaration').map(n => n.source.value);
+  if (from.some(s => s === 'isle' || s.startsWith('isle/'))) return 'isle';
+  if (from.some(s => s === 'react' || s.startsWith('react/') || s === 'react-dom')) return 'react';
+  return 'solid';
+}
+
+function prepare(source, { target, component, file, ...options }) {
+  if (target !== undefined && !targets.includes(target)) return { result: unknownResult([{ code: 'U_TSRX_TARGET', message: `the ${target} target is not read: only ${targets.join(', ')}` }]) };
   let compiled, ast;
-  try { compiled = compileTsrx(source, { file, target }); ast = parseModule(source, file ?? 'component.tsrx'); }
+  try { compiled = compileTsrx(source, { file }); ast = parseModule(source, file ?? 'component.tsrx'); }
   catch (error) {
     // acorn's SyntaxError has loc {line, column}; a TSRX rule's error has a code TSRXnnnn and loc {start, end}
     const at = error?.loc?.start ?? (error instanceof SyntaxError ? error.loc : null);
     if (!at) throw error;
     return { result: notCompiled([{ code: /^TSRX\d+$/.test(error.code ?? '') ? error.code : 'TSRX_SYNTAX', message: error.message.replace(/ \(\d+:\d+\)$/, ''), line: at.line, column: at.column + 1 }]) };
   }
+  target ??= importedTarget(ast);
   const names = exportedComponents(ast);
   if (component === undefined && !names.includes('default')) {
     if (names.length === 1) component = names[0];
     else return { result: unknownResult([{ code: 'U_TSRX_COMPONENT', message: names.length ? `the module exports ${names.join(', ')}: name the one to check (component)` : 'the module exports no component' }]) };
   }
-  return { compiled, gaps: solidTargetGaps(ast), options: { ...options, ...(file ? { file } : {}), ...(component !== undefined && component !== 'default' ? { component } : {}), solid: 2, lineMap: compiled.lineMap } };
+  if (dialects[target] === 'value') {
+    const fn = componentNode(ast, component ?? 'default');
+    if (!fn) return { result: unknownResult([{ code: 'U_TSRX_COMPONENT', message: `no component ${component ?? 'default export'} in the module` }]) };
+    return { compiled, ast, fn, dialect: 'value', options: { ...options, ...(file ? { file } : {}) } };
+  }
+  return { compiled, gaps: solidTargetGaps(ast), dialect: 'solid', options: { ...options, ...(file ? { file } : {}), ...(component !== undefined && component !== 'default' ? { component } : {}), solid: 2, lineMap: compiled.lineMap } };
+}
+
+// The value dialect's expansion, with what it cannot read of the module's styles.
+function expandValueDialect(source, { compiled, ast, fn, options }) {
+  const out = expandValues(ast, fn, { source, scope: scopeClasses(compiled), eachCounts: options.eachCounts, maxStates: options.maxStates, sourceLines: options.sourceLines });
+  // a theme (a <style> assigned to a name, or applied with apply) puts classes the scope map does not carry
+  const styles = ast.metadata?.styles;
+  if (styles?.assigned?.length || [...(styles?.standalone ?? [])].some(s => s.metadata?.styleApplies?.length))
+    out.unknowns.push({ code: 'U_TSRX_STYLE_APPLY', message: 'a <style> assigned to a name or applied with apply: the classes it puts on elements are not read' });
+  return { ...out, css: compiled.css };
 }
 
 export function expandTsrx(source, options = {}) {
-  const { result, compiled, gaps, options: solidOptions } = prepare(source, options);
+  const prepared = prepare(source, options);
+  const { result, compiled, gaps, options: solidOptions } = prepared;
   if (result) return { states: [], css: '', unknowns: result.unknowns, assumptions: [], dynamics: [], ...(result.compileErrors ? { compileErrors: result.compileErrors } : {}) };
+  if (prepared.dialect === 'value') return expandValueDialect(source, prepared);
   const out = expandSolid(compiled.code, solidOptions);
   return { ...out, css: `${out.css ?? ''}${compiled.css}`, unknowns: [...renamed(out.unknowns), ...gaps] };
 }
 
 export function analyzeTsrx(source, options = {}) {
-  const { result, compiled, gaps, options: solidOptions } = prepare(source, options);
+  const prepared = prepare(source, options);
+  const { result, compiled, gaps, options: solidOptions } = prepared;
   if (result) return result;
+  if (prepared.dialect === 'value') {
+    const expanded = expandValueDialect(source, prepared);
+    const { css = '', eachCounts, maxStates, sourceLines, file, ...rest } = prepared.options;
+    return analyzeStates({ ...expanded, css: `${css}\n${expanded.css}` }, rest);
+  }
   // The scoped CSS is the component's, after any stylesheet given for it (options.css).
   const out = analyzeSolid(compiled.code, { ...solidOptions, css: `${solidOptions.css ?? ''}\n${compiled.css}` });
   const unknowns = [...renamed(out.unknowns), ...gaps];

@@ -21,7 +21,7 @@
 - **位置は source map で `.tsrx` に戻す。** compiler の出力はテンプレートを 1 行に書くので、行だけでは戻せない。
   veriss-react の `expandReact` に `lineMap`({line, column} を元の位置へ写す関数)を足し、`data-veriss-src-line`、
   template のエラー、`<Loading>` / `<Errored>` の状態名の位置に使う。
-- **target は option にし、最初は `solid` だけを読む。** ほかは `U_TSRX_TARGET` の Unknown にし、成功にしない。`@tsrx/react`
+- **target は option にし、最初は `solid` だけを読む**(後の追記で `react` と `isle` を値の方言で読むようにした)。ほかは `U_TSRX_TARGET` の Unknown にし、成功にしない。`@tsrx/react`
   の出力は `class` と `className` が混ざり、`@switch` を即時関数の `switch` 文にするので、veriss-react がそのまま読めない
   (2026-12-20、0.5.21 で確かめた)。
 - **component** は default export、なければ export した関数が一つのときそれ、ほかは `component` で名前を受ける。
@@ -58,3 +58,52 @@
   adapter がない。
 - 一つの file にある複数の component をまとめて検査すること(今は `component` で一つを選ぶ)。
 - scope 付きの CSS の中で見つかった誤りの位置を `.tsrx` の `<style>` の行へ戻すこと。今は CSS の誤りに行が付かない。
+
+## 追記: 2 つの方言(値の方言を足した)
+
+key 付きの `@for` が item を読めないのは、`@tsrx/solid` だけの問題ではなかった。Solid 2.0 の公式 compiler でも同じに
+なる(2026-12-20 に再現)。
+
+- 版: `@solidjs/compiler` 2.0.5(`.tsrx` を TSRX の frontend で直接読む。`syntax: "auto"` で file 名から決まる)、
+  `solid-js` と `@solidjs/web` 2.0.6、`esbuild` 0.28.2。
+- 手順: 次の component を `transform(source, {filename: 'C.tsrx', generate: 'ssr', hydratable: false})` で変換し、
+  esbuild で型を落として、`@solidjs/web` の `renderToString` で items を 0、1、2 件にして描く。
+
+  ```tsx
+  export default function C({ items }: { items: { id: string; title: string }[] }) @{
+    <ul>
+      @for (const item of items; index i; key item.id) { <li class={i === 0 ? 'first' : 'rest'}>{item.title}</li> }
+    </ul>
+  }
+  ```
+- 結果: 1 件で `<ul><li class="rest"></li></ul>`、2 件で `<li class="rest"></li>` が 2 つ。`{item.title}` は空で、
+  1 件目でも `i === 0` が偽になる。item も index も accessor のまま読まれている。
+
+TSRX → Solid 2.0 の変換の不具合で、Solid の target を使う利用者にとっては、`U_TSRX_FOR_KEYED_ITEM` は正しい判定である。
+一方で、言語としての TSRX の意味では、item は値、index は数で、React の target(`@tsrx/react`)はその意味で描く。
+isle の target もこの意味で作る。そこで方言を 2 つにした。
+
+- **値の方言**(`target: 'react'` か `'isle'`): `@tsrx/core` の AST から直接展開する(`src/values.mjs`)。props は型から
+  決まる(boolean と literal の union は値ごと、配列は 0、1、2 件)。`@if` / `@else if` / `@else`、`@switch`、三項演算子は、
+  値が分かれば分岐を一つ選び、分からなければ式の文字列を key にした状態の choice にする(veriss-react と同じ規則。
+  同じ式は同じ choice になる)。`@for` は各 item をそれぞれの index(0、1、…)で展開し、item は分からない値として
+  field を placeholder にする。item の field で決まる分岐は、すべての item で同じとする(仮定として出す)。`@try` は本体、
+  `@pending`、`@catch` をそれぞれ状態にする。
+- **solid の方言**(`target: 'solid'`): 今までどおり `@tsrx/solid` の出力を veriss-solid で読む。
+- `target` を渡さないときは module の import で決める(`isle` か `react` を import していればその target、ほかは
+  solid)。CLI には target の option がないので、CLI ではこれで決まる。
+- **scope の class** は、どちらの方言でも推測で作り直さない。`@tsrx/solid` で compile した出力の各要素の
+  `tsrx-<hash>` を、source map で `.tsrx` の要素の位置へ戻して使う。scope を決めるのは `@tsrx/core` の
+  pre-pass(target に共通)で、同じ component で値の方言と solid の方言の class が一致することをテストで確かめている。
+
+確かめ方: `examples/tsrx/test/values.test.mjs` で、`fixtures/Board.tsrx`(key 付きの `@for` で item を読む、index で
+class と文字を変える、`@if` / `@else if`、`@switch`、boolean の属性、scope 付きの `<style>`)の 18 状態を、それぞれ
+`@tsrx/react` 0.5.21 の出力を `react-dom/server` 19.1.10 の `renderToStaticMarkup` で描いたものと 1 つずつ比べる。
+正規化はテストの先頭に書いた 5 つだけ(comment、class と属性の順序、空の属性値、静的に分からない属性値、
+分からない値の文字は items の title を `…` にして描く)。
+
+値の方言で Unknown にしたもの: 子コンポーネント(`U_TSRX_CHILD_COMPONENT`)、spread(`U_TSRX_SPREAD`)、式の
+`style`(`U_TSRX_STYLE`)、静的に分からない class(`U_TSRX_DYNAMIC_CLASS`)、setup の `const` / `let` / 関数宣言
+以外の文(`U_TSRX_STATEMENT`。値を変えうる)、名前に代入した `<style>` と `apply`(`U_TSRX_STYLE_APPLY`。scope の
+map が運ばない class を付ける)、text でない値を描く式など評価しない式(`U_TSRX_EXPRESSION`)、`maxStates` を超えた
+状態(`U_TSRX_LIMIT`)。ripple の target はまだ読まない(`U_TSRX_TARGET`)。

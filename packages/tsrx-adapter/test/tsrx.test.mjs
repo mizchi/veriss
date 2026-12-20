@@ -120,8 +120,8 @@ test('the component: the default export, else the only exported one, else the op
   assert.ok(unknowns.some(u => u.code === 'U_TSRX_COMPONENT' && /A, B/.test(u.message)), JSON.stringify(unknowns));
 });
 
-test('a target other than solid is Unknown, never a pass', () => {
-  const result = analyzeTsrx(`export default function C() @{ <p>x</p> }`, {target: 'react', viewport});
+test('a target that is not read (ripple) is Unknown, never a pass', () => {
+  const result = analyzeTsrx(`export default function C() @{ <p>x</p> }`, {target: 'ripple', viewport});
   assert.equal(result.status, 'unknown');
   assert.ok(result.unknowns.some(u => u.code === 'U_TSRX_TARGET'), JSON.stringify(result.unknowns));
 });

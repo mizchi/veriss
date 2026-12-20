@@ -2,7 +2,7 @@
   "name": "veriss-tsrx",
   "version": "0.3.1",
   "type": "module",
-  "description": "TSRX (.tsrx) component checker for veriss: a CLI and an API that compile with the TSRX Solid target and read the result through veriss-solid.",
+  "description": "TSRX (.tsrx) component checker for veriss: a CLI and an API that read a component by its values (the React and isle targets) or as the TSRX Solid target renders it.",
   "license": "MIT",
   "bin": {
     "veriss-tsrx": "./bin/veriss-tsrx.mjs"
@@ -19,6 +19,7 @@
     "LICENSE"
   ],
   "dependencies": {
+    "@babel/parser": "7.29.12",
     "@jridgewell/sourcemap-codec": "1.6.0",
     "@tsrx/core": "0.13.3",
     "@tsrx/solid": "0.4.21"
