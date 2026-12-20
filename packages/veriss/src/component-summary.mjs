@@ -45,6 +45,8 @@ function normalize(analysis) {
 // The component root: the box the page places (an authored host's, or the one box at the top below html and body).
 // The accessibility findings (ADR-0031 "accessibility"): out of the host verdicts, in a column of their own.
 const a11yCode = code => /^[EUW]_A11Y_/.test(String(code ?? ''));
+// (A finding about the colours of a placeholder's text: the text is the placeholder's, its colours the child's own check's.)
+const placeholderOnly = d => /CONTRAST/.test(d.code);
 
 function rootOf(report) {
   if (report.hosts?.length === 1) return report.hosts[0].path;
@@ -544,9 +546,17 @@ export function checkChildren(report, children) {
   for (const d of report.diagnostics ?? []) {
     const c = childOf(d);
     if (!c) { diagnostics.push(d); continue; }
-    // (An accessibility finding on the box that stands for the child is about the placeholder's text, not the child's
-    // markup: the child's own check and its accessibility column cover that.)
-    if (d.severity !== 'unknown' || (a11yCode(d.code) && within(d.path))) continue;
+    // An accessibility finding on the box that stands for the child is about the placeholder's text, not the child's
+    // markup. Its colours are the child's own check's. Anything else (the parent covers, clips or scrolls the tag) may
+    // hide the child's text or controls, which the placeholder does not have: Unknown.
+    if (a11yCode(d.code) && within(d.path)) {
+      if (placeholderOnly(d) || (d.severity !== 'unknown' && d.severity !== 'error')) continue;
+      diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: `<${c.name}>`, path: c.path, child: c.name, ...(d.range ? {range: d.range} : {}), ...(Number.isInteger(c.line) ? {line: c.line} : {}),
+        via: [{code: d.code, box: d.box, ...(d.path ? {path: d.path} : {})}],
+        message: `<${c.name}>: the parent's layout affects the accessibility of the child's tag here (${d.code}: ${d.message}), and the tag does not have the child's text or controls`});
+      continue;
+    }
+    if (d.severity !== 'unknown') continue;
     const height = /height/i.test(d.message);
     diagnostics.push({...d, code: 'U_LAYOUT_CHILD_SIZE', child: c.name, ...(height ? {axis: 'block'} : {}), ...(Number.isInteger(c.line) ? {line: c.line} : {}),
       message: `<${c.name}>: the parent's layout here depends on the child's ${height ? 'height' : 'own width (min- or max-content)'}, which its summary does not give (${d.message})`});
@@ -679,9 +689,16 @@ export function checkSlots(report, slots) {
   for (const d of report.diagnostics ?? []) {
     const x = within(d.path) ?? placed.find(y => d.needs?.some(n => n.path === y.path));
     if (!x) { diagnostics.push(d); continue; }
-    // (An accessibility finding on the box that stands for the children is about the placeholder's text: the children
-    // passed are checked where they are passed, with their own accessibility column.)
-    if (d.severity !== 'unknown' || (a11yCode(d.code) && within(d.path))) continue;
+    // An accessibility finding on the box that stands for the children is about the placeholder's text: its colours are
+    // the children's own check's; anything else (the component covers or clips them) is Unknown, as for a child's tag.
+    if (a11yCode(d.code) && within(d.path)) {
+      if (placeholderOnly(d) || (d.severity !== 'unknown' && d.severity !== 'error')) continue;
+      diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: '{children}', path: x.path, slot: 'children', ...(d.range ? {range: d.range} : {}), ...(Number.isInteger(x.line) ? {line: x.line} : {}),
+        via: [{code: d.code, box: d.box, ...(d.path ? {path: d.path} : {})}],
+        message: `{children}: the layout affects the accessibility of the children passed here (${d.code}: ${d.message}), and the box that stands for them does not have their text or controls`});
+      continue;
+    }
+    if (d.severity !== 'unknown') continue;
     diagnostics.push({...d, code: 'U_LAYOUT_SLOT_SIZE', slot: 'children', ...(/height/i.test(d.message) ? {axis: 'block'} : {}), ...(Number.isInteger(x.line) ? {line: x.line} : {}), message: `{children}: the layout here depends on the size of the children passed (${d.message})`});
   }
   for (const x of placed) {

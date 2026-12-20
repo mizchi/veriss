@@ -93,6 +93,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   of the child no longer makes its widths Unknown.
 
 ### Fixed
+- `veriss/component-summary`: a parent that covers, clips or hides a child's tag (a fixed header over it) was verified,
+  as the findings on the tag were dropped; it is `U_A11Y_CHILD` (Unknown), as the tag does not have the child's text or
+  controls. The same for the box that stands for the children passed.
 - `veriss`: the target-size check (`accessibility`) no longer fails the analysis on a target whose height is not known
   (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
   decide it.

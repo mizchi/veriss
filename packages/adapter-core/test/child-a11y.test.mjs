@@ -68,3 +68,45 @@ test('the children passed are checked for their target size at the width of the 
   assert.deepEqual(widths(rows(e, 'E_A11Y_TARGET_SIZE').filter(d => d.range.max > 200)), [[200, 520]]);
   assert.deepEqual(widths(rows(r, 'E_A11Y_TARGET_SIZE')), [[200, 520]]);
 });
+
+test('a parent that covers the child\'s tag is Unknown where the expansion finds the child\'s buttons covered; a parent that does not is verified', () => {
+  const wide = {html: pair.html, css: '.w{display:flex}.b{display:block;width:40px;flex:none;padding:0;border:0;overflow:hidden}'};
+  const summary = summarize('Pair', {states: [{html: wide.html, choices: {}}], css: wide.css});
+  const run = (css, child) => analyzeStates({states: [{html: `<header class="h"></header><main class="p">${child}</main>`, choices: {}}], css},
+    {pageCSS, viewport, accessibility: true, assumeText: true, summaries: {Pair: summary}});
+  for (const css of ['.h{position:fixed;top:0;left:0;right:0;height:50px;background:#fff}', '.h{position:absolute;top:0;left:0;right:0;height:50px;background:#fff;z-index:1}']) {
+    const e = run(wide.css + css, wide.html), r = run(css, boundary('component', 'Pair', undefined, [], [], 3));
+    assert.equal(e.status, 'violated', css);
+    assert.equal(r.status, 'unknown', `${css}: ${JSON.stringify(r.states[0].report.diagnostics.map(d => d.code))}`);
+    assert.ok(rows(r, 'U_A11Y_CHILD').length > 0);
+  }
+  // Control: the header in the flow, above the child.
+  const css = '.h{height:50px;background:#fff}';
+  assert.equal(run(wide.css + css, wide.html).status, 'verified');
+  assert.equal(run(css, boundary('component', 'Pair', undefined, [], [], 3)).status, 'verified');
+});
+
+test('a component that covers its children is Unknown for them, where the expansion finds them covered', () => {
+  const css = '.f{position:relative}.cover{position:absolute;top:0;left:0;right:0;bottom:0;background:#fff}';
+  const covering = summarize('Frame', {states: [{html: `<section class="f">${boundary('slot', 'children', undefined, [], [], 1)}<div class="cover"></div></section>`, choices: {}}], css}, {slotted: true});
+  assert.ok(covering.host.unknown.some(p => p.reason.code === 'U_A11Y_CHILD') || covering.accessibility.unknown.some(p => p.reason.code === 'U_A11Y_CHILD'), JSON.stringify([covering.host, covering.accessibility]));
+  const e = analyzeStates({states: [{html: `<main class="p"><div class="side"></div><section class="f">${pair.html}<div class="cover"></div></section></main>`, choices: {}}], css: pair.css + parentCSS + css},
+    {pageCSS, viewport, accessibility: true, assumeText: true, boxes: {'.side': {minInlineSize: 0}}});
+  assert.equal(e.status, 'violated');
+  const r = analyzeStates({states: [{html: `<main class="p"><div class="side"></div>${boundary('component', 'Frame', undefined, [], [], 3)}<!--isle-children:0-->${pair.html}<!--/isle-children:0--></main>`, choices: {}}], css: pair.css + parentCSS},
+    {pageCSS, viewport, accessibility: true, assumeText: true, boxes: {'.side': {minInlineSize: 0}}, summaries: {Frame: covering}});
+  assert.notEqual(r.status, 'verified');
+});
+
+test('summaries never verify a parent whose expansion has an accessibility violation or Unknown', () => {
+  let compared = 0;
+  for (const css of [parentCSS, '.p{display:flex}.side{flex:1}', '.p{width:150px;overflow:hidden}', '.p{height:10px;overflow:hidden}', '.p{display:grid;grid-template-columns:minmax(0,1fr) 30px}',
+    '.h{position:fixed;top:0;left:0;right:0;height:50px;background:#fff}', '.p{position:relative}.h{position:absolute;top:0;left:0;width:100%;height:100%;background:#fff}', '.p{padding-top:60px}.h{position:sticky;top:0;height:50px;background:#fff}', '']) {
+    const html = child => `<main class="p"><header class="h"></header><div class="side"></div>${child}</main>`;
+    const e = analyzeStates({states: [{html: html(pair.html), choices: {}}], css: pair.css + css}, {pageCSS, viewport, accessibility: true, assumeText: true, boxes: {'.side': {minInlineSize: 0}}});
+    const r = analyzeStates({states: [{html: html(boundary('component', 'Pair', undefined, [], [], 3)), choices: {}}], css}, {pageCSS, viewport, accessibility: true, assumeText: true, boxes: {'.side': {minInlineSize: 0}}, summaries: {Pair: pairSummary}});
+    const a11y = x => x.states[0].report.diagnostics.filter(d => /A11Y/.test(d.code) && ['error', 'unknown'].includes(d.severity));
+    if (a11y(e).length) { compared++; assert.notEqual(r.status, 'verified', `${css}: expanded ${JSON.stringify(a11y(e).map(d => d.code))}`); }
+  }
+  assert.ok(compared >= 5, `${compared} compared`);
+});
