@@ -189,6 +189,8 @@ jobs:
       HOME: /root
       # A missing Lean fails the tests here instead of skipping them (models/lean/oracle.mjs).
       L1_REQUIRE: 1
+      # tests/lean-taffy.test.mjs builds models/taffy with the runner's cargo; a missing cargo fails instead of skipping.
+      TAFFY_REQUIRE: 1
       PLAYWRIGHT_HTML_OPEN: never
     steps:
       - uses: actions/checkout@v6
@@ -205,6 +207,11 @@ jobs:
           auto-config: false
           build: true
           use-mathlib-cache: false
+      # Rust for models/taffy (tests/lean-taffy.test.mjs builds it), at the version the crate was written with.
+      # The action's version refs are branches, so it is pinned to the commit of 1.100.1.
+      - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100.1
+      # The Playwright image has no C toolchain, and rustc links with cc.
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev
       # The typed layout values (models/style) use the oracle too; elsewhere their Lean comparisons are skipped.
       - name: Lean = Z3 reference and engine
         run: node --test tests/lean-*.test.mjs tests/style-*.test.mjs
