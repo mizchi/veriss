@@ -209,6 +209,8 @@ jobs:
           use-mathlib-cache: false
       # Rust for models/taffy (tests/lean-taffy.test.mjs builds it), at the version the crate was written with.
       - uses: dtolnay/rust-toolchain@1.100.1
+      # The Playwright image has no C toolchain, and rustc links with cc.
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev
       - name: Lean = Z3 reference and engine
         run: node --test tests/lean-*.test.mjs
       - name: Lean = Chromium, Firefox, WebKit
