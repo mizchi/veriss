@@ -29,7 +29,9 @@ export interface ComponentSummary {
    * of the children's height s too (height = coefficient × h + constant + children × s). null without that analysis. */
   /** intrinsic: the root's min-content and max-content widths (null where not known); children: it renders children,
    * which change them. null without those analyses. */
-  root: { display: string; fills: boolean; inherits: Record<string, string> | null; block: SummaryBlockPiece[] | null; intrinsic: { min: string | null; max: string | null; children: boolean } | null };
+  root: { display: string; fills: boolean; inherits: Record<string, string> | null; block: SummaryBlockPiece[] | null; intrinsic: { min: string | null; max: string | null; children: boolean } | null;
+    /** What its text's contrast was judged against: null where not known (made without the accessibility checks). */
+    paint: SummaryPaint | null };
   /** Where the component renders children (ADR-0031 stage 3; empty until then). */
   slots: SummarySlot[];
   assumptions: string[];
@@ -41,12 +43,16 @@ export interface SummaryReason {
   /** The state's choices, as the adapter gives them. */
   choices?: Record<string, string | number | boolean | null>;
 }
+export interface SummaryBackdrop { layers: { background: string; image: string; opacity: string; filter: string; position: string; unmodeled?: true }[]; opaque: boolean; hazard: boolean }
+export interface SummaryPaint { independent: boolean; backdrop: SummaryBackdrop; color: string; canvas: 'default' | null }
 export interface SummarySlot {
   name: 'children'; path: string;
   inline: (LayoutRange & { size: LayoutAffine })[];
   sizedByContent: boolean;
   /** The inherited values the children get at the slot (from its ancestors in the component); null where not known. */
   inherits: Record<string, string> | null;
+  /** What lies behind the box for the children (the children's contrast is judged against it); null where not known. */
+  paint: { backdrop: SummaryBackdrop; color: string; canvas: 'default' | null; hazard: boolean } | null;
 }
 export interface SummaryDependency { component: string; file: string; fingerprint: string }
 

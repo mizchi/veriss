@@ -96,6 +96,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss/component-summary`: a parent that covers, clips or hides a child's tag (a fixed header over it) was verified,
   as the findings on the tag were dropped; it is `U_A11Y_CHILD` (Unknown), as the tag does not have the child's text or
   controls. The same for the box that stands for the children passed.
+- `veriss/component-summary`: a child's contrast was judged against what lay behind it where its summary was made, and a
+  parent that put it over another background, or gave it another color, was verified. The summary records that backdrop
+  and color (`root.paint`, `slots[].paint`, from the engine's new `paintContext`); a parent where they differ is
+  `U_A11Y_CHILD`, unless the child paints an opaque background and sets its color itself. The same for the children
+  passed, against what lies behind the slot.
 - `veriss`: the target-size check (`accessibility`) no longer fails the analysis on a target whose height is not known
   (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
   decide it.

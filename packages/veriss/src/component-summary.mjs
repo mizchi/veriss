@@ -3,6 +3,7 @@
 // is placed in is v + c in every state. Ends are exact rationals, as the analysis gives them.
 import {q, add, sub, mul, div, cmp, exact, contains, cells, midpoint, serializeRange, intersect, integerIn} from './layout/linear.mjs';
 import {reportStatus} from './layout/engine.mjs';
+import {parseColor, opaqueValue} from './color/index.mjs';
 
 /** Whether CSS reads the viewport (@media, viewport units, position: fixed): then a host's width is not the viewport's. */
 export const viewportDependent = css => /@media\b|(?:^|[^\w-])\d*\.?\d+[sld]?v(?:w|h|i|b|min|max)\b|position\s*:\s*fixed/i.test(css);
@@ -47,6 +48,65 @@ function normalize(analysis) {
 const a11yCode = code => /^[EUW]_A11Y_/.test(String(code ?? ''));
 // (A finding about the colours of a placeholder's text: the text is the placeholder's, its colours the child's own check's.)
 const placeholderOnly = d => /CONTRAST/.test(d.code);
+
+// ADR-0031, a child's contrast: what its text was measured against where its summary was made. The layers behind a box
+// as its contrast reads them (color/index.mjs backdrop): from the innermost out to the first opaque background, without
+// the ones that change nothing (no background, opacity 1, no filter, not positioned); hazard: a layer further out has
+// an opacity, a filter or a rule the analysis cannot read, which the contrast reads too.
+const hazardous = l => !opaqueValue(l.opacity) || (l.filter ?? 'none') !== 'none' || Boolean(l.paintUnmodeled);
+function backdropOf(layers) {
+  const kept = [];
+  let hazard = false, opaque = false;
+  for (const l of [...layers].reverse()) {
+    if (opaque) { hazard ||= hazardous(l); continue; }
+    const c = parseColor(String(l.backgroundColor).toLowerCase() === 'currentcolor' ? l.color : l.backgroundColor);
+    if (!(c && c.a === 0 && l.backgroundImage === 'none' && !hazardous(l) && l.position === 'static'))
+      kept.push({background: c ? `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})` : String(l.backgroundColor), image: l.backgroundImage, opacity: opaqueValue(l.opacity) ? '1' : String(l.opacity), filter: l.filter ?? 'none', position: l.position, ...(l.paintUnmodeled ? {unmodeled: true} : {})});
+    if (c && c.a >= 1) opaque = true;
+  }
+  return {layers: kept, opaque, hazard};
+}
+// A color declaration that reads the inherited color (currentcolor, inherit, a relative color, a variable).
+const readsInheritedColor = css => /(?:^|[;{\s])color\s*:[^;}]*(?:currentcolor|inherit|unset|revert|color-mix|\bfrom\b|var\()/i.test(String(css ?? ''));
+// The paint a component's markup assumed, from every state (report.paintContext, made with the accessibility checks):
+// {independent, backdrop, color, canvas}, or null where it is not known. independent: every root paints an opaque
+// background of its own (no image, opacity or filter), sets a color other than the one it inherits, and has no
+// positioned box (which could paint outside it); then its text does not read what lies behind it or its inherited color.
+function paintOf(input, css) {
+  let out = null;
+  for (const {report} of input.states) {
+    const ctx = report?.paintContext, body = ctx?.find(x => x.tag === 'body');
+    if (!body || body.varied) return null;
+    const roots = ctx.filter(x => x.path.split('/').slice(0, -1).join('/') === body.path && x.tag !== 'body');
+    if (roots.some(x => x.varied)) return null;
+    const color = body.own.color, positioned = (report.sizes ?? []).some(row => roots.some(x => row.path === x.path || row.path.startsWith(`${x.path}/`)) && row.position && row.position !== 'static');
+    const independent = roots.length > 0 && !positioned && !readsInheritedColor(css) && roots.every(({own}) => parseColor(own.backgroundColor)?.a >= 1 && own.backgroundImage === 'none' && !hazardous(own) && own.color !== color);
+    const entry = {independent, backdrop: backdropOf(body.behind), color, canvas: report.paintCanvas ?? null};
+    if (out && JSON.stringify({...out, independent: true}) !== JSON.stringify({...entry, independent: true})) return null;
+    out = out ? {...entry, independent: out.independent && entry.independent} : entry;
+  }
+  return out;
+}
+// What lies behind a placeholder (a child's tag, or the box for the children) in a report: {backdrop, color, canvas,
+// hazard (any layer behind it with an opacity, filter or unreadable rule)}, or null.
+function paintAt(report, path) {
+  const x = report.paintContext?.find(e => e.path === path);
+  if (!x || x.varied || !x.behind.length) return null;
+  return {backdrop: backdropOf(x.behind), color: x.behind.at(-1).color, canvas: report.paintCanvas ?? null, hazard: x.behind.some(hazardous)};
+}
+// Why an assumed paint (paintOf) does not hold at a place (paintAt), or null where it does.
+function paintDifference(assumed, here) {
+  if (assumed === undefined) return null; // (a summary made before paints were recorded: its findings stand as they are)
+  if (!assumed) return 'its summary does not know what lay behind its text where it was made (it was made without the accessibility checks, or that differed)';
+  if (!here) return 'what lies behind it here is not known';
+  if (assumed.independent) return here.hazard ? 'an opacity, a filter or a rule the analysis cannot read lies behind it here' : null;
+  const out = [];
+  if (JSON.stringify(assumed.backdrop) !== JSON.stringify(here.backdrop)) out.push(`the background behind it is ${describe(here.backdrop)} here, ${describe(assumed.backdrop)} in its summary`);
+  if (assumed.color !== here.color) out.push(`it inherits color ${here.color} here, ${assumed.color} in its summary`);
+  if (assumed.canvas !== here.canvas) out.push(`the canvas is ${here.canvas ?? 'not assumed'} here, ${assumed.canvas ?? 'not assumed'} in its summary`);
+  return out.length ? out.join('; ') : null;
+}
+const describe = b => b.layers.length ? b.layers.map(l => `${l.background}${l.image !== 'none' ? ` ${l.image}` : ''}${l.opacity !== '1' ? ` at opacity ${l.opacity}` : ''}${l.filter !== 'none' ? ` filtered` : ''}${l.position !== 'static' ? ` (${l.position})` : ''}`).join(' over ') + (b.opaque ? '' : ' over the canvas') : 'the canvas';
 
 function rootOf(report) {
   if (report.hosts?.length === 1) return report.hosts[0].path;
@@ -217,16 +277,20 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   const root = {display: placed ? placed.display : display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: placed ? placed.fills : fills && display.size <= 1,
     inherits: agreed(input.states.map(st => (st.report?.inheritedContext ?? []).find(x => x.tag === 'body'))),
     block: blocks ? blockSizes(normalize(blocks), css) : null,
-    intrinsic: intrinsic ? {min: contentWidth(normalize(intrinsic.min)), max: contentWidth(normalize(intrinsic.max)), children: false} : null};
+    intrinsic: intrinsic ? {min: contentWidth(normalize(intrinsic.min)), max: contentWidth(normalize(intrinsic.max)), children: false} : null,
+    // paint: what the text was measured against (ADR-0031 "accessibility"); from the analysis with block sizing where
+    // the one on the inline axis stopped before painting.
+    paint: paintOf(input, css) ?? sized?.root.paint ?? null};
   // slots: where the component renders its children (slotPlaceholder), its width as a function of the host's width on
   // each range, from every state. sizedByContent where the children's own size changes it (U_LAYOUT_SLOT_SIZE).
   const slots = new Map();
   for (const {report} of input.states) {
     if (!report) continue;
     for (const e of (report.elements ?? []).filter(e => e.classes?.some(cl => /^__slot\d+$/.test(cl)) && !e.variant)) {
-      if (!slots.has(e.path)) slots.set(e.path, {name: 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: []});
+      if (!slots.has(e.path)) slots.set(e.path, {name: 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: [], paints: []});
       const slot = slots.get(e.path);
       slot.contexts.push((report.inheritedContext ?? []).find(x => x.path === e.path));
+      slot.paints.push(paintAt(report, e.path));
       // (No width of the host is read where the analysis stopped short of the sizes: the slot's width is not known.)
       if (broken.length) { slot.sizedByContent = true; continue; }
       if ((report.diagnostics ?? []).some(d => d.code === 'U_LAYOUT_SLOT_SIZE' && d.path === e.path || d.code === 'U_LAYOUT_SLOT_SIZE' && d.needs?.some(n => n.path === e.path))) slot.sizedByContent = true;
@@ -238,7 +302,8 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
       }
     }
   }
-  const body = {host, accessibility, root, slots: placed ? sized.slots : [...slots.values()].map(({contexts, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts)})), assumptions, dependencies: [...dependencies]};
+  const body = {host, accessibility, root, slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts),
+    paint: paints.every(p => p && JSON.stringify(p) === JSON.stringify(paints[0])) ? paints[0] : null})), assumptions, dependencies: [...dependencies]};
   if (root.intrinsic) root.intrinsic.children = body.slots.length > 0;
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
@@ -572,6 +637,11 @@ export function checkChildren(report, children) {
     const styled = movingRules(report, c.path);
     if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
     const unusable = (code, why) => r => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
+    // The child's contrast was measured against what lay behind its root where its summary was made: elsewhere it is
+    // Unknown (with the accessibility checks on).
+    const paintHere = report.accessibility ? paintAt(report, c.path) : null, paintDiffers = report.accessibility ? paintDifference(s.root.paint, paintHere) : null;
+    if (paintDiffers) diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', ...base, via: [{...identity(s), code: 'U_A11Y_CHILD', box: 'component'}],
+      message: `<${c.name}>: its text's contrast was judged where its summary was made, and does not hold here: ${paintDiffers}`});
     // With its heights (c.heights, the placeholder's profile): the summary's height is the root's own (auto) height. A
     // parent that gives the tag another one (a stretched grid or flex item, a fixed height) lays the child out at a
     // height its summary was not made for: Unknown there, on the block axis.
@@ -612,6 +682,14 @@ export function checkChildren(report, children) {
       const passedUnder = inheritedDifferences(c.content.root?.inherits, slot.inherits ? {values: slot.inherits} : null);
       if (passedUnder.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the children passed were analysed under other inherited values than its ${slot.name} gives (${passedUnder.join('; ')})`)(row.r); continue; }
       if (slot.sizedByContent) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the width of its ${slot.name} depends on what is passed`)(row.r); continue; }
+      // The children's contrast against what lies behind the slot: known where the child's own paint holds here as its
+      // summary assumed it, or the child paints an opaque background behind the slot itself.
+      if (report.accessibility && s.root.paint !== undefined) {
+        const known = !paintDiffers && s.root.paint && (!s.root.paint.independent || slot.paint?.backdrop.opaque) ? slot.paint : null;
+        const why = known ? paintDifference(c.content.root?.paint, known) : 'what lies behind its children here is not known';
+        if (why) diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: `<${c.name}> ${slot.name}`, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {}), via: [{...identity(s), code: 'U_A11Y_CHILD', box: slot.name}],
+          message: `the ${slot.name} passed to <${c.name}>: their text's contrast was judged on its own, and does not hold there: ${why}`});
+      }
       const widths = usable.flatMap(row => slot.inline.flatMap(piece => {
         const hit = preimage(row.a, range(piece), row.r);
         return hit ? [{r: hit, a: compose(affine(piece.size), row.a)}] : [];

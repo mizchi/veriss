@@ -327,7 +327,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const relayoutTree = (...args) => { const report = analyzeBoxTree(...args); if (report.$intrinsicDepends) { intrinsicDepends = true; intrinsicReads++; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); for (const p of report.$intrinsicWrapped ?? []) intrinsicWrapped.add(p); } return report; };
   // The component roots' host constraints (authored), reported for the adapter that places the component.
   let authoredHosts;
-  const inheritedContext = new WriteCountedMap(), layoutWarnings = [], generatedTexts = [], textFonts = new WriteCountedMap(), transitionSizes = [], trustedImageAttributes = new WriteCountedSet();
+  const paintContext = new WriteCountedMap(), inheritedContext = new WriteCountedMap(), layoutWarnings = [], generatedTexts = [], textFonts = new WriteCountedMap(), transitionSizes = [], trustedImageAttributes = new WriteCountedSet();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
   const deferredAligns = new WriteCountedMap();
   // Checklist E1: whether the page fits the viewport and whether it overflows it somewhere in the viewport range, and
@@ -3042,6 +3042,15 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // flex item, flex factors on a grid item, and container properties of the other layout model on the box itself.
       // The facts it is judged on: a block container is laid out as a one-column grid ($blockFlow), so its children's
       // parent is display: block.
+      // The paint behind a component's root and the root's own (ADR 0031, accessibility): the layers that lie behind the
+      // body's children (the body and the html), behind the boxes that stand for a child's root or for children (their
+      // ancestors), and each child of the body's own layer. {varied} where they differ between the pieces laid out.
+      if (options.accessibility && emit && !box.pseudo && !box.anonymous && (box.tag === 'body' || placeholderTags.has(box.tag) || parents.at(-1)?.box?.tag === 'body')) {
+        const chain = [...ancestorPaint, ...parents.map((parent, i) => captionBackdrop(parent, parents[i + 1]?.box ?? box, paintFacts(parent.style)))];
+        const entry = { path: box.path, tag: box.tag, behind: (box.tag === 'body' ? [...chain, paintFacts(style)] : chain).map(paintLayer), own: paintLayer(paintFacts(style)) };
+        const seen = paintContext.get(box.path), key = JSON.stringify([entry.behind, entry.own]);
+        paintContext.set(box.path, seen && (seen.varied || JSON.stringify([seen.behind, seen.own]) !== key) ? { path: box.path, tag: box.tag, varied: true } : entry);
+      }
       if (emit) {
         const parentDisplay = parents.at(-1)?.style.$blockFlow ? 'block' : parents.at(-1)?.style.display;
         inertDeclarations(box, style, { parents, parentDisplay, inFlow: style.position !== 'absolute' }, region);
@@ -3865,6 +3874,10 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   }
   // The table's background paints the table box only, not its caption (measured): content of the
   // caption sees through the table's background.
+  // The paint of a layer that a text's contrast reads (rules/contrast.mjs, color/index.mjs backdrop).
+  function paintLayer(p) {
+    return { color: p.color, backgroundColor: p.backgroundColor, backgroundImage: p.backgroundImage, opacity: p.opacity, filter: p.filter ?? 'none', position: p.position, ...(p.paintUnmodeled ? { paintUnmodeled: true } : {}) };
+  }
   function captionBackdrop(parent, next, paint) {
     return parent.box.tag === 'table' && next?.tableCaption ? { ...paint, backgroundColor: 'transparent', backgroundImage: 'none' } : paint;
   }
@@ -6747,6 +6760,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     ...(options.reportHiddenBoxes ? {hiddenBoxes} : {}),
     ...(boxes.some(box=>placeholderTags.has(box.tag)) ? {placeholderRules:placeholderRules(rules,boxes)} : {}),
     ...(inheritedContext.size ? {inheritedContext:[...inheritedContext.values()]} : {}),
+    ...(paintContext.size ? {paintContext:[...paintContext.values()], paintCanvas: uaDefaultColors ? 'default' : null} : {}),
     elements:boxes.map(({path,tag,id,classes,owner,targets,targetIdentity})=>({path,tag,...(id ? {id} : {}),classes,owner,...(targets?.length ? {targets} : {}),...(targetIdentity ? {targetIdentity} : {})})),
     ...(boxes.some(box=>box.layoutContracts?.length) ? {layoutBindings:boxes.flatMap(box=>(box.layoutContracts ?? []).map(declaration=>({path:box.path,declaration})))} : {}),
     ...(geometry.some(row => row.bounds) ? { inlineBounds: geometry.filter(row => row.bounds).flatMap(row => row.bounds.map(piece => ({ box: row.box.label, path: row.path, ...ranges(piece.region), ...(block ? { regionConstraints: serialize(piece.region).constraints } : {}),
