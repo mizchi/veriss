@@ -9,6 +9,7 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import {analyzeHTML, htmlBoxTree} from '../packages/veriss/src/html.mjs';
 import {normalizeTree} from '../packages/veriss/src/tree.mjs';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
+import { fileURLToPath } from 'node:url';
 // Outside Chromium: skip tests whose oracle only Chromium has, expect failures where the browser's CSS baseline differs.
 test.beforeEach(({}, testInfo) => applyBrowserBaseline(testInfo));
 // The Chrome DevTools Protocol exists in Chromium only: elsewhere the test is skipped where it needs it.
@@ -1074,7 +1075,7 @@ for (const sample of cases) {
     mkdirSync(results, {recursive: true});
     const file = new URL(`${sample.name}.html`, results);
     writeFileSync(file, document);
-    const run = spawnSync('pnpm', ['exec', 'vlmkit', 'check', 'a11y', 'contrast', file.pathname, '--json', '--output-dir', new URL('../test-results/a11y-contrast-eval/', import.meta.url).pathname], {encoding: 'utf8', env: process.env});
+    const run = spawnSync('pnpm', ['exec', 'vlmkit', 'check', 'a11y', 'contrast', file.pathname, '--json', '--output-dir', fileURLToPath(new URL('../test-results/a11y-contrast-eval/', import.meta.url))], {encoding: 'utf8', env: process.env});
     const gate = JSON.parse(run.stdout);
     if (sample.pixels) {
       await page.setViewportSize({width: 1280, height});

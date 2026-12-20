@@ -6,8 +6,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {loadTextMetrics, upperBound} from '../packages/veriss/src/text-node.mjs';
 import {scriptRuns, scriptSegments, lowerBound, exactFit} from '../packages/veriss/src/text.mjs';
+import { fileURLToPath } from 'node:url';
 
-const fixtures = new URL('../packages/veriss/text-metrics/fixtures/', import.meta.url).pathname;
+const fixtures = fileURLToPath(new URL('../packages/veriss/text-metrics/fixtures/', import.meta.url));
 const metrics = await loadTextMetrics({fonts: {'Noto Sans JP': {file: fixtures + 'japanese-variable.ttf'}, Roboto: {file: fixtures + 'roboto-variable.ttf'}}});
 const jp = {family: 'Noto Sans JP', size: 16, lineHeight: 24, weight: 400};
 const ro = {family: 'Roboto', size: 16, lineHeight: 24, weight: 400};

@@ -8,8 +8,9 @@ import {mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {linuxWidths} from '../models/text/system-fonts.mjs';
+import { fileURLToPath } from 'node:url';
 
-const tool = new URL('../tools/check-text-widths.mjs', import.meta.url).pathname;
+const tool = fileURLToPath(new URL('../tools/check-text-widths.mjs', import.meta.url));
 const windowsLike = ({scaleArial = 1, sansSerif = 'Arial'} = {}) => {
   const named = b => { const l = linuxWidths.browsers[b].named; return {Arial: l['Liberation Sans'].map(w => w * scaleArial), 'Times New Roman': l['Liberation Serif'], 'Courier New': l['Liberation Mono'], 'Segoe UI': l.Inter, Consolas: l['DejaVu Sans Mono']}; };
   const fonts = {chromium: {'system-ui': 'Segoe UI', 'sans-serif': sansSerif, serif: 'Times New Roman', monospace: 'Consolas'}, firefox: {'system-ui': 'Segoe UI', 'sans-serif': sansSerif, serif: 'Times New Roman', monospace: 'Courier New'}};

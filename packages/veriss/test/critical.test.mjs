@@ -59,7 +59,8 @@ test('viewport units bring the classic PC scrollbars into the analysis (vw inclu
 
 // Text: measured with the font files; a free string laid out empty (the least it takes: a longer one only pushes down).
 import {loadTextMetrics} from '../src/text-node.mjs';
-const fonts = {Roboto: {file: new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname}};
+import { fileURLToPath } from 'node:url';
+const fonts = {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}};
 const textMetrics = await loadTextMetrics({fonts});
 const type = 'font-family:Roboto;font-size:16px;line-height:24px;font-weight:400';
 const article = (middle = '') => page(`<h1 class="title">A heading that wraps on narrow phones</h1><p class="lead">Some text in the first view, measured with the font file.</p>${middle}<div class="gap"></div><footer class="foot">Below the fold</footer>`);

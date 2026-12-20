@@ -72,6 +72,7 @@ test('without the ua option, a field\'s UA padding and border stay unknown (the 
 // The suggested reset: with it applied, the target profile (chromium) describes every browser — the unstyled
 // controls land where the chromium model puts them, in Firefox and WebKit too.
 import {suggestReset} from '../packages/veriss/src/layout/ua-reset.mjs';
+import { fileURLToPath } from 'node:url';
 const resetCSS = suggestReset().css;
 for (const [name, html, css] of cases) {
   test(`${name}: with the suggested reset, the chromium profile places it in every browser`, async ({page}, testInfo) => {
@@ -94,7 +95,7 @@ for (const [name, html, css] of cases) {
 test('a button label that fits one browser\'s padding only: the verdict with its profile agrees with the browser', async ({page}, testInfo) => {
   const {readFileSync} = await import('node:fs');
   const {loadTextMetrics} = await import('../packages/veriss/src/text-node.mjs');
-  const file = new URL('../packages/veriss/text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname;
+  const file = fileURLToPath(new URL('../packages/veriss/text-metrics/fixtures/roboto-variable.ttf', import.meta.url));
   const metrics = await loadTextMetrics({fonts: {Roboto: {file}}});
   const face = `@font-face{font-family:Roboto;src:url(data:font/ttf;base64,${readFileSync(file).toString('base64')})}`;
   test.skip(!platform, `no measured UA profile for ${process.platform}`);

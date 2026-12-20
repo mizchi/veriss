@@ -5,8 +5,9 @@
 import {spawnSync} from 'node:child_process';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const project = new URL('./', import.meta.url).pathname;
+const project = fileURLToPath(new URL('./', import.meta.url));
 const env = {...process.env, PATH: `${join(homedir(), '.elan/bin')}:${process.env.PATH}`};
 let state;
 export function leanOracle() {

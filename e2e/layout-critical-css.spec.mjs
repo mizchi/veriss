@@ -46,7 +46,8 @@ for (const [name, p] of Object.entries(pages)) test(`critical CSS keeps the firs
 // from the template and then drawn empty, short and long: the critical CSS holds for every value it takes.
 import {readFileSync} from 'node:fs';
 import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
-const fontFile = new URL('../packages/veriss/text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname;
+import { fileURLToPath } from 'node:url';
+const fontFile = fileURLToPath(new URL('../packages/veriss/text-metrics/fixtures/roboto-variable.ttf', import.meta.url));
 const fonts = {Roboto: {file: fontFile}};
 const fontCSS = '@font-face{font-family:Roboto;src:url(/roboto.ttf);font-display:block}';
 const type = 'font-family:Roboto;font-size:16px;line-height:24px;font-weight:400';

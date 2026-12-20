@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cell, flex, fr, grid, item, slot, toConfig } from '../models/style/layout.ts';
 import { leanOracle } from '../models/lean/oracle.mjs';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../', import.meta.url));
 
 test('the types refuse every case in models/style/types.check.ts, and accept the rest', () => {
   const r = spawnSync(`${root}node_modules/.bin/tsc`, ['-p', 'models/style'], { cwd: root, encoding: 'utf8' });

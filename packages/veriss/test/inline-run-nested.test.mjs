@@ -5,8 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {loadTextMetrics} from '../src/text-node.mjs';
+import { fileURLToPath } from 'node:url';
 
-const metrics = await loadTextMetrics({fonts: {Roboto: {file: new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname}}});
+const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
 const font = {family: 'Roboto', size: 20, lineHeight: 30, weight: 400};
 const css = extra => `*{box-sizing:border-box;margin:0;padding:0}html,body,.page{display:grid;grid-template-columns:minmax(0,1fr)}.p{font-family:Roboto;font-size:20px;line-height:30px;font-weight:400;white-space:nowrap}${extra}`;
 const analyze = (html, inline, extra = '') => {

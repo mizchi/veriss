@@ -21,6 +21,7 @@ import {createRequire} from 'node:module';
 import {dirname, join, resolve} from 'node:path';
 import {chromium} from 'playwright';
 import {analyzeStates} from '../packages/adapter-core/src/index.mjs';
+import { fileURLToPath } from 'node:url';
 
 const req = createRequire(new URL('../packages/veriss/package.json', import.meta.url));
 const postcss = req('postcss'), csstree = req('css-tree'), {parse, serialize} = req('parse5');
@@ -408,7 +409,7 @@ if (jobs > 1) {
   const outs = await Promise.all(parts.map((ids, j) => new Promise((done, fail) => {
     const file = `${outFile}.part${j}`;
     const rest = args.filter((a, i) => !['--only', '--jobs', '--out'].includes(a) && !['--only', '--jobs', '--out'].includes(args[i - 1]));
-    const child = spawn(process.execPath, [new URL(import.meta.url).pathname, ...rest, '--only', ids.join(','), '--out', file], {stdio: ['ignore', 'inherit', 'inherit']});
+    const child = spawn(process.execPath, [fileURLToPath(new URL(import.meta.url)), ...rest, '--only', ids.join(','), '--out', file], {stdio: ['ignore', 'inherit', 'inherit']});
     // A job that dies loses its pages, not the run: they are listed as failed in the result.
     child.on('exit', code => { if (code !== 0) console.error(`job ${j} exited ${code}: its pages without a result are listed in failed`); done(existsSync(file) ? file : null); });
   })));

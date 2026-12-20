@@ -7,8 +7,9 @@
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import { fileURLToPath } from 'node:url';
 
-const fixture = name => new URL(`../packages/veriss/text-metrics/fixtures/${name}`, import.meta.url).pathname;
+const fixture = name => fileURLToPath(new URL(`../packages/veriss/text-metrics/fixtures/${name}`, import.meta.url));
 const fonts = {Roboto: {file: fixture('roboto-variable.ttf')}, NotoJP: {file: fixture('japanese-variable.ttf')}};
 const cases = [
   // Kana and kanji at exactly 1em each: lines exactly as wide as the box (found in review: 4 lines claimed at 80px).

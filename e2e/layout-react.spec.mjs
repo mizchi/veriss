@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {analyzeReact} from '../packages/react-adapter/src/index.mjs';
 import {compileStylex, compileLinaria, render, renderStyled, renderStyledFile} from '../packages/react-adapter/test/ssr.mjs';
 import {nodeModuleResolver} from '../packages/react-adapter/src/resolve-node.mjs';
+import { fileURLToPath } from 'node:url';
 
 const fixture = name => readFileSync(new URL(`../packages/react-adapter/fixtures/${name}`, import.meta.url), 'utf8');
 const pageCSS = '*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}body{margin:0}';
@@ -87,7 +88,7 @@ test('StyledCard.jsx (styled-components): every state\'s boxes agree with Chromi
 });
 
 test('styled-split/Chip.jsx (styled-components over modules): every state\'s boxes agree with Chromium on the bundled build', async ({page}) => {
-  const entry = new URL('../packages/react-adapter/fixtures/styled-split/Chip.jsx', import.meta.url).pathname;
+  const entry = fileURLToPath(new URL('../packages/react-adapter/fixtures/styled-split/Chip.jsx', import.meta.url));
   const report = analyzeReact(readFileSync(entry, 'utf8'), {pageCSS, viewport, file: entry, resolveModule: nodeModuleResolver()});
   expect(report.unknowns).toEqual([]);
   let compared = 0;

@@ -10,9 +10,10 @@ import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
+import { fileURLToPath } from 'node:url';
 test.beforeEach(({}, testInfo) => applyBrowserBaseline(testInfo));
 
-const fixture = name => new URL(`../packages/veriss/text-metrics/fixtures/${name}`, import.meta.url).pathname;
+const fixture = name => fileURLToPath(new URL(`../packages/veriss/text-metrics/fixtures/${name}`, import.meta.url));
 const fonts = {NotoJP: {file: fixture('japanese-variable.ttf')}, Roboto: {file: fixture('roboto-variable.ttf')}};
 // pair: the kerned pair inside the text, wrapped in elements for the edge variants.
 const cases = [
