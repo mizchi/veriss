@@ -1262,6 +1262,9 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   要約でも violated、場所が grid / inline-block / flex の 3 通りは要約で Unknown になり、verified にしたものはない。
   子と場所の箱はカスタム要素(`veriss-child`、`veriss-slot`)で、selector の検査では component の要素に数えない。author の
   規則が箱に当たり、配置を変えうる宣言を持つなら Unknown(`packages/veriss/test/component-summary-placeholder.test.mjs`)。
+  要約は根が受け継ぐ値を前提として持ち、親の値が違えば Unknown。Roboto で測る行(nowrap の文字と 100px の箱)は、16px で
+  作った要約が親の `font-size: 40px` で verified にならない(同じ markup の展開は violated)。場所の祖先の `font-size: 40px` は
+  渡した markup の解析に反映され、violated になる(`packages/adapter-core/test/summary-inherit.test.mjs`)。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 

@@ -51,7 +51,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   depends on what is passed). Checked against Chromium, Firefox and WebKit (`e2e/layout-component-summary-slot.spec.mjs`).
   The boxes for a child's root and for children are custom elements (`veriss-child`, `veriss-slot`) that selector checks
   do not count as the component's elements; an author rule that reaches one with a declaration that may move it makes it
-  Unknown (the report's `placeholderRules`).
+  Unknown (the report's `placeholderRules`). A summary records the inherited values its root took (`root.inherits`,
+  `slots[].inherits`, from the report's `inheritedContext`); a parent that gives other values is `U_LAYOUT_CHILD_SIZE`,
+  and children passed into a slot are analysed with the values its ancestors give.
 - `veriss-adapter-core`: the slot boundary (`boundary('slot', 'children', …)`) and passed children
   (`<!--isle-children:ID-->`); a `host` option with no `viewport` is analysed over the host range. `veriss-tsrx` (value
   dialect) and `veriss-react`: `{children}` is a slot, not placeholder text; tsrx checks JSX children passed to a child

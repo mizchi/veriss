@@ -233,6 +233,24 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
   `*{margin:0}` や `*{box-sizing:border-box}` のような reset は、上の規則で Unknown にならない。`*{font:inherit}` や
   `*{min-width:0}` のような reset は Unknown になる。
 
+### 受け継ぐ値
+
+子の根は、置かれた場所から値を受け継ぐ(font-size、line-height、white-space、direction など)。要約は、推論したときの
+文脈(body)で受け継いだ値を前提にしているので、親が違う値を与えると、要約の判定は実物に当てはまらない。
+
+- engine は、body と、子と場所の箱について、受け継ぐ値を `inheritedContext` に出す。対象は、engine が計算する継承される
+  プロパティのうち、塗りだけのもの(color、fill、stroke、caret-color、pointer-events、cursor、color-scheme)を除いたすべてと、
+  祖先の `lang`。viewport の幅で値が変われば `varied`。
+- `inferSummary` は、body の値を `root.inherits` に、場所の箱の値を `slots[].inherits` に書く。状態のあいだで違うか、
+  分からなければ null。どちらも fingerprint に入る。
+- `checkChildren` は、子の箱の位置の値が `root.inherits` と一つでも違えば(片方にしかない値、null、varied も違いとする)、
+  その子を `U_LAYOUT_CHILD_SIZE` にし、違いを `inherited` と message に書く。その子の要約と渡した children は判定しない。
+  値を前提に合わせて読み替えること(font-size の比で文字の幅を拡大するなど)はしない。
+- 渡した children は、場所の `inherits` を body に `!important` で与えた文脈で解析する(adapter-core)。CSS で書けない値
+  (engine の内部の印、lang)は与えない。そのうえで、渡した markup の要約の `root.inherits` が場所の `inherits` と違えば
+  `U_LAYOUT_SLOT_SIZE`。
+- 値は文字列のまま比べる。`medium` と `16px` のように、同じ大きさでも書き方が違えば違いとして扱う(Unknown に倒れる)。
+
 ### 段階 3 で測ったこと
 
 - `e2e/layout-component-summary-slot.spec.mjs`: 場所の幅が `h - 32` の frame を、`100px minmax(0,1fr)` gap 8px の親に置き
