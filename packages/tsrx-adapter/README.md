@@ -9,6 +9,7 @@ blocks are checked as TSRX scopes them.
 npm install -D veriss veriss-adapter-core veriss-react veriss-solid veriss-tsrx
 npx veriss-tsrx --viewport 320-1280 src/**/*.tsrx
 npx veriss-tsrx --target isle --viewport 320-1280 src/**/*.tsrx   # read every file in the isle dialect
+npx veriss-tsrx --component Panel src/Page.tsrx                    # one of the components a module exports
 ```
 
 [examples/tsrx](../../examples/tsrx/README.md) has mistakes and their fixes, checked in the repository's tests.
