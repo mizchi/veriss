@@ -33,13 +33,21 @@ export type ItemProps = {
   readonly max?: Px;
 } & Cross & Frame;
 
-/** A grid item. Only `grid` takes it: a flex item's properties mean nothing in a grid. */
+export interface Font { readonly family: string; readonly size: Px; readonly lineHeight: Px; readonly weight?: number }
+/**
+ * What a slot's text may be, for veriss to check over every viewport width (docs/layout-checking.md, "フォントから導出する
+ * テキスト寸法"): a fixed string, or any string of at most `maxLength` of `characters`. `wrap` is how it may lay out:
+ * 'one-line' (wraps in CSS but must fit one line), 'nowrap' (white-space: nowrap), 'normal' or 'anywhere' (wraps).
+ */
+export type Text = { readonly font: Font; readonly wrap?: 'one-line' | 'nowrap' | 'normal' | 'anywhere' }
+  & ({ readonly content: string } | { readonly characters: string; readonly maxLength: number });
 /** Where a leaf item takes content (render.ts). L1 sizes never depend on it, except in the case `Item` describes. */
-export interface Slot { readonly kind: 'slot'; readonly name: string }
-export const slot = (name: string): Slot => ({ kind: 'slot', name });
+export interface Slot { readonly kind: 'slot'; readonly name: string; readonly text?: Text }
+export const slot = (name: string, text?: Text): Slot => ({ kind: 'slot', name, ...(text ? { text } : {}) });
 /** What an item holds: another container, or a slot for content. */
 export type Inner = Container | Slot;
 
+/** A grid item. Only `grid` takes it: a flex item's properties mean nothing in a grid. */
 export interface Cell { readonly kind: 'cell'; readonly props: CellProps; readonly child?: Inner }
 /**
  * A flex item. `Fit` says how its height is decided: 'fixed' (written), 'leaf' (auto, empty) or 'nested' (auto, with a

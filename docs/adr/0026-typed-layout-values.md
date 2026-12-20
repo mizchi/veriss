@@ -1,6 +1,6 @@
 # ADR-0026: 入れ子の L1 を書く型付きの値
 
-- 状態: 試作を実装(`models/style/layout.ts`、`models/style/render.ts`)
+- 状態: 試作を実装(`models/style/layout.ts`、`render.ts`、`check.ts`)
 - 日付: 2026-12-20
 - 関係: [ADR-0015](0015-checkable-style-languages-and-portable-layout.md) 案 D、[ADR-0025](0025-nested-l1.md)
 
@@ -57,9 +57,30 @@ L1 では、葉の item の中身は箱を変えない。トラックは `px` �
   `createElement` と `renderToStaticMarkup`、Vue の `h` と `renderToString` でも同じ markup になる(`tests/style-render.test.mjs`)。
   Solid の `h` は DOM が要るので、まだ試していない。
 
+## 文字の契約と veriss での検査
+
+L1 では中身が箱を変えないので、文字の上下限はレイアウトの式を変えない。変わるのは「この文字はこの箱に収まるか」という主張で、
+それを viewport の幅の範囲全体で決める仕組み(フォントから導く文字幅、`boxes` の `text` と `wrap`。docs/layout-checking.md の
+「フォントから導出するテキスト寸法」)は veriss にすでにある。Lean を広げずに、出力した CSS と HTML を veriss で検査する。
+
+- `slot(name, text)`: `text` は `font` と、固定の文字列(`content`)か文字集合と最大の長さ(`characters`・`maxLength`)、
+  `wrap`(`one-line`・`nowrap`・`normal`・`anywhere`)。長さだけの契約は型で拒む。
+- `compile` は契約を veriss の `boxes` にし、その item の `font`(`nowrap` なら `white-space` も)を CSS に書く。
+  契約で測るフォントと CSS のフォントが、作り方の上で食い違わない。
+- `check(sheet, {viewport, fonts, slots})` は、root を viewport の幅いっぱいに置いたページとして veriss で解析する。
+  固定の文字列を持つ slot に別の文字を渡すと例外にする。
+
+確かめたこと:
+
+- 1 行に収まるタイトルは verified、長いタイトルは `E_LAYOUT_CONTENT` で violated になり、範囲は viewport の幅 320〜449.36px
+  (`tests/style-check.test.mjs`)。
+- Chromium で、報告の範囲の端の両側(449px と 450px)と viewport の範囲の端で行数を数え、折り返す幅と報告の範囲が一致した
+  (`e2e/layout-style-text.spec.mjs`)。この e2e は最初、`setContent` の about:blank でフォントが読み込まれず、代わりの
+  フォントで 28px 早く収まって食い違った。http の origin から配り、フォントが読み込まれたことを assert するようにした。
+
 ## 次の段
 
-1. 文字の上下限(ADR-0015 案 B の `text`、ADR-0019 / 0020)を item の大きさの区間として足す。中身が大きさに戻る経路は
-   ここで初めて入る(今は折り返す行の `auto` の item として拒んでいるところ)。
+1. 中身が大きさに戻る経路(高さ `auto` の行、折り返す行の `auto` の item)。文字の契約の高さ(行数 × line-height)を
+   箱の高さの区間として Lean に入れる。今はそこを型で拒んでいる。
 2. 値を Web 以外のホストのレイアウトエンジン(ADR-0015 の crater、Yoga)に渡す。
 3. Solid の `h` と、client 側の描画(hydration)での確認。

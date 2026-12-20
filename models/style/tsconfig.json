@@ -10,7 +10,8 @@
     "exactOptionalPropertyTypes": true,
     "types": [],
     "allowJs": true,
-    "checkJs": false
+    "checkJs": false,
+    "skipLibCheck": true
   },
   "include": [
     "*.ts"
