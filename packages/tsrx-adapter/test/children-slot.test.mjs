@@ -117,3 +117,17 @@ test('a child Unknown at every width (its children in a grid) is Unknown in the 
   assert.ok(u, codes(r).join());
   assert.equal(u.via[0].code, 'U_LAYOUT_SLOT_SIZE');
 });
+
+test('a slot in a component whose analysis stops short of its sizes is still a slot, sized by its content', () => {
+  const toggle = `export function Toggle({ children }) @{
+  <>
+    <div class="controls"><p class="state">x</p>{children}</div>
+    <style>.controls { display: grid; gap: 8px; }</style>
+  </>
+}`;
+  const summary = summaryOf(toggle, 'Toggle');
+  assert.deepEqual(summary.slots.map(s => s.sizedByContent), [true]);
+  const r = check(parent('<div class="row" />', '.row { width: 60px; }').replaceAll('Frame', 'Toggle'), {viewport: {min: 320, max: 1200}, summaries: {Toggle: summary}});
+  assert.equal(r.status, 'unknown');
+  assert.ok(r.states[0].report.diagnostics.some(d => d.code === 'U_LAYOUT_SLOT_SIZE' && /depends on what is passed/.test(d.message)), codes(r).join());
+});

@@ -151,10 +151,12 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   // each range, from every state. sizedByContent where the children's own size changes it (U_LAYOUT_SLOT_SIZE).
   const slots = new Map();
   for (const {report} of input.states) {
-    if (!report || broken.length) continue;
+    if (!report) continue;
     for (const e of (report.elements ?? []).filter(e => e.classes?.some(cl => /^__slot\d+$/.test(cl)) && !e.variant)) {
       if (!slots.has(e.path)) slots.set(e.path, {name: 'children', path: e.path, inline: new Map(), sizedByContent: false});
       const slot = slots.get(e.path);
+      // (No width of the host is read where the analysis stopped short of the sizes: the slot's width is not known.)
+      if (broken.length) { slot.sizedByContent = true; continue; }
       if ((report.diagnostics ?? []).some(d => d.code === 'U_LAYOUT_SLOT_SIZE' && d.path === e.path || d.code === 'U_LAYOUT_SLOT_SIZE' && d.needs?.some(n => n.path === e.path))) slot.sizedByContent = true;
       for (const row of (report.sizes ?? []).filter(row => row.path === e.path)) {
         const x = affine(row.allocatedInlineSize);
