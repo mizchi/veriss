@@ -50,6 +50,12 @@ summary in place of being expanded (an imported one too); where the parent's lay
 child defined in the module is expanded instead and named in the result's `expanded`. `{children}` is a slot (a box with
 no size, not placeholder text), and JSX children passed to a child with a summary are checked at the width of its slot.
 
+With `resolve: file => source` and `file`, the `.tsrx` modules a component imports are resolved (named imports, aliases,
+default exports, re-exports, `import * as NS`), and every component it renders is summarized from the leaves of the
+graph (`summarizeModules(file, options)` returns them by `file#name`), then each child is checked by its summary; the
+result's `dependencies` names their files and fingerprints. A cycle is `U_SUMMARY_CYCLE` and a module that does not parse
+is its own reason, both `U_LAYOUT_CHILD_HOST` in the parent. The CLI reads the imports of the files it is given.
+
 ## How the solid dialect reads TSRX
 
 A `.tsrx` module is compiled by the TSRX Solid target (`@tsrx/solid`, pinned) and the output, Solid 2.0 TSX, is read by

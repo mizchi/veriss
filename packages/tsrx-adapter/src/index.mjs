@@ -19,6 +19,9 @@ import { basename } from 'node:path';
 import { expandSolid, analyzeSolid } from 'veriss-solid';
 import { notCompiled, analyzeStates } from 'veriss-adapter-core';
 import { expandValues, scopeClasses } from './values.mjs';
+import { summarizeModules, host as modulesHost } from './modules.mjs';
+
+export { summarizeModules };
 
 const tsrxCode = code => code.replace(/^U_(?:SOLID|REACT)_/, 'U_TSRX_');
 const renamed = list => list?.map(u => ({ ...u, code: tsrxCode(u.code) }));
@@ -221,6 +224,16 @@ export function expandTsrx(source, options = {}) {
 }
 
 export function analyzeTsrx(source, options = {}) {
+  // resolve (file -> source): the .tsrx modules this one imports are resolved and their components summarized from the
+  // leaves (modules.mjs); each child is then checked by its summary, as with options.summaries (which win).
+  if (typeof options.resolve === 'function' && options.file) {
+    const { resolve: _resolve, ...rest } = options;
+    const probe = prepare(source, rest);
+    if (probe.result || probe.dialect !== 'value') return analyzeTsrx(source, rest);
+    const graph = summarizeModules(options.file, { ...options, resolve: file => file === options.file ? source : options.resolve(file), ...(options.target ? {} : { target: importedTarget(probe.ast) }) });
+    const summaries = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));
+    return analyzeTsrx(source, { ...rest, summaries: { ...summaries, ...(options.summaries ?? {}) } });
+  }
   const prepared = prepare(source, options);
   const { result, compiled, gaps, options: solidOptions } = prepared;
   if (result) return result;
@@ -246,3 +259,5 @@ export function analyzeTsrx(source, options = {}) {
   const unknowns = [...renamed(out.unknowns), ...gaps];
   return { ...out, status: gaps.length && out.status === 'verified' ? 'unknown' : out.status, unknowns };
 }
+
+Object.assign(modulesHost, { analyzeTsrx, componentNode, nodesOf, compiledName });
