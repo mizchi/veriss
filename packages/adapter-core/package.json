@@ -22,7 +22,7 @@
     "postcss": "8.5.32"
   },
   "peerDependencies": {
-    "veriss": "^0.3.0"
+    "veriss": "^0.3.1"
   },
   "devDependencies": {
     "veriss": "workspace:*"

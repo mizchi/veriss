@@ -24,8 +24,8 @@
     "svg-element-attributes": "2.2.0"
   },
   "peerDependencies": {
-    "veriss": "^0.3.0",
-    "veriss-adapter-core": "^0.3.0"
+    "veriss": "^0.3.1",
+    "veriss-adapter-core": "^0.3.1"
   },
   "devDependencies": {
     "@babel/core": "7.29.7",

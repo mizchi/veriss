@@ -23,8 +23,8 @@
     "vue": "3.5.44"
   },
   "peerDependencies": {
-    "veriss": "^0.3.0",
-    "veriss-adapter-core": "^0.3.0"
+    "veriss": "^0.3.1",
+    "veriss-adapter-core": "^0.3.1"
   },
   "devDependencies": {
     "veriss": "workspace:*",

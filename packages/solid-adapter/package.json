@@ -19,9 +19,9 @@
     "LICENSE"
   ],
   "peerDependencies": {
-    "veriss": "^0.3.0",
-    "veriss-adapter-core": "^0.3.0",
-    "veriss-react": "^0.3.0"
+    "veriss": "^0.3.1",
+    "veriss-adapter-core": "^0.3.1",
+    "veriss-react": "^0.3.1"
   },
   "devDependencies": {
     "@babel/core": "7.29.7",

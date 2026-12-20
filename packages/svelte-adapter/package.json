@@ -22,8 +22,8 @@
     "svelte": "5.57.2"
   },
   "peerDependencies": {
-    "veriss": "^0.3.0",
-    "veriss-adapter-core": "^0.3.0"
+    "veriss": "^0.3.1",
+    "veriss-adapter-core": "^0.3.1"
   },
   "devDependencies": {
     "veriss": "workspace:*",
