@@ -4,7 +4,8 @@ name: release
 #   veriss → veriss-adapter-core → veriss-react → veriss-svelte → veriss-linaria → veriss-vue → veriss-solid → veriss-tsrx
 # All of them share the tag's version. npm can only trust a workflow for an existing package, so a package not yet on
 # npm (veriss-tsrx until its first release) is skipped with a notice: publish it by hand from the same run's tarballs
-# artifact with `npm publish ./<name>-<version>.tgz --access public --ignore-scripts --tag latest`, then configure:
+# artifact with `npm publish ./<name>-<version>.tgz --access public --ignore-scripts --tag <tag>`, where <tag> is
+# `latest`, or `next` for a version with a prerelease part (as the publish job picks), then configure:
 #   npm trust github <name> --repo mizchi/veriss --file release.yml --allow-publish -y
 # No NPM_TOKEN: npm authenticates through OIDC and attaches provenance.
 #
@@ -96,7 +97,7 @@ jobs:
             # Only npm's 404 means the package is new; any other failed lookup (network, rate limit) stops the job.
             if ! lookup=$(npm view "$name" name 2>&1); then
               if printf '%s' "$lookup" | grep -q 'code E404'; then
-                echo "::notice::$name is not on npm yet: publish $name@$version by hand from this run's tarballs artifact."
+                echo "::notice::$name is not on npm yet: publish $name@$version by hand from this run's tarballs artifact, with --tag $tag."
                 continue
               fi
               echo "::error::npm view $name failed: $lookup"; exit 1
