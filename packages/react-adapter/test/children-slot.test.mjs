@@ -33,3 +33,12 @@ test('{children} whose width depends on what is passed is U_LAYOUT_SLOT_SIZE, ne
     assert.ok(codes(r).includes('U_LAYOUT_SLOT_SIZE'), `${css}: ${codes(r)}`);
   }
 });
+
+test('the slot is not an element of the component: div & relies on an ancestor (E_SCOPE_OUTSIDE)', () => {
+  const linaria = sel => analyzeReact(`import { css } from '@linaria/core';
+const box = css\`${sel} { padding: 4px; }\`;
+export default function C({ children }) { return <section className={box}>{children}</section>; }`, {file: 'C.jsx', viewport: {min: 320, max: 800}, assumeText: true});
+  const scope = r => [...new Set(r.findings.map(f => f.code).filter(c => /^E_SCOPE_/.test(c)))];
+  assert.deepEqual(scope(linaria('div &')), ['E_SCOPE_OUTSIDE']);
+  assert.deepEqual(scope(linaria('.theme-dark &')), ['E_SCOPE_OUTSIDE']);
+});

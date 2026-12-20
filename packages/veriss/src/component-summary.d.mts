@@ -99,3 +99,5 @@ export interface SlotObligation { code: 'OBLIGATION'; severity: 'info'; box: '{c
  * content, in a flex or grid container, or not filling its block) U_LAYOUT_SLOT_SIZE, otherwise an OBLIGATION.
  */
 export function checkSlots<R extends LayoutSummary>(report: R, slots: readonly { path: string | null; line?: number }[]): R & { obligations: SlotObligation[] };
+/** Whether a declaration of a rule that reaches a placeholder box may change where it is (ADR 0031): conservative. */
+export function movesPlaceholder(declaration: { property: string; value: string }): boolean;

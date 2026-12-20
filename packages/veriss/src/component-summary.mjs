@@ -190,7 +190,7 @@ const childClass = index => `__child${index}`;
 export function childPlaceholder(name, index, line) {
   const cls = childClass(index);
   return {
-    html: `<div class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>${String(name).replace(/[^\w.$-]/g, '')}</div>`,
+    html: `<veriss-child class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>${String(name).replace(/[^\w.$-]/g, '')}</veriss-child>`,
     boxes: {[`.${cls}`]: {overflow: 'visible'}},
     find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, ...(Number.isInteger(line) ? {line} : {})}),
   };
@@ -277,6 +277,8 @@ export function checkChildren(report, children) {
   for (const c of placed) {
     const s = c.summary, base = {box: `<${c.name}>`, path: c.path, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {})};
     const rows = allocations(report, c.path), usable = [];
+    const styled = movingRules(report, c.path);
+    if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
     const unusable = (code, why) => r => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
     // (A summary Unknown at every width it analysed is Unknown at whatever width the child gets: its own reason is the
     // one to report, even where its root's size was never read.)
@@ -328,12 +330,31 @@ function withDiagnostics(report, diagnostics, keep, extra = {}) {
 // size): a layout that sizes it by its content is Unknown (U_LAYOUT_SLOT_SIZE); one that gives it a width says what
 // the children must fit (OBLIGATION). The children are laid out as the block's content, so a slot in a flex or grid
 // container (where each child would be an item of its own) or one that does not fill its block is U_LAYOUT_SLOT_SIZE.
+// An author rule that reaches a placeholder box (veriss-child, veriss-slot: not in the DOM) styles what the analysis put
+// in, not the child's root or the children. A declaration is taken to leave the box where it is only when it paints
+// (colours, backgrounds, shadows, decorations, the cursor, custom properties) or sets a margin, padding or border width
+// to 0 or a border style to none, which the box has before any rule, or box-sizing, which changes nothing on a box with
+// no width, padding or border. Any other (a display, a size, a non-zero margin, a font, a direction, content on a
+// pseudo-element) may change the box: the box is Unknown.
+const paints = /^(?:color|background(?:-(?:color|image|position(?:-[xy])?|size|repeat|attachment|origin|clip))?|box-shadow|text-shadow|text-decoration(?:-[a-z]+)*|outline-(?:color|style)|border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-color|cursor|caret-color|accent-color|pointer-events|user-select|opacity|--.*)$/;
+const zeroable = /^(?:margin|padding)(?:-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end))?$|^border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-width$/;
+export function movesPlaceholder({property, value}) {
+  const v = String(value ?? '').trim().toLowerCase();
+  if (paints.test(property) || property === 'box-sizing') return false;
+  if (zeroable.test(property) && /^0(?:\.0+)?(?:px|em|rem|%)?$/.test(v)) return false;
+  if (/^border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-style$/.test(property) && v === 'none') return false;
+  return true;
+}
+// The rules of a report that reach the placeholder at path with a declaration that may move it.
+const movingRules = (report, path) => (report.placeholderRules ?? []).filter(r => r.path === path && r.declarations.some(movesPlaceholder));
+const ruleText = r => `${r.selector}${r.file ? ` (${r.file}${r.line ? `:${r.line}` : ''})` : ''} sets ${r.declarations.filter(movesPlaceholder).map(d => `${d.property}: ${d.value}`).join(', ')}`;
+
 const slotClass = index => `__slot${index}`;
 /** The markup and box contract that stand for the children a component renders ({children}). */
 export function slotPlaceholder(index, line) {
   const cls = slotClass(index);
   return {
-    html: `<div class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>children</div>`,
+    html: `<veriss-slot class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>children</veriss-slot>`,
     boxes: {[`.${cls}`]: {overflow: 'visible'}},
     find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, ...(Number.isInteger(line) ? {line} : {})}),
   };
@@ -352,6 +373,8 @@ export function checkSlots(report, slots) {
   }
   for (const x of placed) {
     const parent = x.path.split('/').slice(0, -1).join('/'), at = {box: '{children}', path: x.path, slot: 'children', ...(Number.isInteger(x.line) ? {line: x.line} : {})};
+    const styled = movingRules(report, x.path);
+    if (styled.length) { diagnostics.push({code: 'U_LAYOUT_SLOT_SIZE', severity: 'unknown', ...at, message: `{children}: a rule styles the box that stands for the children, which is not in the DOM (${styled.map(ruleText).join('; ')}), so where the children go is not known`}); continue; }
     const containers = (report.sizes ?? []).filter(row => row.path === parent);
     for (const row of (report.sizes ?? []).filter(row => row.path === x.path)) {
       const container = containers.find(c => overlaps(range(c.range), range(row.range)));

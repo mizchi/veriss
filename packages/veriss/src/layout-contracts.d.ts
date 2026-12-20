@@ -222,6 +222,9 @@ export interface LayoutSummary {
   /** EXPERIMENTAL, UNSTABLE: the findings of rules turned off by experimental_rules, with the list each came from. */
   suppressed?: (LayoutDiagnostic & {from: string})[];
   hiddenBoxes?: (LayoutScenarioIdentity & {path:string;range:LayoutRange;heightRange?:LayoutRange;region?:LayoutRegion})[];
+  /** Author rules that reach a box veriss/component-summary put in for a child's root or for children (veriss-child,
+   * veriss-slot), with the declarations they write (ADR 0031). */
+  placeholderRules?: {path:string;tag:'veriss-child'|'veriss-slot';selector:string;file?:string;line?:number;declarations:{property:string;value:string}[]}[];
   /** Structural identities, including CSS-hidden boxes; never contract assumptions. */
   elements?:LayoutElement[];
   layoutBindings?:(LayoutScenarioIdentity & {path:string;declaration:LayoutDeclaration})[];
