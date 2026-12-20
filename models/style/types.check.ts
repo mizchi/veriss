@@ -1,6 +1,7 @@
 // What the types of layout.ts refuse. `tsc -p models/style` (tests/style-layout.test.mjs) fails when an expect-error
 // directive has no error under it, so each line below is shown to be refused, not only written down.
-import { cell, flex, fr, grid, item, toConfig } from './layout.ts';
+import { cell, flex, fr, grid, item, slot, toConfig } from './layout.ts';
+import { compile } from './render.ts';
 
 const leaf = item({ basis: 40 });
 const row = flex({ gap: 8 }, [leaf, item({ basis: 0, grow: 1 })]);
@@ -39,3 +40,12 @@ toConfig(row);
 // Grid values are lengths or fr, not other units.
 // @ts-expect-error
 grid({ columns: ['1fr'], rows: [40] }, []);
+// A slot in an auto-height item of a wrapping row: its content would size the line.
+// @ts-expect-error
+flex({ wrap: true }, [item({ basis: 50 }, slot('title'))]);
+// compile needs a root flex row's height too.
+// @ts-expect-error
+compile(row, 'row');
+// Accepted: slots in grid cells, in a flex row, and in a fixed-height item of a wrapping row.
+compile(grid({ columns: [fr(1)], rows: [40] }, [cell({ column: [1, 2], row: [1, 2] }, slot('title'))]), 'card');
+compile(flex({ wrap: true }, [item({ basis: 50, height: 20 }, slot('tag'))]), 'tags', { height: 40 });

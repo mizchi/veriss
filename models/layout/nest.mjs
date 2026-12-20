@@ -1,6 +1,6 @@
 // Nested L1 (models/lean/L1/Nest.lean): an item may hold `child`, another L1 container laid out in the item's content box.
-// The item element is that container. Elements carry the classes b0, b1, … in document order (an item, then its
-// children), the order the Lean oracle lists their boxes in.
+// The item element is that container. The root carries the class `root` (c) and the items the classes `box` + 0, 1, …
+// (b0, b1, …) in document order (an item, then its children), the order the Lean oracle lists their boxes in.
 import { containerDecls, itemDecls } from './spec.mjs';
 import { rng, randomGrid2, randomFlex2 } from './random.mjs';
 
@@ -11,20 +11,31 @@ function walk(c, visit, nested = false) {
   }
 }
 
-export function nestedCSS(root) {
-  const css = [`.c{${containerDecls(root)}}`];
+export function nestedCSS(root, { root: rootClass = 'c', box = 'b' } = {}) {
+  const css = [`.${rootClass}{${containerDecls(root)}}`];
   let i = 0;
-  walk(root, (c, it) => css.push(`.b${i++}{${itemDecls(c, it)}${it.child ? `;${containerDecls(it.child, { nested: true })}` : ''}}`));
+  walk(root, (c, it) => css.push(`.${box}${i++}{${itemDecls(c, it)}${it.child ? `;${containerDecls(it.child, { nested: true })}` : ''}}`));
   return css.join('');
 }
 
-export function nestedHTML(root) {
+/** `content(i)` is HTML put in leaf item i (an item with no child); L1 sizes never depend on it. */
+export function nestedHTML(root, { root: rootClass = 'c', box = 'b', content = () => '' } = {}) {
   let i = 0;
-  const items = c => c.items.map(it => `<div class="b${i++}">${it.child ? items(it.child) : ''}</div>`).join('');
-  return `<div class="c">${items(root)}</div>`;
+  const items = c => c.items.map(it => { const k = i++; return `<div class="${box}${k}">${it.child ? items(it.child) : content(k)}</div>`; }).join('');
+  return `<div class="${rootClass}">${items(root)}</div>`;
 }
 
 export const countBoxes = root => { let n = 0; walk(root, () => n++); return n; };
+
+/**
+ * The leaf items (no child), by document index, and whether content put in one can change a box: only an auto-height
+ * item of a wrapping flex container, whose line is as tall as its content (CSS Flexbox §9.4 step 7).
+ */
+export function leaves(root) {
+  const out = []; let i = 0;
+  walk(root, (c, it) => { const k = i++; if (!it.child) out.push({ index: k, sizedByContent: c.wrap === 'wrap' && (it.height === undefined || it.height === 'auto') }); });
+  return out;
+}
 
 // A nested configuration: the stage-2 configuration of the seed, and to some items a child from a derived seed, down to
 // `depth` levels. A nested flex container has no height of its own; an item of a wrapping container gets a child only
