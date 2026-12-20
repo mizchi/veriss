@@ -42,9 +42,38 @@ const holds = (row, w, h) => { const inside = (r, v) => { const lo = frac(r.minE
     return (r.minInclusive ? ge([a, b], lo) : gt([a, b], lo)) && (r.maxInclusive ? ge(hi, [a, b]) : gt(hi, [a, b])); };
   return inside(row.range, w) && (!row.heightRange || inside(row.heightRange, h)) && (row.region?.constraints ?? []).every(c => { const [n, d] = at(c, w, h); return c.strict ? n * d > 0n : n * d >= 0n; }); };
 
-test('Lean = engine (nested, 60 random configurations)', { skip }, t => {
+// An auto row as tall as its tallest item: a 24px line of content plus 4px padding top and bottom (32px), against a nested
+// grid of two 10px rows with a 6px gap (26px) and 2px margins (30px). The grid item then stretches to the row less its
+// margins (28px), and the next px row starts after the row and the row gap (37px).
+const autoRows = {
+  display: 'grid', columns: [{ fr: 1 }, { fr: 1 }], rows: [{ auto: true }, { px: 20 }], rowGap: 5,
+  items: [
+    { column: [1, 2], row: [1, 2], padding: [4, 0, 4, 0], boxSizing: 'border-box', content: { height: 24 } },
+    { column: [2, 3], row: [1, 2], margin: [2, 0, 2, 0], child: { display: 'grid', columns: [{ fr: 1 }], rows: [{ px: 10 }, { px: 10 }], rowGap: 6, items: [] } },
+    { column: [1, 3], row: [2, 3] },
+  ],
+};
+
+test('an auto row is as tall as its tallest item, and the rows after it move down', { skip }, () => {
+  const [boxes] = lean([{ config: autoRows, W: 200 }]);
+  assert.deepEqual(boxes.map(b => [b.x, b.y, b.w, b.h]), [
+    ['0/1', '0/1', '100/1', '32/1'],
+    ['100/1', '2/1', '100/1', '28/1'],
+    ['0/1', '37/1', '200/1', '20/1'],
+  ]);
+});
+
+test('the oracle refuses an auto row it cannot size: an item spanning it with another row, a wrapping child', { skip }, () => {
+  const spanning = structuredClone(autoRows); spanning.items[2].row = [1, 3];
+  const wrapping = structuredClone(autoRows); wrapping.items[1].child = { display: 'flex', wrap: 'wrap', items: [{ basis: 10, height: 10 }] };
+  const [a, b] = lean([spanning, wrapping].map(config => ({ config, W: 200 })));
+  assert.match(a.outside, /auto row/);
+  assert.match(b.outside, /auto row/);
+});
+
+for (const auto of [false, true]) test(`Lean = engine (nested${auto ? ', auto rows and content heights' : ''}, 60 random configurations)`, { skip }, t => {
   const ws = [1, 37, 120.5, 200, 333, 480, 640, 799];
-  const configs = Array.from({ length: 60 }, (_, i) => randomNested(i + 1));
+  const configs = Array.from({ length: 60 }, (_, i) => randomNested(i + 1, { auto }));
   const out = lean(configs.flatMap(config => ws.map(W => ({ config, W }))));
   let compared = 0, nestedCompared = 0, unknown = 0; const misses = [];
   for (const [i, config] of configs.entries()) {

@@ -8,6 +8,7 @@ Lean 4.36 の標準だけ)。Z3 の仕様(`models/layout/spec.mjs`)とも engine
 - `L1/Flex.lean`: row の Flex(nowrap と wrap)。min と max の clamp、外側の大きさ(margin・padding・border を含む)、§9.3 の行の分け方、行ごとの配置。伸び縮みは CSS Flexbox §9.7 の**凍結の手順そのもの**(Z3 の仕様は「共通の水位」という結果の
   性質で書いたので、二つは別々の定義)。係数の和が 1 未満のときの規則(§9.7 4.b)も手順どおり
 - `L1/Nest.lean`: 入れ子([ADR-0025](../../docs/adr/0025-nested-l1.md))。項目は子の容器を持て、子は項目の内容 box に置く。`layout_roots_grid`・`layout_roots_flex`: 項目の箱は子が何であっても入れ子のない配置と同じ(大きさは上からだけ決まる)。oracle は項目の `child` を読み、箱を文書の順(項目、その子)に返す
+  - `auto` の行([ADR-0027](../../docs/adr/0027-auto-rows.md)): 行の高さはその行だけに置かれた item の寄与の最大。子の中身の高さ(`Node.height`: 宣言した中身、grid の行の和、折り返さない flex の最大)は幅によらず、折り返す flex と、`auto` の行と別の行にまたがる item は `none`(oracle が拒む)。`layout_roots_grid_heights`: 子の中身の高さが同じなら item の箱は同じ。`layout_roots_grid_fixed`: `auto` の行がなければ入れ子のない配置と同じ
 - `L1/Theorems.lean`: 証明した性質(`sorry` なし。`#print axioms` は `propext`・`Classical.choice`・`Quot.sound` だけ)
   - `freeSpace_nonneg`・`frUnit_nonneg`: fr の空きと 1 単位は負にならない
   - `sum_sizes`・`columns_fill`: 固定のトラックが収まり fr の和が 1 以上なら、トラックと gap の和はコンテナの幅にちょうど等しい
