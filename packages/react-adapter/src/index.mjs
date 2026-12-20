@@ -102,7 +102,10 @@ function linariaRules(className, text, lines, where) {
 // style objects written as given, and the control flow components of solid-js as branches) or 'solid2' (Solid 2.0's:
 // class as a string, an object or an array of them, no classList or attr:/bool:/use: namespaces, and Loading / Errored /
 // Reveal / Repeat from solid-js and Dynamic / Portal from @solidjs/web).
-export function expandReact(source, { component, maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, theme, file = 'component', resolveModule, dynamicValues, dynamics = [], ignoredDynamics = new Set(), keyframes = new Map(), inject, jsx = 'react' } = {}) {
+export function expandReact(source, { component, maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, theme, file = 'component', resolveModule, dynamicValues, dynamics = [], ignoredDynamics = new Set(), keyframes = new Map(), inject, jsx = 'react', lineMap } = {}) {
+  // A template position as the author wrote it: lineMap ({line, column} → {line, column}) maps a position in a module
+  // another compiler generated (veriss-tsrx) back to its source; without it, the position in this module.
+  const pos = loc => loc && (lineMap ? lineMap(loc.start) : loc.start);
   const ast = parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] });
   const solid2 = jsx === 'solid2', solid = jsx === 'solid' || solid2;
   // Solid's control flow, by its local name: only what is imported from solid-js (a local Show is a component).
@@ -361,7 +364,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       else if (r.of && typeof r.of === 'object' && r.key !== null && cm.partial.has(r.file)) unknown('U_CSS_MODULES', `${text(node)}: the CSS module has no class .${r.key} in the parts that were read`);
       else if (r.of && typeof r.of === 'object' && r.key !== null) {
         const message = `${text(node)}: the CSS module has no class .${r.key}, so the element gets no class from it`;
-        if (!cmReported.has(message)) { cmReported.add(message); templateErrors.push({ code: 'E_CSS_MODULE_CLASS', message, ...(node.loc ? { line: node.loc.start.line } : {}) }); }
+        if (!cmReported.has(message)) { cmReported.add(message); templateErrors.push({ code: 'E_CSS_MODULE_CLASS', message, ...(node.loc ? { line: pos(node.loc).line } : {}) }); }
       } else unknown('U_CSS_MODULES', `${text(node)} is not a class of the CSS module`);
       return { classes: [], choices: r.choices };
     });
@@ -570,7 +573,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       const content = node.children.filter(c => !(c.type === 'JSXText' && !c.value.trim()));
       const call = content.length === 1 && content[0].type === 'JSXExpressionContainer' ? content[0].expression : null;
       if (call?.type === 'CallExpression' && call.callee.type === 'MemberExpression' && call.callee.property.name === 'map') mapItems.set(call, items);
-      else templateErrors.push(itemsMisplaced(name.type === 'JSXIdentifier' ? name.name : text(name), items, '.map()', node.loc?.start.line));
+      else templateErrors.push(itemsMisplaced(name.type === 'JSXIdentifier' ? name.name : text(name), items, '.map()', pos(node.loc)?.line));
     }
     let tag = name.type === 'JSXIdentifier' ? name.name : text(name), baseClasses = [], scLists = null, scExcluded = null;
     const written = tag;
@@ -636,11 +639,11 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       // and the names its shouldForwardProp keeps off the DOM
       if (scExcluded?.has(key)) continue;
       // a prop that is not an attribute here (React writes it, or warns about it)
-      const leakKey = a.loc ? `${a.loc.start.line}:${a.loc.start.column}:${key}` : null;
+      const leakKey = a.loc ? `${pos(a.loc).line}:${pos(a.loc).column}:${key}` : null;
       if (!solid && leakKey && !propLeaks.has(leakKey)) {
         const v = a.value === null ? true : a.value?.type === 'StringLiteral' ? a.value.value : a.value?.type === 'JSXExpressionContainer' && ['StringLiteral', 'NumericLiteral', 'BooleanLiteral'].includes(a.value.expression.type) ? a.value.expression.value : undefined;
         const leak = propLeak(tag, key, v);
-        if (leak) propLeaks.set(leakKey, { code: 'W_REACT_PROP_LEAK', severity: 'warning', prop: key, kind: leak.kind, tag, ...(scLists ? { component: written } : {}), line: a.loc.start.line, column: a.loc.start.column + 1, message: leakMessage(tag, key, v, leak, scLists ? written : null) });
+        if (leak) propLeaks.set(leakKey, { code: 'W_REACT_PROP_LEAK', severity: 'warning', prop: key, kind: leak.kind, tag, ...(scLists ? { component: written } : {}), line: pos(a.loc).line, column: pos(a.loc).column + 1, message: leakMessage(tag, key, v, leak, scLists ? written : null) });
       }
       // React writes checked only on <input> and selected only on <option> (a property elsewhere, no attribute)
       if ((key === 'checked' && tag !== 'input') || (key === 'selected' && tag !== 'option')) continue;
@@ -722,7 +725,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     for (const c of classLists) for (const r of refLists ?? [null]) for (const at of product(attrLists)) for (const s of scLists ?? [null]) {
       let choices = merge(c.choices, at.choices); if (r) choices = choices && merge(choices, r.choices); if (s) choices = choices && merge(choices, s.choices); if (!choices) continue;
       const list = [...baseClasses, ...(s ? s.classes : []), ...c.classes, ...(r ? [stylexClass(r.refs)] : [])];
-      own.push({ open: `<${tag}${list.length || classWritten ? ` class="${escapeAttr(list.join(' '))}"` : ''}${statics.join('')}${at.html}${sourceLines ? ` data-veriss-src-line="${node.loc.start.line}"` : ''}>`, choices });
+      own.push({ open: `<${tag}${list.length || classWritten ? ` class="${escapeAttr(list.join(' '))}"` : ''}${statics.join('')}${at.html}${sourceLines ? ` data-veriss-src-line="${pos(node.loc).line}"` : ''}>`, choices });
     }
     const inner = voidTags.has(tag) ? empty : children(node.children);
     const out = [];
@@ -795,7 +798,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     // (Errored), each a state (#pending / #error, one per boundary). Reveal orders when its boundaries show their
     // content: its children.
     if (kind === 'Loading' || kind === 'Errored') {
-      const key = `#${kind === 'Loading' ? 'pending' : 'error'} <${kind}> at ${node.loc?.start.line}:${node.loc?.start.column + 1}`;
+      const key = `#${kind === 'Loading' ? 'pending' : 'error'} <${kind}> at ${pos(node.loc)?.line}:${pos(node.loc)?.column + 1}`;
       return [...content().map(v => ({ html: v.html, choices: merge(v.choices, choose(key, false)) })), ...fallback().map(v => ({ html: v.html, choices: merge(v.choices, choose(key, true)) }))].filter(v => v.choices);
     }
     // (collapsed hides the fallbacks after the first under the sequential order: a state the boundaries alone do not make.
@@ -1052,11 +1055,11 @@ export function importSources(source) {
   catch { return []; }
 }
 
-export function analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, css = '', ...options } = {}) {
+export function analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css = '', ...options } = {}) {
   let expanded;
   // A syntax error (in the component, or in a module it imports: error.module) means it does not build: Babel's error
   // is the result, at 1-based line and column.
-  try { expanded = expandReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx }); }
+  try { expanded = expandReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap }); }
   catch (error) {
     if (error?.code !== 'BABEL_PARSER_SYNTAX_ERROR' || !error.loc) throw error;
     return notCompiled([{ code: error.reasonCode, message: error.message.replace(/ \(\d+:\d+\)$/, ''), line: error.loc.line, column: error.loc.column + 1, ...(error.module ? { file: error.module } : {}) }]);
