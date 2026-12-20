@@ -1,4 +1,5 @@
 import {boxTags} from './layout/input.mjs';
+import {placeholderTags} from './layout/placeholders.mjs';
 import {validateTargetMetadata} from './layout/target-metadata.mjs';
 import {readVerissAttribute} from './veriss-attribute.mjs';
 
@@ -183,7 +184,7 @@ export function normalizeTree(tree,name,{lightElements=new Set()}={}) {
     // In a shadow tree, a slot (display: contents) and a style (its sheet applies to the tree); a custom element that hosts
     // a shadow root (what it renders is that tree).
     const shadowTag=(box.treeScope && ['slot','style'].includes(box.tag)) || (box.shadowScope && box.tag.includes('-'));
-    if(!boxTags.has(box.tag) && !shadowTag && !lightElements.has(box.tag)) unknown('U_LAYOUT_ELEMENT',`Native or foreign element needs a size adapter: ${box.tag}`);
+    if(!boxTags.has(box.tag) && !placeholderTags.has(box.tag) && !shadowTag && !lightElements.has(box.tag)) unknown('U_LAYOUT_ELEMENT',`Native or foreign element needs a size adapter: ${box.tag}`);
     box.children=(input.children ?? []).map((child,i)=>visit(child,path,i,depth+1));
     // Phrasing children of a text leaf are inline content of that leaf (not layout children).
     if(box.text && box.children.length && box.children.every(phrasing)) { box.inline=box.children; box.children=[]; }

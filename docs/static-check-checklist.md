@@ -1250,6 +1250,21 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   子の中の箱が親の content box からはみ出し、356px、357px、800px でははみ出さない(Chromium・Firefox・WebKit)。対照の
   `minmax(248px,1fr)` の親では、同じ幅で子ははみ出さない。展開(veriss-tsrx の値の方言)で violated か Unknown の 7 通りの親は、
   要約でも verified にならない。
+- [x] **L3. 場所と children**(`OBLIGATION`、`U_LAYOUT_SLOT_SIZE`、段階 3): `{children}` を大きさのない箱(場所)にし、子を単独で
+  検査するときは、場所の幅を義務(info)として出す。場所の幅が中身による(内容で決まる track や flex-basis、shrink-to-fit、場所の
+  親が flex か grid)なら `U_LAYOUT_SLOT_SIZE`。親が渡す markup は、幅 `slot(a(v))` で検査して、指摘を親の行に出す。e2e は
+  `e2e/layout-component-summary-slot.spec.mjs`、単体テストは `packages/veriss/test/component-summary-slot.test.mjs`、
+  `packages/adapter-core/test/children-slot.test.mjs`、`packages/tsrx-adapter/test/children-slot.test.mjs`、
+  `packages/react-adapter/test/children-slot.test.mjs`。
+  測ったこと: 場所が `h - 32` の frame を `100px minmax(0,1fr)` gap 8px の親に置き、248px の行を渡すと、指摘は [200, 388)。
+  200px、300px、387px で渡した箱が親の content box からはみ出し、388px、389px、800px でははみ出さない(Chromium・Firefox・WebKit)。
+  対照の 40px の箱は verified で、同じ幅ではみ出さない。同じ markup を手で展開した source と比べて、展開で violated の 4 通りは
+  要約でも violated、場所が grid / inline-block / flex の 3 通りは要約で Unknown になり、verified にしたものはない。
+  子と場所の箱はカスタム要素(`veriss-child`、`veriss-slot`)で、selector の検査では component の要素に数えない。author の
+  規則が箱に当たり、配置を変えうる宣言を持つなら Unknown(`packages/veriss/test/component-summary-placeholder.test.mjs`)。
+  要約は根が受け継ぐ値を前提として持ち、親の値が違えば Unknown。Roboto で測る行(nowrap の文字と 100px の箱)は、16px で
+  作った要約が親の `font-size: 40px` で verified にならない(同じ markup の展開は violated)。場所の祖先の `font-size: 40px` は
+  渡した markup の解析に反映され、violated になる(`packages/adapter-core/test/summary-inherit.test.mjs`)。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 

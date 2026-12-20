@@ -5,7 +5,7 @@ const lengthText = v => { const text = decimal(v); if (text === null) throw Obje
 import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.mjs';
 import { validateOptions } from './input.mjs';
 import { authoredContract } from '../authored.mjs';
-import { parseLayoutCSS, computeStyle, inheritedRead, inheritedView, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
+import { parseLayoutCSS, layoutInherited, computeStyle, inheritedRead, inheritedView, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
 import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
@@ -21,6 +21,7 @@ import { restructuredDetail, structureWarnings } from '../rules/html-structure.m
 // User-action and other dynamic pseudo-classes: removed from a selector to ask whether it could match in some state (F83).
 const dynamicStates = /:(?:hover|focus-visible|focus-within|focus|active|target-within|target|checked|indeterminate|visited|link|any-link|open|closed|popover-open|modal|playing|paused|user-invalid|user-valid|invalid|valid|placeholder-shown|autofill|-webkit-autofill|enabled|disabled|read-only|read-write|required|optional|default|in-range|out-of-range|empty|state\([^)]*\))(?![\w-])/gi;
 import { selectorScope } from './selector-scope.mjs';
+import { placeholderRules, placeholderTags } from './placeholders.mjs';
 import { viewportFont, zoomShortfall } from './zoom-font.mjs';
 import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.mjs';
 import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.mjs';
@@ -326,7 +327,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
   const relayoutTree = (...args) => { const report = analyzeBoxTree(...args); if (report.$intrinsicDepends) { intrinsicDepends = true; intrinsicReads++; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); for (const p of report.$intrinsicWrapped ?? []) intrinsicWrapped.add(p); } return report; };
   // The component roots' host constraints (authored), reported for the adapter that places the component.
   let authoredHosts;
-  const layoutWarnings = [], generatedTexts = [], textFonts = new WriteCountedMap(), transitionSizes = [], trustedImageAttributes = new WriteCountedSet();
+  const inheritedContext = new WriteCountedMap(), layoutWarnings = [], generatedTexts = [], textFonts = new WriteCountedMap(), transitionSizes = [], trustedImageAttributes = new WriteCountedSet();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
   const deferredAligns = new WriteCountedMap();
   // Checklist E1: whether the page fits the viewport and whether it overflows it somewhere in the viewport range, and
@@ -978,6 +979,14 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // A dynamic value wins here: what is laid out depends on a value nobody declared (an error, not an Unknown: the
       // author is asked to declare its values).
       if (style.$dynamic?.length && !readingStyles) { const d = style.$dynamic[0]; throw Object.assign(new Error(`${box.label}: ${d.property} is the dynamic value ${d.dynamic.written} (${d.selector}, ${d.file}:${d.line}), which wins the cascade here; declare the values it may take`), { code: 'E_LAYOUT_DYNAMIC_VALUE', dynamic: { ...d.dynamic, property: d.property, file: d.file, line: d.line, selector: d.selector }, box, region: r }); }
+      // The inherited values the body and the boxes standing for a child's root or for children have (ADR 0031): what a
+      // component's root inherits where its summary was made, and where a parent puts it. {varied} where they differ.
+      if (!state && !box.pseudo && !box.anonymous && (box.tag === 'body' || placeholderTags.has(box.tag))) {
+        let lang; for (let b = box; b; b = b[PARENT]) if (typeof b.lang === 'string' || typeof b.attributes?.lang === 'string') { lang = b.lang ?? b.attributes.lang; break; }
+        const values = Object.fromEntries([...layoutInherited().filter(p => style[p] !== undefined).map(p => [p, typeof style[p] === 'string' ? style[p] : JSON.stringify(style[p])]), ['lang', lang ?? '']]);
+        const seen = inheritedContext.get(box.path);
+        inheritedContext.set(box.path, seen && (seen.varied || JSON.stringify(seen.values) !== JSON.stringify(values)) ? { path: box.path, tag: box.tag, varied: true } : { path: box.path, tag: box.tag, values });
+      }
       // reportTextFonts: the computed font of each text leaf (for a caller that measures it with a font file and
       // analyses again with a font contract); {varied: true, classes} where it differs across the domain.
       // (A text field's placeholder too: its text and the field's font.)
@@ -6736,6 +6745,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       ...(rules.some(rule=>rule.declarations.some(d=>d.expression || d.pending)) ? ['Custom properties are unregistered; unknown external inheritance and cycles through fallback references prevent verification when used by geometry.'] : [])],
     styleSources: styleSources.map(({ kind, file }) => ({ kind, file })), diagnostics, policies, checks, sizes, queries, subgrids,
     ...(options.reportHiddenBoxes ? {hiddenBoxes} : {}),
+    ...(boxes.some(box=>placeholderTags.has(box.tag)) ? {placeholderRules:placeholderRules(rules,boxes)} : {}),
+    ...(inheritedContext.size ? {inheritedContext:[...inheritedContext.values()]} : {}),
     elements:boxes.map(({path,tag,id,classes,owner,targets,targetIdentity})=>({path,tag,...(id ? {id} : {}),classes,owner,...(targets?.length ? {targets} : {}),...(targetIdentity ? {targetIdentity} : {})})),
     ...(boxes.some(box=>box.layoutContracts?.length) ? {layoutBindings:boxes.flatMap(box=>(box.layoutContracts ?? []).map(declaration=>({path:box.path,declaration})))} : {}),
     ...(geometry.some(row => row.bounds) ? { inlineBounds: geometry.filter(row => row.bounds).flatMap(row => row.bounds.map(piece => ({ box: row.box.label, path: row.path, ...ranges(piece.region), ...(block ? { regionConstraints: serialize(piece.region).constraints } : {}),

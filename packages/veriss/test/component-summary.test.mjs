@@ -27,7 +27,7 @@ test('three columns 96px / minmax(0, 1fr) / 96px: verified from 248px, the track
     unknown: [],
   });
   assert.equal(interval(summary.host.analyzed), '[0, 1200]');
-  assert.deepEqual(summary.root, {display: 'grid', fills: true});
+  assert.deepEqual({display: summary.root.display, fills: summary.root.fills}, {display: 'grid', fills: true});
   assert.equal(summary.version, 1);
   assert.equal(summary.kind, 'summary');
   assert.equal(summary.component, 'Row');

@@ -40,7 +40,13 @@ put in the parent's markup as `childPlaceholder(name, index, line).html` (a box 
 size of its own), and the width the parent gives it over every viewport range is checked against the summary:
 `E_LAYOUT_CHILD_HOST` where the child overflows (with the counterexample viewport, the width given and the child's reason
 in `via`), `U_LAYOUT_CHILD_HOST` where the summary is Unknown or did not look, and `U_LAYOUT_CHILD_SIZE` where the parent
-asks for the child's own width or height. The report lists the summaries it used in `dependencies`. [ADR 0031](https://github.com/mizchi/veriss/blob/main/docs/adr/0031-component-summary.md)
+asks for the child's own width or height. The report lists the summaries it used in `dependencies`.
+
+Where a component renders its children, `slotPlaceholder(index, line).html` stands for them (a box with no size of its
+own), and `checkSlots(report, slots)` reads it: an info `OBLIGATION` with the width the children get (the summary
+carries it in `slots[].inline`, a function of the host width), or `U_LAYOUT_SLOT_SIZE` where that width depends on what
+is passed. A child given `content` (the summary of the markup its parent passes) in `checkChildren` has that markup
+checked at the width of its slot, with the slot in `via`. [ADR 0031](https://github.com/mizchi/veriss/blob/main/docs/adr/0031-component-summary.md)
 
 ## Sample animation tracks
 

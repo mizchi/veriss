@@ -876,6 +876,9 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     const literalName = node.type === 'Identifier' ? node.name : node.type === 'MemberExpression' && !node.computed && propsName && node.object.type === 'Identifier' && node.object.name === propsName ? node.property.name : null;
     if (node.type === 'Identifier' && defaultProps.has(node.name)) return [{ html: escapeText(String(defaultProps.get(node.name))), choices: choose(`${node.name} given`, false) }, { html: '…', choices: choose(`${node.name} given`, true) }];
     if (inject && literalName === 'children') return inject.children;
+    // The caller's markup (ADR-0031 stage 3): a slot with no size of its own, read by adapter-core (an OBLIGATION, or
+    // U_LAYOUT_SLOT_SIZE where its width depends on what is passed), not placeholder text of a guessed size.
+    if (literalName === 'children' && !literalProps.has('children') && !(node.type === 'Identifier' && defaultProps.has('children'))) return [{ html: boundary('slot', 'children', undefined, [], [], node.loc ? pos(node.loc).line : undefined), choices: {} }];
     if (literalName && literalProps.has(literalName)) return literalProps.get(literalName).map(value => ({ html: escapeText(String(value)), choices: choose(literalName, value) }));
     // A value from outside (a prop, a call) may be elements the caller passes (an icon, a list): placeholder text for the
     // layout, marked as the caller's content so selectors that may style it are not judged on what is not seen.

@@ -1,6 +1,6 @@
 # ADR-0031: コンポーネントごとに要約を推論し、親子の関係を照合する
 
-状態: 採用(段階 2)
+状態: 採用(段階 3)
 
 ## 背景
 
@@ -91,7 +91,7 @@ box、ソースの行、状態の選択)を付ける。`analyzed` の外は判�
 
 ### 場所と children
 
-`{children}` を描く位置を、子の解析では空の箱(場所)にする。placeholder の文字としては読まない。場所の幅は、子の解析が
+`{children}` を描く位置を、子の解析では大きさのない箱(場所)にする。placeholder の文字としては読まない。場所の幅は、子の解析が
 `h` の一次関数として求めて `slots` に書く。
 
 - 子を単独で検査した結果は、場所の幅が中身によらない(`sizedByContent: false`)なら、子自身の箱について判定できる。
@@ -171,7 +171,7 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
   出した Unknown(`child` を持つもの)を外し、結果に `dependencies` を載せる。親が class で子の根を飾る境界(`root-class`、Vue)は
   置き換えない。要約は親の CSS なしで作ったから。
 - veriss-tsrx の値の方言は、要約のある子を境界にし、`U_LAYOUT_CHILD_SIZE` になった同じ module の子だけを展開し直す(`expanded`)。
-  children を渡す子は段階 3 まで、これまでどおり展開するか Unknown。
+  children を渡す子は段階 3 まで、これまでどおり展開するか Unknown(段階 3 で要約の経路にした)。
 
 ### 段階 2 で測ったこと
 
@@ -183,6 +183,90 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
 - 健全さ(`packages/tsrx-adapter/test/summaries.test.mjs`): 7 通りの親(fr の track を 3 つの viewport の範囲、auto の track、
   flex、padding の block を 2 つの範囲)を、展開と要約の両方で検査した。展開で violated か Unknown のものは、要約でも verified に
   ならなかった(状態は 7 通りとも一致。auto の track と flex は要約で `U_LAYOUT_CHILD_SIZE` になり、展開し直した)。
+
+### 段階 3 で決めたこと
+
+- 場所は `slotPlaceholder`(`<div class="__slotN">children</div>`、box contract `overflow: visible`)。子の箱と同じく、大きさの
+  契約のない文字を持つ block の箱にする。空の箱にしないのは段階 2 と同じ理由で、内容で幅が決まる経路(auto の track、内容で
+  決まる flex-basis、shrink-to-fit)を幅 0 として検査してしまうから。その経路の Unknown を `U_LAYOUT_SLOT_SIZE` に読み替える。
+- `checkSlots` は、場所の親が block の container でない(flex か grid なら、渡した要素はそれぞれが item になり、場所の箱とは
+  違う並び方になる)か、場所の箱が割り当てられた幅を満たさないときも `U_LAYOUT_SLOT_SIZE` にする。それ以外は、場所の
+  `allocatedInlineSize` を義務(info の `OBLIGATION`)として報告する。義務は status を変えない。
+- `inferSummary` は、状態ごとの場所の箱の sizes の行から `slots[].inline`(host の幅 `h` の区間と `size` の一次関数)を作る。
+  `U_LAYOUT_SLOT_SIZE` があるか、解析が箱の大きさを出す前に止まった状態があれば `sizedByContent: true`。
+- `checkChildren` は、子に `content`(渡した markup の要約)があれば、`a(v)` が場所の区間に入る範囲で `slot(a(v))` を合成し、
+  渡した markup の要約の violated と unknown と `analyzed` の外を、段階 2 と同じ方法で逆像にする。指摘のコードは渡した markup の
+  理由のコード(`E_LAYOUT_ITEM_SIZE` など)、行はその理由の行、`via` に子の場所(component、fingerprint、場所の path)を入れる。
+  場所が `sizedByContent` なら `U_LAYOUT_SLOT_SIZE`、要約に場所がなければ(children を描かない要約で、children を渡した)
+  `U_LAYOUT_SLOT_SIZE`。
+- adapter-core では、adapter は場所を `<!--isle-boundary:slot children line=N-->`、要約のある子に渡す markup を子の境界の直後の
+  `<!--isle-children:ID-->…<!--/isle-children:ID-->` で書く。渡した markup は、親の状態ごとに親の CSS で、host を 0 から
+  viewport の最大までとして別に解析し、その要約を `content` にする。親の track を読む markup は、親の状態ごとの markup が
+  違うので、状態ごとに検査される。
+- 要約が analyzed のどの幅でも Unknown のときは、子の根の大きさが読めていなくても、その要約の理由で `U_LAYOUT_CHILD_HOST` にする
+  (「根が幅を満たさない(display: none)」は、根の大きさを読めなかったときの既定値で、理由として誤っていた)。
+- veriss-tsrx の値の方言と React は、`{children}`(React は `{props.children}` も)を場所にする。それ以外の値の `{expression}` は
+  これまでどおり placeholder の文字。tsrx は、要約のある子に JSX の children を渡す形を、この経路にする。children を属性や
+  spread で渡す形は要約の経路にしない(これまでどおり展開か Unknown)。
+- host option だけを与えて viewport を与えない解析は、最初の解析が viewport なしで失敗していた。host の範囲を viewport にもする。
+
+### 置き換えた箱と author の規則
+
+子の箱と場所の箱は DOM にない。実際には、子の箱の位置には子の根の要素(div とは限らない)が、場所の位置には渡した要素が
+直接入る。author の selector が箱に当たると、検査が実物と食い違う。
+
+- 箱はカスタム要素にする(`<veriss-child class="__childN">`、`<veriss-slot class="__slotN">`)。解析では、規則の前から
+  `display: block` の箱として扱う。author が書く selector が、タグや class で当たらないようにするため。
+- selector の検査(scope の `E_SCOPE_*`、`W_CSS_SELECTOR_UNMATCHED`、`W_CSS_SELECTOR_RELATION`)は、箱を component の要素として
+  数えない。箱を置いても、元の境界の印(`<!--isle-boundary:component X-->`、`<!--isle-boundary:children-->`)は箱の隣に
+  残す。境界の先に別の component の要素があることは、この印で検査される(段階 2 では子の印を消していて、
+  `E_SCOPE_REACHES` が出なくなっていた)。
+- それでも規則が箱に当たる(`*`、`:not()`、`main > *` のような構造の selector。状態や疑似要素の規則も含める)とき、
+  engine は当たった規則と宣言を `placeholderRules` に出す。宣言のうち一つでも配置を変えうるものがあれば、子の箱は
+  `U_LAYOUT_CHILD_SIZE`(その子の要約と渡した children は判定しない)、場所の箱は `U_LAYOUT_SLOT_SIZE`(義務は出さない)。
+- 「配置を変えない」と見なす宣言は保守的に決める(`movesPlaceholder`)。塗りだけのもの(color、background の各
+  longhand、box-shadow、text-shadow、text-decoration、outline の色と style、border の色、cursor、caret-color、accent-color、
+  pointer-events、user-select、opacity、カスタムプロパティ)、margin・padding・border の幅を 0 にするもの、border-style を
+  none にするもの、box-sizing。これらは、箱が規則の前から持つ値か、幅も padding も border もない箱では効かない値。それ以外
+  (display、大きさ、0 でない margin、font、direction、疑似要素の content など)は、すべて配置を変えうるとする。
+- 子の要約を同じページの CSS で推論していても、例外にはしない。箱のタグと子の根のタグが違うので、当たる規則も違う。
+  `*{margin:0}` や `*{box-sizing:border-box}` のような reset は、上の規則で Unknown にならない。`*{font:inherit}` や
+  `*{min-width:0}` のような reset は Unknown になる。
+
+### 受け継ぐ値
+
+子の根は、置かれた場所から値を受け継ぐ(font-size、line-height、white-space、direction など)。要約は、推論したときの
+文脈(body)で受け継いだ値を前提にしているので、親が違う値を与えると、要約の判定は実物に当てはまらない。
+
+- engine は、body と、子と場所の箱について、受け継ぐ値を `inheritedContext` に出す。対象は、engine が計算する継承される
+  プロパティのうち、塗りだけのもの(color、fill、stroke、caret-color、pointer-events、cursor、color-scheme)を除いたすべてと、
+  祖先の `lang`。viewport の幅で値が変われば `varied`。
+- `inferSummary` は、body の値を `root.inherits` に、場所の箱の値を `slots[].inherits` に書く。状態のあいだで違うか、
+  分からなければ null。どちらも fingerprint に入る。
+- `checkChildren` は、子の箱の位置の値が `root.inherits` と一つでも違えば(片方にしかない値、null、varied も違いとする)、
+  その子を `U_LAYOUT_CHILD_SIZE` にし、違いを `inherited` と message に書く。その子の要約と渡した children は判定しない。
+  値を前提に合わせて読み替えること(font-size の比で文字の幅を拡大するなど)はしない。
+- 渡した children は、場所の `inherits` を body に `!important` で与えた文脈で解析する(adapter-core)。CSS で書けない値
+  (engine の内部の印、lang)は与えない。そのうえで、渡した markup の要約の `root.inherits` が場所の `inherits` と違えば
+  `U_LAYOUT_SLOT_SIZE`。
+- 値は文字列のまま比べる。`medium` と `16px` のように、同じ大きさでも書き方が違えば違いとして扱う(Unknown に倒れる)。
+
+### 段階 3 で測ったこと
+
+- `e2e/layout-component-summary-slot.spec.mjs`: 場所の幅が `h - 32` の frame を、`100px minmax(0,1fr)` gap 8px の親に置き
+  (`a(v) = v - 108`)、248px の行(120px の列 2 つと gap 8px)を渡した。viewport [200, 1200] で、指摘は [200, 388)。実際の
+  markup を描いて、200、300、387 で渡した箱が親の content box からはみ出し、388、389、800 ではみ出さないことを、Chromium・
+  Firefox・WebKit で確かめた。対照として、40px の箱を渡すと verified で、同じ幅のどこでもはみ出さなかった。
+- 健全さ(`packages/tsrx-adapter/test/children-slot.test.mjs`): 10 通り(渡す markup の幅と親の padding を、境界の両側の
+  viewport の範囲で。grid の行。場所が grid、inline-block、flex の frame)を、要約の経路と、同じ markup を手で展開した
+  source の両方で検査した。展開で violated の 4 通りは要約でも violated、展開で verified の 3 通りは要約でも verified。場所が
+  grid、inline-block、flex の 3 通りは、展開では verified だが要約では Unknown(場所の幅が中身による)。展開で violated か
+  Unknown のものを要約で verified にしたものはなかった。
+- isle の `examples/children`: `Frame.tsrx` を単独で(assumeText、viewport [320, 1200])検査すると verified で、`OBLIGATION`
+  (children は viewport - 16px に収まること、5 行目)が出た。要約は host [16, 1200] で verified、[0, 16) で `.body` の
+  `E_LAYOUT_BOX_EDGES`。`Page.tsrx` に Frame の要約を渡すと、2 つの `<Frame>` の children はどちらも指摘なしで、残る Unknown は
+  要約のない `<Toggle>` だけ。Toggle の要約も渡すと、Toggle は `.controls` が grid で children が item になるので
+  `U_LAYOUT_SLOT_SIZE`(Unknown)。
 
 ## 段階
 

@@ -69,7 +69,7 @@ test('a placement that asks for the child\'s own size is U_LAYOUT_CHILD_SIZE', (
     assert.equal(r.status, 'unknown', css);
   }
   // A child whose root does not fill its host (fills: false) is the same.
-  const r = parent(sideCSS, side, {viewport: {min: 356, max: 1200}, summary: {...child, root: {display: 'block', fills: false}}});
+  const r = parent(sideCSS, side, {viewport: {min: 356, max: 1200}, summary: {...child, root: {...child.root, display: 'block', fills: false}}});
   assert.ok(rows(r, 'U_LAYOUT_CHILD_SIZE').length);
 });
 

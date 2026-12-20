@@ -47,7 +47,8 @@ with the props its caller passes: a condition on a value the caller passed is th
 own (an isle `track`) a choice per use. `examples/tsrx` compares every state with the React target's render.
 With `summaries: {Name: ComponentSummary}` (from `inferSummary` in `veriss/component-summary`), a child is checked by its
 summary in place of being expanded (an imported one too); where the parent's layout asks for the child's own size, a
-child defined in the module is expanded instead and named in the result's `expanded`.
+child defined in the module is expanded instead and named in the result's `expanded`. `{children}` is a slot (a box with
+no size, not placeholder text), and JSX children passed to a child with a summary are checked at the width of its slot.
 
 ## How the solid dialect reads TSRX
 

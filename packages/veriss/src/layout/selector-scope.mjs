@@ -1,4 +1,5 @@
 import { compoundMatches as exactMatches, PARENT } from './selectors.mjs';
+import { isPlaceholder } from './placeholders.mjs';
 // A match that is not known (a dynamic attribute value) counts as a match: such a selector is never reported.
 const compoundMatches = (selector, box) => { try { return exactMatches(selector, box); } catch { return true; } };
 
@@ -17,11 +18,12 @@ const compoundMatches = (selector, box) => { try { return exactMatches(selector,
 // the CSS, inclusive, whose mode differs from scope.mode: a scoped and a plain <style> in one component) }. The page around the component
 // (its html and body wrapper) is not the component's.
 const boundaryText = b => b.kind === 'component' ? `<${b.name ?? 'component'}>` : b.kind === 'slot' ? '<slot> content' : b.kind === 'children' ? '{children}' : 'raw HTML';
-const subtreeBoundaries = box => [...(box.boundaries ?? []), ...(box.children ?? []).filter(c => !c.anonymous && !c.pseudo).flatMap(subtreeBoundaries)];
+const subtreeBoundaries = box => [...(box.boundaries ?? []), ...(box.children ?? []).filter(c => !c.anonymous && !c.pseudo && !isPlaceholder(c)).flatMap(subtreeBoundaries)];
 
 export function selectorScope(rules, boxes, scope) {
   const page = box => box.documentRoot || (box.tag === 'body' && box[PARENT]?.documentRoot);
-  const elements = boxes.filter(box => !box.anonymous && !box.pseudo && !page(box));
+  // (The boxes standing for a child's root or for children are not the component's elements: placeholders.mjs.)
+  const elements = boxes.filter(box => !box.anonymous && !box.pseudo && !page(box) && !isPlaceholder(box));
   const owned = new Set(scope.owned ?? []);
   const warnings = [], seen = new Set();
   for (const rule of rules.filter(rule => !rule.attached && !(scope.firstLine && rule.line < scope.firstLine))) for (const selector of rule.selectors) {

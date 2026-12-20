@@ -1,4 +1,5 @@
 import { compoundMatches as exactMatches, neighbors, PARENT } from './selectors.mjs';
+import { isPlaceholder } from './placeholders.mjs';
 // A match that is not known (a dynamic attribute value) counts as a match: such a selector is never reported.
 const compoundMatches = (selector, box) => { try { return exactMatches(selector, box); } catch { return true; } };
 
@@ -47,7 +48,7 @@ const spaced = selector => String(selector).replace(/\s+/g, ' ').trim();
 export function selectorUsage(rules, boxes, scope) {
   const sealed = scope?.ancestors === 'scoped', reaching = new Set((scope?.reaching ?? []).map(spaced));
   const { shapes, hosts } = svgElements(boxes);
-  const elements = [...boxes.filter(box => !box.anonymous && !box.pseudo).map(box => hosts.get(box) ?? box), ...shapes];
+  const elements = [...boxes.filter(box => !box.anonymous && !box.pseudo && !isPlaceholder(box)).map(box => hosts.get(box) ?? box), ...shapes];
   // Content an adapter could not see (a children slot, a child component) may hold the element a selector styles: the
   // selector is possible when its other compounds hold with that boundary's element as the subject's parent (>) or
   // as it or an ancestor of it (descendant), or with one of the boundary element's children as its sibling (+, ~).

@@ -50,6 +50,22 @@ function slackRoot(check) {
 const reasonOf = (row, choices) => ({code: row.code, box: row.box ?? row.path ?? 'component', ...(row.path ? {path: row.path} : {}), ...(Number.isInteger(row.line) ? {line: row.line} : {}), ...(choices && Object.keys(choices).length ? {choices} : {})});
 const reasonKey = r => JSON.stringify([r.code, r.box, r.path ?? null, r.choices ?? null]);
 
+// The inherited values of one context, recorded in every report (inheritedContext); null where any is missing, varied
+// across the viewport's widths, or differs from the others.
+const agreed = contexts => {
+  if (!contexts.length || contexts.some(x => !x?.values)) return null;
+  const first = JSON.stringify(canonicalValues(contexts[0].values));
+  return contexts.every(x => JSON.stringify(canonicalValues(x.values)) === first) ? canonicalValues(contexts[0].values) : null;
+};
+const canonicalValues = values => Object.fromEntries(Object.keys(values).sort().map(k => [k, values[k]]));
+// The inherited values that differ between what a summary assumed and what a place gives ([] where they agree).
+const inheritedDifferences = (assumed, given) => {
+  if (!assumed) return ['the summary does not know the inherited values it was made under'];
+  if (!given?.values) return [given?.varied ? 'the inherited values here differ across the viewport\'s widths' : 'the inherited values here are not known'];
+  return [...new Set([...Object.keys(assumed), ...Object.keys(given.values)])].sort().filter(k => assumed[k] !== given.values[k])
+    .map(k => `${k}: ${given.values[k] ?? '(not set)'} here, ${assumed[k] ?? '(not set)'} in the summary`);
+};
+
 export function inferSummary(analysis, {component = 'Component', file = '', source, options, css, dependencies = []} = {}) {
   const input = normalize(analysis);
   const reports = input.states.map(s => s.report).filter(Boolean);
@@ -146,8 +162,31 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   const outside = r => pieces.every(p => p.status === 'violated' || !overlaps(p.range, r)), hostWidth = {a: one, b: c, h: zero};
   const fills = roots.size > 0 && !broken.length && [...roots].every(([i, root]) => input.states[i].report.sizes.filter(s => s.path === root)
     .every(s => same(affine(s.inlineSize), hostWidth) || outside(shift(range(s.range), c))));
-  const root = {display: display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: fills && display.size <= 1};
-  const body = {host, root, slots: [], assumptions, dependencies: [...dependencies]};
+  // inherits: the inherited values the root takes from where it was analysed (the body), in every state; null where
+  // they are not known or differ (then no parent's values are taken to match).
+  const root = {display: display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: fills && display.size <= 1,
+    inherits: agreed(input.states.map(st => (st.report?.inheritedContext ?? []).find(x => x.tag === 'body')))};
+  // slots: where the component renders its children (slotPlaceholder), its width as a function of the host's width on
+  // each range, from every state. sizedByContent where the children's own size changes it (U_LAYOUT_SLOT_SIZE).
+  const slots = new Map();
+  for (const {report} of input.states) {
+    if (!report) continue;
+    for (const e of (report.elements ?? []).filter(e => e.classes?.some(cl => /^__slot\d+$/.test(cl)) && !e.variant)) {
+      if (!slots.has(e.path)) slots.set(e.path, {name: 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: []});
+      const slot = slots.get(e.path);
+      slot.contexts.push((report.inheritedContext ?? []).find(x => x.path === e.path));
+      // (No width of the host is read where the analysis stopped short of the sizes: the slot's width is not known.)
+      if (broken.length) { slot.sizedByContent = true; continue; }
+      if ((report.diagnostics ?? []).some(d => d.code === 'U_LAYOUT_SLOT_SIZE' && d.path === e.path || d.code === 'U_LAYOUT_SLOT_SIZE' && d.needs?.some(n => n.path === e.path))) slot.sizedByContent = true;
+      for (const row of (report.sizes ?? []).filter(row => row.path === e.path)) {
+        const x = affine(row.allocatedInlineSize);
+        if (cmp(x.h, zero) !== 0) { slot.sizedByContent = true; continue; }
+        const piece = {...serializeRange(shift(range(row.range), c)), size: {coefficient: exact(x.a), constant: exact(sub(x.b, mul(x.a, c)))}};
+        slot.inline.set(JSON.stringify(piece), piece);
+      }
+    }
+  }
+  const body = {host, root, slots: [...slots.values()].map(({contexts, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts)})), assumptions, dependencies: [...dependencies]};
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
 }
@@ -171,7 +210,7 @@ const childClass = index => `__child${index}`;
 export function childPlaceholder(name, index, line) {
   const cls = childClass(index);
   return {
-    html: `<div class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>${String(name).replace(/[^\w.$-]/g, '')}</div>`,
+    html: `<veriss-child class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>${String(name).replace(/[^\w.$-]/g, '')}</veriss-child>`,
     boxes: {[`.${cls}`]: {overflow: 'visible'}},
     find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, ...(Number.isInteger(line) ? {line} : {})}),
   };
@@ -204,10 +243,43 @@ function merged(list) {
 const witnessOf = r => integerIn(r) ?? (cmp(r.min, r.max) === 0 ? r.min : midpoint(r));
 const decimalText = x => String(Number(x.n) / Number(x.d));
 
+// Where a width w(v) (affine on each row's viewport range) lands in a summary's host ranges: the violated and Unknown
+// ranges, and the widths outside what the summary analysed. Returns, per range of the summary, the viewport ranges
+// that reach it and the width on each.
+function judge(rows, summary) {
+  const analyzed = range(summary.host.analyzed);
+  const pieces = [
+    ...summary.host.violated.map(r => ({severity: 'error', set: range(r), reason: r.reason, host: r})),
+    ...summary.host.unknown.map(r => ({severity: 'unknown', set: range(r), reason: r.reason, host: r})),
+    {severity: 'unknown', set: {...unbounded, max: analyzed.min, maxInclusive: !analyzed.minInclusive}, reason: null},
+    {severity: 'unknown', set: {...unbounded, min: analyzed.max, minInclusive: !analyzed.maxInclusive}, reason: null},
+  ];
+  const found = new Map();
+  for (const {r, a} of rows) for (const piece of pieces) {
+    const hit = preimage(a, piece.set, r);
+    if (!hit) continue;
+    const key = JSON.stringify([piece.severity, piece.reason, piece.host?.minExact ?? null]);
+    if (!found.has(key)) found.set(key, {...piece, parts: []});
+    found.get(key).parts.push({r: hit, a});
+  }
+  return [...found.values()].flatMap(f => merged(f.parts.map(part => part.r)).map(r => {
+    const w = witnessOf(r), a = f.parts.find(part => contains(part.r, w)).a, given = add(mul(a.a, w), a.b);
+    const host = f.host ? {min: f.host.min, max: f.host.max, minInclusive: f.host.minInclusive, maxInclusive: f.host.maxInclusive, minExact: f.host.minExact, maxExact: f.host.maxExact}
+      : serializeRange(f.set.min === null ? {...f.set, min: given} : {...f.set, max: given});
+    return {severity: f.severity, reason: f.reason, host, range: serializeRange(r), witness: {viewport: Number(decimalText(w)), viewportExact: exact(w), allocated: Number(decimalText(given)), allocatedExact: exact(given)}, given};
+  }));
+}
+const identity = s => ({component: s.component, file: s.file, fingerprint: s.fingerprint});
+const where = (s, reason) => `${reason.code} on ${reason.box}${s.file ? ` in ${s.file}${reason.line ? `:${reason.line}` : ''}` : ''}`;
+// The viewport ranges and allocations a(v) of a placed box, or the reason none can be read on a row.
+const allocations = (report, path) => (report.sizes ?? []).filter(x => x.path === path).map(row => ({r: range(row.range), a: affine(row.allocatedInlineSize), fills: same(affine(row.allocatedInlineSize), affine(row.inlineSize))}));
+const compose = (outer, inner) => ({a: mul(outer.a, inner.a), b: add(mul(outer.a, inner.b), outer.b), h: zero});
+
 /**
- * The parent's report with its children checked against their summaries. children: [{name, summary, path, line?}],
- * path the placeholder's (childPlaceholder(...).find(report)). Findings inside a placeholder are dropped (the child's
- * own analysis has them); an Unknown the placeholder causes is U_LAYOUT_CHILD_SIZE.
+ * The parent's report with each placed child checked against its summary: the width the parent gives the child's tag,
+ * a(v), over every viewport range, in the child's host ranges. Findings inside a placeholder are dropped; an Unknown it
+ * causes (the parent asks for its own size or its height) is U_LAYOUT_CHILD_SIZE. A child given children (content: the
+ * summary of the markup the parent passes) has them checked at the width of its slot, slot(a(v)), in the parent.
  */
 export function checkChildren(report, children) {
   const placed = children.filter(c => c.path);
@@ -223,42 +295,122 @@ export function checkChildren(report, children) {
       message: `<${c.name}>: the parent's layout here depends on the child's ${height ? 'height' : 'own width (min- or max-content)'}, which its summary does not give (${d.message})`});
   }
   for (const c of placed) {
-    const s = c.summary, at = Number.isInteger(c.line) ? {line: c.line} : {};
-    const analyzed = range(s.host.analyzed);
-    const pieces = [
-      ...s.host.violated.map(r => ({code: 'E_LAYOUT_CHILD_HOST', set: range(r), reason: r.reason, host: r})),
-      ...s.host.unknown.map(r => ({code: 'U_LAYOUT_CHILD_HOST', set: range(r), reason: r.reason, host: r})),
-      {code: 'U_LAYOUT_CHILD_HOST', set: {...unbounded, max: analyzed.min, maxInclusive: !analyzed.minInclusive}, reason: null},
-      {code: 'U_LAYOUT_CHILD_HOST', set: {...unbounded, min: analyzed.max, minInclusive: !analyzed.maxInclusive}, reason: null},
-    ];
-    const found = new Map(), add_ = (key, row, r, a) => { if (!found.has(key)) found.set(key, {...row, ranges: [], parts: []}); found.get(key).ranges.push(r); found.get(key).parts.push({r, a}); };
-    for (const row of (report.sizes ?? []).filter(x => x.path === c.path)) {
-      const v = range(row.range), a = affine(row.allocatedInlineSize);
-      if (!s.root.fills || !same(a, affine(row.inlineSize))) { add_('size', {code: 'U_LAYOUT_CHILD_SIZE', why: s.root.fills ? 'the parent sizes the child\'s tag itself (a width, a margin)' : `its root does not fill the width it is given (display: ${s.root.display})`}, v); continue; }
-      if (cmp(a.h, zero) !== 0) { add_('height', {code: 'U_LAYOUT_CHILD_HOST', why: 'the width the parent gives depends on the viewport height'}, v); continue; }
-      for (const piece of pieces) {
-        const hit = preimage(a, piece.set, v);
-        if (hit) add_(JSON.stringify([piece.code, piece.reason, piece.host?.minExact ?? null]), {...piece, allocated: true}, hit, a);
+    const s = c.summary, base = {box: `<${c.name}>`, path: c.path, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {})};
+    const rows = allocations(report, c.path), usable = [];
+    const inheritedHere = (report.inheritedContext ?? []).find(x => x.path === c.path), differs = inheritedDifferences(s.root.inherits, inheritedHere);
+    if (differs.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, inherited: differs, message: `<${c.name}>: its root inherits other values here than its summary was made under (${differs.join('; ')}), so its summary does not hold here`}); continue; }
+    const styled = movingRules(report, c.path);
+    if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
+    const unusable = (code, why) => r => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
+    // (A summary Unknown at every width it analysed is Unknown at whatever width the child gets: its own reason is the
+    // one to report, even where its root's size was never read.)
+    const unknownEverywhere = !s.host.verified.length && !s.host.violated.length && s.host.unknown.length > 0;
+    for (const row of rows) {
+      if (unknownEverywhere) usable.push(row);
+      else if (!s.root.fills || !row.fills) unusable('U_LAYOUT_CHILD_SIZE', s.root.fills ? 'the parent sizes the child\'s tag itself (a width, a margin)' : `its root does not fill the width it is given (display: ${s.root.display})`)(row.r);
+      else if (cmp(row.a.h, zero) !== 0) unusable('U_LAYOUT_CHILD_HOST', 'the width the parent gives depends on the viewport height')(row.r);
+      else usable.push(row);
+    }
+    for (const f of judge(usable, s)) {
+      const what = f.severity === 'error' ? `overflows at that width (${where(s, f.reason)})` : f.reason ? `is Unknown at that width (${f.reason.code})` : `was not analysed at that width (its summary covers ${s.host.analyzed.minExact}px to ${s.host.analyzed.maxExact}px)`;
+      diagnostics.push({code: f.severity === 'error' ? 'E_LAYOUT_CHILD_HOST' : 'U_LAYOUT_CHILD_HOST', severity: f.severity, ...base, range: f.range, witness: f.witness,
+        via: [{...identity(s), ...(f.reason ?? {code: 'U_SUMMARY_ANALYZED', box: 'host'}), host: f.host}],
+        message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and it ${what}`});
+    }
+    if (!c.content) continue;
+    // (A summary with no slot was made without the children rendered: where they go is not known.)
+    if (!s.slots?.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', 'its summary has no slot for the children passed (it was made without them)')(row.r); continue; }
+    // The children the parent passes, in each slot of the child: at slot(a(v)) wide.
+    for (const slot of s.slots ?? []) {
+      const passedUnder = inheritedDifferences(c.content.root?.inherits, slot.inherits ? {values: slot.inherits} : null);
+      if (passedUnder.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the children passed were analysed under other inherited values than its ${slot.name} gives (${passedUnder.join('; ')})`)(row.r); continue; }
+      if (slot.sizedByContent) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the width of its ${slot.name} depends on what is passed`)(row.r); continue; }
+      const widths = usable.flatMap(row => slot.inline.flatMap(piece => {
+        const hit = preimage(row.a, range(piece), row.r);
+        return hit ? [{r: hit, a: compose(affine(piece.size), row.a)}] : [];
+      }));
+      const slotAt = {...identity(s), name: slot.name, path: slot.path};
+      for (const f of judge(widths, c.content)) {
+        const reason = f.reason ?? {code: 'U_LAYOUT_CHILD_HOST', box: `<${c.name}> ${slot.name}`};
+        diagnostics.push({code: reason.code, severity: f.severity, box: reason.box, child: c.name, ...(Number.isInteger(reason.line) ? {line: reason.line} : Number.isInteger(c.line) ? {line: c.line} : {}),
+          range: f.range, witness: f.witness, via: [{...reason, host: f.host, slot: slotAt}],
+          message: `the ${slot.name} passed to <${c.name}> get ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and ${f.severity === 'error' ? `overflow there (${where(c.content, reason)})` : f.reason ? `are Unknown there (${reason.code})` : 'were not analysed at that width'}`});
       }
     }
-    for (const f of found.values()) for (const r of merged(f.ranges)) {
-      const w = witnessOf(r), base = {severity: f.code.startsWith('E_') ? 'error' : 'unknown', box: `<${c.name}>`, path: c.path, child: c.name, ...at, range: serializeRange(r)};
-      if (!f.allocated) { diagnostics.push({code: f.code, ...base, message: `<${c.name}>: ${f.why}, so its summary is not checked here`}); continue; }
-      const a = f.parts.find(part => contains(part.r, w)).a, given = add(mul(a.a, w), a.b);
-      const via = [{component: s.component, file: s.file, fingerprint: s.fingerprint, ...(f.reason ?? {code: 'U_SUMMARY_ANALYZED', box: 'host'}), host: f.host ? {min: f.host.min, max: f.host.max, minInclusive: f.host.minInclusive, maxInclusive: f.host.maxInclusive, minExact: f.host.minExact, maxExact: f.host.maxExact} : serializeRange(f.set.min === null ? {...f.set, min: given} : {...f.set, max: given})}];
-      const what = f.code === 'E_LAYOUT_CHILD_HOST' ? `overflows at that width (${f.reason.code} on ${f.reason.box}${s.file ? ` in ${s.file}${f.reason.line ? `:${f.reason.line}` : ''}` : ''})` : f.reason ? `is Unknown at that width (${f.reason.code})` : `was not analysed at that width (its summary covers ${s.host.analyzed.minExact}px to ${s.host.analyzed.maxExact}px)`;
-      diagnostics.push({code: f.code, ...base, witness: {viewport: Number(decimalText(w)), viewportExact: exact(w), allocated: Number(decimalText(given)), allocatedExact: exact(given)}, via,
-        message: `<${c.name}> is given ${decimalText(given)}px at viewport ${decimalText(w)}px, and it ${what}`});
-    }
   }
-  const dependencies = [...new Map(placed.map(c => [c.summary.fingerprint, {component: c.summary.component, file: c.summary.file, fingerprint: c.summary.fingerprint}])).values()];
-  const keep = row => !within(row.path);
-  const out = {...report, diagnostics, status: reportStatus(diagnostics), dependencies};
+  const dependencies = [...new Map(placed.map(c => [c.summary.fingerprint, identity(c.summary)])).values()];
+  return withDiagnostics(report, diagnostics, row => !within(row.path), {dependencies});
+}
+function withDiagnostics(report, diagnostics, keep, extra = {}) {
+  const out = {...report, diagnostics, status: reportStatus(diagnostics), ...extra};
   out.ok = out.status === 'verified';
   if (report.layoutWarnings) out.layoutWarnings = report.layoutWarnings.filter(keep);
   if (report.accessibility) out.accessibility = {...report.accessibility, warnings: report.accessibility.warnings.filter(keep), exempted: report.accessibility.exempted.filter(keep)};
   if (report.integrity) out.integrity = {...report.integrity, warnings: report.integrity.warnings.filter(keep), exempted: report.integrity.exempted.filter(keep)};
   return out;
+}
+
+// ADR-0031 stage 3: where a component renders its children. The slot is a box like a child's placeholder (text with no
+// size): a layout that sizes it by its content is Unknown (U_LAYOUT_SLOT_SIZE); one that gives it a width says what
+// the children must fit (OBLIGATION). The children are laid out as the block's content, so a slot in a flex or grid
+// container (where each child would be an item of its own) or one that does not fill its block is U_LAYOUT_SLOT_SIZE.
+// An author rule that reaches a placeholder box (veriss-child, veriss-slot: not in the DOM) styles what the analysis put
+// in, not the child's root or the children. A declaration is taken to leave the box where it is only when it paints
+// (colours, backgrounds, shadows, decorations, the cursor, custom properties) or sets a margin, padding or border width
+// to 0 or a border style to none, which the box has before any rule, or box-sizing, which changes nothing on a box with
+// no width, padding or border. Any other (a display, a size, a non-zero margin, a font, a direction, content on a
+// pseudo-element) may change the box: the box is Unknown.
+const paints = /^(?:color|background(?:-(?:color|image|position(?:-[xy])?|size|repeat|attachment|origin|clip))?|box-shadow|text-shadow|text-decoration(?:-[a-z]+)*|outline-(?:color|style)|border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-color|cursor|caret-color|accent-color|pointer-events|user-select|opacity|--.*)$/;
+const zeroable = /^(?:margin|padding)(?:-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end))?$|^border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-width$/;
+export function movesPlaceholder({property, value}) {
+  const v = String(value ?? '').trim().toLowerCase();
+  if (paints.test(property) || property === 'box-sizing') return false;
+  if (zeroable.test(property) && /^0(?:\.0+)?(?:px|em|rem|%)?$/.test(v)) return false;
+  if (/^border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-style$/.test(property) && v === 'none') return false;
+  return true;
+}
+// The rules of a report that reach the placeholder at path with a declaration that may move it.
+const movingRules = (report, path) => (report.placeholderRules ?? []).filter(r => r.path === path && r.declarations.some(movesPlaceholder));
+const ruleText = r => `${r.selector}${r.file ? ` (${r.file}${r.line ? `:${r.line}` : ''})` : ''} sets ${r.declarations.filter(movesPlaceholder).map(d => `${d.property}: ${d.value}`).join(', ')}`;
+
+const slotClass = index => `__slot${index}`;
+/** The markup and box contract that stand for the children a component renders ({children}). */
+export function slotPlaceholder(index, line) {
+  const cls = slotClass(index);
+  return {
+    html: `<veriss-slot class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>children</veriss-slot>`,
+    boxes: {[`.${cls}`]: {overflow: 'visible'}},
+    find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, ...(Number.isInteger(line) ? {line} : {})}),
+  };
+}
+const blockContainers = new Set(['block', 'flow-root', 'list-item']);
+/** The component's report with its slots read: U_LAYOUT_SLOT_SIZE where the children's width depends on them, else an OBLIGATION. */
+export function checkSlots(report, slots) {
+  const placed = slots.filter(x => x.path);
+  const within = path => placed.find(x => path && (path === x.path || String(path).startsWith(`${x.path}/`)));
+  const diagnostics = [], obligations = [];
+  for (const d of report.diagnostics ?? []) {
+    const x = within(d.path) ?? placed.find(y => d.needs?.some(n => n.path === y.path));
+    if (!x) { diagnostics.push(d); continue; }
+    if (d.severity !== 'unknown') continue;
+    diagnostics.push({...d, code: 'U_LAYOUT_SLOT_SIZE', slot: 'children', ...(Number.isInteger(x.line) ? {line: x.line} : {}), message: `{children}: the layout here depends on the size of the children passed (${d.message})`});
+  }
+  for (const x of placed) {
+    const parent = x.path.split('/').slice(0, -1).join('/'), at = {box: '{children}', path: x.path, slot: 'children', ...(Number.isInteger(x.line) ? {line: x.line} : {})};
+    const styled = movingRules(report, x.path);
+    if (styled.length) { diagnostics.push({code: 'U_LAYOUT_SLOT_SIZE', severity: 'unknown', ...at, message: `{children}: a rule styles the box that stands for the children, which is not in the DOM (${styled.map(ruleText).join('; ')}), so where the children go is not known`}); continue; }
+    const containers = (report.sizes ?? []).filter(row => row.path === parent);
+    for (const row of (report.sizes ?? []).filter(row => row.path === x.path)) {
+      const container = containers.find(c => overlaps(range(c.range), range(row.range)));
+      const why = container && !blockContainers.has(container.display) ? `the children are laid out in a ${container.display} container, each as an item of its own`
+        : !same(affine(row.allocatedInlineSize), affine(row.inlineSize)) ? 'the children\'s block does not fill the width it is given' : null;
+      if (why) { diagnostics.push({code: 'U_LAYOUT_SLOT_SIZE', severity: 'unknown', ...at, range: row.range, message: `{children}: ${why}`}); continue; }
+      const size = row.allocatedInlineSize;
+      obligations.push({code: 'OBLIGATION', severity: 'info', ...at, range: row.range, size,
+        message: `{children}: the children passed must fit ${size.coefficient === '0' ? `${size.constant}px` : `${size.coefficient === '1' ? '' : `${size.coefficient} × `}the viewport${size.constant === '0' ? '' : size.constant.startsWith('-') ? ` - ${size.constant.slice(1)}px` : ` + ${size.constant}px`}`} at viewport ${row.range.minExact}px to ${row.range.maxExact}px; they are checked where they are passed`});
+    }
+  }
+  return withDiagnostics(report, diagnostics, row => !within(row.path), {obligations: [...(report.obligations ?? []), ...obligations]});
 }
 
 // JSON with sorted keys, so equal inputs hash equally whatever order their keys were written in.

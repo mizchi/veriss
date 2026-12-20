@@ -38,3 +38,14 @@ test('a parent that gives enough is verified; a summary for another name changes
   assert.equal(other.status, 'unknown');
   assert.deepEqual(other.dependencies ?? [], []);
 });
+
+test('a child checked by its summary still renders elements a selector of the parent can reach (E_SCOPE_REACHES), and its box is not one of the parent\'s elements', () => {
+  const run = (css, summaries) => analyzeStates({states: [{html: `<ul class="list">${boundary('component', 'Item', undefined, [], [], 4)}</ul>`, choices: {}}], css, scope: {mode: 'global', owned: ['list']}},
+    {pageCSS: '*{margin:0}', viewport: {min: 320, max: 800}, summaries});
+  const scope = r => [...new Set(r.findings.map(f => f.code).filter(c => /^E_SCOPE_/.test(c)))];
+  const item = inferSummary(analyzeStates({states: [{html: '<li class="item">x</li>', choices: {}}], css: ''}, {pageCSS: '*{margin:0}', host: {min: 0, max: 800}, assumeText: true}), {component: 'Item'});
+  for (const summaries of [{}, {Item: item}]) {
+    assert.deepEqual(scope(run('.list > li { padding: 4px; }', summaries)), ['E_SCOPE_REACHES'], Object.keys(summaries).join());
+    assert.deepEqual(scope(run('.list > div { padding: 4px; }', summaries)), ['E_SCOPE_REACHES'], Object.keys(summaries).join());
+  }
+});

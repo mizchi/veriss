@@ -12,6 +12,7 @@ export const recommended = {
   E_LAYOUT_CONTENT: ['error', 'let the content wrap (overflow-wrap: anywhere) or give the box more room'],
   E_LAYOUT_PAGE_OVERFLOW: ['error', 'keep the box inside the viewport width'],
   // A child component given a width its summary does not verify (ADR-0031): it overflows inside, at the child's reason.
+  OBLIGATION: ['info', 'pass children that fit this width where the component is used; the parent is checked there'],
   E_LAYOUT_CHILD_HOST: ['error', 'give the child at least the width its summary verifies, or let the child fit narrower'],
   // Component scope: a component's selectors and the parent-child relations they rely on stay inside it.
   E_SCOPE_GLOBAL: ['error', 'scope the stylesheet (<style scoped>, a CSS module, a CSS-in-JS class) or select through a class this component owns'],
@@ -207,17 +208,7 @@ const describe = (states, total) => {
   const fixed = [...keys].filter(k => states.every(s => s[k] === states[0][k])).map(k => `${k.replace(/^#(?:each|for|map) /, '')}${k.startsWith('#') ? ` ×${states[0][k]}` : `=${JSON.stringify(states[0][k])}`}`);
   return fixed.length ? fixed.join(', ') : `${states.length} of ${total} states`;
 };
-import { parseFragment } from 'parse5';
-// The source line of a finding's box: adapters given sourceLines mark each element with data-veriss-src-line; the box path
-// (name/0/… : html, body, then the component's elements) leads to it in the state's markup.
-const nodeAt = (html, path) => {
-  if (!html || !path) return undefined;
-  const steps = path.split('/').slice(2).map(Number);
-  let node = parseFragment(html);
-  for (const i of steps) { node = (node.childNodes ?? []).filter(c => c.tagName)[i]; if (!node) return undefined; }
-  return node;
-};
-const lineAt = (html, path) => { const line = nodeAt(html, path)?.attrs?.find(a => a.name === 'data-veriss-src-line')?.value; return line ? Number(line) : undefined; };
+import { nodeAt, lineAt } from './source-line.mjs';
 // A box of a child component expanded in place (ADR 0022) is reported at the child's tag; data-veriss-src-in names the
 // child's file and line, which the message adds.
 const located = (f, at = nodeAt) => { const where = at(f.html, f.path)?.attrs?.find(a => a.name === 'data-veriss-src-in')?.value; return where ? `${f.message} (inside ${where})` : f.message; };
