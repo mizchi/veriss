@@ -1,4 +1,4 @@
-import type {LayoutAffine, LayoutRange, LayoutSummary} from './layout-contracts.d.ts';
+import type {LayoutAffine, LayoutBoxContract, LayoutDiagnostic, LayoutRange, LayoutSummary} from './layout-contracts.d.ts';
 
 /** ADR-0031: what a parent needs of a component analysed on its own, without its source. Plain JSON. */
 export interface ComponentSummary {
@@ -62,3 +62,25 @@ export interface InferSummaryOptions {
 export function inferSummary(analysis: SummaryInput, options?: InferSummaryOptions): ComponentSummary;
 /** Whether CSS reads the viewport (@media, viewport units, position: fixed): then a host's width is not the viewport's. */
 export function viewportDependent(css: string): boolean;
+
+/** ADR-0031 stage 2: the markup and box contract that stand for a child with a summary at its tag in a parent. */
+export function childPlaceholder(name: string, index: number, line?: number): {
+  html: string;
+  boxes: Record<string, LayoutBoxContract>;
+  /** The placeholder's path in the parent's report (null where no state renders it). */
+  find(report: LayoutSummary): { path: string | null; line?: number };
+};
+export interface ChildPlacement { name: string; summary: ComponentSummary; path: string | null; line?: number }
+/** A finding of a parent about a child: E_LAYOUT_CHILD_HOST, U_LAYOUT_CHILD_HOST or U_LAYOUT_CHILD_SIZE. */
+export interface ChildHostDiagnostic extends LayoutDiagnostic {
+  child: string; line?: number;
+  witness?: LayoutDiagnostic['witness'] & { allocated: number; allocatedExact: string };
+  /** The child's reason at the allocated width: its summary's identity, the code and box there, and the host range. */
+  via?: (SummaryReason & SummaryDependency & { host: LayoutRange })[];
+}
+/**
+ * The parent's report with each placed child checked against its summary: the width the parent gives the child's tag,
+ * a(v), over every viewport range, in the child's host ranges. Findings inside a placeholder are dropped; an Unknown it
+ * causes (the parent asks for its own size or its height) is U_LAYOUT_CHILD_SIZE. `dependencies` lists the summaries used.
+ */
+export function checkChildren<R extends LayoutSummary>(report: R, children: readonly ChildPlacement[]): R & { dependencies: SummaryDependency[] };

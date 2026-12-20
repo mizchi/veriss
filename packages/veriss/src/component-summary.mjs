@@ -1,7 +1,8 @@
 // ADR-0031 stage 1: a component's summary, inferred from its analysis on its own. host is judged over the inline width a
 // parent allocates to the root (h); the analysis is over the viewport's width (v), and h = v + c where the width the root
 // is placed in is v + c in every state. Ends are exact rationals, as the analysis gives them.
-import {q, add, sub, mul, div, cmp, exact, contains, cells, midpoint, serializeRange} from './layout/linear.mjs';
+import {q, add, sub, mul, div, cmp, exact, contains, cells, midpoint, serializeRange, intersect, integerIn} from './layout/linear.mjs';
+import {reportStatus} from './layout/engine.mjs';
 
 /** Whether CSS reads the viewport (@media, viewport units, position: fixed): then a host's width is not the viewport's. */
 export const viewportDependent = css => /@media\b|(?:^|[^\w-])\d*\.?\d+[sld]?v(?:w|h|i|b|min|max)\b|position\s*:\s*fixed/i.test(css);
@@ -157,6 +158,108 @@ const overlaps = (x, y) => {
   const order = cmp(lo.min, hi.max);
   return order < 0 || (order === 0 && lo.minInclusive && hi.maxInclusive && contains(x, lo.min) && contains(y, lo.min));
 };
+
+// ADR-0031 stage 2: a parent checked against a child's summary.
+//
+// The child's tag is put in the parent's markup as a placeholder: a block box with text that has no size contract and
+// an overflow: visible policy. Where the parent's layout asks for its content's size (an auto track, a flex item sized
+// by its content, shrink-to-fit) or its height, the analysis is Unknown, as for any text with no size; where the parent
+// gives it a width, nothing inside it is checked (the summary is). (Not an empty box: an empty box has a content size
+// of 0, and the parent would be checked as if the child were that small.)
+const childClass = index => `__child${index}`;
+/** The markup and box contract that stand for a child with a summary at its tag in the parent. */
+export function childPlaceholder(name, index, line) {
+  const cls = childClass(index);
+  return {
+    html: `<div class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>${String(name).replace(/[^\w.$-]/g, '')}</div>`,
+    boxes: {[`.${cls}`]: {overflow: 'visible'}},
+    find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, ...(Number.isInteger(line) ? {line} : {})}),
+  };
+}
+
+const unbounded = {min: null, max: null, minInclusive: false, maxInclusive: false};
+// {v in within : a(v) in set}: an interval, as a(v) is affine; set may be unbounded on a side (min or max null).
+function preimage(a, set, within) {
+  if (cmp(a.a, zero) === 0) {
+    const v = a.b, inside = (set.min === null || cmp(v, set.min) > 0 || (cmp(v, set.min) === 0 && set.minInclusive)) && (set.max === null || cmp(v, set.max) < 0 || (cmp(v, set.max) === 0 && set.maxInclusive));
+    return inside ? within : null;
+  }
+  const at = x => x === null ? null : div(sub(x, a.b), a.a), up = cmp(a.a, zero) > 0;
+  const lo = up ? {x: at(set.min), inclusive: set.minInclusive} : {x: at(set.max), inclusive: set.maxInclusive};
+  const hi = up ? {x: at(set.max), inclusive: set.maxInclusive} : {x: at(set.min), inclusive: set.minInclusive};
+  return intersect(within, {min: lo.x ?? within.min, minInclusive: lo.x === null ? within.minInclusive : lo.inclusive, max: hi.x ?? within.max, maxInclusive: hi.x === null ? within.maxInclusive : hi.inclusive});
+}
+// Adjacent or overlapping intervals of one finding as one.
+function merged(list) {
+  const out = [];
+  for (const r of [...list].sort((x, y) => cmp(x.min, y.min) || (y.minInclusive - x.minInclusive))) {
+    const last = out.at(-1);
+    const meets = last && (cmp(r.min, last.max) < 0 || (cmp(r.min, last.max) === 0 && (r.minInclusive || last.maxInclusive)));
+    if (!meets) { out.push({...r}); continue; }
+    const order = cmp(r.max, last.max);
+    if (order > 0 || (order === 0 && r.maxInclusive)) Object.assign(last, {max: r.max, maxInclusive: r.maxInclusive});
+  }
+  return out;
+}
+const witnessOf = r => integerIn(r) ?? (cmp(r.min, r.max) === 0 ? r.min : midpoint(r));
+const decimalText = x => String(Number(x.n) / Number(x.d));
+
+/**
+ * The parent's report with its children checked against their summaries. children: [{name, summary, path, line?}],
+ * path the placeholder's (childPlaceholder(...).find(report)). Findings inside a placeholder are dropped (the child's
+ * own analysis has them); an Unknown the placeholder causes is U_LAYOUT_CHILD_SIZE.
+ */
+export function checkChildren(report, children) {
+  const placed = children.filter(c => c.path);
+  const within = path => placed.find(c => path && (path === c.path || String(path).startsWith(`${c.path}/`)));
+  const childOf = d => within(d.path) ?? placed.find(c => d.needs?.some(n => n.path === c.path));
+  const diagnostics = [];
+  for (const d of report.diagnostics ?? []) {
+    const c = childOf(d);
+    if (!c) { diagnostics.push(d); continue; }
+    if (d.severity !== 'unknown') continue;
+    const height = /height/i.test(d.message);
+    diagnostics.push({...d, code: 'U_LAYOUT_CHILD_SIZE', child: c.name, ...(height ? {axis: 'block'} : {}), ...(Number.isInteger(c.line) ? {line: c.line} : {}),
+      message: `<${c.name}>: the parent's layout here depends on the child's ${height ? 'height' : 'own width (min- or max-content)'}, which its summary does not give (${d.message})`});
+  }
+  for (const c of placed) {
+    const s = c.summary, at = Number.isInteger(c.line) ? {line: c.line} : {};
+    const analyzed = range(s.host.analyzed);
+    const pieces = [
+      ...s.host.violated.map(r => ({code: 'E_LAYOUT_CHILD_HOST', set: range(r), reason: r.reason, host: r})),
+      ...s.host.unknown.map(r => ({code: 'U_LAYOUT_CHILD_HOST', set: range(r), reason: r.reason, host: r})),
+      {code: 'U_LAYOUT_CHILD_HOST', set: {...unbounded, max: analyzed.min, maxInclusive: !analyzed.minInclusive}, reason: null},
+      {code: 'U_LAYOUT_CHILD_HOST', set: {...unbounded, min: analyzed.max, minInclusive: !analyzed.maxInclusive}, reason: null},
+    ];
+    const found = new Map(), add_ = (key, row, r, a) => { if (!found.has(key)) found.set(key, {...row, ranges: [], parts: []}); found.get(key).ranges.push(r); found.get(key).parts.push({r, a}); };
+    for (const row of (report.sizes ?? []).filter(x => x.path === c.path)) {
+      const v = range(row.range), a = affine(row.allocatedInlineSize);
+      if (!s.root.fills || !same(a, affine(row.inlineSize))) { add_('size', {code: 'U_LAYOUT_CHILD_SIZE', why: s.root.fills ? 'the parent sizes the child\'s tag itself (a width, a margin)' : `its root does not fill the width it is given (display: ${s.root.display})`}, v); continue; }
+      if (cmp(a.h, zero) !== 0) { add_('height', {code: 'U_LAYOUT_CHILD_HOST', why: 'the width the parent gives depends on the viewport height'}, v); continue; }
+      for (const piece of pieces) {
+        const hit = preimage(a, piece.set, v);
+        if (hit) add_(JSON.stringify([piece.code, piece.reason, piece.host?.minExact ?? null]), {...piece, allocated: true}, hit, a);
+      }
+    }
+    for (const f of found.values()) for (const r of merged(f.ranges)) {
+      const w = witnessOf(r), base = {severity: f.code.startsWith('E_') ? 'error' : 'unknown', box: `<${c.name}>`, path: c.path, child: c.name, ...at, range: serializeRange(r)};
+      if (!f.allocated) { diagnostics.push({code: f.code, ...base, message: `<${c.name}>: ${f.why}, so its summary is not checked here`}); continue; }
+      const a = f.parts.find(part => contains(part.r, w)).a, given = add(mul(a.a, w), a.b);
+      const via = [{component: s.component, file: s.file, fingerprint: s.fingerprint, ...(f.reason ?? {code: 'U_SUMMARY_ANALYZED', box: 'host'}), host: f.host ? {min: f.host.min, max: f.host.max, minInclusive: f.host.minInclusive, maxInclusive: f.host.maxInclusive, minExact: f.host.minExact, maxExact: f.host.maxExact} : serializeRange(f.set.min === null ? {...f.set, min: given} : {...f.set, max: given})}];
+      const what = f.code === 'E_LAYOUT_CHILD_HOST' ? `overflows at that width (${f.reason.code} on ${f.reason.box}${s.file ? ` in ${s.file}${f.reason.line ? `:${f.reason.line}` : ''}` : ''})` : f.reason ? `is Unknown at that width (${f.reason.code})` : `was not analysed at that width (its summary covers ${s.host.analyzed.minExact}px to ${s.host.analyzed.maxExact}px)`;
+      diagnostics.push({code: f.code, ...base, witness: {viewport: Number(decimalText(w)), viewportExact: exact(w), allocated: Number(decimalText(given)), allocatedExact: exact(given)}, via,
+        message: `<${c.name}> is given ${decimalText(given)}px at viewport ${decimalText(w)}px, and it ${what}`});
+    }
+  }
+  const dependencies = [...new Map(placed.map(c => [c.summary.fingerprint, {component: c.summary.component, file: c.summary.file, fingerprint: c.summary.fingerprint}])).values()];
+  const keep = row => !within(row.path);
+  const out = {...report, diagnostics, status: reportStatus(diagnostics), dependencies};
+  out.ok = out.status === 'verified';
+  if (report.layoutWarnings) out.layoutWarnings = report.layoutWarnings.filter(keep);
+  if (report.accessibility) out.accessibility = {...report.accessibility, warnings: report.accessibility.warnings.filter(keep), exempted: report.accessibility.exempted.filter(keep)};
+  if (report.integrity) out.integrity = {...report.integrity, warnings: report.integrity.warnings.filter(keep), exempted: report.integrity.exempted.filter(keep)};
+  return out;
+}
 
 // JSON with sorted keys, so equal inputs hash equally whatever order their keys were written in.
 const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
