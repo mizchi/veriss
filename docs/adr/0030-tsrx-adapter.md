@@ -140,6 +140,21 @@ isle の例(`Nested.tsrx`)のように、TSRX では 1 つの module に親と�
 - 子が描く途中で呼び出しや代入をすると、親の配列や `let` を変えうる。マークアップに効果のある式があるときと同じく、
   使った子(とその子)の setup とマークアップに効果のある式があれば、親のマークアップ全体を戻した値で読む。
 
+- **読む `<style>` は、検査する component と、そこに展開した子のものだけにする**(どちらの方言でも。solid の方言は子を
+  展開しないので、検査する component のものだけ)。compiler は module の全 `<style>` を 1 つの CSS にまとめ、各規則を
+  その `<style>` の `tsrx-<hash>` で scope する。ほかの component の規則は検査する markup に当たりえないので、読むと
+  `W_CSS_SELECTOR_UNMATCHED` の誤報になる。CSS を最上位の規則ごとに分け、読まない `<style>` の hash だけを持つ規則を
+  空白にする(改行は残す)。どの hash も持たない規則(`:global`)は、module の CSS が読み込まれればどこにでも当たるので
+  残す。どの `<style>` かは、`@tsrx/core` の parse が各 `<style>` に付ける `metadata.styleScopeHash` で決める。
+  この hash は file 名から作られるので、parse も compile と同じ base name で行う(full path で parse すると hash が
+  食い違い、検査する component 自身の規則まで消えていた)。
+- **selector の警告は、その規則を書いた `<style>` の行に出す。** 警告の selector から scope の class を除いたものを、
+  読む `<style>` の中から探す(selector が名指す hash の `<style>` を先に探す)。今までは source の中で最初に現れた
+  文字列の行に出していたので、別の component に同じ class があるとその行になっていた。
+- compiler は、静的に何にも当たらないと分かる規則を `/* (unused) … */` の comment にして出力する。veriss はその
+  規則を見ないので、その `W_CSS_SELECTOR_UNMATCHED` は出ない。class が動的なときなど compiler が残した規則は、
+  今までどおり検査する。
+
 次は今までどおり `U_TSRX_CHILD_COMPONENT` にし、子の markup は子自身の検査に任せる: import した component(別の
 module)と `<UI.Card>` の形、children を渡す形と children を読む子(`{props.children}` など。渡した要素の展開は
 していない)、spread で props を渡す形、再帰、深さが `maxDepth`(既定 8)を超えるもの。

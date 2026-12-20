@@ -114,6 +114,8 @@ function literal(node) {
  */
 export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachCounts = [0, 1, 2], maxStates = 64, sourceLines = false, maxDepth = 8 } = {}) {
   const locals = localComponents(ast);
+  // the components rendered: the one checked and those expanded in it (whose <style> blocks the check reads)
+  const used = new Set();
   const unknowns = [], assumptions = new Set();
   // set when a list of variants was cut at maxStates: what was cut is not checked
   let limited = false;
@@ -481,6 +483,7 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
     prefix = `${prefix}${tag}@${node.loc.start.line}:${node.loc.start.column + 1}${row}/`;
     row = '';
     stack.push(tag);
+    used.add(fn);
     try {
       return capped(combos.flatMap(({ props, choices }) => within(render(fn, bindParam(fn.params[0], props)), choices)));
     } finally { stack.pop(); ({ prefix, row } = outer); }
@@ -538,6 +541,7 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
   if (fn.params.length > 1) unknown('U_TSRX_EXPRESSION', `${fn.id?.name ?? 'the component'} takes more than one parameter`);
   const states = [];
   stack.push(fn.id?.name);
+  used.add(fn);
   for (const assignment of assignments()) {
     const rendered = render(fn, bind(assignment));
     for (const r of rendered) {
@@ -551,7 +555,7 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
     unknown('U_TSRX_LIMIT', `the component has more than ${maxStates} states; only the first ${maxStates} are checked`);
     if (states.length > maxStates) states.length = maxStates;
   }
-  return { states, unknowns, assumptions: [...assumptions], templateErrors: [], dynamics: [] };
+  return { states, unknowns, assumptions: [...assumptions], templateErrors: [], dynamics: [], components: [...used] };
 }
 
 // The components defined in a module, by name: function declarations (exported or not) and consts bound to a function.
