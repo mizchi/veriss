@@ -10,8 +10,9 @@ import {join} from 'node:path';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {extname} from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const here = new URL('..', import.meta.url).pathname, out = join(here, 'visual/out'), work = join(here, 'visual/.mutants');
+const here = fileURLToPath(new URL('..', import.meta.url)), out = join(here, 'visual/out'), work = join(here, 'visual/.mutants');
 const check = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')).scripts.check;
 
 // Computed styles of the elements the claims and the scope checks read, keyed by a stable name.

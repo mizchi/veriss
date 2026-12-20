@@ -7,9 +7,10 @@ import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import {join, extname, resolve} from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
-const here = new URL('..', import.meta.url).pathname;
+const here = fileURLToPath(new URL('..', import.meta.url));
 const app = resolve(here, arg('--app', 'dist')), out = resolve(here, arg('--out', 'visual/out'));
 await mkdir(out, {recursive: true});
 

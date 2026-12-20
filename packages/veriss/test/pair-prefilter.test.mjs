@@ -6,10 +6,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {loadTextMetrics} from '../src/text-node.mjs';
+import { fileURLToPath } from 'node:url';
 
 const viewport = {min: 320, max: 800, height: {min: 480, max: 900}};
 const roboto = {family: 'Roboto', size: 16, lineHeight: 24, weight: 400};
-const metrics = await loadTextMetrics({fonts: {Roboto: {file: new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname}}});
+const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
 const codes = (report, code) => report.diagnostics.filter(d => d.code === code).map(d => d.box);
 
 test('text-start-obscured: a cover below a box shorter than its line still hides the text start', () => {

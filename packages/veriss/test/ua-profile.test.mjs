@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {resolveUAProfile, suggestReset} from '../src/index.mjs';
+import { fileURLToPath } from 'node:url';
 
 const css = '*{margin:0}html,body{margin:0;display:grid;grid-template-columns:minmax(0,1fr)}.g{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;align-content:start}.f{display:block;box-sizing:content-box;inline-size:120px;block-size:24px}';
 const width = ua => { const r = analyzeHTML('<html lang="en"><body><main class="g"><button class="f" type="button" aria-label="Go"></button></main></body></html>', {name: 'P', css, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}, ...(ua ? {ua} : {})}); return Number(r.sizes.find(x => x.box === '.f').rect.inlineSize.constant); };
@@ -49,7 +50,7 @@ test('ua profiles: a table is laid out as Chromium does, so it is Unknown with t
 
 test('ua profiles: wrapping lines, CJK punctuation, spacing and right-to-left text are Unknown outside Chromium; plain one-line text is not', async () => {
   const {loadTextMetrics} = await import('../src/text-node.mjs');
-  const fixture = name => new URL(`../text-metrics/fixtures/${name}`, import.meta.url).pathname;
+  const fixture = name => fileURLToPath(new URL(`../text-metrics/fixtures/${name}`, import.meta.url));
   const metrics = await loadTextMetrics({fonts: {Roboto: {file: fixture('roboto-variable.ttf')}, 'Noto Sans JP': {file: fixture('japanese-variable.ttf')}, 'Noto Sans Hebrew': {file: fixture('hebrew-variable.ttf')}}});
   const run = (content, ua, {wrap = 'nowrap', extra = '', lang = 'en', fontExtra = {}, family = 'Roboto'} = {}) => { const font = {family, size: 16, lineHeight: 24, weight: 400}; return analyzeHTML(`<html lang="${lang}"><body><main class="g"><p class="t">${content}</p></main></body></html>`,
     metrics.resolveOptions({name: 'P', css: `*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.g{display:grid;grid-template-columns:300px}.t{font-family:${family};font-size:16px;line-height:24px;${wrap === 'nowrap' ? 'white-space:nowrap;' : ''}${extra}}`,

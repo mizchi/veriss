@@ -7,9 +7,10 @@ import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {readFile, mkdir} from 'node:fs/promises';
 import {extname, join} from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const dist = new URL('./dist/', import.meta.url).pathname;
-const out = process.argv[2] ?? new URL('./screenshots/', import.meta.url).pathname;
+const dist = fileURLToPath(new URL('./dist/', import.meta.url));
+const out = process.argv[2] ?? fileURLToPath(new URL('./screenshots/', import.meta.url));
 const shoot = !process.argv.includes('--no-shots');
 await mkdir(out, {recursive: true});
 const types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'};

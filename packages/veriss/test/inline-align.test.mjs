@@ -6,8 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {loadTextMetrics} from '../src/text-node.mjs';
+import { fileURLToPath } from 'node:url';
 
-const metrics = await loadTextMetrics({fonts: {Roboto: {file: new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname}}});
+const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
 const font = {family: 'Roboto', size: 16, lineHeight: 24, weight: 400};
 const value = t => { const [n, d = '1'] = String(t).split('/'); return Number(n) / Number(d); };
 const at = (a, W) => value(a.coefficient) * W + value(a.constant);
@@ -138,7 +139,7 @@ test('an icon in the line: measured with the contract, else Unknown', () => {
 });
 
 test('rtl Hebrew text: pieces mirror from the line\'s right edge; mixed scripts get no bounds', async () => {
-  const heb = await loadTextMetrics({fonts: {Heb: {file: new URL('../text-metrics/fixtures/hebrew-variable.ttf', import.meta.url).pathname}, Roboto: {file: new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname}}});
+  const heb = await loadTextMetrics({fonts: {Heb: {file: fileURLToPath(new URL('../text-metrics/fixtures/hebrew-variable.ttf', import.meta.url))}, Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
   const hf = {family: 'Heb', size: 16, lineHeight: 24, weight: 400};
   const run = (content, piece, align, extra = '') => {
     const boxes = heb.resolveBoxes({'.p': {text: {content, font: hf, inline: {'.u': piece}, lang: 'he'}}});

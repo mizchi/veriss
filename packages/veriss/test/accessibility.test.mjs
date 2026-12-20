@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 import {analyzeHTML} from '../src/html.mjs';
+import { fileURLToPath } from 'node:url';
 
 const reset = '* { box-sizing: border-box; margin: 0; }\n';
 const domain = {min: 320, max: 1280, height: {min: 400, max: 900}};
@@ -2185,7 +2186,7 @@ test('interactive-role-focusable: items owned by a composite widget (option in a
 
 test('text-line-obscured: a box over the part of the first line the glyphs must reach (greedy breaking) hides text; beyond that it is not reported', async () => {
   const {loadTextMetrics} = await import('../src/text-node.mjs');
-  const metrics = await loadTextMetrics({fonts: {Roboto: {file: new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname}}});
+  const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
   const font = {family: 'Roboto', size: 16, lineHeight: 24, weight: 400};
   const contract = metrics.resolveBoxes({'.t': {text: {font, content: 'Your settings were saved to your account'}, wrap: 'normal'}})['.t'];
   const html = '<html lang="en"><body><main class="m"><div class="b"><p class="t">Your settings were saved to your account</p><button class="c" type="button" aria-label="Close"></button></div></main></body></html>';
@@ -2203,7 +2204,7 @@ test('text-line-obscured: a box over the part of the first line the glyphs must 
 
 test('text-line-obscured accepts measured advances with more than six decimals (rounded down, the conservative side)', async () => {
   const {loadTextMetrics} = await import('../src/text-node.mjs');
-  const metrics = await loadTextMetrics({fonts: {Roboto: {file: new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname}}});
+  const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
   const font = {family: 'Roboto', size: 14, lineHeight: 20, weight: 400};
   const contract = metrics.resolveBoxes({'.t': {text: {font, content: 'Continue to payment'}, wrap: 'nowrap'}})['.t'];
   assert.ok(!/^\d+(?:\.\d{1,6})?$/.test(String(contract.textMetrics.width)), 'the advance has more than six decimals');

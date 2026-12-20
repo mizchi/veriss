@@ -5,9 +5,10 @@ import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
+import { fileURLToPath } from 'node:url';
 test.beforeEach(({}, testInfo) => applyBrowserBaseline(testInfo));
 
-const fixture = name => new URL(`../packages/veriss/text-metrics/fixtures/${name}`, import.meta.url).pathname;
+const fixture = name => fileURLToPath(new URL(`../packages/veriss/text-metrics/fixtures/${name}`, import.meta.url));
 const fonts = {Roboto: {file: fixture('roboto-variable.ttf')}, NotoJP: {file: fixture('japanese-variable.ttf')}};
 const cases = [
   {family: 'Roboto', lang: 'en', text: 'Notification preferences for account 2024'},

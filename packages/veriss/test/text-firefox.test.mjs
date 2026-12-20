@@ -7,8 +7,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {loadTextMetrics} from '../src/text-node.mjs';
+import { fileURLToPath } from 'node:url';
 
-const fixture = name => new URL(`../text-metrics/fixtures/${name}`, import.meta.url).pathname;
+const fixture = name => fileURLToPath(new URL(`../text-metrics/fixtures/${name}`, import.meta.url));
 const metrics = await loadTextMetrics({fonts: {Roboto: {file: fixture('roboto-variable.ttf')}, 'Noto Sans JP': {file: fixture('japanese-variable.ttf')}}});
 const roboto = (size, weight = 400, extra = {}) => ({family: 'Roboto', size, lineHeight: 22, weight, ...extra});
 const name = 'Campaign: Sample Advertising Holdings International Autumn Video Campaign';

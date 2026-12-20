@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {expandSolid, solidVersion} from 'veriss-solid';
 import {renderSolid2} from './ssr.mjs';
+import { fileURLToPath } from 'node:url';
 
 const fixture = name => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
 // A state's choices as the props that render it: a condition on props.x is x; a list's item count is that many items.
@@ -77,7 +78,7 @@ test('a class name in more than one place of a 2.0 class value is Unknown (a lat
 });
 
 test('the Solid version: the option, else @solidjs/web imported, else the solid-js the file resolves, else 1', () => {
-  const here = new URL('../fixtures/Panel.tsx', import.meta.url).pathname;
+  const here = fileURLToPath(new URL('../fixtures/Panel.tsx', import.meta.url));
   assert.equal(solidVersion('', {solid: 1, file: here}), 1);
   assert.equal(solidVersion(`import { Portal } from '@solidjs/web';`), 2);
   assert.equal(solidVersion('', {file: here}), 2);
@@ -87,10 +88,10 @@ test('the Solid version: the option, else @solidjs/web imported, else the solid-
 
 test('a bin shim\'s NODE_PATH (the hoisted packages, where solid-js 2 is) does not make a 1.x component 2.0', () => {
   // examples/solid has no solid-js of its own; the workspace's hoisted packages have this example's 2.0
-  const file = new URL('../../solid/src/fixed/Banner.tsx', import.meta.url).pathname;
-  const hoisted = new URL('../../../node_modules/.pnpm/node_modules', import.meta.url).pathname;
+  const file = fileURLToPath(new URL('../../solid/src/fixed/Banner.tsx', import.meta.url));
+  const hoisted = fileURLToPath(new URL('../../../node_modules/.pnpm/node_modules', import.meta.url));
   const script = `import('veriss-solid').then(m => console.log(m.solidVersion('', {file: ${JSON.stringify(file)}})))`;
-  assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', script], {cwd: new URL('..', import.meta.url).pathname, env: {...process.env, NODE_PATH: hoisted}, encoding: 'utf8'}).trim(), '1');
+  assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', script], {cwd: fileURLToPath(new URL('..', import.meta.url)), env: {...process.env, NODE_PATH: hoisted}, encoding: 'utf8'}).trim(), '1');
 });
 
 test('a class named twice through any form a 2.0 class value takes is Unknown (a template literal, a condition)', () => {

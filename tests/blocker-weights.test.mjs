@@ -6,6 +6,7 @@ import {mkdtempSync, writeFileSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {rows} from '../tools/bench-rows.mjs';
+import { fileURLToPath } from 'node:url';
 
 test('each Unknown box is charged with its subtree, and the rest of the page is decided', () => {
   const dir = mkdtempSync(join(tmpdir(), 'blocker-weights-'));
@@ -15,7 +16,7 @@ test('each Unknown box is charged with its subtree, and the rest of the page is 
     html: '<html lang="en"><body><main class="m"><div class="ok"></div><div class="cols"><i></i><i></i></div><div class="gap"></div></main></body></html>',
     css: '*{margin:0}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr)}.ok{height:10px}.cols{columns:2}.cols i{display:block;height:4px}.gap{height:10px;margin-left:10%}',
   }));
-  execFileSync(process.execPath, [new URL('../tools/blocker-weights.mjs', import.meta.url).pathname, '--out', out, page], {stdio: 'pipe'});
+  execFileSync(process.execPath, [fileURLToPath(new URL('../tools/blocker-weights.mjs', import.meta.url)), '--out', out, page], {stdio: 'pipe'});
   const result = JSON.parse(readFileSync(out, 'utf8'));
   assert.equal(result.pages[0].status, 'verified');
   // Two reasons: the multi-column box with its 2 children (3) and the margin box (1).
@@ -33,7 +34,7 @@ test('one analysis pass counts a shared budget exhaustion once', () => {
     html: `<html lang="en"><body>${fixture.html.replace(/>To do<|>Task \d+</g, '><')}</body></html>`,
     css: fixture.css + candidates,
   }));
-  const stdout = execFileSync(process.execPath, [new URL('../tools/blocker-weights.mjs', import.meta.url).pathname,
+  const stdout = execFileSync(process.execPath, [fileURLToPath(new URL('../tools/blocker-weights.mjs', import.meta.url)),
     '--steps', '1', '--out', out, page], {encoding: 'utf8', stdio: 'pipe'});
   const result = JSON.parse(readFileSync(out, 'utf8'));
   assert.equal(result.pages[0].status, 'unknown');
@@ -50,7 +51,7 @@ test('pages analysed in parallel report what one at a time does, in the order of
     css: '*{margin:0}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr)}.gap{height:10px;margin-left:10%}'}));
   const run = jobs => {
     const out = join(dir, `out-${jobs}.json`);
-    execFileSync(process.execPath, [new URL('../tools/blocker-weights.mjs', import.meta.url).pathname, '--jobs', String(jobs), '--out', out, slow, fast], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+    execFileSync(process.execPath, [fileURLToPath(new URL('../tools/blocker-weights.mjs', import.meta.url)), '--jobs', String(jobs), '--out', out, slow, fast], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
     return readFileSync(out, 'utf8');
   };
   const parallel = run(2), single = run(1);
@@ -68,7 +69,7 @@ test('--split analyses each child of the first element with several apart, and c
   }));
   const run = (...flags) => {
     const out = join(dir, `out${flags.join('')}.json`);
-    execFileSync(process.execPath, [new URL('../tools/blocker-weights.mjs', import.meta.url).pathname, ...flags, '--out', out, page], {stdio: 'pipe'});
+    execFileSync(process.execPath, [fileURLToPath(new URL('../tools/blocker-weights.mjs', import.meta.url)), ...flags, '--out', out, page], {stdio: 'pipe'});
     return JSON.parse(readFileSync(out, 'utf8'));
   };
   const split = run('--split'), whole = run();
@@ -87,7 +88,7 @@ test('--split analyses a page whole when a part stops at an element the parts sh
   }));
   const run = (...flags) => {
     const out = join(dir, `out${flags.join('')}.json`);
-    execFileSync(process.execPath, [new URL('../tools/blocker-weights.mjs', import.meta.url).pathname, ...flags, '--out', out, page], {stdio: 'pipe'});
+    execFileSync(process.execPath, [fileURLToPath(new URL('../tools/blocker-weights.mjs', import.meta.url)), ...flags, '--out', out, page], {stdio: 'pipe'});
     return readFileSync(out, 'utf8');
   };
   const whole = run();
