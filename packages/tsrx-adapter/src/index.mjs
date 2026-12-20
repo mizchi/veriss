@@ -87,6 +87,9 @@ const positionMap = map => {
   };
 };
 
+// The name a module is compiled and parsed under: its base name, as .tsrx. The scope class of each <style> is a hash
+// of it, so the same file checked out anywhere has the same classes, and the parse's metadata names the compiler's.
+const compiledName = file => { const name = basename(file); return name.endsWith('.tsrx') ? name : `${name}.tsrx`; };
 /**
  * Compile a .tsrx module with the Solid target's compiler: the solid dialect's input, and in every dialect the scoped
  * CSS and the scope classes on each element (TSRX's scope pre-pass, shared by its targets).
@@ -95,8 +98,7 @@ const positionMap = map => {
 export function compileTsrx(source, { file = 'component.tsrx' } = {}) {
   // The scope class is a hash of the file name and the CSS: the base name keeps it (and the output that names it) the
   // same wherever the file is checked out.
-  const name = basename(file);
-  const result = compile(source, name.endsWith('.tsrx') ? name : `${name}.tsrx`);
+  const result = compile(source, compiledName(file));
   // @for's list is wrapped in the target's iterable helper; the list as the source writes it (padded to the same
   // length, so the source map's columns still hold) is what a state is named by. Only the helper's calls are
   // unwrapped: text or a string that spells it is markup.
@@ -126,7 +128,8 @@ function importedTarget(ast) {
 function prepare(source, { target, component, file, ...options }) {
   if (target !== undefined && !targets.includes(target)) return { result: unknownResult([{ code: 'U_TSRX_TARGET', message: `the ${target} target is not read: only ${targets.join(', ')}` }]) };
   let compiled, ast;
-  try { compiled = compileTsrx(source, { file }); ast = parseModule(source, file ?? 'component.tsrx'); }
+  // parsed under the name it is compiled under: the scope hash of each <style> (its metadata) is a hash of that name
+  try { compiled = compileTsrx(source, { file }); ast = parseModule(source, compiledName(file ?? 'component.tsrx')); }
   catch (error) {
     // acorn's SyntaxError has loc {line, column}; a TSRX rule's error has a code TSRXnnnn and loc {start, end}
     const at = error?.loc?.start ?? (error instanceof SyntaxError ? error.loc : null);
@@ -145,8 +148,57 @@ function prepare(source, { target, component, file, ...options }) {
     return { compiled, ast, fn, dialect: 'value', options: { ...options, ...(file ? { file } : {}) } };
   }
   // the gaps of the component checked; of the whole module when it is not found here (the reader reports that)
-  const gaps = solidTargetGaps(componentNode(ast, component ?? 'default') ?? ast);
-  return { compiled, gaps, dialect: 'solid', options: { ...options, ...(file ? { file } : {}), ...(component !== undefined && component !== 'default' ? { component } : {}), solid: 2, lineMap: compiled.lineMap } };
+  const checked = componentNode(ast, component ?? 'default') ?? ast;
+  const gaps = solidTargetGaps(checked);
+  return { compiled, gaps, blocks: styleBlocks(checked), dialect: 'solid', options: { ...options, ...(file ? { file } : {}), ...(component !== undefined && component !== 'default' ? { component } : {}), solid: 2, lineMap: compiled.lineMap } };
+}
+
+// The <style> blocks of a module that a check reads: those written in the components it renders. The compiler writes
+// every block of the module into one stylesheet, each rule scoped by its block's tsrx-<hash> class; a rule of another
+// component cannot match what is checked, so it would only be reported as matching nothing.
+const styleBlocks = scopes => [...nodesOf(scopes)].filter(n => n.type === 'JSXStyleElement');
+// The module's CSS with each top-level rule (or at-rule) scoped to a block not read blanked out, its newlines kept so
+// the lines of the rest stay. A rule that names no block's class (a :global rule) is kept: it applies wherever the
+// module's stylesheet does.
+function ownCSS(css, blocks) {
+  const read = new Set(blocks.map(b => b.metadata?.styleScopeHash).filter(Boolean));
+  let out = '', start = 0, depth = 0;
+  const flush = end => {
+    const rule = css.slice(start, end), hashes = rule.match(/\btsrx-[0-9a-z]+\b/g) ?? [];
+    out += hashes.length && !hashes.some(h => read.has(h)) ? rule.replace(/[^\n]/g, ' ') : rule;
+    start = end;
+  };
+  for (let i = 0; i < css.length; i++) {
+    const c = css[i];
+    if (c === '/' && css[i + 1] === '*') { const e = css.indexOf('*/', i + 2); i = e < 0 ? css.length : e + 1; continue; }
+    if (c === '"' || c === "'") { let j = i + 1; while (j < css.length && css[j] !== c) j += css[j] === '\\' ? 2 : 1; i = j; continue; }
+    if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) flush(i + 1);
+    else if (c === ';' && depth === 0) flush(i + 1);
+  }
+  flush(css.length);
+  return out;
+}
+// A selector warning at the line of its rule in the .tsrx: the rule as written in a block the check reads (its scope
+// class taken away), in the block whose class the selector names.
+function atStyleLines(result, source, blocks) {
+  if (!result.selectors?.warnings?.length) return result;
+  const lineAt = offset => source.slice(0, offset).split('\n').length;
+  const lineOfRule = selector => {
+    const hash = /\.(tsrx-[0-9a-z]+)/.exec(selector ?? '')?.[1];
+    if (!hash) return undefined;
+    const bare = selector.replace(/\.tsrx-[0-9a-z]+/g, '').trim();
+    const pattern = new RegExp(`(^|[\\s{};,])(${bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')})\\s*[{,]`);
+    // the blocks of the selector's scope first (the scope's class is its first block's)
+    const order = [...blocks].sort((a, b) => (b.metadata?.styleScopeHash === hash) - (a.metadata?.styleScopeHash === hash));
+    for (const b of order) {
+      const from = b.openingElement.end, m = pattern.exec(source.slice(from, b.closingElement.start));
+      if (m) return lineAt(from + m.index + m[1].length);
+    }
+    return undefined;
+  };
+  const warnings = result.selectors.warnings.map(w => w.sourceLine !== undefined || w.nesting ? w : { ...w, ...(lineOfRule(w.selector) ? { sourceLine: lineOfRule(w.selector) } : {}) });
+  return { ...result, selectors: { ...result.selectors, warnings } };
 }
 
 // The value dialect's expansion, with what it cannot read of the module's styles.
@@ -156,7 +208,7 @@ function expandValueDialect(source, { compiled, ast, fn, options }) {
   const styles = ast.metadata?.styles;
   if (styles?.assigned?.length || [...(styles?.standalone ?? [])].some(s => s.metadata?.styleApplies?.length))
     out.unknowns.push({ code: 'U_TSRX_STYLE_APPLY', message: 'a <style> assigned to a name or applied with apply: the classes it puts on elements are not read' });
-  return { ...out, css: compiled.css };
+  return { ...out, css: ownCSS(compiled.css, styleBlocks(out.components)) };
 }
 
 export function expandTsrx(source, options = {}) {
@@ -165,7 +217,7 @@ export function expandTsrx(source, options = {}) {
   if (result) return { states: [], css: '', unknowns: result.unknowns, assumptions: [], dynamics: [], ...(result.compileErrors ? { compileErrors: result.compileErrors } : {}) };
   if (prepared.dialect === 'value') return expandValueDialect(source, prepared);
   const out = expandSolid(compiled.code, solidOptions);
-  return { ...out, css: `${out.css ?? ''}${compiled.css}`, unknowns: [...renamed(out.unknowns), ...gaps] };
+  return { ...out, css: `${out.css ?? ''}${ownCSS(compiled.css, prepared.blocks)}`, unknowns: [...renamed(out.unknowns), ...gaps] };
 }
 
 export function analyzeTsrx(source, options = {}) {
@@ -175,10 +227,11 @@ export function analyzeTsrx(source, options = {}) {
   if (prepared.dialect === 'value') {
     const expanded = expandValueDialect(source, prepared);
     const { css = '', eachCounts, maxStates, sourceLines, file, ...rest } = prepared.options;
-    return analyzeStates({ ...expanded, css: `${css}\n${expanded.css}` }, rest);
+    return atStyleLines(analyzeStates({ ...expanded, css: `${css}\n${expanded.css}` }, rest), source, styleBlocks(expanded.components));
   }
   // The scoped CSS is the component's, after any stylesheet given for it (options.css).
-  const out = analyzeSolid(compiled.code, { ...solidOptions, css: `${solidOptions.css ?? ''}\n${compiled.css}` });
+  // (veriss-solid does not expand a child component: the blocks read are the component's own)
+  const out = atStyleLines(analyzeSolid(compiled.code, { ...solidOptions, css: `${solidOptions.css ?? ''}\n${ownCSS(compiled.css, prepared.blocks)}` }), source, prepared.blocks);
   const unknowns = [...renamed(out.unknowns), ...gaps];
   return { ...out, status: gaps.length && out.status === 'verified' ? 'unknown' : out.status, unknowns };
 }

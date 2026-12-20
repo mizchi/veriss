@@ -57,3 +57,18 @@ test('value dialect: every state of the component is what the React target rende
   // the index decides a class and a text: the first item differs from the second
   assert.ok(states.some(s => /<li class="first row tsrx-\w+" data-index="0">1\. …<\/li><li class="row tsrx-\w+" data-index="1">2\. …<\/li>/.test(shape(s.html))));
 });
+
+test('value dialect: components defined in the module are expanded in place, each state what the React target renders', async () => {
+  const source = fixture('Cards.tsrx');
+  const {states, unknowns} = expandTsrx(source, {target: 'react', file: 'Cards.tsrx'});
+  assert.deepEqual(unknowns, []);
+  // open (2) × mode (2) × items (0, 1, 2)
+  assert.equal(states.length, 12);
+  for (const s of states) {
+    const html = await quiet(() => renderReact(source, propsOf(s.choices), 'Cards.tsrx'));
+    const [mine, theirs] = align(shape(s.html), shape(html));
+    assert.equal(mine, theirs, JSON.stringify(s.choices));
+  }
+  // the child's own scope class is on the child's elements (not on the one that holds its <style>), and the first card differs from the second
+  assert.ok(states.some(s => /<article class="card first"><h3 class="name tsrx-\w+">…<\/h3><span class="badge warn">new<\/span><\/article><article class="card"><h3 class="name tsrx-\w+">/.test(shape(s.html))), JSON.stringify(states.map(s => shape(s.html))));
+});

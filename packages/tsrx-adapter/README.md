@@ -42,7 +42,9 @@ In the value dialect a boolean or literal-union prop is enumerated, an array pro
 `@empty` at 0) and, when optional, also absent, each item is expanded with its own index, and an item's fields are placeholders: what a field decides is
 taken alike for every item. A condition on a value not known statically is a choice of the state, the same wherever it
 is tested. `@switch` takes the case of each value, `@try` is its body, `@pending` and `@catch`. The scope classes of a
-`<style>` are the compiler's in both dialects. `examples/tsrx` compares every state with the React target's render.
+`<style>` are the compiler's in both dialects. A component defined in the same module is expanded where it is used,
+with the props its caller passes: a condition on a value the caller passed is the caller's choice, one on a value of its
+own (an isle `track`) a choice per use. `examples/tsrx` compares every state with the React target's render.
 
 ## How the solid dialect reads TSRX
 
@@ -62,7 +64,9 @@ source map.
 
 ## Not checked (Unknown)
 
-In the value dialect: a child component (`U_TSRX_CHILD_COMPONENT`), a spread (`U_TSRX_SPREAD`), a `style` given an
+In the value dialect: a child component it does not expand (`U_TSRX_CHILD_COMPONENT`: one imported from another module
+or written as a member like `<UI.Card>`, one given or reading children, props given by a spread, recursion, nesting
+deeper than `maxDepth`, 8 by default), a spread (`U_TSRX_SPREAD`), a `style` given an
 expression (`U_TSRX_STYLE`), a class not known statically (`U_TSRX_DYNAMIC_CLASS`), a setup statement other than
 `const` / `let` / a function declaration (`U_TSRX_STATEMENT`), a `<style>` assigned to a name or applied with
 `apply` (`U_TSRX_STYLE_APPLY`), an expression it does not evaluate where it is not text (`U_TSRX_EXPRESSION`), and

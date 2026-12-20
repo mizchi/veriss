@@ -12,6 +12,16 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Added
 
+- `veriss-tsrx`: in the value dialect (`react`, `isle`), a component defined in the same module is expanded where it is
+  used: its props are the values the caller passes, the choices it makes on a value the caller passed are the caller's,
+  its own (an isle `track`) are per use, and its scoped `<style>` applies to its elements. An imported component,
+  children, a spread, recursion and nesting deeper than `maxDepth` (8) stay `U_TSRX_CHILD_COMPONENT`. In both
+  dialects only the `<style>` blocks of the component checked (and of the children expanded in it) are read, so the
+  rules of the module's other components are no longer `W_CSS_SELECTOR_UNMATCHED`, and a selector warning is at the
+  line of its rule in its own `<style>`.
+
+### Added
+
 - `veriss-tsrx` (packages/tsrx-adapter): checks [TSRX](https://github.com/tsrx-org/tsrx) components (`.tsrx`) in two
   dialects, picked by the target (`target`, `--target` in the CLI, else the module's imports). The value dialect (`react`, `isle`) reads the
   `.tsrx` by its own meaning: an `@for` item is its value and its index a number, props are enumerated from their types (an optional array prop also absent).

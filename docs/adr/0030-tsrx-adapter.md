@@ -110,7 +110,7 @@ class と文字を変える、`@if` / `@else if`、`@switch`、boolean の属性
 正規化はテストの先頭に書いた 5 つだけ(comment、class と属性の順序、空の属性値、静的に分からない属性値、
 分からない値の文字は items の title を `…` にして描く)。
 
-値の方言で Unknown にしたもの: 子コンポーネント(`U_TSRX_CHILD_COMPONENT`)、spread(`U_TSRX_SPREAD`)、式の
+値の方言で Unknown にしたもの: 展開しない子コンポーネント(`U_TSRX_CHILD_COMPONENT`。下の追記)、spread(`U_TSRX_SPREAD`)、式の
 `style`(`U_TSRX_STYLE`)、静的に分からない class(`U_TSRX_DYNAMIC_CLASS`)、setup の `const` / `let` / 関数宣言
 以外の文(`U_TSRX_STATEMENT`。値を変えうる)、名前に代入した `<style>` と `apply`(`U_TSRX_STYLE_APPLY`。scope の
 map が運ばない class を付ける)、text でない値を描く式など評価しない式(`U_TSRX_EXPRESSION`)、`maxStates` を超えた
@@ -120,4 +120,47 @@ map が運ばない class を付ける)、text でない値を描く式など評
 効果のある式(呼び出し、`new`、代入、`++`、`delete`。中に書いた関数の本体は除く)が setup の初期化式やマークアップに
 あると、その後の `let` / `var` の束縛と、配列や object の値(props の配列も)を分からない値に戻す。呼ばれた関数が
 `xs.push` で配列を伸ばしたり `let` に代入したりしうるからである。`const` の primitive はそのまま。マークアップは
-描く途中で評価されるので、マークアップに効果のある式があれば、マークアップ全体をこの戻した値で読む。ripple の target はまだ読まない(`U_TSRX_TARGET`)。
+描く途中で評価されるので、マークアップに効果のある式があれば、マークアップ全体をこの戻した値で読む。ripple の target は
+まだ読まない(`U_TSRX_TARGET`)。
+
+## 追記: 同じ module の子コンポーネントを展開する(値の方言)
+
+isle の例(`Nested.tsrx`)のように、TSRX では 1 つの module に親と子の component を並べて書く。値の方言では、同じ module で
+定義した component(関数宣言と、関数を束縛した `const`。export の有無は問わない)を使った箇所を、その子の markup に展開
+する。
+
+- props は、呼び出し側で評価した値を子の引数に、JavaScript と同じ規則で束縛する(渡していない prop は undefined、既定値は
+  undefined のときに使う)。呼び出し側の式に三項演算子があれば、その分岐ごとに子を展開する。
+- 子の中の分岐は親の状態の choice と一緒に扱う。親から渡した分からない値は、親での名前(式の文字列)のまま子に入るので、
+  親と子が同じ値を調べれば同じ choice になる(`on={user === 'admin'}` と親の `@if (user === 'admin')`)。子が自分で
+  調べる分からない値(isle の `track` の値など)は、使った箇所(呼び出しの位置と、`@for` の何件目か)ごとに別の choice
+  にする。同じ子を 2 回使えば、それぞれの分岐の組み合わせがすべて状態になる。
+- 子の `<style>` の scope の class は、今までと同じく compiler の出力から要素の位置で取る。子の要素の位置は子の中なので、
+  そのまま子の要素に付く(`<style>` を持つ要素には付かない)。
+- 子が描く途中で呼び出しや代入をすると、親の配列や `let` を変えうる。マークアップに効果のある式があるときと同じく、
+  使った子(とその子)の setup とマークアップに効果のある式があれば、親のマークアップ全体を戻した値で読む。
+
+- **読む `<style>` は、検査する component と、そこに展開した子のものだけにする**(どちらの方言でも。solid の方言は子を
+  展開しないので、検査する component のものだけ)。compiler は module の全 `<style>` を 1 つの CSS にまとめ、各規則を
+  その `<style>` の `tsrx-<hash>` で scope する。ほかの component の規則は検査する markup に当たりえないので、読むと
+  `W_CSS_SELECTOR_UNMATCHED` の誤報になる。CSS を最上位の規則ごとに分け、読まない `<style>` の hash だけを持つ規則を
+  空白にする(改行は残す)。どの hash も持たない規則(`:global`)は、module の CSS が読み込まれればどこにでも当たるので
+  残す。どの `<style>` かは、`@tsrx/core` の parse が各 `<style>` に付ける `metadata.styleScopeHash` で決める。
+  この hash は file 名から作られるので、parse も compile と同じ base name で行う(full path で parse すると hash が
+  食い違い、検査する component 自身の規則まで消えていた)。
+- **selector の警告は、その規則を書いた `<style>` の行に出す。** 警告の selector から scope の class を除いたものを、
+  読む `<style>` の中から探す(selector が名指す hash の `<style>` を先に探す)。今までは source の中で最初に現れた
+  文字列の行に出していたので、別の component に同じ class があるとその行になっていた。
+- compiler は、静的に何にも当たらないと分かる規則を `/* (unused) … */` の comment にして出力する。veriss はその
+  規則を見ないので、その `W_CSS_SELECTOR_UNMATCHED` は出ない。class が動的なときなど compiler が残した規則は、
+  今までどおり検査する。
+
+次は今までどおり `U_TSRX_CHILD_COMPONENT` にし、子の markup は子自身の検査に任せる: import した component(別の
+module)と `<UI.Card>` の形、children を渡す形と children を読む子(`{props.children}` など。渡した要素の展開は
+していない)、spread で props を渡す形、再帰、深さが `maxDepth`(既定 8)を超えるもの。
+
+確かめ方: `examples/tsrx/fixtures/Cards.tsrx`(子の `Card` が自分の `<style>` を持ち、さらに子の `Badge` を使う。
+`@for` の index と親の prop を子へ渡し、既定値のある prop を省く)の 12 状態を、`@tsrx/react` の出力を react-dom/server
+で描いたものと 1 つずつ比べ、一致することを確かめた。isle の `packages/isle/examples/nested/Nested.tsrx`(branch
+rebuild/tsx)の 5 つの component は、子をすべて展開し、TSRX に由来する Unknown を出さない。残る Unknown は配置のもの
+(行内の layout、文字の最小幅がない button、列の指定がない grid)で、box の契約か CSS を足す側の課題である。
