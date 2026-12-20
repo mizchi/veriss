@@ -39,7 +39,7 @@ read in (`target` option, `--target` on the command line; without it, the module
 | `'solid'` | what the TSRX Solid target renders, read from its output | Solid 2.0 accessors in a keyed `@for` (Unknown) |
 
 In the value dialect a boolean or literal-union prop is enumerated, an array prop is checked at 0, 1 and 2 items (and
-`@empty` at 0), each item is expanded with its own index, and an item's fields are placeholders: what a field decides is
+`@empty` at 0) and, when optional, also absent, each item is expanded with its own index, and an item's fields are placeholders: what a field decides is
 taken alike for every item. A condition on a value not known statically is a choice of the state, the same wherever it
 is tested. `@switch` takes the case of each value, `@try` is its body, `@pending` and `@catch`. The scope classes of a
 `<style>` are the compiler's in both dialects. `examples/tsrx` compares every state with the React target's render.

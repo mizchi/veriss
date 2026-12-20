@@ -57,6 +57,9 @@ export function scopeClasses(compiled) {
 }
 
 // The props' domains from the component's first parameter and its type: what each name may be.
+// the length of an optional list prop that is not given
+const absent = 'absent';
+
 function propDomains(param, eachCounts) {
   if (!param) return { bind: () => new Map(), domains: [] };
   const annotation = param.typeAnnotation?.typeAnnotation;
@@ -70,7 +73,8 @@ function propDomains(param, eachCounts) {
     || (t.type === 'TSTypeReference' && ['Array', 'ReadonlyArray'].includes(t.typeName?.name)));
   const domains = [];
   for (const [name, { type, optional }] of members) {
-    if (isArray(type)) { domains.push({ name, list: true, values: eachCounts }); continue; }
+    // an optional list may also be left out, which can choose other markup than an empty one
+    if (isArray(type)) { domains.push({ name, list: true, values: optional ? [...eachCounts, absent] : eachCounts }); continue; }
     const parts = type?.type === 'TSUnionType' ? type.types.map(literalOf) : [type && literalOf(type)];
     if (parts.every(Boolean)) domains.push({ name, values: [...new Set([...parts.flat(), ...(optional ? [undefined] : [])])] });
   }
@@ -78,6 +82,7 @@ function propDomains(param, eachCounts) {
   const valuesOf = assignment => Object.fromEntries([...members.keys()].map(name => {
     const d = domains.find(x => x.name === name);
     if (!d) return [name, unknownValue(name)];
+    if (d.list && assignment[`#for ${name}`] === absent) return [name, known(undefined)];
     if (d.list) return [name, known(Array.from({ length: assignment[`#for ${name}`] }, (_, i) => unknownValue(`${name}[${i}]`)))];
     return [name, known(assignment[name])];
   }));

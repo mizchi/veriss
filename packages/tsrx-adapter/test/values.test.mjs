@@ -226,3 +226,29 @@ test('value dialect: a default export that names a function declared apart is th
   assert.deepEqual(r.unknowns, []);
   assert.deepEqual(htmls(r), ['<p class="x">x</p>']);
 });
+
+test('value dialect: an optional array prop is also checked absent, where it may choose other markup than an empty list', () => {
+  const {states, unknowns} = expandTsrx(`export default function C({ items }: { items?: string[] }) @{
+  <div>
+    @if (items === undefined) { <p class="absent">none given</p> } @else {
+      <ul>@for (const item of items; index i) { <li>{item}</li> }</ul>
+    }
+  </div>
+}`, isle);
+  assert.deepEqual(unknowns, []);
+  const htmls = states.map(s => strip(s.html));
+  assert.ok(htmls.includes('<div><p class="absent">none given</p></div>'), JSON.stringify(htmls));
+  // the lengths are still checked when it is given
+  assert.ok(htmls.includes('<div><ul></ul></div>'), JSON.stringify(htmls));
+  assert.equal(states.length, 4);
+  // a required array prop is never absent
+  const required = expandTsrx(`export default function C({ items }: { items: string[] }) @{
+  <div>@if (items === undefined) { <p class="absent">x</p> } @else { <ul /> }</div>
+}`, isle);
+  assert.ok(required.states.every(s => !s.html.includes('absent')), JSON.stringify(required.states.map(s => s.html)));
+  // iterating it when it is not given throws in the browser: Unknown, not an empty list
+  const unguarded = expandTsrx(`export default function C({ items }: { items?: string[] }) @{
+  <ul>@for (const item of items) { <li>{item}</li> }</ul>
+}`, isle);
+  assert.ok(unguarded.unknowns.some(u => u.code === 'U_TSRX_EXPRESSION' && /not an array/.test(u.message)), JSON.stringify(unguarded.unknowns));
+});

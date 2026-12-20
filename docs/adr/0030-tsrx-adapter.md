@@ -91,7 +91,7 @@ TSRX → Solid 2.0 の変換の不具合で、Solid の target を使う利用�
 isle の target もこの意味で作る。そこで方言を 2 つにした。
 
 - **値の方言**(`target: 'react'` か `'isle'`): `@tsrx/core` の AST から直接展開する(`src/values.mjs`)。props は型から
-  決まる(boolean と literal の union は値ごと、配列は 0、1、2 件)。`@if` / `@else if` / `@else`、`@switch`、三項演算子は、
+  決まる(boolean と literal の union は値ごと、配列は 0、1、2 件。省略できる配列は、渡されない状態も加える。空の配列とは別の markup を選びうるからである)。`@if` / `@else if` / `@else`、`@switch`、三項演算子は、
   値が分かれば分岐を一つ選び、分からなければ式の文字列を key にした状態の choice にする(veriss-react と同じ規則。
   同じ式は同じ choice になる)。`@for` は各 item をそれぞれの index(0、1、…)で展開し、item は分からない値として
   field を placeholder にする。item の field で決まる分岐は、すべての item で同じとする(仮定として出す)。`@try` は本体、
