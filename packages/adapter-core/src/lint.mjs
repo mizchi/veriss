@@ -11,6 +11,8 @@ export const recommended = {
   E_LAYOUT_TRACKS: ['error', 'use flexible tracks (minmax(0, 1fr)) or fewer columns at this width'],
   E_LAYOUT_CONTENT: ['error', 'let the content wrap (overflow-wrap: anywhere) or give the box more room'],
   E_LAYOUT_PAGE_OVERFLOW: ['error', 'keep the box inside the viewport width'],
+  // A child component given a width its summary does not verify (ADR-0031): it overflows inside, at the child's reason.
+  E_LAYOUT_CHILD_HOST: ['error', 'give the child at least the width its summary verifies, or let the child fit narrower'],
   // Component scope: a component's selectors and the parent-child relations they rely on stay inside it.
   E_SCOPE_GLOBAL: ['error', 'scope the stylesheet (<style scoped>, a CSS module, a CSS-in-JS class) or select through a class this component owns'],
   E_SCOPE_OUTSIDE: ['error', 'keep the relation inside the component (a class or prop on its own root), or pass the context in as a custom property'],

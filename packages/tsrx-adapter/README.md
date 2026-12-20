@@ -45,6 +45,9 @@ is tested. `@switch` takes the case of each value, `@try` is its body, `@pending
 `<style>` are the compiler's in both dialects. A component defined in the same module is expanded where it is used,
 with the props its caller passes: a condition on a value the caller passed is the caller's choice, one on a value of its
 own (an isle `track`) a choice per use. `examples/tsrx` compares every state with the React target's render.
+With `summaries: {Name: ComponentSummary}` (from `inferSummary` in `veriss/component-summary`), a child is checked by its
+summary in place of being expanded (an imported one too); where the parent's layout asks for the child's own size, a
+child defined in the module is expanded instead and named in the result's `expanded`.
 
 ## How the solid dialect reads TSRX
 

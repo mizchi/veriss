@@ -203,7 +203,7 @@ function atStyleLines(result, source, blocks) {
 
 // The value dialect's expansion, with what it cannot read of the module's styles.
 function expandValueDialect(source, { compiled, ast, fn, options }) {
-  const out = expandValues(ast, fn, { source, scope: scopeClasses(compiled), eachCounts: options.eachCounts, maxStates: options.maxStates, sourceLines: options.sourceLines });
+  const out = expandValues(ast, fn, { source, scope: scopeClasses(compiled), eachCounts: options.eachCounts, maxStates: options.maxStates, sourceLines: options.sourceLines, summaries: Object.keys(options.summaries ?? {}) });
   // a theme (a <style> assigned to a name, or applied with apply) puts classes the scope map does not carry
   const styles = ast.metadata?.styles;
   if (styles?.assigned?.length || [...(styles?.standalone ?? [])].some(s => s.metadata?.styleApplies?.length))
@@ -225,9 +225,20 @@ export function analyzeTsrx(source, options = {}) {
   const { result, compiled, gaps, options: solidOptions } = prepared;
   if (result) return result;
   if (prepared.dialect === 'value') {
-    const expanded = expandValueDialect(source, prepared);
-    const { css = '', eachCounts, maxStates, sourceLines, file, ...rest } = prepared.options;
-    return atStyleLines(analyzeStates({ ...expanded, css: `${css}\n${expanded.css}` }, rest), source, styleBlocks(expanded.components));
+    const run = summaries => {
+      const options = { ...prepared.options, summaries };
+      const expanded = expandValueDialect(source, { ...prepared, options });
+      const { css = '', eachCounts, maxStates, sourceLines, file, ...rest } = options;
+      return { expanded, result: atStyleLines(analyzeStates({ ...expanded, css: `${css}\n${expanded.css}` }, rest), source, styleBlocks(expanded.components)) };
+    };
+    const summaries = prepared.options.summaries ?? {}, first = run(summaries);
+    // ADR-0031: a child is checked by its summary; where the parent's layout asks for the child's own size
+    // (U_LAYOUT_CHILD_SIZE), one defined in this module is expanded instead (its own size is then known).
+    const asked = new Set(first.result.states.flatMap(s => s.report.diagnostics ?? []).filter(d => d.code === 'U_LAYOUT_CHILD_SIZE').map(d => d.child));
+    const expand = first.expanded.summarized.filter(c => c.local && asked.has(c.name)).map(c => c.name);
+    if (!expand.length) return first.result;
+    const again = run(Object.fromEntries(Object.entries(summaries).filter(([name]) => !expand.includes(name))));
+    return { ...again.result, expanded: expand };
   }
   // The scoped CSS is the component's, after any stylesheet given for it (options.css).
   // (veriss-solid does not expand a child component: the blocks read are the component's own)

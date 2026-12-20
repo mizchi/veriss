@@ -1,6 +1,6 @@
 # ADR-0031: コンポーネントごとに要約を推論し、親子の関係を照合する
 
-状態: 採用(段階 1)
+状態: 採用(段階 2)
 
 ## 背景
 
@@ -151,6 +151,38 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
   誤りは `E_LAYOUT_*` だけをすべての幅の違反にし、それ以外(構文、HTML の構造など)は幅の判定に使わない。
 - 理由の `line` は、診断が行を持つときだけ付ける。box の path から source の行を引くのは段階 4 で adapter が行う。
   `choices` は adapter の値(真偽値を含む)をそのまま入れる。
+- adapter の findings(`E_SCOPE_*`、`E_CONTRACT_*`、shift、200% のテキスト)は host の幅の判定に入れない。どれも置かれる幅で
+  変わらないコンポーネント自体の誤りで、要約とは別に、子自身の検査で報告される。
+
+### 段階 2 で決めたこと
+
+- 子のタグは、親の木では `childPlaceholder` の箱(`<div class="__childN">名前</div>`、box contract `overflow: visible`)にする。
+  大きさの契約のない文字を持つ block の箱なので、親の配置が子の min-content や max-content(auto の track、内容で決まる
+  flex-basis、shrink-to-fit)や高さ(block sizing)を問う経路は、どれも既存の「大きさのない文字」の Unknown になる。それを
+  `U_LAYOUT_CHILD_SIZE` に読み替える(高さなら `axis: 'block'`)。空の箱にしないのは、空の箱の内容の幅は 0 で、子がその大きさで
+  あるかのように親を検査してしまうから。
+- 子に割り当てる幅 `a(v)` は、箱の `allocatedInlineSize`。箱の `inlineSize` がそれと違う(親の CSS が箱に幅や margin を
+  付けた)か、要約の `root.fills` が false なら、その区間は `U_LAYOUT_CHILD_SIZE`。`a(v)` が viewport の高さに依存すれば
+  `U_LAYOUT_CHILD_HOST`。
+- `checkChildren`(`veriss/component-summary`)は、`a(v)` が要約の violated に入る `v` を `E_LAYOUT_CHILD_HOST`、unknown か
+  `analyzed` の外に入る `v` を `U_LAYOUT_CHILD_HOST` にする。区間ごとに、整数の反例の viewport(なければ有理数)、割り当てた幅、
+  `via`(子の component、file、fingerprint、理由のコードと box と行、host の区間)を付ける。箱の中の指摘は落とす。
+- adapter-core の `summaries` option は、境界(`<!--isle-boundary:component X line=N-->`)を箱に置き換え、adapter がその子のために
+  出した Unknown(`child` を持つもの)を外し、結果に `dependencies` を載せる。親が class で子の根を飾る境界(`root-class`、Vue)は
+  置き換えない。要約は親の CSS なしで作ったから。
+- veriss-tsrx の値の方言は、要約のある子を境界にし、`U_LAYOUT_CHILD_SIZE` になった同じ module の子だけを展開し直す(`expanded`)。
+  children を渡す子は段階 3 まで、これまでどおり展開するか Unknown。
+
+### 段階 2 で測ったこと
+
+- `e2e/layout-component-summary-parent.spec.mjs`: 要約で verified が [248, 1200] の子を、`100px minmax(0,1fr)` gap 8px の親に
+  置いた(`a(v) = v - 108`)。viewport [200, 1200] で `E_LAYOUT_CHILD_HOST` は [200, 340)(子の `E_LAYOUT_TRACKS`)と [340, 356)
+  (子の `E_LAYOUT_CONTENT`)。子の実際の markup を入れて、反例の viewport(200、340)と 355 で子の中の箱が親の content box から
+  はみ出し、356、357、800 ではみ出さないことを、Chromium・Firefox・WebKit で確かめた。対照として、`minmax(248px,1fr)` の親
+  (要約で verified)は同じ幅のどこでも子がはみ出さなかった。
+- 健全さ(`packages/tsrx-adapter/test/summaries.test.mjs`): 7 通りの親(fr の track を 3 つの viewport の範囲、auto の track、
+  flex、padding の block を 2 つの範囲)を、展開と要約の両方で検査した。展開で violated か Unknown のものは、要約でも verified に
+  ならなかった(状態は 7 通りとも一致。auto の track と flex は要約で `U_LAYOUT_CHILD_SIZE` になり、展開し直した)。
 
 ## 段階
 
