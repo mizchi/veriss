@@ -309,6 +309,9 @@ viewport の高さを与えた検査(CLI の既定は 480〜900px)では、親�
 - block 軸の判定はしない。高さありの解析の `axis: 'block'` の Unknown をそのまま残し、report に `blockAxis: {status: 'unknown'}`
   を付ける。Unknown が残るので、状態の status は unknown のまま(error の finding は、ほかの Unknown と同じく報告する)。
 
+子の要約は、検査する component に viewport の高さを与えても、高さを外して作る(fingerprint の option にも高さを入れない)。
+要約は幅だけを述べるので、子の場所の高さによる block 軸の Unknown で、要約がどの幅でも Unknown になるのを避ける。
+
 高さを切った解析は、高さで inline 軸が変わる形を見られない。次のどれかが CSS か markup(style 属性)の文字列にあれば、
 高さを切った解析を使わず、状態は高さありの解析のまま(すべて Unknown)にし、理由を `U_LAYOUT_CHILD_SIZE` の文に足す。
 文字列に現れれば当てはまるとみなすので、当たるかどうか判らないものも Unknown に倒れる。

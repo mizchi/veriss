@@ -148,3 +148,16 @@ export function Page() @{
   assert.ok(!codes(r).includes('U_TSRX_CHILD_COMPONENT'), codes(r).join());
   assert.deepEqual(r.dependencies.map(d => d.component), ['Row']);
 });
+
+test('a summary gives widths: it is made without the viewport height, which only the checked component is given', () => {
+  const files = {
+    'frame.tsrx': `export function Frame({ children }) @{\n  <section class="f"><div class="body">{children}</div></section>\n}`,
+    'page.tsrx': page(`import { Frame } from './frame.tsrx';`, '<Frame><div class="x" /></Frame>'),
+  };
+  const height = {min: 480, max: 900};
+  const flat = summarizeModules('page.tsrx', options({resolve: resolver(files)})).summaries.get('frame.tsrx#Frame');
+  const tall = summarizeModules('page.tsrx', options({resolve: resolver(files), viewport: {...viewport, height}})).summaries.get('frame.tsrx#Frame');
+  assert.deepEqual(flat.host.unknown, []);
+  assert.deepEqual(tall.host, flat.host);
+  assert.equal(tall.fingerprint, flat.fingerprint);
+});

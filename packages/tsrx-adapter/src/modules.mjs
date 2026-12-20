@@ -9,6 +9,13 @@ import { inferSummary, unknownSummary } from 'veriss/component-summary';
 // (Filled in by index.mjs: analyzeTsrx, and the helpers that find a component in a module.)
 export const host = {};
 
+// A summary gives widths only (ADR-0031): a child is summarized without the viewport's height and block sizing, which
+// the component checked is given. With them, a child's own block-axis Unknown (its slot's height) would make its
+// summary Unknown at every width, though the parent never reads a height from it.
+const widthsOnly = ({ viewport, block: _block, hostBlockInset: _inset, ...options }) => {
+  const { height: _height, ...widths } = viewport ?? {};
+  return { ...options, ...(viewport ? { viewport: widths } : {}) };
+};
 const relative = spec => spec.startsWith('./') || spec.startsWith('../') || spec.startsWith('/');
 const capitalized = name => /^[A-Z]/.test(name);
 const nameOf = node => node?.type === 'Identifier' ? node.name : node?.type === 'Literal' ? String(node.value) : undefined;
@@ -16,7 +23,7 @@ const nameOf = node => node?.type === 'Identifier' ? node.name : node?.type === 
 // The options a summary is made with, as they go into its fingerprint: every layout option the caller gives, the font
 // files by name (not the loaded metrics), and the host range. Functions and the summaries given are left out.
 function summaryOptions(options, max) {
-  const { resolve: _resolve, summaries: _summaries, textMetrics: _metrics, lineMap: _lineMap, file: _file, component: _component, ...rest } = options;
+  const { resolve: _resolve, summaries: _summaries, textMetrics: _metrics, lineMap: _lineMap, file: _file, component: _component, ...rest } = widthsOnly(options);
   const fonts = rest.fonts ? Object.fromEntries(Object.entries(rest.fonts).map(([name, f]) => [name, f?.file ?? null])) : undefined;
   return { ...rest, ...(fonts ? { fonts } : {}), host: { min: 0, max } };
 }
@@ -164,8 +171,8 @@ export function summarizeModules(entry, options = {}) {
       continue;
     }
     const mod = load(n.file), children = Object.fromEntries([...tagsOf.get(key)].filter(([, child]) => summaries.has(child)).map(([tag, child]) => [tag, summaries.get(child)]));
-    const { resolve: _resolve, summarizeEntry: _entry, ...rest } = options;
-    const result = host.analyzeTsrx(mod.source, { ...rest, component: n.name, file: n.file, viewport: { ...(options.viewport ?? {}), min: 0, max }, host: { min: 0, max }, summaries: { ...children, ...(options.summaries ?? {}) } });
+    const { resolve: _resolve, summarizeEntry: _entry, ...rest } = widthsOnly(options);
+    const result = host.analyzeTsrx(mod.source, { ...rest, component: n.name, file: n.file, viewport: { ...rest.viewport, min: 0, max }, host: { min: 0, max }, summaries: { ...children, ...(options.summaries ?? {}) } });
     summaries.set(key, inferSummary(result, { component: n.name, file: n.file, source: mod.source, options: fingerprintOptions, dependencies: result.dependencies ?? [] }));
   }
   return { summaries, tags: tagsOf, entry: root.key, cycles };
