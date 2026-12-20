@@ -15,8 +15,9 @@ Taffy(Dioxus や Bevy が使う Rust のレイアウトエンジン。flex、gri
 - 公式の crate(`taffy = "=0.17.0"`)を、Lean の oracle と同じ形の小さな CLI(`models/taffy/src/main.rs`)で呼ぶ。
   入力は Lean の oracle と同じ設定(`[{config, W}]`)、出力は item の border box を文書順に並べたもの。
   npm にある Taffy の wasm binding は第三者のラッパーなので使わない。ラッパーの変換を挟まずに crate そのものを確かめるため。
-- Node からは `models/taffy/oracle.mjs` が `cargo build --release --locked` でビルドして呼ぶ。cargo がなければ飛ばし、
-  `TAFFY_REQUIRE=1`(CI の lean の job)では落とす。
+- Node からは `models/taffy/oracle.mjs` が `cargo build --release --locked` でビルドして呼ぶ。`TAFFY=1` か
+  `TAFFY_REQUIRE=1`(CI の lean の job)のときだけ回し、それ以外は飛ばす。root のテスト(`tools/gate.sh`)が、Lean の入った
+  手元で毎回 Rust をビルドしたり crate を取りに行ったりしないため。`TAFFY_REQUIRE=1` では cargo がないと落とす。
 - Taffy は既定で辺を画素に丸めるので、`disable_rounding()` で切る。値は 32 bit の浮動小数なので、1e-3 の差まで同じとみなす。
 - flex の item は、すべて border-box の大きさに直して渡し、min-width を `max(min, padding + border)` にする。
   - CSS は伸縮の解決中に item の content box を 0 で床打ちする(Flexbox §9.7 step 4c "floor its content-box size at zero")。

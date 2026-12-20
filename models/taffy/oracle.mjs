@@ -1,6 +1,7 @@
 // Taffy (models/taffy, executable `l1-taffy`) from Node: builds it with cargo and lays configurations out with it.
-// Skips only where cargo is not installed; a build error is an error, not a skip. TAFFY_REQUIRE=1 (ci.yml's lean job)
-// makes a missing cargo an error, so a job meant to compare with Taffy cannot pass by skipping.
+// Opt-in: built and run only with TAFFY=1 or TAFFY_REQUIRE=1, so the root tests (tools/gate.sh) do not compile Rust or
+// fetch crates on every machine that has Lean. TAFFY_REQUIRE=1 (ci.yml's lean job) also makes a missing cargo an error,
+// so the job meant to compare with Taffy cannot pass by skipping. Once opted in, a build error is an error, not a skip.
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,9 @@ let state;
 export function taffyOracle() {
   if (state) return state;
   let skip = false, buildError = null;
-  if (spawnSync('cargo', ['--version'], { cwd: project, env }).status !== 0) {
+  if (process.env.TAFFY !== '1' && process.env.TAFFY_REQUIRE !== '1') {
+    skip = 'Taffy is compared only with TAFFY=1 (CI\'s lean job sets TAFFY_REQUIRE=1)';
+  } else if (spawnSync('cargo', ['--version'], { cwd: project, env }).status !== 0) {
     if (process.env.TAFFY_REQUIRE === '1') throw new Error('TAFFY_REQUIRE=1 but cargo is not installed');
     skip = 'cargo is not installed: models/taffy is not built';
   } else {
