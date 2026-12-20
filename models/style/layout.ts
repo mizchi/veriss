@@ -7,6 +7,8 @@ export type Px = number;
 export interface Fr { readonly fr: number }
 export const fr = (factor: number): Fr => ({ fr: factor });
 export type Track = Px | Fr;
+/** A row: a length, or 'auto', as tall as the items placed in it alone (docs/adr/0027-auto-rows.md). */
+export type Row = Px | 'auto';
 
 type Sides = readonly [Px, Px, Px, Px];
 /** An item's margin, padding and border (top, right, bottom, left) and box-sizing. */
@@ -62,7 +64,7 @@ export interface Item<Fit extends 'fixed' | 'leaf' | 'nested' = 'fixed' | 'leaf'
 
 export interface GridProps {
   readonly columns: readonly Track[];
-  readonly rows: readonly Px[];
+  readonly rows: readonly Row[];
   readonly columnGap?: Px;
   readonly rowGap?: Px;
 }
@@ -127,15 +129,50 @@ function lines(what: string, [a, b]: Lines, tracks: number) {
   return [a, b];
 }
 
+// A slot's content height, where its text contract keeps it on one line: its line height. Other slots have none.
+const oneLine = (x: Slot) => x.text && (x.text.wrap === 'one-line' || x.text.wrap === 'nowrap') ? x.text.font.lineHeight : undefined;
+const written = (h: Px | 'auto' | undefined) => typeof h === 'number';
+
+/** Why the content height of what an item holds is not known (Nest.lean's Node.height), or undefined where it is. */
+function unknownHeight(x: Inner | undefined): string | undefined {
+  if (!x) return undefined;
+  if (x.kind === 'slot') return oneLine(x) === undefined ? `slot ${JSON.stringify(x.name)} has no one-line text contract` : undefined;
+  if (x.kind === 'flex') {
+    if ('wrap' in x.props && x.props.wrap) return 'a wrapping flex row is as tall as its lines, which follow the width';
+    return x.items.map(it => written(it.props.height) ? wrapping(it.child) : unknownHeight(it.child)).find(Boolean);
+  }
+  const auto = x.props.rows.map(r => r === 'auto');
+  return x.cells.map(q => auto[q.props.row[0] - 1] && !written(q.props.height) ? unknownHeight(q.child) : wrapping(q.child)).find(Boolean);
+}
+/** Where a written height shields the content, Lean still needs a height of every container below: a wrapping one has none. */
+function wrapping(x: Inner | undefined): string | undefined {
+  if (!x || x.kind === 'slot') return undefined;
+  if (x.kind === 'flex' && 'wrap' in x.props && x.props.wrap) return 'a wrapping flex row is as tall as its lines, which follow the width';
+  return (x.kind === 'grid' ? x.cells : x.items).map(it => wrapping(it.child)).find(Boolean);
+}
+
 function config(c: Container, height?: Px): object {
-  const child = (x: Cell | Item) => (x.child && x.child.kind !== 'slot' ? { child: config(x.child) } : {});
+  const child = (x: Cell | Item) => (!x.child ? {}
+    : x.child.kind !== 'slot' ? { child: config(x.child) }
+    : oneLine(x.child) !== undefined ? { content: { height: oneLine(x.child) } } : {});
   if (c.kind === 'grid') {
     const p = c.props;
-    p.rows.forEach(v => nonneg('a row', v));
+    p.rows.forEach(v => nonneg('a row', v === 'auto' ? undefined : v));
+    const auto = p.rows.flatMap((r, i) => (r === 'auto' ? [i + 1] : []));
+    if (auto.length) {
+      // An auto row is sized by the content heights of every item of the grid (Nest.lean's resolveRows over Node.heights).
+      for (const { props: q, child: x } of c.cells) {
+        const [a, b] = lines('row', q.row, p.rows.length);
+        const inAuto = auto.filter(r => a <= r && r < b);
+        if (inAuto.length && b - a > 1) throw new RangeError(`auto row ${inAuto[0]}: a cell spans rows ${a} / ${b}, so no single row takes its height`);
+        const why = inAuto.length && !written(q.height) ? unknownHeight(x) : wrapping(x);
+        if (why) throw new RangeError(`auto row ${inAuto[0] ?? auto[0]}: ${why}`);
+      }
+    }
     return {
       display: 'grid',
       columns: p.columns.map(t => (typeof t === 'number' ? (nonneg('a column', t), { px: t }) : { fr: t.fr })),
-      rows: p.rows.map(px => ({ px })),
+      rows: p.rows.map(r => (r === 'auto' ? { auto: true } : { px: r })),
       columnGap: p.columnGap ?? 0,
       rowGap: p.rowGap ?? 0,
       items: c.cells.map(({ props: q, ...x }) => {

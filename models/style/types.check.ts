@@ -52,3 +52,8 @@ compile(flex({ wrap: true }, [item({ basis: 50, height: 20 }, slot('tag'))]), 't
 // A text contract gives its string, or the characters with a maximum length: a length alone says nothing.
 // @ts-expect-error
 slot('title', { font: { family: 'Roboto', size: 16, lineHeight: 24 }, maxLength: 12 });
+
+// Accepted: an auto row. Refused: a row size that is neither a length nor 'auto'.
+grid({ columns: [fr(1)], rows: ['auto', 40] }, []);
+// @ts-expect-error
+grid({ columns: [fr(1)], rows: ['fit-content'] }, []);

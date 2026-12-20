@@ -56,7 +56,19 @@ oracle が拒む組み合わせを避けるために `Node.height` の規則を 
 
 ## 言語への影響
 
-ADR-0026 の型付きの値では、まだ `auto` の行を書けない。次に足すもの:
+ADR-0026 の型付きの値(`models/style/layout.ts`)では、行を `Px | 'auto'` で書く(`grid({rows: ['auto', 40]})`)。
 
-- `grid({rows: [auto, 40]})` のような行の指定と、`slot` の文字の契約から中身の高さ(1 行なら line-height)を出す経路。
-- 型で拒んでいる「折り返す行の高さ `auto` の item の slot」は、そのまま拒む(行の高さが幅で変わるので、この段の外)。
+- 中身の高さは slot の文字の契約から出す。`wrap` が `'one-line'` か `'nowrap'` の文字は 1 行なので、高さは line-height
+  (config の `content: {height}`)。`'one-line'` の文字が本当に 1 行に収まるかは、veriss が幅の区間ごとに確かめる
+  (`models/style/check.ts`)。収まらない幅は `E_LAYOUT_CONTENT` になる。
+- 高さが分からないものは `toConfig` が `RangeError` にする。どれも grid の行の種類で決まるので、型では表せない。
+  - 高さ `auto` の cell が `auto` の行にあり、中に契約のない slot、または折り返す文字の slot を持つ
+  - `auto` の行を持つ grid が、どこかに折り返す flex を持つ(Lean は grid のすべての子の中身の高さを求める)
+  - cell が `auto` の行と別の行にまたがる
+- 高さを書いた cell は、中身によらずその高さが寄与になる。そのため、中の slot に契約は要らない。
+
+`e2e/layout-style-text.spec.mjs` は、Roboto で描いた Chromium の箱を Lean の箱と比べる(2026-12-20、手元)。
+
+- 短い題では、8 幅すべてで veriss が 1 行と確かめ、どの幅でも箱が一致する。
+- 長い題では、veriss が「折り返す」と報告する幅の境界が 433 と 434 の間にあり、Chromium の題の高さも同じ所で 60 から 36 に変わる。
+  veriss が 1 行と確かめた 5 幅では箱が一致し、折り返すと報告した 4 幅では行が伸びて箱が違う(対照)。
