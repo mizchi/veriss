@@ -13,7 +13,7 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 ### Added
 
 - `veriss-tsrx` (packages/tsrx-adapter): checks [TSRX](https://github.com/tsrx-org/tsrx) components (`.tsrx`) in two
-  dialects, picked by the target (`target`, else the module's imports). The value dialect (`react`, `isle`) reads the
+  dialects, picked by the target (`target`, `--target` in the CLI, else the module's imports). The value dialect (`react`, `isle`) reads the
   `.tsrx` by its own meaning: an `@for` item is its value and its index a number, props are enumerated from their types.
   The solid dialect (`solid`, the default) compiles with the TSRX Solid target (`@tsrx/solid` 0.4.21, pinned) and reads
   the output with `veriss-solid` in its Solid 2.0 dialect. In both, `@if`, `@for`, `@switch` and `@try` are states,

@@ -8,6 +8,7 @@ blocks are checked as TSRX scopes them.
 ```sh
 npm install -D veriss veriss-adapter-core veriss-react veriss-solid veriss-tsrx
 npx veriss-tsrx --viewport 320-1280 src/**/*.tsrx
+npx veriss-tsrx --target isle --viewport 320-1280 src/**/*.tsrx   # read every file in the isle dialect
 ```
 
 [examples/tsrx](../../examples/tsrx/README.md) has mistakes and their fixes, checked in the repository's tests.
@@ -30,7 +31,7 @@ console.log(formatText(lint(result, {file: 'Card.tsrx', source})));
 ## Two dialects
 
 What an expression means depends on the target the component is compiled with, so the target picks the dialect it is
-read in (`target` option; without it, the module's imports: `isle` or `react` → that target, otherwise `solid`):
+read in (`target` option, `--target` on the command line; without it, the module's imports: `isle` or `react` → that target, otherwise `solid`):
 
 | `target` | Dialect | An `@for` item and its index |
 | --- | --- | --- |
