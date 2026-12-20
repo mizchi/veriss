@@ -3,7 +3,7 @@
 // element tree with the classes the CSS selects, and puts content in the slots. In L1 the content of a slot never changes a
 // box (e2e/layout-lean-nest.spec.mjs), so the layout the CSS gives is the one the Lean oracle computes for the value.
 import { nestedCSS } from '../layout/nest.mjs';
-import { toConfig, type Container, type Flex, type Grid, type Inner, type Px } from './layout.ts';
+import { toConfig, type Container, type Flex, type Grid, type Inner, type Px, type Text } from './layout.ts';
 
 export interface Sheet {
   /** The CSS of the layout: a rule for the root class and one for each item. */
@@ -13,6 +13,10 @@ export interface Sheet {
   readonly root: Container;
   /** The nested L1 configuration (the Lean oracle's input). */
   readonly config: object;
+  /** veriss's text contracts (its `boxes` option) of the slots that declare their text, by the item's selector. */
+  readonly boxes: Readonly<Record<string, object>>;
+  /** The slots that declare their text, with their items' selectors. */
+  readonly texts: readonly { readonly name: string; readonly selector: string; readonly text: Text }[];
 }
 
 export type H<N> = (type: string, props: Record<string, unknown>, ...children: unknown[]) => N;
@@ -27,7 +31,31 @@ export function compile(root: Container, className: string, size?: { readonly he
   if (root.kind === 'grid') config = toConfig(root);
   else if (size && size.height >= 0) config = toConfig(root, size);
   else throw new RangeError('a root flex row needs a height of 0 or more');
-  return { css: nestedCSS(config, { root: className, box: `${className}-` }), className, root, config };
+  // The font a slot's contract measures with is the one its item is set in: written here from the contract, so the two
+  // cannot disagree. Content never changes an L1 box (e2e/layout-lean-nest.spec.mjs), so these rules leave the layout alone.
+  const rules: string[] = [], boxes: Record<string, object> = {};
+  const texts = textSlots(root).map(({ index, name, text }) => ({ name, selector: `.${className}-${index}`, text }));
+  texts.forEach(({ selector, text }) => {
+    const { font, wrap, ...string } = text;
+    rules.push(`${selector}{font:${font.weight ?? 400} ${font.size}px/${font.lineHeight}px ${JSON.stringify(font.family)}${wrap === 'nowrap' ? ';white-space:nowrap' : wrap === 'anywhere' ? ';overflow-wrap:anywhere' : ''}}`);
+    boxes[selector] = { text: { font: { weight: 400, ...font }, ...string }, ...(wrap ? { wrap } : {}) };
+  });
+  return { css: nestedCSS(config, { root: className, box: `${className}-` }) + rules.join(''), className, root, config, boxes, texts };
+}
+
+/** The slots that declare their text, with their items' document indices (the order of the classes). */
+function textSlots(root: Container): { index: number; name: string; text: Text }[] {
+  const out: { index: number; name: string; text: Text }[] = [];
+  let k = 0;
+  const walk = (c: Container) => {
+    for (const x of c.kind === 'grid' ? c.cells : c.items) {
+      const index = k++;
+      if (x.child?.kind === 'slot') { if (x.child.text) out.push({ index, name: x.child.name, text: x.child.text }); }
+      else if (x.child) walk(x.child);
+    }
+  };
+  walk(root);
+  return out;
 }
 
 const slotNames = (c: Container, into = new Set<string>()): Set<string> => {

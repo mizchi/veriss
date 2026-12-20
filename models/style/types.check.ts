@@ -49,3 +49,6 @@ compile(row, 'row');
 // Accepted: slots in grid cells, in a flex row, and in a fixed-height item of a wrapping row.
 compile(grid({ columns: [fr(1)], rows: [40] }, [cell({ column: [1, 2], row: [1, 2] }, slot('title'))]), 'card');
 compile(flex({ wrap: true }, [item({ basis: 50, height: 20 }, slot('tag'))]), 'tags', { height: 40 });
+// A text contract gives its string, or the characters with a maximum length: a length alone says nothing.
+// @ts-expect-error
+slot('title', { font: { family: 'Roboto', size: 16, lineHeight: 24 }, maxLength: 12 });
