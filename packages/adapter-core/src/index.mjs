@@ -7,7 +7,7 @@ import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 export { authoredItems } from 'veriss';
 import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
-import { viewportDependent } from 'veriss/component-summary';
+import { viewportDependent, childPlaceholder, checkChildren } from 'veriss/component-summary';
 /** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
 export const declaresNoshift = text => verissValue(text, 'noshift') !== undefined;
 /** Of an element's attribute names, those veriss no longer reads (a child tag's: the boundary carries them, see boundary). */
@@ -68,7 +68,8 @@ export const scopeEscapes = (css, kinds) => selectorsOf(css).flatMap(selector =>
 const encodeClass = c => String(c).replace(/[^\w-]/gu, ch => [...new TextEncoder().encode(ch)].map(b => `%${b.toString(16).toUpperCase().padStart(2, '0')}`).join(''));
 // retired: attributes veriss no longer reads, written on the tag the boundary replaces (reported as E_CONTRACT_SYNTAX:
 // the markup that reaches veriss no longer has the tag).
-export const boundary = (kind, name, contract, rootClasses = [], retired = []) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}${retired.length ? ` retired=${retired.join(',')}` : ''}-->`;
+// line: the source line of the tag, where a finding about the child (its summary checked here, ADR-0031) is reported.
+export const boundary = (kind, name, contract, rootClasses = [], retired = [], line) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}${retired.length ? ` retired=${retired.join(',')}` : ''}${Number.isInteger(line) ? ` line=${line}` : ''}-->`;
 
 // Props typed as a union of string or number literals ('Active' | 'Pending review'; Babel and ESTree literal nodes):
 // name → values, from a props type's members (a type literal, or a local alias / interface). Optional props are left
@@ -362,7 +363,7 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
 
 // The markup is the adapter's expansion, not the DOM the framework renders (its text nodes, comments and anchors
 // differ): analyzeHTML is told so (expandedMarkup), and no text in it is taken as one text node.
-function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, ...options } = {}) {
+function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, ...options } = {}) {
   // (file and compose: the component's path and whether to expand the child components it imports, which adapters
   // read; not layout options.)
   // unmeasured: text boxes (markers the analysis laid out as text) left at the assumed size; null until fonts were reported.
@@ -386,6 +387,12 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   const scopeOption = scope ? { mode: scope.mode, ...(scope.ancestors ? { ancestors: scope.ancestors } : {}), ...(scope.owned ? { owned: scope.owned } : {}), ...(scope.escapes?.some(e => e.unscoped) ? { reaching: scope.escapes.flatMap(e => e.unscoped ? [e.unscoped] : []) } : {}), firstLine: pageCSS.split('\n').length + 1, ...(scope.sheets ? { sheets: scope.sheets.map(s => ({ mode: s.mode, from: s.from + pageCSS.split('\n').length, to: s.to + pageCSS.split('\n').length })) } : {}) } : null;
   // The markup each state was analysed as (text runs wrapped, markers added): box paths are counted in it.
   const analyzed = new Map();
+  // A child component with a summary (ADR-0031): its tag stands as a box the parent gives a width, checked against the
+  // summary (checkChildren), and the adapter's Unknown for not reading it is dropped. Child roots the parent styles
+  // through classes on the tag (root-class, Vue) are not: the summary was made without those styles.
+  const summarized = name => Object.hasOwn(summaries, name);
+  unknowns = unknowns.filter(u => !(u.child && summarized(u.child)));
+  const used = new Map();
   const results = states.map(state => {
     let html = state.html, boxes = options.boxes, rootClass = null, texts = {};
     // (The page's CSS could match the added spans as much as the component's.)
@@ -396,6 +403,14 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       const lineHeight = typeof assumeText === 'object' && assumeText.lineHeight ? assumeText.lineHeight : 24;
       boxes = { ...Object.fromEntries(Array.from({ length: marked.count }, (_, i) => [`.__text${i}`, { minInlineSize: 0, intrinsicBlockSize: lineHeight }])), ...(options.boxes ?? {}) };
     }
+    const children = [];
+    html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->/g, (whole, child, rest) => {
+      if (!summarized(child) || / root-class=/.test(rest)) return whole;
+      const line = / line=(\d+)/.exec(rest)?.[1], slot = childPlaceholder(child, children.length, line ? Number(line) : undefined);
+      children.push({ name: child, summary: summaries[child], slot });
+      boxes = { ...(boxes ?? {}), ...slot.boxes };
+      return slot.html;
+    });
     // An analysis that throws (an input the core rejects outright) is that state's Unknown, never a crash of the run.
     let report;
     // With font files (textMetrics), the assumed texts whose computed font is one of them are measured instead: a
@@ -441,6 +456,10 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     try { report = analyzeHTML(wrap(html, { rootClass }), { name, ...options, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) }); }
     catch (error) { report = { status: 'unknown', diagnostics: [{ code: 'U_ADAPTER_ANALYSIS', severity: 'unknown', message: `the analysis of this state failed: ${error.message}` }], sizes: [] }; }
     if (report.selectors) report = { ...report, selectors: ownSelectors(report.selectors) };
+    if (children.length && report.sizes) {
+      report = checkChildren(report, children.map(c => ({ name: c.name, summary: c.summary, ...c.slot.find(report) })));
+      for (const d of report.dependencies) used.set(d.fingerprint, d);
+    }
     report = namedMarkers(report, html, name, rootClass);
     analyzed.set(state, wrap(html, { rootClass }));
     // (analysedHtml: the component's markup as analysed, where box paths are counted, when it differs from html.)
@@ -459,7 +478,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   const grouped = new Map();
   for (const r of results) for (const d of [...r.report.diagnostics.filter(d => d.severity !== 'unknown'), ...(r.report.layoutWarnings ?? []), ...(r.report.accessibility?.warnings ?? []), ...(r.report.integrity?.warnings ?? [])]) {
     const key = `${d.code}\u0000${d.box ?? ''}`;
-    if (!grouped.has(key)) grouped.set(key, { code: d.code, box: d.box, path: d.path, severity: d.severity, message: d.message, rule: d.rule, css: d.css, ...(d.related ? { related: d.related } : {}), ...(d.layout ? { layout: d.layout } : {}), ...(d.fix ? { fix: d.fix } : {}), ...(d.atRoot ? { atRoot: true } : {}), states: [], html: r.html });
+    if (!grouped.has(key)) grouped.set(key, { code: d.code, box: d.box, path: d.path, severity: d.severity, message: d.message, rule: d.rule, css: d.css, ...(d.related ? { related: d.related } : {}), ...(d.layout ? { layout: d.layout } : {}), ...(d.fix ? { fix: d.fix } : {}), ...(d.atRoot ? { atRoot: true } : {}), ...(d.child ? { child: d.child, ...(d.via ? { via: d.via } : {}), ...(d.witness ? { witness: d.witness } : {}), ...(d.range ? { range: d.range } : {}), ...(Number.isInteger(d.line) ? { line: d.line } : {}) } : {}), states: [], html: r.html });
     const entry = grouped.get(key);
     if (!entry.states.includes(r.choices)) entry.states.push(r.choices);
   }
@@ -539,7 +558,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     grouped.set(key, { code: 'E_CONTRACT_SYNTAX', severity: 'error', box: `<${m[1]}>`, rule: 'authored-contract', states: results.map(x => x.choices), message: `<${m[1]}>: ${retiredMessage(attribute)}` });
     finalStatus = 'violated';
   }
-  const out = { status: finalStatus, states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions }, findings: [...grouped.values()] };
+  const out = { status: finalStatus, states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions }, findings: [...grouped.values()], ...(used.size ? { dependencies: [...used.values()] } : {}) };
   if (options.selectors) {
     // A selector is unused only when it is unused in every state; a row's count is its largest over the states.
     // The code may differ by state (no .item at 0 items: unmatched; with items: a broken relation); the explanation
