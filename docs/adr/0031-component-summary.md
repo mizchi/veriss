@@ -1,6 +1,6 @@
 # ADR-0031: コンポーネントごとに要約を推論し、親子の関係を照合する
 
-状態: 提案
+状態: 採用(段階 1)
 
 ## 背景
 
@@ -126,6 +126,31 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
 - children を渡す例で、場所の幅に収まらない markup が、反例の viewport で溢れることを再現する。
 - 同じ例を展開(ADR 0022、veriss-tsrx の値の方言)でも検査し、要約での判定が展開での判定より強くならない(展開で Unknown か
   違反のものを要約で verified にしない)ことを照合する。
+
+### 段階 1 で測ったこと
+
+- `inferSummary`(`veriss/component-summary`)の 4 例を 3 ブラウザーに描いた(`e2e/layout-component-summary.spec.mjs`)。
+  96px / minmax(0,1fr) / 96px の行(verified は [248, 1200])、同じ行で中央の箱が 16px と 40px の 2 状態([272, 1200])、
+  3fr / 7fr で 50px の箱([500/3, 1200])、gap 7.5px の 3 列で 33.25px の箱([499/4, 1200])。端の ±1px と端を挟む整数、各区間の
+  1/4・1/2・3/4 の点で、箱が親の content box から inline 方向にはみ出すのは violated の幅だけだった(Chromium・Firefox・WebKit)。
+  verified の端を 1px 内側か外側へずらした予測は、どの例でも標本のどこかで外れた。
+- 単体テスト(`packages/veriss/test/component-summary.test.mjs`)では、上の例の violated が [0, 24) `E_LAYOUT_BOX_EDGES`、
+  [24, 232) `E_LAYOUT_TRACKS`、[232, 248) `E_LAYOUT_CONTENT` に分かれること、表の [0, 300) の Unknown、報告の誤りか Unknown の
+  区間が verified と重ならないことを確かめた。
+
+### 段階 1 で決めたこと
+
+- host の幅は、根の親(body)の content box の幅、親がなければ viewport から host inset を引いた幅。根の割り当て
+  (`allocatedInlineSize`)は inline の margin を除くので使わない。これが viewport の幅 `v` の `v + c` で、どの状態でも同じ `c`
+  でなければ、すべての幅を Unknown(`U_SUMMARY_HOST`)にする。
+- viewport の幅が host の幅の代わりになるのは、CSS が viewport を読まないときだけ。adapter が host の範囲で根を置いた(adapter-core
+  の `host` option か、根に書いた `host: fill <min>px <max>px`。どちらも viewport を読む CSS を `U_LAYOUT_HOST` にする)か、
+  `inferSummary` に渡した `css` が viewport を読まないとき。どちらでもなければ、すべての幅を Unknown(`U_SUMMARY_VIEWPORT`)にする。
+- 区間ごとの判定は、どれかの状態で違反なら violated、そうでなく Unknown があれば unknown。範囲のない Unknown(adapter の
+  Unknown を含む)は違反のない幅をすべて Unknown にする。範囲のある誤りの診断も、検査の行がなくても violated にする。範囲のない
+  誤りは `E_LAYOUT_*` だけをすべての幅の違反にし、それ以外(構文、HTML の構造など)は幅の判定に使わない。
+- 理由の `line` は、診断が行を持つときだけ付ける。box の path から source の行を引くのは段階 4 で adapter が行う。
+  `choices` は adapter の値(真偽値を含む)をそのまま入れる。
 
 ## 段階
 
