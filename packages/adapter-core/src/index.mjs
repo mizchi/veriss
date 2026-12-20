@@ -7,7 +7,7 @@ import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 export { authoredItems } from 'veriss';
 import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
-import { viewportDependent, heightDependent, childPlaceholder, blockProfile, checkChildren, withBlockAxisUnknown, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
+import { viewportDependent, heightDependent, childPlaceholder, blockProfile, contentWidths, checkChildren, withBlockAxisUnknown, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
 import { lineAt } from './source-line.mjs';
 /** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
 export const declaresNoshift = text => verissValue(text, 'noshift') !== undefined;
@@ -371,7 +371,10 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
 // The options of a reading without block sizing: the viewport keeps its widths only.
 const inlineOnly = ({ viewport: { height, ...viewport }, block, hostBlockInset, ...options }) => ({ ...options, viewport });
 function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, allOptions = {}) {
-  let { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, slotHeights = false, ...options } = allOptions;
+  let { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, slotHeights = false, intrinsic, ...options } = allOptions;
+  // intrinsic: the markup in a min-content (or max-content) column of an inline grid, with no children passed, for its
+  // summary's widths. (A block-level body is as wide as the viewport; an inline-grid one is as wide as its column.)
+  if (intrinsic) pageCSS = `${pageCSS}\nhtml>body{display:inline-grid!important;grid-template-columns:${intrinsic === 'max-content' ? 'max-content' : 'min-content'}!important}`;
   // (file and compose: the component's path and whether to expand the child components it imports, which adapters
   // read; not layout options.)
   // unmeasured: text boxes (markers the analysis laid out as text) left at the assumed size; null until fonts were reported.
@@ -447,6 +450,8 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     });
     // {children} (ADR-0031 stage 3): a box with no size, as a child's placeholder; checkSlots reads it.
     html = html.replace(/<!--isle-boundary:slot children([^>]*)-->/g, (whole, rest) => {
+      // (With no children passed, nothing is there: a placeholder box would be an item of a flex or grid container, with its gap.)
+      if (intrinsic) return '<!--isle-boundary:children-->';
       const line = / line=(\d+)/.exec(rest)?.[1], slot = slotPlaceholder(slots.length, line ? Number(line) : undefined, { height: slotHeights });
       slots.push(slot);
       // (The boundary stays: the scope check reads it, a selector that reaches {children} styles the caller's elements.)
@@ -464,7 +469,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     const children = [];
     html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->(?:<!--isle-passed:(\w+)-->)?/g, (whole, child, rest, id) => {
       if (!summarized(child) || / root-class=/.test(rest)) return whole;
-      const line = / line=(\d+)/.exec(rest)?.[1], content = id && options.viewport?.height ? contentSummary(child, passed.get(id), Math.ceil(options.viewport.max)) : undefined, heights = options.viewport?.height ? blockProfile(summaries[child], { content }) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights });
+      const line = / line=(\d+)/.exec(rest)?.[1], content = id && options.viewport?.height ? contentSummary(child, passed.get(id), Math.ceil(options.viewport.max)) : undefined, heights = options.viewport?.height ? blockProfile(summaries[child], { content }) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights, widths: contentWidths(summaries[child], { content: id ? true : undefined }) });
       children.push({ name: child, summary: summaries[child], slot, ...(heights ? { heights } : {}), ...(id ? { content: passed.get(id) } : {}) });
       boxes = { ...(boxes ?? {}), ...slot.boxes };
       // (The boundary stays beside the box: the selector checks read it, the child renders elements a selector of the

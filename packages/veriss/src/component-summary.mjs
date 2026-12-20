@@ -87,7 +87,7 @@ const inheritedDifferences = (assumed, given) => {
     .map(k => `${k}: ${given.values[k] ?? '(not set)'} here, ${assumed[k] ?? '(not set)'} in the summary`);
 };
 
-export function inferSummary(analysis, {component = 'Component', file = '', source, options, css, dependencies = [], blocks} = {}) {
+export function inferSummary(analysis, {component = 'Component', file = '', source, options, css, dependencies = [], blocks, intrinsic} = {}) {
   const input = normalize(analysis);
   const reports = input.states.map(s => s.report).filter(Boolean);
   const assumptions = [...new Set([...input.assumptions, ...reports.flatMap(r => r.assumptions ?? [])])];
@@ -200,7 +200,8 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   const placed = !roots.size && sized ? sized.root : null;
   const root = {display: placed ? placed.display : display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: placed ? placed.fills : fills && display.size <= 1,
     inherits: agreed(input.states.map(st => (st.report?.inheritedContext ?? []).find(x => x.tag === 'body'))),
-    block: blocks ? blockSizes(normalize(blocks), css) : null};
+    block: blocks ? blockSizes(normalize(blocks), css) : null,
+    intrinsic: intrinsic ? {min: contentWidth(normalize(intrinsic.min)), max: contentWidth(normalize(intrinsic.max)), children: false} : null};
   // slots: where the component renders its children (slotPlaceholder), its width as a function of the host's width on
   // each range, from every state. sizedByContent where the children's own size changes it (U_LAYOUT_SLOT_SIZE).
   const slots = new Map();
@@ -222,8 +223,32 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
     }
   }
   const body = {host, root, slots: placed ? sized.slots : [...slots.values()].map(({contexts, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts)})), assumptions, dependencies: [...dependencies]};
+  if (root.intrinsic) root.intrinsic.children = body.slots.length > 0;
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
+}
+
+// ADR-0031, the child's own width: the width of the min-content (or max-content) grid column of an inline-grid body
+// that holds the component's markup (veriss-adapter-core's intrinsic option), that is the widest margin box of its
+// roots at that size, the same at every viewport width and in every state; or null where the analysis has an Unknown
+// (U_A11Y_* aside) or the column has no single width.
+function contentWidth(input) {
+  let width = null;
+  for (const state of input.states) {
+    const report = state.report;
+    if (!report || (report.diagnostics ?? []).some(d => d.severity === 'unknown' && !/^U_A11Y_/.test(d.code))) return null;
+    const rows = (report.sizes ?? []).filter(x => /^body\b/.test(x.box) && x.path.split('/').length === 2);
+    if (!rows.length) return null;
+    for (const row of rows) {
+      // (At a single viewport width, a row in terms of the viewport's width is one width too.)
+      const x = affine(row.contentInlineSize), r = range(row.range), point = cmp(r.min, r.max) === 0;
+      if ((!point && cmp(x.a, zero) !== 0) || cmp(x.h, zero) !== 0) return null;
+      const value = add(mul(x.a, r.min), x.b);
+      if (width && cmp(width, value) !== 0) return null;
+      width = value;
+    }
+  }
+  return width ? exact(width) : null;
 }
 
 // ADR-0031, the child's height: the root's border-box block size at each host width h, from an analysis with block
@@ -327,6 +352,17 @@ function blockSizes(input, css) {
     ...(slotMode ? {childrenHeight: serializeRange(x.srange)} : {}), size: {coefficient: exact(x.size.a), constant: exact(x.size.b), ...(slotMode ? {children: exact(x.size.k)} : {})}})));
 }
 
+/**
+ * The child's min-content and max-content widths as the contract of its placeholder's text ({min, max}; max only with
+ * min), or null: where the summary has none, or the parent passes children that change them (intrinsic.children).
+ */
+export function contentWidths(summary, {content} = {}) {
+  const w = summary?.root?.intrinsic;
+  if (!w || w.min === null || (content && w.children)) return null;
+  const min = decimal(rational(w.min)), max = w.max === null ? null : decimal(rational(w.max));
+  return min === null ? null : {min, ...(max !== null && max >= min ? {max} : {})};
+}
+
 // A decimal the analysis can take back exactly (a box contract is in numbers), or null.
 const decimal = r => { const text = exact(r); return /^-?\d+(?:\.\d+)?$/.test(text) && String(Number(text)) === text ? Number(text) : null; };
 /**
@@ -401,11 +437,11 @@ const childClass = index => `__child${index}`;
  * blockProfile of the summary), the placeholder's text is that tall at each width: the parent's block axis is checked.
  * (Its width stays unknown: the parent's layout that asks for it is still Unknown.)
  */
-export function childPlaceholder(name, index, line, {heights} = {}) {
+export function childPlaceholder(name, index, line, {heights, widths} = {}) {
   const cls = childClass(index);
   return {
     html: `<veriss-child class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>${String(name).replace(/[^\w.$-]/g, '')}</veriss-child>`,
-    boxes: {[`.${cls}`]: {overflow: 'visible', ...(heights ? {intrinsicBlockSize: heights} : {})}},
+    boxes: {[`.${cls}`]: {overflow: 'visible', ...(heights ? {intrinsicBlockSize: heights} : {}), ...(widths?.min !== undefined ? {minInlineSize: widths.min, ...(widths.max !== undefined ? {maxInlineSize: widths.max} : {})} : {})}},
     find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, ...(Number.isInteger(line) ? {line} : {})}),
   };
 }

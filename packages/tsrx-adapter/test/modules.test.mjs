@@ -198,3 +198,14 @@ test('with a viewport height, an imported child is summarized with its heights: 
   const wide = analyzeTsrx(files['page.tsrx'], options({file: 'page.tsrx', resolve: resolver(files), viewport: {min: 300, max: 1200, height}}));
   assert.equal(wide.status, 'verified', codes(wide).join());
 });
+
+test('an imported child in a grid\'s implicit column is checked by its min-content width', () => {
+  const files = {
+    'badge.tsrx': 'export function Badge({ level }) {\n  return <p class="badge">Level {level}</p>;\n}',
+    'panel.tsrx': `import { Badge } from './badge.tsrx';\nexport default function Panel() @{\n  <>\n    <section class="panel"><div class="controls"><button type="button">Raise</button><Badge level={1} /></div></section>\n    <style>.controls { display: grid; gap: 8px; }</style>\n  </>\n}`,
+  };
+  const r = analyzeTsrx(files['panel.tsrx'], options({file: 'panel.tsrx', resolve: resolver(files), assumeText: true, viewport: {min: 320, max: 1200}}));
+  assert.ok(!codes(r).includes('U_LAYOUT_CHILD_SIZE'), codes(r).join());
+  const badge = summarizeModules('panel.tsrx', options({resolve: resolver(files), assumeText: true, viewport: {min: 320, max: 1200}})).summaries.get('badge.tsrx#Badge');
+  assert.deepEqual(badge.root.intrinsic, {min: '0', max: null, children: false});
+});
