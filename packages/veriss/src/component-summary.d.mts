@@ -70,13 +70,18 @@ export function childPlaceholder(name: string, index: number, line?: number): {
   /** The placeholder's path in the parent's report (null where no state renders it). */
   find(report: LayoutSummary): { path: string | null; line?: number };
 };
-export interface ChildPlacement { name: string; summary: ComponentSummary; path: string | null; line?: number }
+export interface ChildPlacement {
+  name: string; summary: ComponentSummary; path: string | null; line?: number;
+  /** The summary of the markup the parent passes as children (its host: the slot's width), checked at slot(a(v)). */
+  content?: ComponentSummary;
+}
 /** A finding of a parent about a child: E_LAYOUT_CHILD_HOST, U_LAYOUT_CHILD_HOST or U_LAYOUT_CHILD_SIZE. */
 export interface ChildHostDiagnostic extends LayoutDiagnostic {
   child: string; line?: number;
   witness?: LayoutDiagnostic['witness'] & { allocated: number; allocatedExact: string };
-  /** The child's reason at the allocated width: its summary's identity, the code and box there, and the host range. */
-  via?: (SummaryReason & SummaryDependency & { host: LayoutRange })[];
+  /** The child's reason at the allocated width: its summary's identity, the code and box there, and the host range.
+   * For children the parent passes: the reason in the passed markup, and the child's slot they were checked in. */
+  via?: (SummaryReason & Partial<SummaryDependency> & { host: LayoutRange; slot?: SummaryDependency & { name: 'children'; path: string } })[];
 }
 /**
  * The parent's report with each placed child checked against its summary: the width the parent gives the child's tag,
@@ -84,3 +89,13 @@ export interface ChildHostDiagnostic extends LayoutDiagnostic {
  * causes (the parent asks for its own size or its height) is U_LAYOUT_CHILD_SIZE. `dependencies` lists the summaries used.
  */
 export function checkChildren<R extends LayoutSummary>(report: R, children: readonly ChildPlacement[]): R & { dependencies: SummaryDependency[] };
+
+/** ADR-0031 stage 3: the markup and box contract that stand for the children a component renders ({children}). */
+export function slotPlaceholder(index: number, line?: number): ReturnType<typeof childPlaceholder>;
+/** What the children passed must fit: the slot's width on a viewport range. */
+export interface SlotObligation { code: 'OBLIGATION'; severity: 'info'; box: '{children}'; path: string; slot: 'children'; line?: number; range: LayoutRange; size: LayoutAffine; message: string }
+/**
+ * The component's report with its slots read: where the children's width depends on what is passed (a slot sized by its
+ * content, in a flex or grid container, or not filling its block) U_LAYOUT_SLOT_SIZE, otherwise an OBLIGATION.
+ */
+export function checkSlots<R extends LayoutSummary>(report: R, slots: readonly { path: string | null; line?: number }[]): R & { obligations: SlotObligation[] };
