@@ -404,10 +404,16 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   // as a component of its own, placed in a host of any width up to the viewport's, in the parent's CSS.
   const contents = new Map();
   const contentSummary = (child, content, max) => {
-    const key = JSON.stringify([child, content, max]);
+    // The children inherit what the slot's ancestors in the child give (its summary's slots[].inherits): the body they are
+    // analysed in is given those values first, ahead of the page's CSS. (Values the engine keeps as its own markers, and
+    // lang, are not CSS: where they differ, checkChildren finds the difference and the children are Unknown.)
+    const inherits = summaries[child]?.slots?.[0]?.inherits ?? {};
+    const given = Object.entries(inherits).filter(([p, v]) => p !== 'lang' && typeof v === 'string' && !/^(?:ua-default|ua|white-space)$/.test(v) && !/^[[{$]/.test(v));
+    const key = JSON.stringify([child, content, max, given]);
     if (contents.has(key)) return contents.get(key);
     const { uas: _uas, textResize: _resize, viewport: _viewport, ...rest } = allOptions;
-    const result = analyzeStates({ states: [{ html: content, choices: {} }], css, scope }, { ...rest, name: `${child}-children`, host: { min: 0, max } });
+    const context = given.length ? `html>body{${given.map(([p, v]) => `${p}:${v} !important`).join(';')}}` : '';
+    const result = analyzeStates({ states: [{ html: content, choices: {} }], css, scope }, { ...rest, pageCSS: context + pageCSS, name: `${child}-children`, host: { min: 0, max } });
     // (A summary's reasons carry the source line of their box: the parent's lines, where the markup was written.)
     const lined = (s, rows) => rows?.map(d => { const line = Number.isInteger(d.line) ? d.line : lineAt(s.analysedHtml ?? s.html, d.path); return Number.isInteger(line) ? { ...d, line } : d; });
     for (const s of result.states) if (s.report) s.report = { ...s.report, diagnostics: lined(s, s.report.diagnostics) ?? [], ...(s.report.checks ? { checks: lined(s, s.report.checks) } : {}) };
