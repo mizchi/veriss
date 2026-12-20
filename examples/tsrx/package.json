@@ -1,0 +1,24 @@
+{
+  "name": "veriss-example-tsrx",
+  "private": true,
+  "type": "module",
+  "description": "TSRX components checked with veriss-tsrx: each mistake in src/broken/ and its fix in src/fixed/, and the fidelity tests that compare its states with what the TSRX Solid target renders under Solid 2.0.",
+  "scripts": {
+    "check": "veriss-tsrx src/fixed/*.tsrx",
+    "check:broken": "veriss-tsrx src/broken/*.tsrx",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.7",
+    "@solidjs/web": "2.0.5",
+    "@tsrx/solid": "0.4.21",
+    "babel-preset-solid": "2.0.0-rc.2",
+    "esbuild": "0.28.2",
+    "solid-js": "2.0.5",
+    "veriss": "workspace:*",
+    "veriss-adapter-core": "workspace:*",
+    "veriss-react": "workspace:*",
+    "veriss-solid": "workspace:*",
+    "veriss-tsrx": "workspace:*"
+  }
+}

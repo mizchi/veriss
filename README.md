@@ -49,6 +49,7 @@ and [experiments/style-language/](experiments/style-language/README.md) (all Jap
 | React with Linaria | `veriss-linaria` | `npx veriss-linaria src/**/*.tsx` |
 | React with StyleX, vanilla-extract, CSS Modules, styled-components or plain `className` | `veriss-react` | `analyzeReact(source, options)` |
 | Solid 1.x or 2.0 components | `veriss-solid` (not on npm yet) | `veriss-solid src/**/*.tsx` |
+| TSRX components (`.tsrx`, Solid target) | `veriss-tsrx` (not on npm yet) | `veriss-tsrx src/**/*.tsrx` |
 | HTML and CSS | `veriss` | `analyzeHTML(html, options)` from `veriss/html` |
 | A running app in Playwright | `veriss-playwright` (not on npm yet) | `analyzePage(page, options)` |
 
@@ -139,6 +140,7 @@ Three demos run in the browser:
 | `veriss-svelte` | `packages/svelte-adapter` | 0.2.0 |
 | `veriss-linaria` | `packages/linaria` | 0.2.0 |
 | `veriss-solid` | `packages/solid-adapter` | not yet |
+| `veriss-tsrx` | `packages/tsrx-adapter` | not yet |
 | `veriss-playwright` | `packages/playwright-adapter` | not yet |
 
 Each package's README covers what it reads and what stays Unknown. `veriss` also exports

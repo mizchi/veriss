@@ -2,11 +2,25 @@
 
 All packages of the workspace are released together from one `v*` tag, at one version: `veriss`
 (packages/veriss), `veriss-adapter-core`, `veriss-react`, `veriss-svelte`, `veriss-linaria`, `veriss-vue` and
-`veriss-solid` (the first npm version of `veriss-vue` is 0.2.0, of `veriss-solid` 0.3.0). `release.yml` takes the
+`veriss-solid` and `veriss-tsrx` (the first npm version of `veriss-vue` is 0.2.0, of `veriss-solid` 0.3.0). `release.yml` takes the
 GitHub release notes from the section below whose heading starts with `## <version>`.
 
 Findings are part of the interface: a release that adds a rule, adds an Unknown code, or turns a decided result into
 another one is a minor release while veriss is 0.x, even when the API only gains exports.
+
+## Unreleased
+
+### Added
+
+- `veriss-tsrx` (packages/tsrx-adapter): checks [TSRX](https://github.com/tsrx-org/tsrx) components (`.tsrx`). A module
+  is compiled by the TSRX Solid target (`@tsrx/solid` 0.4.21, pinned) and read by `veriss-solid` in its Solid 2.0
+  dialect, so `@if`, `@for`, `@switch` and `@try` become the states the target renders and scoped `<style>` blocks apply
+  through the classes it adds. Findings are at their `.tsrx` lines. New Unknown codes: `U_TSRX_TARGET` (a target other
+  than `solid`), `U_TSRX_COMPONENT` (several exported components and none named), `U_TSRX_FOR_KEYED_ITEM` (a keyed
+  `@for` whose markup reads its item, which the Solid target renders empty under Solid 2.0); `veriss-solid`'s Unknowns
+  are reported as `U_TSRX_*`. See [ADR 0030](docs/adr/0030-tsrx-adapter.md).
+- `veriss-react`: `expandReact` and `analyzeReact` take `lineMap`, a function that maps a position in the module to the
+  position in the source another compiler generated it from.
 
 ## 0.3.1 — 2026-12-20
 
