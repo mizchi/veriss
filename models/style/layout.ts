@@ -34,16 +34,22 @@ export type ItemProps = {
 } & Cross & Frame;
 
 /** A grid item. Only `grid` takes it: a flex item's properties mean nothing in a grid. */
-export interface Cell { readonly kind: 'cell'; readonly props: CellProps; readonly child?: Container }
+/** Where a leaf item takes content (render.ts). L1 sizes never depend on it, except in the case `Item` describes. */
+export interface Slot { readonly kind: 'slot'; readonly name: string }
+export const slot = (name: string): Slot => ({ kind: 'slot', name });
+/** What an item holds: another container, or a slot for content. */
+export type Inner = Container | Slot;
+
+export interface Cell { readonly kind: 'cell'; readonly props: CellProps; readonly child?: Inner }
 /**
- * A flex item. `Fit` says how its height is decided: 'fixed' (written), 'leaf' (auto, no child) or 'nested' (auto, with a
- * child). A wrapping container sizes a line by an auto-height item's content, so it takes no 'nested' item.
+ * A flex item. `Fit` says how its height is decided: 'fixed' (written), 'leaf' (auto, empty) or 'nested' (auto, with a
+ * child or a slot). A wrapping container sizes a line by an auto-height item's content, so it takes no 'nested' item.
  */
 export interface Item<Fit extends 'fixed' | 'leaf' | 'nested' = 'fixed' | 'leaf' | 'nested'> {
   readonly kind: 'item';
   readonly fit: Fit;
   readonly props: ItemProps;
-  readonly child?: Container;
+  readonly child?: Inner;
 }
 
 export interface GridProps {
@@ -67,12 +73,12 @@ export interface Grid { readonly kind: 'grid'; readonly props: GridProps; readon
 export interface Flex { readonly kind: 'flex'; readonly props: FlexProps | WrapProps; readonly items: readonly Item[] }
 export type Container = Grid | Flex;
 
-export const cell = (props: CellProps, child?: Container): Cell => ({ kind: 'cell', props, ...(child ? { child } : {}) });
+export const cell = (props: CellProps, child?: Inner): Cell => ({ kind: 'cell', props, ...(child ? { child } : {}) });
 
-export function item(props: ItemProps & { readonly height: Px }, child?: Container): Item<'fixed'>;
-export function item(props: ItemProps, child: Container): Item<'nested'>;
+export function item(props: ItemProps & { readonly height: Px }, child?: Inner): Item<'fixed'>;
+export function item(props: ItemProps, child: Inner): Item<'nested'>;
 export function item(props: ItemProps): Item<'leaf'>;
-export function item(props: ItemProps, child?: Container): Item {
+export function item(props: ItemProps, child?: Inner): Item {
   const fixed = typeof props.height === 'number';
   return { kind: 'item', fit: fixed ? 'fixed' : child ? 'nested' : 'leaf', props, ...(child ? { child } : {}) };
 }
@@ -114,7 +120,7 @@ function lines(what: string, [a, b]: Lines, tracks: number) {
 }
 
 function config(c: Container, height?: Px): object {
-  const child = (x: Cell | Item) => (x.child ? { child: config(x.child) } : {});
+  const child = (x: Cell | Item) => (x.child && x.child.kind !== 'slot' ? { child: config(x.child) } : {});
   if (c.kind === 'grid') {
     const p = c.props;
     p.rows.forEach(v => nonneg('a row', v));
