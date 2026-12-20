@@ -371,7 +371,7 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
 // The options of a reading without block sizing: the viewport keeps its widths only.
 const inlineOnly = ({ viewport: { height, ...viewport }, block, hostBlockInset, ...options }) => ({ ...options, viewport });
 function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, allOptions = {}) {
-  let { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, ...options } = allOptions;
+  let { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, slotHeights = false, ...options } = allOptions;
   // (file and compose: the component's path and whether to expand the child components it imports, which adapters
   // read; not layout options.)
   // unmeasured: text boxes (markers the analysis laid out as text) left at the assumed size; null until fonts were reported.
@@ -413,13 +413,27 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     const given = Object.entries(inherits).filter(([p, v]) => p !== 'lang' && typeof v === 'string' && !/^(?:ua-default|ua|white-space)$/.test(v) && !/^[[{$]/.test(v));
     const key = JSON.stringify([child, content, max, given]);
     if (contents.has(key)) return contents.get(key);
-    const { uas: _uas, textResize: _resize, viewport: _viewport, ...rest } = allOptions;
+    const { uas: _uas, textResize: _resize, viewport: _viewport, slotHeights: _slotHeights, ...rest } = allOptions;
     const context = given.length ? `html>body{${given.map(([p, v]) => `${p}:${v} !important`).join(';')}}` : '';
-    const result = analyzeStates({ states: [{ html: content, choices: {} }], css, scope }, { ...rest, pageCSS: context + pageCSS, name: `${child}-children`, host: { min: 0, max } });
+    // The parent's box contracts are for its markup: those that match nothing in the children passed are left out.
+    const unmatched = /Layout contract does not match a box: (.+)$/;
+    const analyse = more => {
+      let boxes = rest.boxes;
+      for (;;) {
+        const result = analyzeStates({ states: [{ html: content, choices: {} }], css, scope }, { ...rest, ...more, ...(boxes ? { boxes } : {}), pageCSS: context + pageCSS, name: `${child}-children`, host: { min: 0, max } });
+        const missing = result.states.flatMap(s => s.report?.diagnostics ?? []).map(d => unmatched.exec(d.message ?? '')?.[1]).find(key => key && boxes && key in boxes);
+        if (!missing) return result;
+        const { [missing]: _gone, ...left } = boxes;
+        boxes = left;
+      }
+    };
+    const result = analyse({});
     // (A summary's reasons carry the source line of their box: the parent's lines, where the markup was written.)
     const lined = (s, rows) => rows?.map(d => { const line = Number.isInteger(d.line) ? d.line : lineAt(s.analysedHtml ?? s.html, d.path); return Number.isInteger(line) ? { ...d, line } : d; });
     for (const s of result.states) if (s.report) s.report = { ...s.report, diagnostics: lined(s, s.report.diagnostics) ?? [], ...(s.report.checks ? { checks: lined(s, s.report.checks) } : {}) };
-    const summary = inferSummary(result, { component: `${child} children`, file: _file ?? '', css: allCSS });
+    // With a viewport height, the children's heights too (the slot's child is as tall as they make it).
+    const blocks = allOptions.viewport?.height ? analyse({ viewport: { min: 0, max, height: allOptions.viewport.height } }) : null;
+    const summary = inferSummary(result, { component: `${child} children`, file: _file ?? '', css: allCSS, ...(blocks ? { blocks } : {}) });
     contents.set(key, summary);
     return summary;
   };
@@ -433,7 +447,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     });
     // {children} (ADR-0031 stage 3): a box with no size, as a child's placeholder; checkSlots reads it.
     html = html.replace(/<!--isle-boundary:slot children([^>]*)-->/g, (whole, rest) => {
-      const line = / line=(\d+)/.exec(rest)?.[1], slot = slotPlaceholder(slots.length, line ? Number(line) : undefined);
+      const line = / line=(\d+)/.exec(rest)?.[1], slot = slotPlaceholder(slots.length, line ? Number(line) : undefined, { height: slotHeights });
       slots.push(slot);
       // (The boundary stays: the scope check reads it, a selector that reaches {children} styles the caller's elements.)
       return `${slot.html}<!--isle-boundary:children-->`;
@@ -450,7 +464,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     const children = [];
     html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->(?:<!--isle-passed:(\w+)-->)?/g, (whole, child, rest, id) => {
       if (!summarized(child) || / root-class=/.test(rest)) return whole;
-      const line = / line=(\d+)/.exec(rest)?.[1], heights = options.viewport?.height ? blockProfile(summaries[child]) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights });
+      const line = / line=(\d+)/.exec(rest)?.[1], content = id && options.viewport?.height ? contentSummary(child, passed.get(id), Math.ceil(options.viewport.max)) : undefined, heights = options.viewport?.height ? blockProfile(summaries[child], { content }) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights });
       children.push({ name: child, summary: summaries[child], slot, ...(heights ? { heights } : {}), ...(id ? { content: passed.get(id) } : {}) });
       boxes = { ...(boxes ?? {}), ...slot.boxes };
       // (The boundary stays beside the box: the selector checks read it, the child renders elements a selector of the
@@ -638,7 +652,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     grouped.set(key, { code: 'E_CONTRACT_SYNTAX', severity: 'error', box: `<${m[1]}>`, rule: 'authored-contract', states: results.map(x => x.choices), message: `<${m[1]}>: ${retiredMessage(attribute)}` });
     finalStatus = 'violated';
   }
-  const out = { status: finalStatus, states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions: [...assumptions, ...usedAssumptions] }, findings: [...grouped.values()], ...(used.size ? { dependencies: [...used.values()] } : {}) };
+  const out = { status: finalStatus, ...(slotHeights ? { slotHeights: true } : {}), states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions: [...assumptions, ...usedAssumptions] }, findings: [...grouped.values()], ...(used.size ? { dependencies: [...used.values()] } : {}) };
   if (options.selectors) {
     // A selector is unused only when it is unused in every state; a row's count is its largest over the states.
     // The code may differ by state (no .item at 0 items: unmatched; with items: a broken relation); the explanation

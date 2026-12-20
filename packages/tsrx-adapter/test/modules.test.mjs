@@ -159,9 +159,27 @@ test('a summary\'s widths do not follow the viewport height the checked componen
   const tall = summarizeModules('page.tsrx', options({resolve: resolver(files), viewport: {...viewport, height}})).summaries.get('frame.tsrx#Frame');
   assert.deepEqual(flat.host.unknown, []);
   assert.deepEqual(tall.host, flat.host);
-  // (Its height depends on the children passed: Unknown. A summary made without a height has none.)
+  // (A summary made without a height has none; with one, the frame is as tall as the children passed.)
   assert.equal(flat.root.block, null);
-  assert.ok(tall.root.block.every(p => !p.size), JSON.stringify(tall.root.block));
+  assert.ok(tall.root.block.some(p => p.size?.children === '1'), JSON.stringify(tall.root.block));
+});
+
+test('with a viewport height, a child that renders its children is as tall as the children the parent passes', () => {
+  const files = {
+    'frame.tsrx': `export function Frame({ children }) @{\n  <>\n    <section class="f"><h2 class="t" /><div class="body">{children}</div></section>\n    <style>.t { height: 20px; } .body { padding: 8px 0; }</style>\n  </>\n}`,
+    'page.tsrx': '',
+  };
+  const height = {min: 480, max: 900};
+  const run = css => {
+    const page = `import { Frame } from './frame.tsrx';\nexport default function Page() @{\n  <>\n    <div class="p"><Frame><div class="row" /></Frame></div>\n    <style>.row { height: 30px; } ${css}</style>\n  </>\n}`;
+    const all = {...files, 'page.tsrx': page};
+    return analyzeTsrx(page, options({file: 'page.tsrx', resolve: resolver(all), viewport: {min: 320, max: 1200, height}}));
+  };
+  // 20 + 16 + 30 = 66px.
+  const tight = run('.p { height: 60px; overflow: hidden; }');
+  assert.equal(tight.status, 'violated', codes(tight).join());
+  const roomy = run('.p { height: 66px; overflow: hidden; }');
+  assert.equal(roomy.status, 'verified', codes(roomy).join());
 });
 
 test('with a viewport height, an imported child is summarized with its heights: the parent\'s block axis is checked', () => {

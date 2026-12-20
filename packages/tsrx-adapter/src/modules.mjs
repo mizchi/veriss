@@ -16,6 +16,8 @@ const widthsOnly = ({ viewport, block: _block, hostBlockInset: _inset, ...option
   const { height: _height, ...widths } = viewport ?? {};
   return { ...options, ...(viewport ? { viewport: widths } : {}) };
 };
+// The heights of the children a slot may hold, analysed (taller children: the parent's block axis is Unknown).
+const slotRange = { min: 0, max: 100000 };
 const relative = spec => spec.startsWith('./') || spec.startsWith('../') || spec.startsWith('/');
 const capitalized = name => /^[A-Z]/.test(name);
 const nameOf = node => node?.type === 'Identifier' ? node.name : node?.type === 'Literal' ? String(node.value) : undefined;
@@ -174,7 +176,11 @@ export function summarizeModules(entry, options = {}) {
     const { resolve: _resolve, summarizeEntry: _entry, ...rest } = widthsOnly(options);
     const result = host.analyzeTsrx(mod.source, { ...rest, component: n.name, file: n.file, viewport: { ...rest.viewport, min: 0, max }, host: { min: 0, max }, summaries: { ...children, ...(options.summaries ?? {}) } });
     const heights = options.viewport?.height;
-    const blocks = heights ? host.analyzeTsrx(mod.source, { ...rest, component: n.name, file: n.file, viewport: { ...rest.viewport, min: 0, max, height: heights }, host: { min: 0, max }, summaries: { ...children, ...(options.summaries ?? {}) } }) : null;
+    // A component that renders its children is analysed with the slot as tall as the viewport, over a range of heights
+    // from 0, which stands for the children's height (slotHeights): its height is read as a function of theirs.
+    const slotted = result.states.some(st => /<!--isle-boundary:slot /.test(st.html ?? ''));
+    const blocks = heights ? host.analyzeTsrx(mod.source, { ...rest, component: n.name, file: n.file, host: { min: 0, max }, summaries: { ...children, ...(options.summaries ?? {}) },
+      ...(slotted ? { viewport: { ...rest.viewport, min: 0, max, height: slotRange }, slotHeights: true, scrollbars: rest.scrollbars ?? [{ name: 'overlay', inlineSize: 0, blockSize: 0 }] } : { viewport: { ...rest.viewport, min: 0, max, height: heights } }) }) : null;
     // (The module's text stands for its CSS where the summary reads whether a height may follow the viewport's.)
     summaries.set(key, inferSummary(result, { component: n.name, file: n.file, source: mod.source, options: fingerprintOptions, dependencies: [...new Map([...(result.dependencies ?? []), ...(blocks?.dependencies ?? [])].map(d => [d.fingerprint, d])).values()], ...(blocks ? { blocks, css: mod.source } : {}) }));
   }

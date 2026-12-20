@@ -73,3 +73,40 @@ test('control: a summary without heights leaves the parent\'s block axis Unknown
   const vh = cardOf('<div class="w"><i class="a"></i></div>', '.a{display:block;height:10vh}');
   assert.ok(codes(summarized('', vh)).includes('U_LAYOUT_CHILD_SIZE/block'));
 });
+
+// A frame: a 20px heading over a body with 8px of padding above and below, which renders the children.
+const frameHTML = `<section class="f"><h2 class="t"></h2><div class="body">${boundary('slot', 'children', undefined, [], [], 3)}</div></section>`;
+const frameCSS = '.t{height:20px}.body{padding:8px 0}';
+const frameOf = (css = frameCSS) => {
+  const component = {states: [{html: frameHTML, choices: {}}], css};
+  return inferSummary(analyzeStates(component, {pageCSS, host: {min: 0, max: 1200}}), {component: 'Frame', file: 'Frame.tsrx', css: pageCSS + css,
+    blocks: analyzeStates(component, {pageCSS, host: {min: 0, max: 1200}, viewport: {min: 0, max: 1200, height: {min: 0, max: 100000}}, slotHeights: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]})});
+};
+const frame = frameOf();
+const withChildren = (content, contentCSS, css = '', summary = frame) => analyzeStates({
+  states: [{html: `<main class="p">${boundary('component', 'Frame', undefined, [], [], 9)}${content === null ? '' : `<!--isle-children:0-->${content}<!--/isle-children:0-->`}</main><p class="after"></p>`, choices: {}}],
+  css: contentCSS + css}, {pageCSS, viewport, boxes, summaries: {Frame: summary}});
+const frameExpanded = (content, contentCSS, css = '') => analyzeStates({states: [{html: `<main class="p"><section class="f"><h2 class="t"></h2><div class="body">${content ?? ''}</div></section></main><p class="after"></p>`, choices: {}}],
+  css: frameCSS + contentCSS + css}, {pageCSS, viewport, boxes});
+
+test('a child that renders its children is as tall as its own boxes and the children passed', () => {
+  // The height a slot adds is the children's: the summary has it as a coefficient of their height.
+  assert.ok(frame.root.block.some(p => p.size?.children === '1'), JSON.stringify(frame.root.block));
+  for (const [content, css, at250, at600] of [[null, '', '36', '36'], ['<div class="row"></div>', '.row{height:30px}', '66', '66'], [cardHTML, cardCSS, '76', '56']]) {
+    const r = withChildren(content, css);
+    assert.equal(r.status, 'verified', `${content}: ${JSON.stringify(codes(r))}`);
+    assert.deepEqual([...new Set(afterAt(r, 250))], [at250], content);
+    assert.deepEqual([...new Set(afterAt(r, 600))], [at600], content);
+    assert.deepEqual(afterAt(r, 600), afterAt(frameExpanded(content, css), 600));
+  }
+  // Too tall for a 60px parent: violated, as expanded.
+  const tight = withChildren('<div class="row"></div>', '.row{height:30px}', '.p{height:60px;overflow:hidden}');
+  assert.equal(frameExpanded('<div class="row"></div>', '.row{height:30px}', '.p{height:60px;overflow:hidden}').status, 'violated');
+  assert.equal(tight.status, 'violated', JSON.stringify(codes(tight)));
+});
+
+test('control: children whose height is not known leave the parent\'s block axis Unknown', () => {
+  const r = withChildren('<p class="text">some words</p>', '');
+  assert.notEqual(r.status, 'verified', JSON.stringify(codes(r)));
+  assert.ok(codes(r).includes('U_LAYOUT_CHILD_SIZE/block'), JSON.stringify(codes(r)));
+});

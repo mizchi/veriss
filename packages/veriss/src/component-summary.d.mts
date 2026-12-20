@@ -69,7 +69,7 @@ export function viewportDependent(css: string): boolean;
 
 /** ADR-0031 stage 2: the markup and box contract that stand for a child with a summary at its tag in a parent. */
 /** The intrinsicBlockSize profile of a child's placeholder: the summary's heights, or null where one is Unknown. */
-export function blockProfile(summary: ComponentSummary): { atLeastInlineSize: number; blockSize: number }[] | null;
+export function blockProfile(summary: ComponentSummary, options?: { content?: ComponentSummary }): { atLeastInlineSize: number; blockSize: number }[] | null;
 /** Why a layout may follow the viewport's height, read from its CSS and markup, or null. */
 export function heightDependent(css: string, html?: string, options?: { scrollbars?: readonly { inlineSize: number; thinInlineSize?: number }[] }): string | null;
 export function childPlaceholder(name: string, index: number, line?: number, options?: { heights?: { atLeastInlineSize: number; blockSize: number }[] | null }): {
@@ -103,7 +103,7 @@ export function withBlockAxisUnknown<R extends LayoutSummary>(inline: R, stopped
 export function checkChildren<R extends LayoutSummary>(report: R, children: readonly ChildPlacement[]): R & { dependencies: SummaryDependency[] };
 
 /** ADR-0031 stage 3: the markup and box contract that stand for the children a component renders ({children}). */
-export function slotPlaceholder(index: number, line?: number): ReturnType<typeof childPlaceholder>;
+export function slotPlaceholder(index: number, line?: number, options?: { height?: boolean }): ReturnType<typeof childPlaceholder>;
 /** What the children passed must fit: the slot's width on a viewport range. */
 export interface SlotObligation { code: 'OBLIGATION'; severity: 'info'; box: '{children}'; path: string; slot: 'children'; line?: number; range: LayoutRange; size: LayoutAffine; message: string }
 /**

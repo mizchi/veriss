@@ -7,13 +7,14 @@ export const placeholderTags = new Set(['veriss-child', 'veriss-slot']);
 export const isPlaceholder = box => placeholderTags.has(box?.tag);
 
 // Every author rule that reaches a placeholder box, in any state, its pseudo-elements included (a ::before with content
-// adds a box inside it), with the declarations it writes.
+// adds a box inside it), with the declarations it writes. (Not a style attribute: a placeholder's is veriss's own, the
+// height it gives a slot.)
 const states = [undefined, ...['::before', '::after', '::marker', '::first-letter', '::first-line'].map(s => new Set([s]))];
 export function placeholderRules(rules, boxes) {
   const out = [];
   const targets = boxes.filter(box => isPlaceholder(box) && !box.anonymous && !box.pseudo);
   if (!targets.length) return out;
-  for (const rule of rules) for (const selector of rule.selectors ?? []) {
+  for (const rule of rules.filter(rule => !rule.attached)) for (const selector of rule.selectors ?? []) {
     let compiled = selector;
     try { if (typeof selector === 'string') compiled = compileSelector(selector); } catch { continue; }
     for (const box of targets) {
