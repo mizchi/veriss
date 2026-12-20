@@ -1285,6 +1285,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   検査した値と、子を展開して描いた値で比べた。後ろの箱の位置と親の高さは 200〜1200px の 7 つの幅で一致し、固定の高さ
   (30px、60px)の溢れは報告した範囲 [200, 300) でだけ起きた。対照の高さ(40px、76px)はどの幅でも溢れない。展開で violated か
   Unknown の親を要約で verified にしない(単体テスト、8 通り)。伸ばした grid の item は Unknown。
+- [x] **L7. 子の中身の幅**(新しい code はない、ADR-0031「子の中身の幅」): 要約が根の min-content と max-content を持ち
+  (`root.intrinsic`)、親は子の箱にそれを与えて、auto の track、grid の暗黙の列、内容で決まる flex item を検査する。
+  単体テストは `packages/adapter-core/test/child-intrinsic.test.mjs`(展開との比較 18 通り、margin を持つ根)、
+  `packages/tsrx-adapter/test/modules.test.mjs`。測ったこと(`e2e/layout-component-summary-intrinsic.spec.mjs`、Chromium・
+  Firefox・WebKit): 折り返す子(min 150px、max 300px)と固定の列の grid(108px)を、auto の列の grid と flex の親に置き、
+  100〜1200px の 13 の幅で、子の幅(列の幅)と溢れを、要約から検査した値と展開して描いた値で比べ、すべて一致した。対照として、
+  幅が % の子(要約に中身の幅がない)は両方の親で Unknown のままで、描くと flex の親で溢れる。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 

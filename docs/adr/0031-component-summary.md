@@ -85,8 +85,8 @@ box、ソースの行、状態の選択)を付ける。`analyzed` の外は判�
 - `violated` に入る `v` があれば `E_LAYOUT_CHILD_HOST`(error)。親のタグの行に出し、反例の viewport、割り当てた幅、
   子の理由(子のファイルと行、コード)を示す。
 - `unknown` か `analyzed` の外に入れば `U_LAYOUT_CHILD_HOST`。
-- 親の配置が子の内在的な大きさに依存するとき(`auto` の track、内容で決まる flex-basis、shrink-to-fit)は、子の要約に大きさが
-  ないので `U_LAYOUT_CHILD_SIZE`。
+- 親の配置が子の内在的な大きさに依存するとき(`auto` の track、内容で決まる flex-basis、shrink-to-fit)は、子の要約の
+  min-content と max-content で判定する(「子の中身の幅」の節)。要約にそれがなければ `U_LAYOUT_CHILD_SIZE`。
 - 子の高さは、要約が高さを持つ(`root.block`)とき、子の箱にその高さを与えて親の block 軸を検査する(「子の高さ」の節)。
   持たないとき、親の block 軸の検査のうち子の高さに依存するもの(後に続く箱の `noshift`、block の溢れ)は Unknown で、幅の
   判定は高さを切った解析から取る(「block 軸」の節)。
@@ -356,6 +356,35 @@ h と s をまたぐ制約で分かれる片は Unknown。親が渡した childr
 html と同じ高さのとき(margin が外へ出ない)だけ持つ。場所の箱の style 属性は veriss のものなので、author の規則として
 数えない。
 
+### 子の中身の幅
+
+要約は、根の min-content と max-content の幅を持つ(`root.intrinsic: {min, max, children}`、決まらなければ null)。
+`veriss-adapter-core` の `intrinsic` option で、body を inline-grid にして列を `min-content`(または `max-content`)にした
+解析を 2 つ行い、body の content box の幅(根の margin box の幅のうち広いもの)を読む。どの viewport の幅でも、どの状態でも
+同じ 1 つの値のときだけ持つ。解析に Unknown があれば(`U_A11Y_*` を除く) null。この解析では場所に何も置かない(場所の
+箱は、flex や grid の容器では gap を持つ item になり、何も渡されない形と違う)。
+
+- 親では、子の箱の文字に `minInlineSize` と `maxInlineSize` の契約として与える(`contentWidths`)。engine が、`auto` の
+  track、grid の暗黙の列、内容で決まる flex item、shrink-to-fit の経路でそれを使う。max-content が決まらない(`assumeText` の
+  文字)ときは min-content だけを与え、max-content を問う経路は Unknown のまま。
+- 根が割り当ての幅を満たさない子(`fills` が偽、margin を持つ根など)は、これまでどおり `U_LAYOUT_CHILD_SIZE`。
+- 場所を持つ子(`children` が真)に親が children を渡すときは、子の中身の幅は渡したものに依存するので与えない(Unknown)。
+  何も渡さなければ要約の値をそのまま使う。
+
+children に依存する中身の幅(Toggle のように、場所を grid の item として置く子)は、今回は扱わない。2 つの形を比べた。
+
+- 要約を「children の幅の関数」として持つ形。高さでは場所の箱の高さを viewport の高さで表し、engine に (h, s) の一次関数を
+  求めさせた。min-content には、それに当たる変数が engine にない(場所に `100vw` の幅を与えると shrink-to-fit が Unknown)。
+  何点かで測って `max(f(0), c + B)` の形を当てはめることはできるが、形の証明にならない(固定の幅の列では成り立たない)。
+- children ごとに子を解析し直す形。渡された children の幅を場所の契約にして、子の要約を作り直す。健全だが、Toggle では
+  これでも決まらない。Toggle の場所は grid 容器の直下にあり、渡した要素がそれぞれ item になる。場所の箱は 1 つの item しか
+  表せないので、場所の扱いが `U_LAYOUT_SLOT_SIZE`(「each as an item of its own」)で止まる。決めるには、場所の箱ではなく
+  渡した markup そのもの(と、それを書いた親の CSS)を子の中に置いて解析することになり、これは展開と同じ。
+
+そのため、次の段では「children ごとに解析し直す」側を、場所に渡した markup を子の markup に入れて解析する形で入れる
+(要約は親と children の組ごとに作り、cache の鍵に children の fingerprint を入れる)。関数として持つ形は、engine に
+内在的な幅の変数が入るまで見送る。
+
 ## 段階
 
 1. veriss: 単独の解析から要約を推論する API(`inferSummary`)と型、ブラウザーとの照合。
@@ -366,7 +395,7 @@ html と同じ高さのとき(margin が外へ出ない)だけ持つ。場所の
 
 ## 見送ったもの
 
-- 子の内在的な大きさ(min-content、max-content)の要約。親の配置がそれに依存する形は Unknown のまま。
+- 渡した children に依存する子の中身の幅(「子の中身の幅」の節)。children を grid や flex の item として受ける子は Unknown。
 - 子の高さを範囲で持つこと。状態ごとに高さが違う子は Unknown にしている。
 - 親が渡す props で要約の状態を絞ること。状態ごとの要約を props の値で選べば、誤検出を減らせる。
 - 要約の照合を Z3 で行うこと。1 次元の区分的な一次関数の比較なので、有理数で直接求める。

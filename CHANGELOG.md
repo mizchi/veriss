@@ -82,6 +82,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   children the parent passes. A parent that stretches or fixes the child's height is `U_LAYOUT_CHILD_SIZE` on the block
   axis. `veriss-tsrx` summarizes with heights when the component checked has a viewport height. Checked against Chromium,
   Firefox and WebKit (`e2e/layout-component-summary-height.spec.mjs`).
+- `veriss/component-summary`: a summary records the root's min-content and max-content widths (`root.intrinsic`, from
+  analyses with `veriss-adapter-core`'s `intrinsic` option), and a parent that sizes a child by its content (an auto
+  track, a grid's implicit column, a flex item, shrink-to-fit) is checked with them (`contentWidths`). Where the parent
+  passes children that change them, they stay Unknown. Checked against Chromium, Firefox and WebKit
+  (`e2e/layout-component-summary-intrinsic.spec.mjs`).
 
 ### Fixed
 
