@@ -224,6 +224,9 @@ export interface LayoutSummary {
   hiddenBoxes?: (LayoutScenarioIdentity & {path:string;range:LayoutRange;heightRange?:LayoutRange;region?:LayoutRegion})[];
   /** Author rules that reach a box veriss/component-summary put in for a child's root or for children (veriss-child,
    * veriss-slot), with the declarations they write (ADR 0031). */
+  /** The inherited values (layout-relevant inherited properties and lang) of the body and of the boxes for a child's root
+   * or for children: what a root inherits (ADR 0031). varied where they differ across the viewport's widths. */
+  inheritedContext?: {path:string;tag:string;values?:Record<string,string>;varied?:true}[];
   placeholderRules?: {path:string;tag:'veriss-child'|'veriss-slot';selector:string;file?:string;line?:number;declarations:{property:string;value:string}[]}[];
   /** Structural identities, including CSS-hidden boxes; never contract assumptions. */
   elements?:LayoutElement[];

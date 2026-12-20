@@ -50,6 +50,22 @@ function slackRoot(check) {
 const reasonOf = (row, choices) => ({code: row.code, box: row.box ?? row.path ?? 'component', ...(row.path ? {path: row.path} : {}), ...(Number.isInteger(row.line) ? {line: row.line} : {}), ...(choices && Object.keys(choices).length ? {choices} : {})});
 const reasonKey = r => JSON.stringify([r.code, r.box, r.path ?? null, r.choices ?? null]);
 
+// The inherited values of one context, recorded in every report (inheritedContext); null where any is missing, varied
+// across the viewport's widths, or differs from the others.
+const agreed = contexts => {
+  if (!contexts.length || contexts.some(x => !x?.values)) return null;
+  const first = JSON.stringify(canonicalValues(contexts[0].values));
+  return contexts.every(x => JSON.stringify(canonicalValues(x.values)) === first) ? canonicalValues(contexts[0].values) : null;
+};
+const canonicalValues = values => Object.fromEntries(Object.keys(values).sort().map(k => [k, values[k]]));
+// The inherited values that differ between what a summary assumed and what a place gives ([] where they agree).
+const inheritedDifferences = (assumed, given) => {
+  if (!assumed) return ['the summary does not know the inherited values it was made under'];
+  if (!given?.values) return [given?.varied ? 'the inherited values here differ across the viewport\'s widths' : 'the inherited values here are not known'];
+  return [...new Set([...Object.keys(assumed), ...Object.keys(given.values)])].sort().filter(k => assumed[k] !== given.values[k])
+    .map(k => `${k}: ${given.values[k] ?? '(not set)'} here, ${assumed[k] ?? '(not set)'} in the summary`);
+};
+
 export function inferSummary(analysis, {component = 'Component', file = '', source, options, css, dependencies = []} = {}) {
   const input = normalize(analysis);
   const reports = input.states.map(s => s.report).filter(Boolean);
@@ -146,15 +162,19 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   const outside = r => pieces.every(p => p.status === 'violated' || !overlaps(p.range, r)), hostWidth = {a: one, b: c, h: zero};
   const fills = roots.size > 0 && !broken.length && [...roots].every(([i, root]) => input.states[i].report.sizes.filter(s => s.path === root)
     .every(s => same(affine(s.inlineSize), hostWidth) || outside(shift(range(s.range), c))));
-  const root = {display: display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: fills && display.size <= 1};
+  // inherits: the inherited values the root takes from where it was analysed (the body), in every state; null where
+  // they are not known or differ (then no parent's values are taken to match).
+  const root = {display: display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: fills && display.size <= 1,
+    inherits: agreed(input.states.map(st => (st.report?.inheritedContext ?? []).find(x => x.tag === 'body')))};
   // slots: where the component renders its children (slotPlaceholder), its width as a function of the host's width on
   // each range, from every state. sizedByContent where the children's own size changes it (U_LAYOUT_SLOT_SIZE).
   const slots = new Map();
   for (const {report} of input.states) {
     if (!report) continue;
     for (const e of (report.elements ?? []).filter(e => e.classes?.some(cl => /^__slot\d+$/.test(cl)) && !e.variant)) {
-      if (!slots.has(e.path)) slots.set(e.path, {name: 'children', path: e.path, inline: new Map(), sizedByContent: false});
+      if (!slots.has(e.path)) slots.set(e.path, {name: 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: []});
       const slot = slots.get(e.path);
+      slot.contexts.push((report.inheritedContext ?? []).find(x => x.path === e.path));
       // (No width of the host is read where the analysis stopped short of the sizes: the slot's width is not known.)
       if (broken.length) { slot.sizedByContent = true; continue; }
       if ((report.diagnostics ?? []).some(d => d.code === 'U_LAYOUT_SLOT_SIZE' && d.path === e.path || d.code === 'U_LAYOUT_SLOT_SIZE' && d.needs?.some(n => n.path === e.path))) slot.sizedByContent = true;
@@ -166,7 +186,7 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
       }
     }
   }
-  const body = {host, root, slots: [...slots.values()].map(slot => ({...slot, inline: [...slot.inline.values()]})), assumptions, dependencies: [...dependencies]};
+  const body = {host, root, slots: [...slots.values()].map(({contexts, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts)})), assumptions, dependencies: [...dependencies]};
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
 }
@@ -277,6 +297,8 @@ export function checkChildren(report, children) {
   for (const c of placed) {
     const s = c.summary, base = {box: `<${c.name}>`, path: c.path, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {})};
     const rows = allocations(report, c.path), usable = [];
+    const inheritedHere = (report.inheritedContext ?? []).find(x => x.path === c.path), differs = inheritedDifferences(s.root.inherits, inheritedHere);
+    if (differs.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, inherited: differs, message: `<${c.name}>: its root inherits other values here than its summary was made under (${differs.join('; ')}), so its summary does not hold here`}); continue; }
     const styled = movingRules(report, c.path);
     if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
     const unusable = (code, why) => r => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
@@ -300,6 +322,8 @@ export function checkChildren(report, children) {
     if (!s.slots?.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', 'its summary has no slot for the children passed (it was made without them)')(row.r); continue; }
     // The children the parent passes, in each slot of the child: at slot(a(v)) wide.
     for (const slot of s.slots ?? []) {
+      const passedUnder = inheritedDifferences(c.content.root?.inherits, slot.inherits ? {values: slot.inherits} : null);
+      if (passedUnder.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the children passed were analysed under other inherited values than its ${slot.name} gives (${passedUnder.join('; ')})`)(row.r); continue; }
       if (slot.sizedByContent) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the width of its ${slot.name} depends on what is passed`)(row.r); continue; }
       const widths = usable.flatMap(row => slot.inline.flatMap(piece => {
         const hit = preimage(row.a, range(piece), row.r);

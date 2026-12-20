@@ -14,7 +14,9 @@ export interface ComponentSummary {
     unknown: (LayoutRange & { reason: SummaryReason })[];
   };
   /** fills: the root's border box is the allocated width wherever it is not violated (block-level, auto width, no inline margins). */
-  root: { display: string; fills: boolean };
+  /** inherits: the inherited values (layout-relevant inherited properties and lang) the root took where the summary was
+   * made; null where they were not known or differed between states. A parent that gives other values is Unknown. */
+  root: { display: string; fills: boolean; inherits: Record<string, string> | null };
   /** Where the component renders children (ADR-0031 stage 3; empty until then). */
   slots: SummarySlot[];
   assumptions: string[];
@@ -29,6 +31,8 @@ export interface SummarySlot {
   name: 'children'; path: string;
   inline: (LayoutRange & { size: LayoutAffine })[];
   sizedByContent: boolean;
+  /** The inherited values the children get at the slot (from its ancestors in the component); null where not known. */
+  inherits: Record<string, string> | null;
 }
 export interface SummaryDependency { component: string; file: string; fingerprint: string }
 
