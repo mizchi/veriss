@@ -10,7 +10,7 @@
 | [a-checked-profile.css](a-checked-profile.css) | A. 検査済みの CSS サブセット(profile) | 標準の CSS | そのまま解析できる(verified) |
 | [b-contract-at-rules.css](b-contract-at-rules.css) | B. 契約を書く at-rule(`@contract`、`@assume`) | CSS のスーパーセット(ブラウザーは知らない at-rule を読み飛ばす) | `@contract` を扱えず Unknown(`Unsupported @contract`) |
 | [c-component.style](c-component.style) | C. テンプレートと結び付いた component 言語 | 新しい言語 | 読む front-end がない |
-| [d-typed-values.tsx](d-typed-values.tsx) | D. 型付きのスタイル値 | TypeScript の API のスケッチ | 読む front-end がない |
+| [d-typed-values.tsx](d-typed-values.tsx) | D. 型付きのスタイル値 | TypeScript の API のスケッチ | このスケッチは読まない。入れ子の L1 の範囲を [models/style/layout.ts](../../models/style/layout.ts) が実装した([ADR-0026](../../docs/adr/0026-typed-layout-values.md)) |
 | [e-layout-ir.txt](e-layout-ir.txt) | E. 共有のレイアウト IR | 中間表現 | [ADR-0016](../../docs/adr/0016-module-decomposition.md) の `StyleFacts`(箱と計算値の表)が、これにいちばん近い |
 
 ## 試すときの順番(ADR-0015 の「判断(提案)」から)
