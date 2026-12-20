@@ -297,14 +297,14 @@ export function checkChildren(report, children) {
   for (const c of placed) {
     const s = c.summary, base = {box: `<${c.name}>`, path: c.path, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {})};
     const rows = allocations(report, c.path), usable = [];
-    const inheritedHere = (report.inheritedContext ?? []).find(x => x.path === c.path), differs = inheritedDifferences(s.root.inherits, inheritedHere);
+    // (A summary Unknown at every width it analysed is Unknown at whatever width the child gets: its own reason is the
+    // one to report, even where its root's size or inherited values were never read.)
+    const unknownEverywhere = !s.host.verified.length && !s.host.violated.length && s.host.unknown.length > 0;
+    const inheritedHere = (report.inheritedContext ?? []).find(x => x.path === c.path), differs = unknownEverywhere ? [] : inheritedDifferences(s.root.inherits, inheritedHere);
     if (differs.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, inherited: differs, message: `<${c.name}>: its root inherits other values here than its summary was made under (${differs.join('; ')}), so its summary does not hold here`}); continue; }
     const styled = movingRules(report, c.path);
     if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
     const unusable = (code, why) => r => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
-    // (A summary Unknown at every width it analysed is Unknown at whatever width the child gets: its own reason is the
-    // one to report, even where its root's size was never read.)
-    const unknownEverywhere = !s.host.verified.length && !s.host.violated.length && s.host.unknown.length > 0;
     for (const row of rows) {
       if (unknownEverywhere) usable.push(row);
       else if (!s.root.fills || !row.fills) unusable('U_LAYOUT_CHILD_SIZE', s.root.fills ? 'the parent sizes the child\'s tag itself (a width, a margin)' : `its root does not fill the width it is given (display: ${s.root.display})`)(row.r);
@@ -411,6 +411,19 @@ export function checkSlots(report, slots) {
     }
   }
   return withDiagnostics(report, diagnostics, row => !within(row.path), {obligations: [...(report.obligations ?? []), ...obligations]});
+}
+
+/**
+ * A summary that is Unknown at every host width, for a component that could not be summarized: its module did not
+ * compile, it is part of a cycle (U_SUMMARY_CYCLE), it was not found. A parent that places it is U_LAYOUT_CHILD_HOST with
+ * this reason.
+ */
+export function unknownSummary({component = 'Component', file = '', reason, max = 0, options, dependencies = []} = {}) {
+  const analyzed = {min: 0, max, minInclusive: true, maxInclusive: true, minExact: '0', maxExact: String(max)};
+  const why = {code: reason?.code ?? 'U_SUMMARY_STATE', box: reason?.box ?? 'component', ...(reason?.message ? {message: reason.message} : {}), ...(Number.isInteger(reason?.line) ? {line: reason.line} : {})};
+  const body = {host: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, root: {display: 'none', fills: false, inherits: null}, slots: [], assumptions: [], dependencies: [...dependencies]};
+  const fingerprint = sha256(canonical({version: 1, component, file, options: options ?? null, ...body}));
+  return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
 }
 
 // JSON with sorted keys, so equal inputs hash equally whatever order their keys were written in.

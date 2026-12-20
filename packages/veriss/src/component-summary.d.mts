@@ -105,3 +105,5 @@ export interface SlotObligation { code: 'OBLIGATION'; severity: 'info'; box: '{c
 export function checkSlots<R extends LayoutSummary>(report: R, slots: readonly { path: string | null; line?: number }[]): R & { obligations: SlotObligation[] };
 /** Whether a declaration of a rule that reaches a placeholder box may change where it is (ADR 0031): conservative. */
 export function movesPlaceholder(declaration: { property: string; value: string }): boolean;
+/** A summary Unknown at every host width in [0, max] for the reason given (a cycle, a module that did not compile). */
+export function unknownSummary(input: { component?: string; file?: string; reason: SummaryReason & { message?: string }; max?: number; options?: unknown; dependencies?: SummaryDependency[] }): ComponentSummary;
