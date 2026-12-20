@@ -211,11 +211,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.100.1
       # The Playwright image has no C toolchain, and rustc links with cc.
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev
+      # The typed layout values (models/style) use the oracle too; elsewhere their Lean comparisons are skipped.
       - name: Lean = Z3 reference and engine
-        run: node --test tests/lean-*.test.mjs
+        run: node --test tests/lean-*.test.mjs tests/style-*.test.mjs
       - name: Lean = Chromium, Firefox, WebKit
         if: success() || failure()
-        run: npx playwright test -c playwright.layout.config.mjs layout-lean --workers 2 --trace retain-on-failure --reporter list,html
+        run: npx playwright test -c playwright.layout.config.mjs layout-lean layout-style --workers 2 --trace retain-on-failure --reporter list,html
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
