@@ -445,7 +445,9 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       const line = / line=(\d+)/.exec(rest)?.[1], slot = childPlaceholder(child, children.length, line ? Number(line) : undefined);
       children.push({ name: child, summary: summaries[child], slot, ...(id ? { content: passed.get(id) } : {}) });
       boxes = { ...(boxes ?? {}), ...slot.boxes };
-      return slot.html;
+      // (The boundary stays beside the box: the selector checks read it, the child renders elements a selector of the
+      // parent can reach.)
+      return `${slot.html}<!--isle-boundary:component ${child}${rest.replace(/ line=\d+/, '')}-->`;
     });
     // An analysis that throws (an input the core rejects outright) is that state's Unknown, never a crash of the run.
     let report;
