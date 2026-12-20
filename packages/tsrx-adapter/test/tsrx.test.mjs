@@ -159,3 +159,43 @@ test('the scope class does not depend on the directory the file is in, and a sta
   assert.equal(a.states[0].html, b.states[0].html);
   assert.ok(a.states.some(s => '#for plans' in s.choices), JSON.stringify(a.states.map(s => s.choices)));
 });
+
+const itemsProp = '{ items }: { items: { id: string; title: string }[] }';
+const gapCodes = (body, options) => expandTsrx(`export default function C(${itemsProp}) @{\n  <ul>${body}</ul>\n}`, options).unknowns.map(u => u.code);
+
+test('an @for with an index and no key whose markup reads the item is Unknown with the Solid target: it is an accessor there too', () => {
+  // measured with @tsrx/solid 0.4.21 on solid-js 2.0.6: <For keyed={false}> renders {item.title} empty, i as the number
+  assert.ok(gapCodes('@for (const item of items; index i) { <li>{item.title}</li> }').includes('U_TSRX_FOR_INDEXED_ITEM'));
+  // the index is the number (what its markup depends on is veriss-solid's own Unknown, not this one)
+  assert.ok(!gapCodes('@for (const item of items; index i) { <li class={i === 0 ? "a" : "b"}>x</li> }').includes('U_TSRX_FOR_INDEXED_ITEM'));
+  assert.deepEqual(gapCodes('@for (const item of items) { <li>{item.title}</li> }'), []);
+  // a destructured item renders (the target reads it through a memo; measured with { title }), but other patterns are
+  // not measured: any destructuring is still taken as a read, Unknown rather than a pass
+  assert.ok(gapCodes('@for (const { title } of items; index i) { <li>{title}</li> }').includes('U_TSRX_FOR_INDEXED_ITEM'));
+});
+
+test('a keyed @for whose markup reads the index is Unknown with the Solid target: the index is an accessor too', () => {
+  // measured on solid-js 2.0.6: i === 0 is false for every item
+  assert.ok(gapCodes('@for (const item of items; index i; key item.id) { <li class={i === 0 ? "a" : "b"}>x</li> }').includes('U_TSRX_FOR_KEYED_ITEM'));
+});
+
+test('the Solid target gaps are those of the component checked, not of others in the module', () => {
+  const source = `export function A() @{ <p class="a">a</p> }
+export function B(${itemsProp}) @{
+  <ul>@for (const item of items; key item.id) { <li>{item.title}</li> }</ul>
+}`;
+  assert.deepEqual(expandTsrx(source, {component: 'A'}).unknowns, []);
+  assert.equal(analyzeTsrx(source, {component: 'A', viewport, pageCSS}).unknowns.length, 0);
+  assert.ok(expandTsrx(source, {component: 'B'}).unknowns.some(u => u.code === 'U_TSRX_FOR_KEYED_ITEM'));
+});
+
+test('text that spells the @for helper is kept as written; only the compiler\'s calls are unwrapped', () => {
+  const {states} = expandTsrx(`export default function C() @{ <p class="t">__for_items(x)</p> }`);
+  assert.ok(states.every(s => s.html.includes('__for_items(x)')), JSON.stringify(states.map(s => s.html)));
+});
+
+test('a default export that names a function declared apart is that component in the Solid target too', () => {
+  const r = expandTsrx(`function C() @{ <p class="x">x</p> }\nexport default C;`);
+  assert.deepEqual(r.unknowns, []);
+  assert.ok(r.states.some(s => s.html.includes('class="x"')), JSON.stringify(r.states));
+});

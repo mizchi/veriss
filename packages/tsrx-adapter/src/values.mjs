@@ -27,14 +27,19 @@ const known = v => ({ known: true, v });
 const unknownValue = text => ({ unknown: true, text });
 const isKnown = x => x?.known === true;
 
-// The nodes under a node, position data skipped.
-const nodesOf = function* (node) {
+// The nodes under a node, position data skipped; a function's body is left out when skipFunctions.
+const nodesOf = function* (node, skipFunctions) {
   if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) { for (const n of node) yield* nodesOf(n); return; }
+  if (Array.isArray(node)) { for (const n of node) yield* nodesOf(n, skipFunctions); return; }
   if (typeof node.type !== 'string') return;
   yield node;
-  for (const [k, v] of Object.entries(node)) if (k !== 'loc' && k !== 'metadata') yield* nodesOf(v);
+  if (skipFunctions && /Function/.test(node.type)) return;
+  for (const [k, v] of Object.entries(node)) if (k !== 'loc' && k !== 'metadata') yield* nodesOf(v, skipFunctions);
 };
+// Whether evaluating a node may change a value: a call (of a function that may write what it closes over), an
+// assignment, ++ / --, delete. A function written there is not called by being written.
+const effects = new Set(['CallExpression', 'NewExpression', 'AssignmentExpression', 'UpdateExpression', 'TaggedTemplateExpression', 'AwaitExpression', 'YieldExpression']);
+const effectful = node => [...nodesOf(node, true)].some(n => effects.has(n.type) || (n.type === 'UnaryExpression' && n.operator === 'delete'));
 
 // The tsrx-<hash> classes the compiler puts on each element, by the element's position in the .tsrx source.
 export function scopeClasses(compiled) {
@@ -104,13 +109,28 @@ function literal(node) {
  */
 export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachCounts = [0, 1, 2], maxStates = 64, sourceLines = false } = {}) {
   const unknowns = [], assumptions = new Set();
+  // set when a list of variants was cut at maxStates: what was cut is not checked
+  let limited = false;
+  const capped = list => { if (list.length > maxStates) { limited = true; list.length = maxStates; } return list; };
+  // names bound with let or var: a call may reassign them
+  const reassignable = new Set();
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
   const text = node => source.slice(node.start, node.end);
   const at = node => `line ${node.loc?.start.line}`;
   const choice = (node, v) => { const { key, negate } = conditionKey(text(node)); return choose(key, negate ? !v : v); };
   const empty = [{ html: '', choices: {} }];
   // a list of variants of each part, joined in order: every combination whose choices agree
-  const join = lists => lists.reduce((acc, list) => acc.flatMap(a => list.map(b => { const c = merge(a.choices, b.choices); return c && { html: a.html + b.html, choices: c }; }).filter(Boolean)), empty);
+  // (stopped at maxStates while it is made, not cut after the whole product is built)
+  const join = lists => lists.reduce((acc, list) => {
+    const out = [];
+    for (const a of acc) for (const b of list) {
+      const c = merge(a.choices, b.choices);
+      if (!c) continue;
+      if (out.length === maxStates) { limited = true; return out; }
+      out.push({ html: a.html + b.html, choices: c });
+    }
+    return out;
+  }, empty);
   const within = (list, choices) => list.map(v => { const c = merge(v.choices, choices); return c && { ...v, choices: c }; }).filter(Boolean);
   // A JavaScript value, as far as it is known.
   function evaluate(node, env) {
@@ -136,7 +156,9 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
       case 'UnaryExpression': {
         const a = evaluate(node.argument, env);
         if (!isKnown(a)) return unknownValue(text(node));
-        return known({ '!': !a.v, '-': -a.v, '+': +a.v, typeof: typeof a.v, void: undefined }[node.operator]);
+        const ops = { '!': x => !x, '-': x => -x, '+': x => +x, '~': x => ~x, typeof: x => typeof x, void: () => undefined };
+        // delete, or an operator not listed: not computed here
+        return Object.hasOwn(ops, node.operator) ? known(ops[node.operator](a.v)) : unknownValue(text(node));
       }
       case 'BinaryExpression': {
         const a = evaluate(node.left, env), b = evaluate(node.right, env);
@@ -149,7 +171,8 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
         if (!isKnown(a)) return unknownValue(text(node));
         if (node.operator === '&&') return a.v ? evaluate(node.right, env) : a;
         if (node.operator === '||') return a.v ? a : evaluate(node.right, env);
-        return a.v ?? evaluate(node.right, env);
+        if (node.operator === '??') return a.v === null || a.v === undefined ? evaluate(node.right, env) : a;
+        return unknownValue(text(node));
       }
       case 'ConditionalExpression': {
         const t = evaluate(node.test, env);
@@ -180,19 +203,36 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
     return [...within(yes(), choice(test, true)), ...within(no(), choice(test, false))];
   }
 
+  // What may have changed after something with an effect ran: a let or var binding may be reassigned, and an array or
+  // an object (a prop's list included) may be written into. A const primitive stays what it was.
+  function invalidate(scope) {
+    const mutable = v => isKnown(v) && v.v !== null && typeof v.v === 'object';
+    for (const [name, v] of scope) {
+      if (reassignable.has(name) || mutable(v)) scope.set(name, unknownValue(name));
+      else if (v?.object) scope.set(name, { object: Object.fromEntries(Object.entries(v.object).map(([k, f]) => [k, mutable(f) ? unknownValue(`${name}.${k}`) : f])) });
+    }
+    return scope;
+  }
+
   // Setup statements: const and let bind values; a function declaration is a handler; anything else may change what
-  // the markup reads, so it is not modeled.
+  // the markup reads, so it is not modeled. An initializer with an effect (const n = xs.push(x)) leaves what it may
+  // change not known, from before it is evaluated on.
   function bindStatements(statements, env) {
     const scope = new Map(env);
     for (const st of statements) {
       if (st.type === 'VariableDeclaration') {
         for (const d of st.declarations) {
+          if (st.kind !== 'const') for (const n of nodesOf(d.id)) if (n.type === 'Identifier') reassignable.add(n.name);
+          if (d.init && effectful(d.init)) invalidate(scope);
           if (d.id.type === 'Identifier') scope.set(d.id.name, d.init ? evaluate(d.init, scope) : known(undefined));
           else for (const n of nodesOf(d.id)) if (n.type === 'Identifier') scope.set(n.name, unknownValue(n.name));
         }
       } else if (st.type === 'FunctionDeclaration') { if (st.id) scope.set(st.id.name, { fn: true }); }
       else if (st.type === 'EmptyStatement') continue;
-      else unknown('U_TSRX_STATEMENT', `${at(st)}: the statement \`${text(st).split('\n')[0]}\` may change what the markup reads; it is not modeled`);
+      else {
+        unknown('U_TSRX_STATEMENT', `${at(st)}: the statement \`${text(st).split('\n')[0]}\` may change what the markup reads; it is not modeled`);
+        if (effectful(st)) invalidate(scope);
+      }
     }
     return scope;
   }
@@ -237,21 +277,28 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
     }
   }
 
+  // @switch: each @case in order, under the condition that none before it held; when none holds, @default (wherever
+  // it is written) or, without one, nothing.
   function switchCases(node, env) {
     const d = evaluate(node.discriminant, env);
+    const body = c => join(c.consequent.map(n => n.type === 'BlockStatement' ? block(n, env) : child(n, env)));
     const out = [];
     let before = {};
     for (const c of node.cases) {
-      const body = () => join(c.consequent.map(n => n.type === 'BlockStatement' ? block(n, env) : child(n, env)));
-      if (!c.test) { out.push(...within(body(), before)); break; }
+      if (!c.test) continue;
       const t = evaluate(c.test, env);
-      if (isKnown(d) && isKnown(t)) { if (d.v === t.v) { out.push(...within(body(), before)); break; } continue; }
+      if (isKnown(d) && isKnown(t)) {
+        if (d.v === t.v) return capped([...out, ...within(body(c), before)]);
+        continue;
+      }
       const key = conditionKey(`${text(node.discriminant)} === ${text(c.test)}`).key;
       const holds = merge(before, choose(key, true));
-      if (holds) out.push(...within(body(), holds));
-      before = merge(before, choose(key, false)) ?? before;
+      if (holds) out.push(...within(body(c), holds));
+      before = merge(before, choose(key, false));
+      if (!before) return capped(out);
     }
-    return out;
+    const fallback = node.cases.find(c => !c.test);
+    return capped([...out, ...within(fallback ? body(fallback) : empty, before)]);
   }
 
   function forOf(node, env) {
@@ -266,18 +313,20 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
       assumptions.add(`@for (… of ${text(node.right)}) is checked at ${eachCounts.join(', ')} items`);
     }
     if (node.body && [...nodesOf(node.body)].some(n => n.type === 'Identifier' && names.includes(n.name))) assumptions.add(`@for (… of ${text(node.right)}): what an item's fields decide is taken alike for every item`);
-    return counts.flatMap(n => {
+    return capped(counts.flatMap(n => {
       const fixed = isKnown(list) && Array.isArray(list.v) ? {} : { [listKey]: n };
       if (!n) return within(node.empty ? block(node.empty, env) : empty, fixed);
       // each item with its own index; the item an unknown value (its fields placeholders), the same for every item
       const rows = items(n).map(i => {
         const scope = new Map(env);
-        for (const name of names) scope.set(name, unknownValue(name));
+        // an item of an array known here is its own value
+        const value = pattern.type === 'Identifier' && isKnown(list) && isKnown(list.v[i]) ? list.v[i] : null;
+        for (const name of names) scope.set(name, value ?? unknownValue(name));
         if (node.index) scope.set(node.index.name, known(i));
         return block(node.body, scope);
       });
       return within(join(rows), fixed);
-    });
+    }));
   }
 
   function expression(node, env) {
@@ -361,6 +410,7 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
     for (const c of classLists) for (const attrs of join(attrLists)) {
       const choices = merge(c.choices, attrs.choices);
       if (!choices) continue;
+      if (opens.length === maxStates) { limited = true; break; }
       const list = [...c.classes, ...own];
       opens.push({ html: `<${tag}${list.length || classWritten ? ` class="${escapeAttr(list.join(' '))}"` : ''}${attrs.html}${bound.length ? ` data-veriss-dynamic="${bound.join(' ')}"` : ''}${sourceLines ? ` data-veriss-src-line="${node.loc.start.line}"` : ''}>`, choices });
     }
@@ -371,22 +421,28 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
 
   // The component: its props' states, then its setup statements and its output.
   const { bind, domains } = propDomains(fn.params[0], eachCounts);
-  let assignments = [{}];
-  for (const d of domains) assignments = assignments.flatMap(a => d.values.map(v => ({ ...a, [d.list ? `#for ${d.name}` : d.name]: v })));
+  // the props' combinations, made one at a time: the loop below stops at maxStates before the rest are made
+  const assignments = function* (i = 0, a = {}) {
+    if (i === domains.length) { yield a; return; }
+    const d = domains[i];
+    for (const v of d.values) yield* assignments(i + 1, { ...a, [d.list ? `#for ${d.name}` : d.name]: v });
+  };
   for (const d of domains) if (d.list) assumptions.add(`${d.name} is checked at ${eachCounts.join(', ')} items`);
   if (fn.params.length > 1) unknown('U_TSRX_EXPRESSION', `${fn.id?.name ?? 'the component'} takes more than one parameter`);
   const states = [];
-  for (const assignment of assignments) {
+  // a call in the markup runs while it renders: what it may change is not known to the markup at all
+  const settled = (scope, markup) => effectful(markup) ? invalidate(scope) : scope;
+  for (const assignment of assignments()) {
     const env = bind(assignment);
     let rendered;
     if (fn.body.type === 'JSXCodeBlock') {
       const scope = bindStatements(fn.body.body, env);
-      rendered = fn.body.render ? child(fn.body.render, scope) : empty;
+      rendered = fn.body.render ? child(fn.body.render, settled(scope, fn.body.render)) : empty;
     } else {
       const body = fn.body.type === 'BlockStatement' ? fn.body.body : [];
       const ret = body.findLast?.(s => s.type === 'ReturnStatement');
       const scope = bindStatements(body.filter(s => s !== ret), env);
-      rendered = ret?.argument ? expression(ret.argument, scope) : empty;
+      rendered = ret?.argument ? expression(ret.argument, settled(scope, ret.argument)) : empty;
     }
     for (const r of rendered) {
       const choices = merge(r.choices, assignment);
@@ -395,9 +451,9 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
     }
     if (states.length > maxStates) break;
   }
-  if (states.length > maxStates) {
+  if (limited || states.length > maxStates) {
     unknown('U_TSRX_LIMIT', `the component has more than ${maxStates} states; only the first ${maxStates} are checked`);
-    states.length = maxStates;
+    if (states.length > maxStates) states.length = maxStates;
   }
   return { states, unknowns, assumptions: [...assumptions], templateErrors: [], dynamics: [] };
 }

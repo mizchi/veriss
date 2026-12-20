@@ -24,8 +24,12 @@ test('--target picks the dialect a file is read in when its imports do not name 
   assert.match(solid.stdout, /U_TSRX_FOR_KEYED_ITEM/, solid.stdout + solid.stderr);
   for (const args of [['--target', 'isle'], ['--target=react']]) {
     const values = run(...args, '--format', 'json', file);
-    assert.doesNotMatch(values.stdout, /U_TSRX_FOR_KEYED_ITEM/, args.join(' ') + values.stdout + values.stderr);
-    assert.notEqual(values.status, 2, values.stderr);
+    assert.equal(values.status, 0, values.stderr);
+    const codes = JSON.parse(values.stdout).map(f => `${f.code}: ${f.message}`);
+    // read, not failed: a failed analysis is reported as a finding with exit status 0 too
+    assert.ok(!codes.some(c => /^(W_LINT_ANALYSIS_FAILED|E_ADAPTER_COMPILE|U_)/.test(c)), args.join(' ') + JSON.stringify(codes));
+    // and read in the value dialect: the items are values, checked at the CLI's counts
+    assert.ok(codes.includes('ASSUMPTION: items is checked at 0, 2 items'), args.join(' ') + JSON.stringify(codes));
   }
 });
 

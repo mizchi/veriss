@@ -37,8 +37,15 @@
 - **key 付きの `@for` が、マークアップで item を読むとき**(`U_TSRX_FOR_KEYED_ITEM`)。`@tsrx/solid` 0.4.21 は
   `<For keyed={(item) => item.id}>{(item, i) => <li>{item.title}</li>}</For>` と書くが、Solid 2.0 は `keyed` に関数を渡した
   `<For>` の子へ item を accessor として渡すので、`item.title` は undefined になり、文字が空で描かれる。solid-js 2.0.0-rc.3
-  (`@tsrx/solid` の peer)と 2.0.5 の SSR で測った。key のない `@for` と、key があってもマークアップが item を読まない
-  (handler だけが読む)ものは読む。
+  (`@tsrx/solid` の peer)と 2.0.5、2.0.6 の SSR で測った。key 付きでは index も accessor で、`i === 0` はどの item でも
+  偽になる(2.0.6 で測定)ので、マークアップが index を読むときも同じ Unknown にする。key のない `@for` と、key があって
+  もマークアップが item と index を読まない(handler だけが読む)ものは読む。
+- **key がなく index だけある `@for` が、マークアップで item を読むとき**(`U_TSRX_FOR_INDEXED_ITEM`)。`@tsrx/solid` は
+  これを `<For keyed={false}>` と書き、Solid 2.0 は item を accessor、index を数として渡す。`{item.title}` は空で描かれ、
+  `i === 0` は 1 件目で真になる(solid-js 2.0.6 で測定)。分割代入した item(`const { title } of items`)は target が memo
+  を通して読むので描かれる(key 付きでも同じ。2.0.6 で測定)が、ほかの形は測っていないので、どちらの Unknown でも分割
+  代入は item を読むものとして扱う。
+- これらの検査は、検査する component の中の `@for` だけを見る(同じ module のほかの component のものは見ない)。
 - **`@catch`**。target が error の束縛を `<Errored>` の fallback の中の文として書くので、veriss-solid の
   「fallback の関数が JSX を返す以外のことをする」Unknown になる。
 - veriss-solid が 2.0 で読まないもの(子コンポーネント、`<Dynamic>`、`<Portal>` など)は、code を `U_TSRX_*` に言い換えて
@@ -91,7 +98,8 @@ isle の target もこの意味で作る。そこで方言を 2 つにした。
   `@pending`、`@catch` をそれぞれ状態にする。
 - **solid の方言**(`target: 'solid'`): 今までどおり `@tsrx/solid` の出力を veriss-solid で読む。
 - `target` を渡さないときは module の import で決める(`isle` か `react` を import していればその target、ほかは
-  solid)。CLI には target の option がないので、CLI ではこれで決まる。
+  solid)。CLI では `--target solid|react|isle`(`--target=isle` とも書ける)で指定でき、指定した target が import による
+  選択より優先する。import のない component を値の方言で読むときに使う。
 - **scope の class** は、どちらの方言でも推測で作り直さない。`@tsrx/solid` で compile した出力の各要素の
   `tsrx-<hash>` を、source map で `.tsrx` の要素の位置へ戻して使う。scope を決めるのは `@tsrx/core` の
   pre-pass(target に共通)で、同じ component で値の方言と solid の方言の class が一致することをテストで確かめている。
@@ -106,4 +114,10 @@ class と文字を変える、`@if` / `@else if`、`@switch`、boolean の属性
 `style`(`U_TSRX_STYLE`)、静的に分からない class(`U_TSRX_DYNAMIC_CLASS`)、setup の `const` / `let` / 関数宣言
 以外の文(`U_TSRX_STATEMENT`。値を変えうる)、名前に代入した `<style>` と `apply`(`U_TSRX_STYLE_APPLY`。scope の
 map が運ばない class を付ける)、text でない値を描く式など評価しない式(`U_TSRX_EXPRESSION`)、`maxStates` を超えた
-状態(`U_TSRX_LIMIT`)。ripple の target はまだ読まない(`U_TSRX_TARGET`)。
+状態(`U_TSRX_LIMIT`。props の組み合わせと子の組み合わせを作る途中で打ち切り、打ち切ったら出す)。
+
+値の方言の評価は、値が分からないときに分かったことにしない。計算しない演算子(`delete` など)は分からない値にする。
+効果のある式(呼び出し、`new`、代入、`++`、`delete`。中に書いた関数の本体は除く)が setup の初期化式やマークアップに
+あると、その後の `let` / `var` の束縛と、配列や object の値(props の配列も)を分からない値に戻す。呼ばれた関数が
+`xs.push` で配列を伸ばしたり `let` に代入したりしうるからである。`const` の primitive はそのまま。マークアップは
+描く途中で評価されるので、マークアップに効果のある式があれば、マークアップ全体をこの戻した値で読む。ripple の target はまだ読まない(`U_TSRX_TARGET`)。

@@ -70,10 +70,13 @@ more states than `maxStates` (`U_TSRX_LIMIT`).
 
 In the solid dialect:
 
-- A keyed `@for` whose markup reads its item (`U_TSRX_FOR_KEYED_ITEM`): the Solid target compiles it to
-  `<For keyed={…}>`, whose children Solid 2.0 calls with the item as an accessor, so `{item.title}` renders empty
-  (measured with solid-js 2.0.0-rc.3 and 2.0.5). An unkeyed `@for`, or a keyed one whose markup does not read the item,
-  is read.
+- A keyed `@for` whose markup reads its item or its index (`U_TSRX_FOR_KEYED_ITEM`): the Solid target compiles it to
+  `<For keyed={…}>`, whose children Solid 2.0 calls with the item and the index as accessors, so `{item.title}` renders
+  empty and `i === 0` is false (measured with solid-js 2.0.0-rc.3, 2.0.5 and 2.0.6).
+- An `@for` with an index and no key whose markup reads its item (`U_TSRX_FOR_INDEXED_ITEM`): it compiles to
+  `<For keyed={false}>`, which passes the item as an accessor (the index is the number; measured with 2.0.6).
+- An `@for` with neither, or whose markup reads neither (a handler may), is read. Only the `@for` blocks of the
+  component checked count.
 - `@catch` (`U_TSRX_EXPRESSION`): the target writes the error binding as a statement in `<Errored>`'s fallback.
 - What `veriss-solid` does not read in Solid 2.0 (`U_TSRX_*` where it says `U_SOLID_*`): child components, `<Dynamic>`,
   `<Portal>`, a class or style that is not a literal or a condition of literals, and the rest of

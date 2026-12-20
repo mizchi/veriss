@@ -14,6 +14,7 @@
 import { compile } from '@tsrx/solid';
 import { parseModule } from '@tsrx/core';
 import { decode } from '@jridgewell/sourcemap-codec';
+import { parse } from '@babel/parser';
 import { basename } from 'node:path';
 import { expandSolid, analyzeSolid } from 'veriss-solid';
 import { notCompiled, analyzeStates } from 'veriss-adapter-core';
@@ -36,17 +37,22 @@ const nodesOf = function* (node, skipFunctions) {
   for (const [k, v] of Object.entries(node)) if (k !== 'loc' && k !== 'metadata') yield* nodesOf(v, skipFunctions);
 };
 
-// Where the Solid target renders something other than what the .tsrx says. A keyed @for compiles to <For keyed={…}>,
-// whose children Solid 2.0 calls with the item as an accessor (measured with solid-js 2.0.0-rc.3, the target's peer,
-// and 2.0.5), while the target's output reads it as the item: item.title is undefined, so its text is empty.
-function solidTargetGaps(ast) {
+// Where the Solid target renders something other than what the .tsrx says. An @for with a key or an index compiles to
+// <For keyed={…}> or <For keyed={false}>, whose children Solid 2.0 calls with the item as an accessor (and, keyed, the
+// index too), while the target's output reads them as values: item.title is undefined, so its text is empty, and
+// i === 0 is false. Measured with solid-js 2.0.0-rc.3 (the target's peer), 2.0.5 and 2.0.6; an @for with neither
+// renders the item, and so does one whose item is destructured (the target reads it through a memo; measured with
+// 2.0.6, but any destructuring is still taken as a read here).
+function solidTargetGaps(scope) {
   const out = [];
-  for (const node of nodesOf(ast)) {
-    if (node.type !== 'JSXForExpression' || !node.key) continue;
+  const reads = (body, name) => name && [...nodesOf(body, true)].some(n => n.type === 'Identifier' && n.name === name);
+  for (const node of nodesOf(scope)) {
+    if (node.type !== 'JSXForExpression' || !(node.key || node.index)) continue;
     const pattern = node.left?.declarations?.[0]?.id;
-    const names = new Set(pattern?.type === 'Identifier' ? [pattern.name] : []);
-    const reads = pattern?.type !== 'Identifier' || [...nodesOf(node.body, true)].some(n => n.type === 'Identifier' && names.has(n.name));
-    if (reads) out.push({ code: 'U_TSRX_FOR_KEYED_ITEM', message: `@for with a key at line ${node.loc?.start.line}: the Solid target passes the item to its markup as Solid 2.0's accessor, so reading it there renders undefined (not modeled)` });
+    const item = pattern?.type !== 'Identifier' || reads(node.body, pattern.name);
+    const line = node.loc?.start.line;
+    if (node.key && (item || reads(node.body, node.index?.name))) out.push({ code: 'U_TSRX_FOR_KEYED_ITEM', message: `@for with a key at line ${line}: the Solid target passes the item and the index to its markup as Solid 2.0's accessors, so reading them there renders undefined (not modeled)` });
+    else if (!node.key && item) out.push({ code: 'U_TSRX_FOR_INDEXED_ITEM', message: `@for with an index at line ${line}: the Solid target passes the item to its markup as Solid 2.0's accessor, so reading it there renders undefined (not modeled)` });
   }
   return out;
 }
@@ -59,6 +65,9 @@ function exportedComponents(ast) {
 }
 // The function node of a component ('default' or an exported name).
 function componentNode(ast, name) {
+  // export default C; names a function declared apart
+  const named = ast.body.find(n => n.type === 'ExportDefaultDeclaration' && n.declaration?.type === 'Identifier');
+  if (name === 'default' && named) name = named.declaration.name;
   for (const n of ast.body) {
     if (name === 'default' && n.type === 'ExportDefaultDeclaration' && /Function/.test(n.declaration?.type)) return n.declaration;
     if (n.type === 'ExportNamedDeclaration' && n.declaration?.type === 'FunctionDeclaration' && n.declaration.id.name === name) return n.declaration;
@@ -89,8 +98,15 @@ export function compileTsrx(source, { file = 'component.tsrx' } = {}) {
   const name = basename(file);
   const result = compile(source, name.endsWith('.tsrx') ? name : `${name}.tsrx`);
   // @for's list is wrapped in the target's iterable helper; the list as the source writes it (padded to the same
-  // length, so the source map's columns still hold) is what a state is named by.
-  const code = result.code.replace(/__for_items\(([^()]*)\)/g, (m, list) => list.padEnd(m.length));
+  // length, so the source map's columns still hold) is what a state is named by. Only the helper's calls are
+  // unwrapped: text or a string that spells it is markup.
+  let code = result.code;
+  const calls = [...nodesOf(parse(code, { sourceType: 'module', plugins: ['jsx', 'typescript'] }).program)]
+    .filter(n => n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === '__for_items' && n.arguments.length === 1);
+  for (const call of calls.sort((a, b) => b.start - a.start)) {
+    const list = code.slice(call.arguments[0].start, call.arguments[0].end);
+    if (!list.includes('\n')) code = code.slice(0, call.start) + list.padEnd(call.end - call.start) + code.slice(call.end);
+  }
   return { code, css: result.css ?? '', scopeClass: result.cssHash ?? null, lineMap: positionMap(result.map) };
 }
 
@@ -128,7 +144,9 @@ function prepare(source, { target, component, file, ...options }) {
     if (!fn) return { result: unknownResult([{ code: 'U_TSRX_COMPONENT', message: `no component ${component ?? 'default export'} in the module` }]) };
     return { compiled, ast, fn, dialect: 'value', options: { ...options, ...(file ? { file } : {}) } };
   }
-  return { compiled, gaps: solidTargetGaps(ast), dialect: 'solid', options: { ...options, ...(file ? { file } : {}), ...(component !== undefined && component !== 'default' ? { component } : {}), solid: 2, lineMap: compiled.lineMap } };
+  // the gaps of the component checked; of the whole module when it is not found here (the reader reports that)
+  const gaps = solidTargetGaps(componentNode(ast, component ?? 'default') ?? ast);
+  return { compiled, gaps, dialect: 'solid', options: { ...options, ...(file ? { file } : {}), ...(component !== undefined && component !== 'default' ? { component } : {}), solid: 2, lineMap: compiled.lineMap } };
 }
 
 // The value dialect's expansion, with what it cannot read of the module's styles.

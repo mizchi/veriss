@@ -19,7 +19,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   the output with `veriss-solid` in its Solid 2.0 dialect. In both, `@if`, `@for`, `@switch` and `@try` are states,
   scoped `<style>` blocks apply through the compiler's classes, and findings are at their `.tsrx` lines. New Unknown
   codes: `U_TSRX_TARGET` (a target not read), `U_TSRX_COMPONENT` (several exported components and none named),
-  `U_TSRX_FOR_KEYED_ITEM` (solid: a keyed `@for` whose markup reads its item, which Solid 2.0 renders empty),
+  `U_TSRX_FOR_KEYED_ITEM` (solid: a keyed `@for` whose markup reads its item or index, which Solid 2.0 renders as
+  accessors), `U_TSRX_FOR_INDEXED_ITEM` (solid: an `@for` with an index and no key whose markup reads its item),
   `U_TSRX_CHILD_COMPONENT`, `U_TSRX_SPREAD`, `U_TSRX_STYLE`, `U_TSRX_DYNAMIC_CLASS`, `U_TSRX_STATEMENT`,
   `U_TSRX_STYLE_APPLY`, `U_TSRX_EXPRESSION` and `U_TSRX_LIMIT` (value dialect); `veriss-solid`'s Unknowns are reported as
   `U_TSRX_*`. See [ADR 0030](docs/adr/0030-tsrx-adapter.md).

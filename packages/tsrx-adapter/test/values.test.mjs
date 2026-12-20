@@ -121,3 +121,108 @@ test('the target, when not given, is what the module imports: isle or react read
   // the option wins over the imports
   assert.equal(expandTsrx(`import { track } from 'isle';\n${body}`, {target: 'solid'}).unknowns.some(u => u.code === 'U_TSRX_FOR_KEYED_ITEM'), true);
 });
+
+const htmls = result => result.states.map(s => strip(s.html)).sort();
+
+test('value dialect: a unary operator is computed as JavaScript does, or the value is not known (~0 is -1, so truthy)', () => {
+  const r = expandTsrx(`export default function C() @{ <div>@if (~0) { <p class="wide" /> }</div> }`, isle);
+  assert.deepEqual(htmls(r), ['<div><p class="wide"></p></div>']);
+  // an operator not computed here is a choice of the state, never a known undefined
+  const d = expandTsrx(`export default function C({ o }: { o: { a: string } }) @{ <div>@if (delete o.a) { <p class="wide" /> }</div> }`, isle);
+  assert.ok(htmls(d).includes('<div><p class="wide"></p></div>'), JSON.stringify(htmls(d)));
+});
+
+test('value dialect: ?? keeps a value that is not nullish and takes the right side only when it is', () => {
+  const r = expandTsrx(`export default function C() @{
+  const c = null;
+  <div class={c ?? 'wide'}><p>{0 ?? 1}</p><i class={'a' ?? 'b'} /></div>
+}`, isle);
+  assert.deepEqual(r.unknowns, []);
+  assert.deepEqual(htmls(r), ['<div class="wide"><p>0</p><i class="a"></i></div>']);
+});
+
+test('value dialect: a call in a setup initializer may change what earlier bindings hold, so they are no longer known', () => {
+  const r = expandTsrx(`export default function C() @{
+  const xs = [];
+  const n = xs.push('x');
+  <ul>@for (const x of xs) { <li class="row" /> }</ul>
+}`, isle);
+  // xs holds one item after the push: a state with it must be checked
+  assert.ok(htmls(r).includes('<ul><li class="row"></li></ul>'), JSON.stringify(htmls(r)));
+  // a let a called function reassigns, likewise
+  const l = expandTsrx(`export default function C() @{
+  let open = false;
+  function show() { open = true; }
+  const done = show();
+  <div>@if (open) { <p class="open" /> }</div>
+}`, isle);
+  assert.ok(htmls(l).includes('<div><p class="open"></p></div>'), JSON.stringify(htmls(l)));
+  // a call in the markup may change what is rendered after it
+  const m = expandTsrx(`export default function C() @{
+  const xs = [];
+  <ul><li>{xs.push('x')}</li>@for (const x of xs) { <li class="row" /> }</ul>
+}`, isle);
+  assert.ok(htmls(m).some(h => h.includes('<li class="row">')), JSON.stringify(htmls(m)));
+  // a const primitive cannot change: it stays known
+  const k = expandTsrx(`export default function C() @{
+  const wide = true;
+  const n = Math.max(1, 2);
+  <div>@if (wide) { <p class="wide" /> }</div>
+}`, isle);
+  assert.deepEqual(htmls(k), ['<div><p class="wide"></p></div>']);
+});
+
+test('value dialect: @switch with no @case that matches and no @default renders nothing there, and keeps the state', () => {
+  const r = expandTsrx(`export default function C({ mode }: { mode: 'a' | 'b' }) @{
+  <div><b class="before" />@switch (mode) { @case 'a': { <p class="wide" /> } }</div>
+}`, isle);
+  assert.deepEqual(r.states.map(s => [s.choices.mode, strip(s.html)]).sort(), [['a', '<div><b class="before"></b><p class="wide"></p></div>'], ['b', '<div><b class="before"></b></div>']]);
+  // on a value not known here, the state where no case holds is kept too
+  const u = expandTsrx(`export default function C({ mode }: { mode: string }) @{
+  <div>@switch (mode) { @case 'a': { <p class="a" /> } @case 'b': { <p class="b" /> } }</div>
+}`, isle);
+  assert.deepEqual(htmls(u), ['<div></div>', '<div><p class="a"></p></div>', '<div><p class="b"></p></div>']);
+});
+
+test('value dialect: @default written before a @case is taken only when no @case matches', () => {
+  const r = expandTsrx(`export default function C({ mode }: { mode: 'a' | 'b' }) @{
+  <div>@switch (mode) { @default: { <p class="fallback" /> } @case 'a': { <p class="wide" /> } }</div>
+}`, isle);
+  assert.deepEqual(r.states.map(s => [s.choices.mode, strip(s.html)]).sort(), [['a', '<div><p class="wide"></p></div>'], ['b', '<div><p class="fallback"></p></div>']]);
+  const u = expandTsrx(`export default function C({ mode }: { mode: string }) @{
+  <div>@switch (mode) { @default: { <p class="fallback" /> } @case 'a': { <p class="a" /> } }</div>
+}`, isle);
+  assert.deepEqual(htmls(u), ['<div><p class="a"></p></div>', '<div><p class="fallback"></p></div>']);
+});
+
+test('value dialect: @for over a known array binds each item to its own value', () => {
+  const r = expandTsrx(`export default function C() @{
+  const xs = [1, 2];
+  <ul>@for (const item of xs) { <li class={item === 1 ? 'first' : 'rest'}>{item}</li> }</ul>
+}`, isle);
+  assert.deepEqual(r.unknowns, []);
+  assert.deepEqual(htmls(r), ['<ul><li class="first">1</li><li class="rest">2</li></ul>']);
+});
+
+test('value dialect: maxStates stops the expansion while it is generated, and the cut is Unknown', () => {
+  const names = Array.from({length: 22}, (_, i) => `p${i}`);
+  const props = `export default function C({ ${names.join(', ')} }: { ${names.map(n => `${n}: boolean`).join('; ')} })`;
+  let t = performance.now();
+  const byProps = expandTsrx(`${props} @{ <p class="x">x</p> }`, {...isle, maxStates: 1});
+  assert.ok(performance.now() - t < 2000, `props: ${performance.now() - t}ms`);
+  assert.equal(byProps.states.length, 1);
+  assert.ok(byProps.unknowns.some(u => u.code === 'U_TSRX_LIMIT'), JSON.stringify(byProps.unknowns));
+  // the conditions of the markup, on values not known here, likewise
+  const tests = names.map(n => `@if (s === '${n}') { <i class="${n}" /> }`).join(' ');
+  t = performance.now();
+  const byMarkup = expandTsrx(`export default function C({ s }: { s: string }) @{ <div>${tests.replace(/s === /g, (m, i) => `s${i} === `)}</div> }`, {...isle, maxStates: 4});
+  assert.ok(performance.now() - t < 2000, `markup: ${performance.now() - t}ms`);
+  assert.ok(byMarkup.states.length <= 4);
+  assert.ok(byMarkup.unknowns.some(u => u.code === 'U_TSRX_LIMIT'), JSON.stringify(byMarkup.unknowns));
+});
+
+test('value dialect: a default export that names a function declared apart is that component', () => {
+  const r = expandTsrx(`function C() @{ <p class="x">x</p> }\nexport default C;`, isle);
+  assert.deepEqual(r.unknowns, []);
+  assert.deepEqual(htmls(r), ['<p class="x">x</p>']);
+});
