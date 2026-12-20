@@ -427,7 +427,8 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     html = html.replace(/<!--isle-boundary:slot children([^>]*)-->/g, (whole, rest) => {
       const line = / line=(\d+)/.exec(rest)?.[1], slot = slotPlaceholder(slots.length, line ? Number(line) : undefined);
       slots.push(slot);
-      return slot.html;
+      // (The boundary stays: the scope check reads it, a selector that reaches {children} styles the caller's elements.)
+      return `${slot.html}<!--isle-boundary:children-->`;
     });
     // (The page's CSS could match the added spans as much as the component's.)
     if (wrapsSafely(allCSS)) html = wrapTextRuns(html).html;
