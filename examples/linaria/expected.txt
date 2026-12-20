@@ -2,11 +2,22 @@ src/broken/Menu.tsx:11  error    E_SCOPE_REACHES  .lx-List a can style elements 
     fix: style the child component's elements in that component (a class or variant prop it exposes); name this component's own class here
 src/broken/Menu.tsx:11  warning  W_CSS_SELECTOR_UNMATCHED  .lx-List a matches no element of the template
     fix: remove the selector or fix its class name
-src/broken/Menu.tsx  info     U_REACT_COMPONENT  not checked: child component <MenuLink>: MenuLink is imported from './MenuLink', which was not read (pass options.resolveModule)
 src/broken/Menu.tsx  info     U_A11Y_ORDER  not checked: li@Component/0/0/0/1 and li@Component/0/0/0/0: their visual order depends on content another component renders (not read here), which gives them their size
+src/broken/Menu.tsx  info     U_SUMMARY_SCOPE  not checked: <MenuLink>: a rule here may style the child's elements otherwise than where its summary was made (.lx-List a), so its summary may not hold here
+src/broken/Menu.tsx  info     U_LAYOUT_CHILD_HOST  not checked: <MenuLink> is given 320px at viewport 320px, and it is Unknown at that width (U_SUMMARY_ROOT)
 src/broken/Menu.tsx  info     ASSUMPTION  .map() is checked at 0, 2 items, all items taking the same branch choices
 src/broken/Menu.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/Menu.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): dynamic attribute href on <a> is rendered with a non-empty placeholder value
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): {expression} text is placeholder text; its size comes from the box contracts
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): 1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): the component is placed as its host says: filling a block 0px to 1280px wide (in place of the viewport)
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): The supplied CSS is the complete author cascade and the selected root has no external query-container ancestors; host provides the declared containing sizes without unmodeled scrollbar gutters.
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): Each minInlineSize/minBlockSize is a trusted sufficient content-size bound; intrinsicBlockSize is a trusted exact auto-height profile for the permitted content/fonts.
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): Only horizontal-tb/ltr in-flow and explicitly sized local absolute geometry is checked; ink overflow and browser pixel rounding are outside the contract.
+src/broken/Menu.tsx  info     ASSUMPTION  <MenuLink> (by its summary): Native scrollbar geometry must match one of the declared exact platform profiles; auto visibility states are conservatively combined.
 src/broken/MenuLink.tsx  info     U_A11Y_CONTRAST  not checked: a@Component/0/0: color ua-link is not a modeled color
 src/broken/MenuLink.tsx  info     ASSUMPTION  dynamic attribute href on <a> is rendered with a non-empty placeholder value
 src/broken/MenuLink.tsx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
@@ -39,4 +50,4 @@ src/broken/SearchForm.tsx  info     ASSUMPTION  1 text box(es) sized by assumpti
 src/broken/SearchForm.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/SearchForm.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 
-5 error(s), 4 warning(s), 22 not checked or assumed
+5 error(s), 4 warning(s), 33 not checked or assumed

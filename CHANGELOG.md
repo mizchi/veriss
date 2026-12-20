@@ -92,6 +92,12 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   checks at the width it gives the child and at the width of the slot for the children passed. An accessibility Unknown
   of the child no longer makes its widths Unknown.
 
+- `veriss-react`, `veriss-solid`, `veriss-linaria`: given the component's `file`, the components it renders (functions
+  of its module, and relative imports read through `resolveModule`) are summarized from the leaves, and each tag is
+  checked by its child's summary (ADR-0031) where it was `U_REACT_COMPONENT`. A tag given `className`, `style` or a
+  spread stays `U_REACT_COMPONENT`. The plain stylesheets the graph imports (`import './x.css'`) are now read as the
+  page's CSS; one that does not resolve is `U_REACT_STYLESHEET` (Unknown). The `veriss-solid` and `veriss-linaria`
+  CLIs read relative imports from the file system. Pass `summaries: false` to keep the previous behaviour.
 - `veriss/component-summary`, `veriss-adapter-core`: a summary records the elements the child renders and the rules
   it was analysed with (`markup`). A rule of the parent that may style the child's elements otherwise than where its
   summary was made (one the child was not analysed with, or one that matches by ancestors or siblings), and a rule that

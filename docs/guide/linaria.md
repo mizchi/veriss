@@ -29,8 +29,10 @@ pnpm run check          # 直した 5 ファイル。0 error(s), 0 warning(s)、
   props の関数(`${p => p.color}`)と import した値は Unknown(not checked)です。
 - JSX の `&&`、三項演算子、`cx(a, cond && b)`、空白で区切った className のテンプレートリテラルが状態になります。props の型が文字列
   リテラルの union なら値ごとに状態を作ります。`` `btn-${size}` `` のようにクラス名を組み立てる補間は Unknown です。
-- 子のコンポーネント(`<MenuLink>`)の中身は、親のファイルでは見ません(`U_REACT_COMPONENT`)。子のファイルも checker に渡します。
-  API で `resolveModule: nodeModuleResolver()` を渡しても、子のマークアップは子のファイルで検査する、という扱いは同じです。
+- 子のコンポーネント(`<MenuLink>`)は、子のファイルから作った要約で、親が与える幅と照合します(ADR-0031)。CLI は相対 import を
+  ファイルから読みます。子のマークアップ自体は子のファイルで検査するので、子のファイルも checker に渡します。親の規則が子の要素に
+  当たりうる形(`.lx-List a`)は要約が成り立たないので `U_SUMMARY_SCOPE`(not checked)です。`className` や `style` を渡したタグは
+  `U_REACT_COMPONENT` のままです。
 
 詳しくは [veriss-react の README](../../packages/react-adapter/README.md) と [component-lint.md の Linaria](../component-lint.md#linaria)。
 
@@ -101,7 +103,7 @@ const List = styled.ul`
 ```
 src/broken/Menu.tsx:11  error    E_SCOPE_REACHES  .lx-List a can style elements of <MenuLink>, which another component renders: …  [items ×2]
 src/broken/Menu.tsx:11  warning  W_CSS_SELECTOR_UNMATCHED  .lx-List a matches no element of the template
-src/broken/Menu.tsx  info     U_REACT_COMPONENT  not checked: child component <MenuLink>: MenuLink is imported from './MenuLink', which was not read (pass options.resolveModule)
+src/broken/Menu.tsx  info     U_SUMMARY_SCOPE  not checked: <MenuLink>: a rule here may style the child's elements otherwise than where its summary was made (.lx-List a), so its summary may not hold here
 ```
 
 `<a>` を描くのは `MenuLink` なので、その padding は `MenuLink` に書きます。直した版は `Menu` から `& a` を消し、`MenuLink` が
@@ -142,5 +144,5 @@ src/broken/SearchForm.tsx:8  warning  W_CSS_SELECTOR_RELATION  .lx-form body: 1 
   構文エラーは、その module のファイルで出ます。そのファイルのほかの検査はしません。
 - `css` のテンプレートの CSS が読めないとき(閉じていないブロックなど)は、`U_LINARIA_CSS`(not checked)になり、そのクラスの規則なしで
   検査を続けます。
-- `Menu.tsx` には `U_A11Y_ORDER`(not checked)が出ます。`<li>` の大きさは子の `<MenuLink>` の中身で決まり、それを読んでいないので、
-  見た目の順と DOM の順が合うかは検査していません(以前は、大きさのない `<li>` どうしを比べた `W_A11Y_ORDER` が出ていました)。
+- 直した版の `Menu.tsx` には `U_LAYOUT_CHILD_SIZE`(not checked)が出ます。`<MenuLink>` の根は `<a>`(inline)で幅を埋めないので、
+  要約の幅の判定は使えません。

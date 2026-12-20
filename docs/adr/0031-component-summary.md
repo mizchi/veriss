@@ -413,6 +413,45 @@ children に依存する中身の幅(Toggle のように、場所を grid の it
   場所の背後に不透明な背景を自分で塗っているときだけ、それを children の要約の前提と比べる。ほかは Unknown。
 - 前提は要約の本体に入るので fingerprint にも入る。
 
+### 段階 5 で決めたこと
+
+段階 4 のグラフを、ほかの adapter でも作る。共通の部分は adapter-core の `summarizeGraph` に置いた。adapter は、
+component が描くタグとそれが指す component(`nodeOf`)と、1 つの component の解析(`analyze`)を渡す。要約の作り方
+(幅だけの解析、block sizing をした解析、min-content と max-content の解析)と、循環(`U_SUMMARY_CYCLE`)は tsrx と同じ。
+
+#### 規則の届く範囲
+
+要約は、子を解析したときの CSS で作る。親の CSS に、子の要素に当たる規則で、そこで当たっていなかったもの、または祖先や
+兄弟で当たり方が変わるものがあれば、要約は親では成り立たない。そこで要約に `markup` を持たせる。
+
+- `markup.elements`: 子とその子孫の component が描く要素のタグと class。
+- `markup.rules`: 子を解析した CSS の規則(complex selector ごと)。規則は、囲む at-rule、selector、宣言で名前(`key`)を
+  付け、2 つの stylesheet で同じ規則は同じ名前になる。
+
+親は、自分の CSS の規則で、主語(最後の compound)が子の要素に当たりうるものを探す。当たりうるかは、主語のタグと class
+だけで決め、id、属性、擬似 class は当たるものとして扱う。子の要約にない規則は、どれでも当たりうるものにする。要約にある規則
+は、combinator か構造の擬似 class(`:has`、`:nth-*`、`:first-child`、`:root`、`:is`、`:where`、`:not` など)を持つ
+ものだけを当たりうるものにする。あれば子のタグを `U_SUMMARY_SCOPE`(Unknown)にする。
+
+渡した children は、親の CSS で解析する。子の markup を通って children に当たる規則(親の CSS の、祖先で当たり方が変わる
+規則)と、子の規則で親にないものが children の要素に当たりうるなら、`U_SUMMARY_SCOPE` にする。これで段階 3 で残した、
+子の global な CSS が渡した children に当たる穴を塞ぐ。要約に `markup.rules` がない(CSS を渡さずに作った)ときは、
+children があれば Unknown。
+
+#### React と Solid
+
+- `analyzeReact` に `file` を渡すと、同じ module の関数と、`resolveModule` で読める相対 import の component をグラフにする
+  (名前つき、default、別名、re-export、`export *`、`forwardRef` と `memo`)。package の import、読めない import、styled の
+  component、`X.Y` の形のタグは、これまでどおり `U_REACT_COMPONENT`。
+- グラフの module が import する普通の stylesheet(`import './x.css'`、`.module.css` は除く)は、すべてページの CSS にする。
+  bundle はそれらをまとめて配るので、どの component の解析でも当たる。読めない stylesheet は `U_REACT_STYLESHEET`(Unknown)。
+  vanilla-extract の `./x.css`(`x.css.ts` に解決される)は stylesheet ではない。
+- 要約のある子のタグは箱に置き換え、JSX の children(と `{children}`、`{props.children}` で描く場所)は段階 3 と同じく
+  場所で照合する。`className`、`class`、`classList`、`style`、spread、`children` の属性を渡すタグは
+  `U_REACT_COMPONENT` のままにする。React には子を展開する経路がなく、渡した class や style は子の根に当たる(親の規則が
+  子の根に当たる形)ので、展開に戻せない。Unknown にした。
+- CLI(`veriss-solid`、`veriss-linaria`)は、ファイルから相対 import を読む resolver を渡す。
+
 ## 段階
 
 1. veriss: 単独の解析から要約を推論する API(`inferSummary`)と型、ブラウザーとの照合。

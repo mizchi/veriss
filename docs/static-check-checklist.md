@@ -1305,6 +1305,14 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   `U_A11Y_CHILD`。対照として、不透明な背景と color を自分で持つ子は、親の背景と color を変えても両方で verified。3 つの子と
   9 つの親で、展開にコントラストの違反か Unknown があれば要約で verified にしない。場所に渡した children も、暗い枠の中では
   `U_A11Y_CHILD`、何も塗らない枠では出ない。
+- [x] **L9. React と Solid の子の要約**(`U_SUMMARY_SCOPE`、`U_REACT_STYLESHEET`、ADR-0031「段階 5 で決めたこと」):
+  同じ module の関数と相対 import の component を葉から要約し、子のタグを要約で照合する。親の規則が子の要素に、子の規則が
+  渡した children に当たりうる形は `U_SUMMARY_SCOPE`。新しい幾何の判定は足していないので e2e はない。単体テスト
+  `packages/react-adapter/test/child-summary.test.mjs` で、同じ markup を親に書いた source と比べた: 子の `min-width: 300px`
+  は両方で violated、上限 300px が同じ。8 通りの子と親の CSS で、展開で violated か Unknown のものを要約で verified に
+  しない(`main p` のように親の規則が子の要素に当たる形は、展開で violated、要約で `U_SUMMARY_SCOPE`)。`className`、
+  `style`、spread を渡すタグは Unknown のまま。`packages/adapter-core/test/child-scope.test.mjs` で、当たる規則と当たらない
+  規則(`main span`、combinator のない `p`)を対照として測った。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 

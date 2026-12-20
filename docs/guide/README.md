@@ -59,8 +59,8 @@ src/broken/ProfileCard.svelte  info     ASSUMPTION  1 text box(es) sized by assu
 | `warning` | ほぼ確実な書き間違い(効かない宣言、固定の高さのテキスト、テンプレートと合わないセレクタ)。メッセージが `spec:` で始まるものは、描画には出ないマークアップの仕様違反(`tier: 'spec'`) | 直す。意図したものなら理由をコメントに残す |
 | `info` | 検査しなかったもの(`not checked:`、`U_*` のコード)と、置いた仮定(`ASSUMPTION`)。recommended に含まれないルールの指摘も「outside the recommended rules」として info に残る | 読む。**合格ではない** |
 
-`info` の `not checked` は「問題がない」ではなく「見ていない」です。たとえば Linaria の例の `Menu.tsx` は、子の
-`<MenuLink>` の中身を見ていないことを `U_REACT_COMPONENT` として出します。CI が通っても、その部分は検査されていません。
+`info` の `not checked` は「問題がない」ではなく「見ていない」です。たとえば Linaria の例の `Menu.tsx` は、親の規則が子の
+`<MenuLink>` の要素に当たりうるので、子の要約が成り立たないことを `U_SUMMARY_SCOPE` として出します。CI が通っても、その部分は検査されていません。
 `not checked` を減らすには、メッセージが求める情報を渡します(`--images` で画像の大きさ、`--font` でフォント、px の幅など)。
 メッセージの「give it a maxInlineSize contract」は API(`boxes` オプション)の名前で、CLI からは渡せません。静的なテキストなら
 `--font` で測られ、1 行の動的なテキストなら `data-veriss="max-length: 20; lines: 1"` で長さを約束します(下の「テキストの期待」)。
@@ -280,7 +280,9 @@ Svelte はセレクタのすべての部分をスコープするので、`.theme
 - **ルートが `<li>` のコンポーネント**: 単独で検査すると、ページに直接置いたものとして `E_A11Y_LIST`(`ul` / `ol` の外の `li`)が出る。
   親の `<ul>` の中で使うなら、その warning は置き場所による。`<li>` は親のコンポーネントに書き、子は `<li>` の中身を描くようにすると
   どちらのファイルも検査が通る(例の `Menu.tsx` と `MenuLink.tsx`)。
-- **子のコンポーネントの中身と、親子の組み合わせ**: 親のファイルでは見ない(`U_REACT_COMPONENT` / `U_SVELTE_*`)。子のファイルも checker に渡す。
+- **子のコンポーネントの中身と、親子の組み合わせ**: React、Solid、Linaria、TSRX では、親は子の要約(大きさと幅ごとの判定)と照合する
+  (ADR-0031)。子のマークアップ自体は親のファイルでは見ない(`U_REACT_COMPONENT` / `U_SVELTE_*`、要約が使えない形は `U_LAYOUT_CHILD_*` /
+  `U_SUMMARY_SCOPE`)。子のファイルも checker に渡す。
   子は単独では body に直接置いたものとして検査されるので、親が与える余白やセルは `--page-css` で渡す。親と子を組み合わせた
   ページ全体を解く機能はなく、親子にまたがる約束(行をまたいでボタンが揃う、子の状態で親の要素が動かない)はブラウザーで確かめる
   ([Svelte の「アプリを検査する」](svelte.md#1-つのコンポーネントでなくアプリを検査する)、
