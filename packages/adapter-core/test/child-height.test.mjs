@@ -110,3 +110,12 @@ test('control: children whose height is not known leave the parent\'s block axis
   assert.notEqual(r.status, 'verified', JSON.stringify(codes(r)));
   assert.ok(codes(r).includes('U_LAYOUT_CHILD_SIZE/block'), JSON.stringify(codes(r)));
 });
+
+test('beside a child with no heights, which stops the layout, a child with heights is read on the inline axis without failing', () => {
+  const widthsOnly = inferSummary(analyzeStates({states: [{html: '<div class="x"></div>', choices: {}}], css: ''}, {pageCSS, host: {min: 0, max: 1200}}), {component: 'Plain', css: pageCSS});
+  const r = analyzeStates({states: [{html: `<main class="p">${boundary('component', 'Card', undefined, [], [], 4)}${boundary('component', 'Plain', undefined, [], [], 5)}</main>`, choices: {}}], css: ''},
+    {pageCSS, viewport, summaries: {Card: card, Plain: widthsOnly}});
+  assert.equal(r.status, 'unknown');
+  assert.ok(!codes(r).includes('U_ADAPTER_ANALYSIS'), JSON.stringify(codes(r)));
+  assert.ok(codes(r).includes('U_LAYOUT_CHILD_SIZE/block'), JSON.stringify(codes(r)));
+});

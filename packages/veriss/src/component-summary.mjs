@@ -269,8 +269,11 @@ function blockSizes(input, css) {
     if (root === null) { items.push({range: null, srange: null, size: {a: zero, b: zero, k: zero}}); pieces.push(items); continue; }
     const page = (report.sizes ?? []).filter(x => x.path === target.split('/')[0]);
     for (const row of (report.sizes ?? []).filter(x => x.path === target)) {
-      const r = shift(range(row.range), c), size = affine(row.rect.blockSize);
+      const r = shift(range(row.range), c);
       bounds.push(r.min, r.max);
+      // (The layout's height, before a transform; where a margin collapses through the root, its height is not all it adds.)
+      if (!row.blockSize || row.childMarginCollapsedThrough) { items.push({range: r, reason: heightReason(row.box, target, row.blockSize ? 'a margin collapses through the root' : 'the root\'s height is not known')}); continue; }
+      const size = affine(row.blockSize);
       const rh = row.heightRange ? range(row.heightRange) : null, constraints = row.region?.constraints ?? [];
       const mixed = constraints.some(k => cmp(rational(k.coefficient ?? '0'), zero) !== 0 && cmp(rational(k.heightCoefficient ?? '0'), zero) !== 0);
       const whole = rh && cmp(rh.min, H.min) === 0 && cmp(rh.max, H.max) === 0 && rh.minInclusive === H.minInclusive && rh.maxInclusive === H.maxInclusive
@@ -279,7 +282,7 @@ function blockSizes(input, css) {
         items.push({range: r, reason: heightReason(row.box, target, slotMode ? 'the root\'s height depends on the width and the children\'s height together' : 'the root\'s height follows the viewport\'s height')});
         continue;
       }
-      const margins = page.some(p => overlaps(shift(range(p.range), c), r) && (!p.heightRange || overlaps(range(p.heightRange), rh)) && !same(affine(p.rect.blockSize), size));
+      const margins = page.some(p => overlaps(shift(range(p.range), c), r) && (!p.heightRange || overlaps(range(p.heightRange), rh)) && (!p.blockSize || !same(affine(p.blockSize), size)));
       if (margins) { items.push({range: r, reason: heightReason(row.box, target, 'the root has a block margin, or the page around it adds to its height')}); continue; }
       items.push({range: r, srange: slotMode ? rh : null, size: {a: size.a, b: sub(size.b, mul(size.a, c)), k: size.h}});
     }
@@ -500,7 +503,9 @@ export function checkChildren(report, children) {
     // parent that gives the tag another one (a stretched grid or flex item, a fixed height) lays the child out at a
     // height its summary was not made for: Unknown there, on the block axis.
     if (Array.isArray(c.heights)) for (const row of (report.sizes ?? []).filter(x => x.path === c.path)) {
-      const width = affine(row.contentInlineSize), height = affine(row.contentBlockSize ?? row.rect.blockSize), within = range(row.range);
+      const within = range(row.range);
+      if (!row.contentBlockSize) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, axis: 'block', range: serializeRange(within), message: `<${c.name}>: the height the parent gives the child's tag is not known here, so its summary's height is not checked against it`}); continue; }
+      const width = affine(row.contentInlineSize), height = affine(row.contentBlockSize);
       c.heights.forEach((step, i) => {
         const next = c.heights[i + 1], set = {min: q(String(step.atLeastInlineSize)), minInclusive: true, max: next ? q(String(next.atLeastInlineSize)) : null, maxInclusive: false};
         const at = preimage(width, set, within);
