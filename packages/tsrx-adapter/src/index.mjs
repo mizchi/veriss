@@ -148,7 +148,7 @@ function prepare(source, { target, component, file, ...options }) {
   if (dialects[target] === 'value') {
     const fn = componentNode(ast, component ?? 'default');
     if (!fn) return { result: unknownResult([{ code: 'U_TSRX_COMPONENT', message: `no component ${component ?? 'default export'} in the module` }]) };
-    return { compiled, ast, fn, dialect: 'value', options: { ...options, ...(file ? { file } : {}) } };
+    return { compiled, ast, fn, component: component ?? 'default', dialect: 'value', options: { ...options, ...(file ? { file } : {}) } };
   }
   // the gaps of the component checked; of the whole module when it is not found here (the reader reports that)
   const checked = componentNode(ast, component ?? 'default') ?? ast;
@@ -230,7 +230,8 @@ export function analyzeTsrx(source, options = {}) {
     const { resolve: _resolve, ...rest } = options;
     const probe = prepare(source, rest);
     if (probe.result || probe.dialect !== 'value') return analyzeTsrx(source, rest);
-    const graph = summarizeModules(options.file, { ...options, resolve: file => file === options.file ? source : options.resolve(file), ...(options.target ? {} : { target: importedTarget(probe.ast) }) });
+    // The component prepare chose (a module's only export when none is named) is the graph's entry too.
+    const graph = summarizeModules(options.file, { ...options, component: probe.component, resolve: file => file === options.file ? source : options.resolve(file), ...(options.target ? {} : { target: importedTarget(probe.ast) }) });
     const summaries = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));
     return analyzeTsrx(source, { ...rest, summaries: { ...summaries, ...(options.summaries ?? {}) } });
   }

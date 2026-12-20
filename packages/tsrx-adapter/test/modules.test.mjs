@@ -132,3 +132,19 @@ test('the CLI resolves the imports of the files it is given', () => {
   const found = JSON.parse(r.stdout).map(f => f.code);
   assert.ok(!found.includes('U_TSRX_CHILD_COMPONENT'), JSON.stringify(found));
 });
+
+test('a module exporting one component resolves its imports without naming the component', () => {
+  const files = {
+    '/m/Row.tsrx': row('Row'),
+    '/m/Page.tsrx': `import { Row } from './Row.tsrx';
+export function Page() @{
+  <>
+    <div class="p"><Row /></div>
+    <style>.p { padding: 0 20px; }</style>
+  </>
+}`,
+  };
+  const r = analyzeTsrx(files['/m/Page.tsrx'], options({file: '/m/Page.tsrx', resolve: resolver(files)}));
+  assert.ok(!codes(r).includes('U_TSRX_CHILD_COMPONENT'), codes(r).join());
+  assert.deepEqual(r.dependencies.map(d => d.component), ['Row']);
+});
