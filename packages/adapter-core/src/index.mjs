@@ -7,7 +7,7 @@ import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 export { authoredItems } from 'veriss';
 import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
-import { viewportDependent, childPlaceholder, checkChildren, withBlockAxisUnknown, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
+import { viewportDependent, heightDependent, childPlaceholder, blockProfile, checkChildren, withBlockAxisUnknown, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
 import { lineAt } from './source-line.mjs';
 /** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
 export const declaresNoshift = text => verissValue(text, 'noshift') !== undefined;
@@ -370,25 +370,6 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
 // differ): analyzeHTML is told so (expandedMarkup), and no text in it is taken as one text node.
 // The options of a reading without block sizing: the viewport keeps its widths only.
 const inlineOnly = ({ viewport: { height, ...viewport }, block, hostBlockInset, ...options }) => ({ ...options, viewport });
-// Why the inline axis of the page may follow heights (ADR-0031, block axis), so that a reading without block sizing
-// may not give the widths the browser lays out; null where none is found. Read from the text of the CSS and the markup
-// (its style attributes), so a mention is enough: where it cannot be told whether one applies, it counts.
-const heightRoutes = [
-  [/\d(?:[sld]?v(?:h|b|min|max)|cq(?:h|b|min|max))\b/i, 'a length relative to the viewport\'s or a container\'s height (vh, vb, vmin, vmax, cqh, …)'],
-  [/aspect-ratio/i, 'an aspect ratio (aspect-ratio) sizes a width from a height'],
-  [/writing-mode\s*:\s*(?!\s*horizontal-tb\s*[;}"'!])/i, 'a writing mode other than horizontal-tb turns the inline axis vertical'],
-  [/@(?:media|container)[^{]*\b(?:height|block-size|orientation)\b/i, 'a media or container query reads a height'],
-  [/(?<![-\w])column(?:s|-count|-width)\s*:/i, 'a multi-column layout lays out by its height'],
-  [/::-webkit-scrollbar/i, 'a custom scrollbar takes width where a box overflows its height'],
-  [/(?:^|[\s;{"'])(?:min-|max-)?(?:height|block-size)\s*:[^;}]*(?:%|stretch|fill-available)/i, 'a height in % (or stretch) of a box the block sizing sizes, which a replaced element\'s width can follow'],
-];
-const replaced = /<(?:img|video|canvas|svg|iframe|object|embed|picture)\b/i;
-function heightReaches(css, html, options) {
-  if ((options.scrollbars ?? []).some(p => p.inlineSize > 0 || p.thinInlineSize > 0)) return 'a scrollbar profile with a width: a box (or the page) that overflows its height shows a scrollbar that narrows it';
-  const text = `${css}\n${html}`;
-  for (const [pattern, why] of heightRoutes) if (pattern.test(text) && (!why.startsWith('a height in %') || replaced.test(html))) return why;
-  return null;
-}
 function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, allOptions = {}) {
   let { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, ...options } = allOptions;
   // (file and compose: the component's path and whether to expand the child components it imports, which adapters
@@ -469,8 +450,8 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     const children = [];
     html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->(?:<!--isle-passed:(\w+)-->)?/g, (whole, child, rest, id) => {
       if (!summarized(child) || / root-class=/.test(rest)) return whole;
-      const line = / line=(\d+)/.exec(rest)?.[1], slot = childPlaceholder(child, children.length, line ? Number(line) : undefined);
-      children.push({ name: child, summary: summaries[child], slot, ...(id ? { content: passed.get(id) } : {}) });
+      const line = / line=(\d+)/.exec(rest)?.[1], heights = options.viewport?.height ? blockProfile(summaries[child]) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights });
+      children.push({ name: child, summary: summaries[child], slot, ...(heights ? { heights } : {}), ...(id ? { content: passed.get(id) } : {}) });
       boxes = { ...(boxes ?? {}), ...slot.boxes };
       // (The boundary stays beside the box: the selector checks read it, the child renders elements a selector of the
       // parent can reach.)
@@ -538,18 +519,18 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       if (slots.length && report.sizes) report = checkSlots(report, slots.map(slot => slot.find(report)));
       if (children.length && report.sizes) {
         const max = Number(report.scope?.viewport?.maxExact);
-        report = checkChildren(report, children.map(c => ({ name: c.name, summary: c.summary, ...c.slot.find(report),
+        report = checkChildren(report, children.map(c => ({ name: c.name, summary: c.summary, ...(c.heights ? { heights: c.heights } : {}), ...c.slot.find(report),
           ...(c.content !== undefined ? { content: contentSummary(c.name, c.content, Number.isFinite(max) ? Math.ceil(max) : 0) } : {}) })));
       }
       return report;
     };
     report = read(options);
-    // A child's summary (or the children a slot holds) gives widths, not heights (ADR-0031): where the block sizing needs
+    // A child's summary without heights (or the children a slot holds) gives only widths (ADR-0031): where the block sizing needs
     // one, the layout stops. The state is read again without block sizing for its inline axis, and the block axis stays
-    // Unknown; not where the inline axis may follow heights (heightReaches), which the reading without them cannot see.
+    // Unknown; not where the inline axis may follow heights (heightDependent), which the reading without them cannot see.
     const stopped = options.viewport?.height && !report.sizes?.length ? report.diagnostics.filter(d => d.axis === 'block' && ['U_LAYOUT_CHILD_SIZE', 'U_LAYOUT_SLOT_SIZE'].includes(d.code)) : [];
     if (stopped.length) {
-      const why = heightReaches(allCSS, html, options);
+      const why = heightDependent(allCSS, html, options);
       if (why) report = { ...report, diagnostics: report.diagnostics.map(d => stopped.includes(d) ? { ...d, message: `${d.message}; its widths are not read apart from the heights either: ${why}` } : d) };
       else {
         report = withBlockAxisUnknown(read(inlineOnly(options)), stopped);

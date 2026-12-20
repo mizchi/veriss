@@ -68,7 +68,11 @@ export function inferSummary(analysis: SummaryInput, options?: InferSummaryOptio
 export function viewportDependent(css: string): boolean;
 
 /** ADR-0031 stage 2: the markup and box contract that stand for a child with a summary at its tag in a parent. */
-export function childPlaceholder(name: string, index: number, line?: number): {
+/** The intrinsicBlockSize profile of a child's placeholder: the summary's heights, or null where one is Unknown. */
+export function blockProfile(summary: ComponentSummary): { atLeastInlineSize: number; blockSize: number }[] | null;
+/** Why a layout may follow the viewport's height, read from its CSS and markup, or null. */
+export function heightDependent(css: string, html?: string, options?: { scrollbars?: readonly { inlineSize: number; thinInlineSize?: number }[] }): string | null;
+export function childPlaceholder(name: string, index: number, line?: number, options?: { heights?: { atLeastInlineSize: number; blockSize: number }[] | null }): {
   html: string;
   boxes: Record<string, LayoutBoxContract>;
   /** The placeholder's path in the parent's report (null where no state renders it). */
@@ -78,6 +82,8 @@ export interface ChildPlacement {
   name: string; summary: ComponentSummary; path: string | null; line?: number;
   /** The summary of the markup the parent passes as children (its host: the slot's width), checked at slot(a(v)). */
   content?: ComponentSummary;
+  /** The heights given to the child's placeholder (blockProfile): a tag given another height is Unknown on the block axis. */
+  heights?: { atLeastInlineSize: number; blockSize: number }[];
 }
 /** A finding of a parent about a child: E_LAYOUT_CHILD_HOST, U_LAYOUT_CHILD_HOST or U_LAYOUT_CHILD_SIZE. */
 export interface ChildHostDiagnostic extends LayoutDiagnostic {

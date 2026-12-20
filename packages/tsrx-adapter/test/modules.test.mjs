@@ -149,7 +149,7 @@ export function Page() @{
   assert.deepEqual(r.dependencies.map(d => d.component), ['Row']);
 });
 
-test('a summary gives widths: it is made without the viewport height, which only the checked component is given', () => {
+test('a summary\'s widths do not follow the viewport height the checked component is given', () => {
   const files = {
     'frame.tsrx': `export function Frame({ children }) @{\n  <section class="f"><div class="body">{children}</div></section>\n}`,
     'page.tsrx': page(`import { Frame } from './frame.tsrx';`, '<Frame><div class="x" /></Frame>'),
@@ -159,5 +159,24 @@ test('a summary gives widths: it is made without the viewport height, which only
   const tall = summarizeModules('page.tsrx', options({resolve: resolver(files), viewport: {...viewport, height}})).summaries.get('frame.tsrx#Frame');
   assert.deepEqual(flat.host.unknown, []);
   assert.deepEqual(tall.host, flat.host);
-  assert.equal(tall.fingerprint, flat.fingerprint);
+  // (Its height depends on the children passed: Unknown. A summary made without a height has none.)
+  assert.equal(flat.root.block, null);
+  assert.ok(tall.root.block.every(p => !p.size), JSON.stringify(tall.root.block));
+});
+
+test('with a viewport height, an imported child is summarized with its heights: the parent\'s block axis is checked', () => {
+  const files = {
+    'card.tsrx': `export function Card() @{\n  <>\n    <div class="w"><i class="a" /><i class="b" /></div>\n    <style>.w { display: flex; flex-wrap: wrap; } .a, .b { display: block; width: 150px; height: 20px; }</style>\n  </>\n}`,
+    'page.tsrx': page(`import { Card } from './card.tsrx';`, '<Card />', '.p { height: 30px; overflow: hidden; }'),
+  };
+  const height = {min: 480, max: 900};
+  const card = summarizeModules('page.tsrx', options({resolve: resolver(files), viewport: {...viewport, height}})).summaries.get('card.tsrx#Card');
+  assert.deepEqual(card.root.block.map(p => [p.minExact, p.maxExact, p.size?.constant]), [['0', '300', '40'], ['300', '1200', '20']]);
+  const r = analyzeTsrx(files['page.tsrx'], options({file: 'page.tsrx', resolve: resolver(files), viewport: {min: 200, max: 1200, height}}));
+  assert.equal(r.status, 'violated', codes(r).join());
+  const block = r.states[0].report.diagnostics.find(d => d.severity === 'error' && d.axis === 'block');
+  assert.deepEqual([block?.range.minExact, block?.range.maxExact], ['200', '300']);
+  // Wide enough to hold it in one row, the card fits the 30px.
+  const wide = analyzeTsrx(files['page.tsrx'], options({file: 'page.tsrx', resolve: resolver(files), viewport: {min: 300, max: 1200, height}}));
+  assert.equal(wide.status, 'verified', codes(wide).join());
 });

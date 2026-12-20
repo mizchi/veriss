@@ -7,6 +7,27 @@ import {reportStatus} from './layout/engine.mjs';
 /** Whether CSS reads the viewport (@media, viewport units, position: fixed): then a host's width is not the viewport's. */
 export const viewportDependent = css => /@media\b|(?:^|[^\w-])\d*\.?\d+[sld]?v(?:w|h|i|b|min|max)\b|position\s*:\s*fixed/i.test(css);
 
+// Where a layout's inline axis or a box's height may follow the viewport's (or a container's) height: the text of the
+// CSS (and the markup's style attributes) is read, so a mention is enough, and where it cannot be told whether one
+// applies it counts. The reason, or null. (ADR-0031, the block axis.)
+const heightRoutes = [
+  [/\d(?:[sld]?v(?:h|b|min|max)|cq(?:h|b|min|max))\b/i, 'a length relative to the viewport\'s or a container\'s height (vh, vb, vmin, vmax, cqh, …)'],
+  [/aspect-ratio/i, 'an aspect ratio (aspect-ratio) sizes a width from a height'],
+  [/writing-mode\s*:\s*(?!\s*horizontal-tb\s*[;}"'!])/i, 'a writing mode other than horizontal-tb turns the inline axis vertical'],
+  [/@(?:media|container)[^{]*\b(?:height|block-size|orientation)\b/i, 'a media or container query reads a height'],
+  [/(?<![-\w])column(?:s|-count|-width)\s*:/i, 'a multi-column layout lays out by its height'],
+  [/::-webkit-scrollbar/i, 'a custom scrollbar takes width where a box overflows its height'],
+  [/(?:^|[\s;{"'])(?:min-|max-)?(?:height|block-size)\s*:[^;}]*(?:%|stretch|fill-available)/i, 'a height in % (or stretch) of a box the block sizing sizes, which a replaced element\'s width can follow'],
+];
+const replacedElement = /<(?:img|video|canvas|svg|iframe|object|embed|picture)\b/i;
+/** Why the layout may follow the viewport's height (a scrollbar profile with a width counts too), or null. */
+export function heightDependent(css, html = '', {scrollbars} = {}) {
+  if ((scrollbars ?? []).some(p => p.inlineSize > 0 || p.thinInlineSize > 0)) return 'a scrollbar profile with a width: a box (or the page) that overflows its height shows a scrollbar that narrows it';
+  const text = `${css}\n${html}`;
+  for (const [pattern, why] of heightRoutes) if (pattern.test(text) && (!why.startsWith('a height in %') || replacedElement.test(html))) return why;
+  return null;
+}
+
 // The analysis writes a rational as n or n/d (minExact, coefficient); a decimal (a host inset) is read by q().
 const rational = text => { const [n, d] = String(text).split('/'); return d === undefined ? q(n) : div(q(n), q(d)); };
 const zero = {n: 0n, d: 1n}, one = {n: 1n, d: 1n};
@@ -66,7 +87,7 @@ const inheritedDifferences = (assumed, given) => {
     .map(k => `${k}: ${given.values[k] ?? '(not set)'} here, ${assumed[k] ?? '(not set)'} in the summary`);
 };
 
-export function inferSummary(analysis, {component = 'Component', file = '', source, options, css, dependencies = []} = {}) {
+export function inferSummary(analysis, {component = 'Component', file = '', source, options, css, dependencies = [], blocks} = {}) {
   const input = normalize(analysis);
   const reports = input.states.map(s => s.report).filter(Boolean);
   const assumptions = [...new Set([...input.assumptions, ...reports.flatMap(r => r.assumptions ?? [])])];
@@ -149,9 +170,19 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
     if (whole.length) return {status: 'unknown', reason: unknown ?? reasonOf(whole[0])};
     return unknown ? {status: 'unknown', reason: unknown} : {status: 'verified'};
   };
+  // With an analysis with block sizing (blocks), a width the analysis on the inline axis leaves Unknown takes its
+  // verdict (an explicit height or a row track is Unknown without block sizing), unless the CSS may read the viewport's
+  // height, which the analysis with block sizing covers only over the heights it was given.
+  const sized = blocks && !input.states.some(st => heightDependent(String(css ?? ''), String(st.html ?? ''))) ? inferSummary(blocks, {component, css}) : null;
+  const sizedAt = h => {
+    if (!sized) return null;
+    for (const status of ['violated', 'verified']) { const p = sized.host[status].find(p => contains(range(p), h)); if (p) return {status, ...(p.reason ? {reason: p.reason} : {})}; }
+    return null;
+  };
+  if (sized) for (const p of [...sized.host.verified, ...sized.host.violated, ...sized.host.unknown]) bounds.push(rational(p.minExact), rational(p.maxExact));
   const pieces = [];
   for (const cell of cells(analyzed, bounds)) {
-    const at = cmp(cell.min, cell.max) === 0 ? cell.min : midpoint(cell), verdict = verdictAt(at), last = pieces.at(-1);
+    const at = cmp(cell.min, cell.max) === 0 ? cell.min : midpoint(cell), inline = verdictAt(at), verdict = inline.status === 'unknown' ? sizedAt(at) ?? inline : inline, last = pieces.at(-1);
     if (last && last.status === verdict.status && (verdict.status === 'verified' || reasonKey(last.reason) === reasonKey(verdict.reason))) Object.assign(last.range, {max: cell.max, maxInclusive: cell.maxInclusive});
     else pieces.push({...verdict, range: {...cell}});
   }
@@ -164,8 +195,12 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
     .every(s => same(affine(s.inlineSize), hostWidth) || outside(shift(range(s.range), c))));
   // inherits: the inherited values the root takes from where it was analysed (the body), in every state; null where
   // they are not known or differ (then no parent's values are taken to match).
-  const root = {display: display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: fills && display.size <= 1,
-    inherits: agreed(input.states.map(st => (st.report?.inheritedContext ?? []).find(x => x.tag === 'body')))};
+  // (Where the analysis on the inline axis placed no root, as it stops at an explicit height, the root is the one the
+  // analysis with block sizing placed.)
+  const placed = !roots.size && sized ? sized.root : null;
+  const root = {display: placed ? placed.display : display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: placed ? placed.fills : fills && display.size <= 1,
+    inherits: agreed(input.states.map(st => (st.report?.inheritedContext ?? []).find(x => x.tag === 'body'))),
+    block: blocks ? blockSizes(normalize(blocks), css) : null};
   // slots: where the component renders its children (slotPlaceholder), its width as a function of the host's width on
   // each range, from every state. sizedByContent where the children's own size changes it (U_LAYOUT_SLOT_SIZE).
   const slots = new Map();
@@ -191,6 +226,99 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
 }
 
+// ADR-0031, the child's height: the root's border-box block size at each host width h, from an analysis with block
+// sizing over a range of the viewport's heights. A piece is {range, size: a·h + b} or {range, reason} (Unknown): where
+// the size follows the viewport's height (it has a height coefficient, or differs across the heights), the root has
+// block margins or the page around it adds to its height (html is not as tall as the root), the analysis has an
+// Unknown, the states differ, or the CSS may read a height (heightDependent).
+function blockSizes(input, css) {
+  const unknownAll = reason => [{reason}];
+  const pieces = [], bounds = [];
+  let domain = null;
+  for (const state of input.states) {
+    const report = state.report, choices = state.choices;
+    if (!report) { pieces.push(unknownAll({code: 'U_SUMMARY_STATE', box: 'component'})); continue; }
+    const why = heightDependent(String(css ?? ''), String(state.html ?? ''));
+    if (why) { pieces.push(unknownAll({code: 'U_SUMMARY_HEIGHT', box: 'component', message: why})); continue; }
+    const vp = report.scope?.viewport, heights = vp?.height;
+    if (!heights) { pieces.push(unknownAll({code: 'U_SUMMARY_HEIGHT', box: 'component', message: 'the analysis has no block sizing'})); continue; }
+    const root = rootOf(report);
+    const parent = root ? root.split('/').slice(0, -1).join('/') : null;
+    const hostRows = parent ? (report.sizes ?? []).filter(x => x.path === parent).map(x => affine(x.contentInlineSize)) : [];
+    const c = hostRows[0] ? hostRows[0].b : sub(zero, rational(String(report.scope?.hostInset ?? 0)));
+    if (hostRows.some(x => cmp(x.a, one) !== 0 || cmp(x.h, zero) !== 0 || cmp(x.b, c) !== 0)) { pieces.push(unknownAll({code: 'U_SUMMARY_HOST', box: 'component'})); continue; }
+    const analysed = shift(range(vp), c);
+    domain = domain ? {...domain, min: cmp(analysed.min, domain.min) > 0 ? analysed.min : domain.min, max: cmp(analysed.max, domain.max) < 0 ? analysed.max : domain.max} : analysed;
+    const items = [];
+    for (const d of report.diagnostics ?? []) {
+      if (d.severity !== 'unknown' || /^U_A11Y_/.test(d.code)) continue;
+      const r = d.range ? shift(range(d.range), c) : null;
+      if (r) bounds.push(r.min, r.max);
+      items.push({range: r, reason: reasonOf(d, choices)});
+    }
+    if (root === undefined) { pieces.push(unknownAll({code: 'U_SUMMARY_ROOT', box: 'component'})); continue; }
+    if (root === null) { items.push({range: null, size: {a: zero, b: zero}}); pieces.push(items); continue; }
+    const page = (report.sizes ?? []).filter(x => x.path === root.split('/')[0]);
+    const H = range(heights);
+    for (const row of (report.sizes ?? []).filter(x => x.path === root)) {
+      const r = shift(range(row.range), c), size = affine(row.rect.blockSize);
+      bounds.push(r.min, r.max);
+      const rh = row.heightRange ? range(row.heightRange) : null;
+      const follows = cmp(size.h, zero) !== 0 || !rh || cmp(rh.min, H.min) !== 0 || cmp(rh.max, H.max) !== 0 || rh.minInclusive !== H.minInclusive || rh.maxInclusive !== H.maxInclusive
+        || (row.region?.constraints ?? []).some(k => cmp(rational(k.heightCoefficient ?? '0'), zero) !== 0);
+      if (follows) { items.push({range: r, reason: {code: 'U_SUMMARY_HEIGHT', box: row.box, path: root, message: 'the root\'s height follows the viewport\'s height'}}); continue; }
+      const margins = page.some(p => overlaps(shift(range(p.range), c), r) && !same(affine(p.rect.blockSize), size));
+      if (margins) { items.push({range: r, reason: {code: 'U_SUMMARY_HEIGHT', box: row.box, path: root, message: 'the root has a block margin, or the page around it adds to its height'}}); continue; }
+      items.push({range: r, size: {a: size.a, b: sub(size.b, mul(size.a, c))}});
+    }
+    pieces.push(items);
+  }
+  if (!domain) return [{...serializeRange({min: zero, max: zero, minInclusive: true, maxInclusive: true}), reason: pieces[0]?.[0]?.reason ?? {code: 'U_SUMMARY_HEIGHT', box: 'component'}}];
+  const at = h => {
+    let size = null;
+    for (const items of pieces) {
+      const here = items.filter(x => !x.range || contains(x.range, h));
+      const unknown = here.find(x => x.reason);
+      if (unknown) return {reason: unknown.reason};
+      const sizes = here.map(x => x.size);
+      if (!sizes.length || sizes.some(x => cmp(x.a, sizes[0].a) !== 0 || cmp(x.b, sizes[0].b) !== 0)) return {reason: {code: 'U_SUMMARY_HEIGHT', box: 'component', message: sizes.length ? 'the root\'s height differs between its cases' : 'the root is not sized here'}};
+      if (size && (cmp(size.a, sizes[0].a) !== 0 || cmp(size.b, sizes[0].b) !== 0)) return {reason: {code: 'U_SUMMARY_HEIGHT', box: 'component', message: 'the root\'s height differs between its states'}};
+      size = sizes[0];
+    }
+    return {size};
+  };
+  const out = [];
+  for (const cell of cells(domain, bounds)) {
+    const v = at(cmp(cell.min, cell.max) === 0 ? cell.min : midpoint(cell)), last = out.at(-1);
+    const alike = last && (v.size ? last.size && cmp(last.size.a, v.size.a) === 0 && cmp(last.size.b, v.size.b) === 0 : last.reason && reasonKey(last.reason) === reasonKey(v.reason) && last.reason.message === v.reason.message);
+    if (alike) Object.assign(last.range, {max: cell.max, maxInclusive: cell.maxInclusive});
+    else out.push({...v, range: {...cell}});
+  }
+  return out.map(p => ({...serializeRange(p.range), ...(p.size ? {size: {coefficient: exact(p.size.a), constant: exact(p.size.b)}} : {reason: p.reason})}));
+}
+
+// A decimal the analysis can take back exactly (a box contract is in numbers), or null.
+const decimal = text => /^-?\d+(?:\.\d+)?$/.test(text) && String(Number(text)) === text ? Number(text) : null;
+/**
+ * The child's heights as the intrinsicBlockSize profile of its placeholder (its text is as wide as the host): one entry
+ * per piece, from h = 0. Null where the summary has no heights, a piece is Unknown or not constant in h, or a step
+ * falls on a width the profile cannot give exactly (it takes a new height from its width on, inclusive).
+ */
+export function blockProfile(summary) {
+  const block = summary?.root?.block;
+  if (!Array.isArray(block) || !block.length) return null;
+  const profile = [];
+  for (const [i, p] of block.entries()) {
+    if (!p.size || p.size.coefficient !== '0') return null;
+    const size = decimal(p.size.constant), from = decimal(p.minExact);
+    if (size === null || from === null || size < 0) return null;
+    if (i === 0 ? !(from === 0 && p.minInclusive) : !p.minInclusive || block[i - 1].maxExact !== p.minExact) return null;
+    if (profile.at(-1)?.blockSize === size) continue;
+    profile.push({atLeastInlineSize: from, blockSize: size});
+  }
+  return profile;
+}
+
 const overlaps = (x, y) => {
   const lo = cmp(x.min, y.min) > 0 || (cmp(x.min, y.min) === 0 && !y.minInclusive) ? x : y;
   const hi = cmp(x.max, y.max) < 0 || (cmp(x.max, y.max) === 0 && !y.maxInclusive) ? x : y;
@@ -206,12 +334,16 @@ const overlaps = (x, y) => {
 // gives it a width, nothing inside it is checked (the summary is). (Not an empty box: an empty box has a content size
 // of 0, and the parent would be checked as if the child were that small.)
 const childClass = index => `__child${index}`;
-/** The markup and box contract that stand for a child with a summary at its tag in the parent. */
-export function childPlaceholder(name, index, line) {
+/**
+ * The markup and box contract that stand for a child with a summary at its tag in the parent. With heights (a
+ * blockProfile of the summary), the placeholder's text is that tall at each width: the parent's block axis is checked.
+ * (Its width stays unknown: the parent's layout that asks for it is still Unknown.)
+ */
+export function childPlaceholder(name, index, line, {heights} = {}) {
   const cls = childClass(index);
   return {
     html: `<veriss-child class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>${String(name).replace(/[^\w.$-]/g, '')}</veriss-child>`,
-    boxes: {[`.${cls}`]: {overflow: 'visible'}},
+    boxes: {[`.${cls}`]: {overflow: 'visible', ...(heights ? {intrinsicBlockSize: heights} : {})}},
     find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, ...(Number.isInteger(line) ? {line} : {})}),
   };
 }
@@ -305,6 +437,19 @@ export function checkChildren(report, children) {
     const styled = movingRules(report, c.path);
     if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
     const unusable = (code, why) => r => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
+    // With its heights (c.heights, the placeholder's profile): the summary's height is the root's own (auto) height. A
+    // parent that gives the tag another one (a stretched grid or flex item, a fixed height) lays the child out at a
+    // height its summary was not made for: Unknown there, on the block axis.
+    if (Array.isArray(c.heights)) for (const row of (report.sizes ?? []).filter(x => x.path === c.path)) {
+      const width = affine(row.contentInlineSize), height = affine(row.contentBlockSize ?? row.rect.blockSize), within = range(row.range);
+      c.heights.forEach((step, i) => {
+        const next = c.heights[i + 1], set = {min: q(String(step.atLeastInlineSize)), minInclusive: true, max: next ? q(String(next.atLeastInlineSize)) : null, maxInclusive: false};
+        const at = preimage(width, set, within);
+        if (at && !(cmp(height.a, zero) === 0 && cmp(height.h, zero) === 0 && cmp(height.b, q(String(step.blockSize))) === 0))
+          diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, axis: 'block', range: serializeRange(at),
+            message: `<${c.name}>: the parent gives the child's tag a height other than its own (${step.blockSize}px at that width; a stretched item or a fixed height), which its summary was not made for`});
+      });
+    }
     for (const row of rows) {
       if (unknownEverywhere) usable.push(row);
       else if (!s.root.fills || !row.fills) unusable('U_LAYOUT_CHILD_SIZE', s.root.fills ? 'the parent sizes the child\'s tag itself (a width, a margin)' : `its root does not fill the width it is given (display: ${s.root.display})`)(row.r);
