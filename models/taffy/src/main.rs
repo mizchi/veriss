@@ -40,7 +40,8 @@ fn line_of(v: &Value, k: &str) -> Line<GridPlacement> {
     Line { start: line(a[0].as_i64().unwrap() as i16), end: line(a[1].as_i64().unwrap() as i16) }
 }
 
-/// The declarations of a container (spec.mjs `containerDecls`): a nested one has no height of its own.
+/// The declarations of a container (spec.mjs `containerDecls`): a nested one has no height of its own. Defaults and
+/// keyword aliases are the ones models/lean/Main.lean reads (an omitted length is 0; start / end / normal).
 fn container(c: &Value, s: &mut Style) {
     if text(c, "display", "flex") == "grid" {
         s.display = Display::Grid;
@@ -49,7 +50,7 @@ fn container(c: &Value, s: &mut Style) {
             .collect();
         let rows = c["rows"].as_array().unwrap();
         s.grid_template_rows = rows.iter()
-            .map(|t| if t.get("auto").and_then(Value::as_bool) == Some(true) { auto() } else { length(num(t, "px").unwrap()) })
+            .map(|t| if t.get("auto").and_then(Value::as_bool) == Some(true) { auto() } else { length(num(t, "px").unwrap_or(0.0)) })
             .collect();
         s.gap = Size { width: length(num(c, "columnGap").unwrap_or(0.0)), height: length(num(c, "rowGap").unwrap_or(0.0)) };
         if rows.iter().any(|t| t.get("auto").and_then(Value::as_bool) == Some(true)) {
@@ -60,10 +61,10 @@ fn container(c: &Value, s: &mut Style) {
         s.flex_direction = FlexDirection::Row;
         let wrap = text(c, "wrap", "nowrap") == "wrap";
         s.flex_wrap = if wrap { FlexWrap::Wrap } else { FlexWrap::NoWrap };
-        s.align_content = if wrap && text(c, "alignContent", "stretch") == "flex-start" { AlignContent::FLEX_START } else { AlignContent::STRETCH };
+        s.align_content = if wrap && matches!(text(c, "alignContent", "stretch"), "flex-start" | "start") { AlignContent::FLEX_START } else { AlignContent::STRETCH };
         s.gap = Size { width: length(num(c, "gap").unwrap_or(0.0)), height: length(0.0) };
         s.justify_content = match text(c, "justify", "flex-start") {
-            "flex-end" => JustifyContent::FLEX_END,
+            "flex-end" | "end" => JustifyContent::FLEX_END,
             "center" => JustifyContent::CENTER,
             "space-between" => JustifyContent::SPACE_BETWEEN,
             "space-around" => JustifyContent::SPACE_AROUND,
@@ -71,8 +72,8 @@ fn container(c: &Value, s: &mut Style) {
             _ => JustifyContent::FLEX_START,
         };
         s.align_items = match text(c, "alignItems", "stretch") {
-            "flex-start" => AlignItems::FLEX_START,
-            "flex-end" => AlignItems::FLEX_END,
+            "flex-start" | "start" => AlignItems::FLEX_START,
+            "flex-end" | "end" => AlignItems::FLEX_END,
             "center" => AlignItems::CENTER,
             _ => AlignItems::STRETCH,
         };
@@ -112,13 +113,13 @@ fn item(c: &Value, it: &Value) -> Style {
         // TAFFY_RAW leaves the sizes as written (tests/lean-taffy.test.mjs shows that the compensation is needed).
         let compensate = std::env::var("TAFFY_RAW").is_err();
         if compensate {
-            s.flex_basis = length(outer(num(it, "basis").unwrap()));
+            s.flex_basis = length(outer(num(it, "basis").unwrap_or(0.0)));
             s.min_size.width = length(outer(num(it, "min").unwrap_or(0.0)).max(pb_x));
             if let Some(mx) = num(it, "max") { s.max_size.width = length(outer(mx)); }
             if s.box_sizing == BoxSizing::ContentBox { if let Some(h) = written(it, "height") { s.size.height = length(h + p[0] + p[2] + b[0] + b[2]); } }
             s.box_sizing = BoxSizing::BorderBox;
         } else {
-            s.flex_basis = length(num(it, "basis").unwrap());
+            s.flex_basis = length(num(it, "basis").unwrap_or(0.0));
             s.min_size.width = length(num(it, "min").unwrap_or(0.0));
             if let Some(mx) = num(it, "max") { s.max_size.width = length(mx); }
         }

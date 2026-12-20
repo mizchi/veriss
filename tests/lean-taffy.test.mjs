@@ -26,8 +26,12 @@ const expected = () => want ??= lean.run(input());
 function misses(got) {
   const out = [];
   let compared = 0;
+  // The shape first: an extra box, or a missing or non-numeric coordinate (NaN compares false), would pass the tolerance.
+  assert.equal(got.length, expected().length, 'one result per case');
   expected().forEach((boxes, i) => {
     assert.ok(Array.isArray(boxes), `Lean refuses ${cases[i].kind} seed ${cases[i].seed}: ${boxes.outside}`);
+    assert.equal(got[i].length, boxes.length, `${cases[i].kind} seed ${cases[i].seed} W ${cases[i].W}: one box per item`);
+    for (const b of got[i]) assert.ok(b.length === 4 && b.every(Number.isFinite), `${cases[i].kind} seed ${cases[i].seed}: a box is four numbers`);
     boxes.forEach((b, k) => {
       compared++;
       const l = [b.x, b.y, b.w, b.h].map(num);
@@ -55,4 +59,24 @@ test('the rounding must be off: Taffy rounds edges to whole pixels by default', 
   const { misses: m } = misses(taffy.run(input(), { TAFFY_ROUND: '1' }));
   t.diagnostic(`with it ${m.length} boxes differ`);
   assert.ok(m.length > 0);
+});
+
+// Inputs Lean accepts beyond what the generators write: the start / end / normal aliases, and omitted lengths (0).
+const aliases = [
+  { display: 'flex', height: 60, justify: 'end', items: [{ basis: 20 }] },
+  { display: 'flex', height: 60, alignItems: 'start', items: [{ basis: 20, height: 10 }] },
+  { display: 'flex', height: 60, alignItems: 'end', items: [{ basis: 20, height: 10 }] },
+  { display: 'flex', height: 60, justify: 'normal', wrap: 'wrap', alignContent: 'start', items: [{ basis: 80, height: 10 }, { basis: 80, height: 10 }] },
+  { display: 'flex', height: 60, items: [{}, { grow: 1 }] },
+  { display: 'grid', columns: [{ fr: 1 }], rows: [{}, { px: 20 }], items: [{ column: [1, 2], row: [2, 3] }] },
+];
+test('Taffy reads the aliases and the omitted lengths Lean accepts as Lean does', { skip }, () => {
+  const W = 100, want = lean.run(aliases.map(config => ({ config, W }))), got = taffy.run(aliases.map(config => ({ config, W })));
+  aliases.forEach((config, i) => assert.deepEqual(got[i], want[i].map(b => [b.x, b.y, b.w, b.h].map(num)), JSON.stringify(config)));
+});
+
+test('the comparison checks the output shape: an extra box or a missing coordinate fails it', { skip }, () => {
+  const got = taffy.run(input());
+  assert.throws(() => misses(got.map((r, i) => (i === 0 ? [...r, [0, 0, 0, 0]] : r))), /one box per item/);
+  assert.throws(() => misses(got.map((r, i) => (i === 0 ? [r[0].slice(0, 3), ...r.slice(1)] : r))), /four numbers/);
 });
