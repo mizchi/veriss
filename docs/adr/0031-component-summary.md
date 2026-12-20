@@ -1,0 +1,142 @@
+# ADR-0031: コンポーネントごとに要約を推論し、親子の関係を照合する
+
+状態: 提案
+
+## 背景
+
+コンポーネントの検査は、子のコンポーネントを次のどちらかで扱ってきた。
+
+- 子の中身を親の検査に展開する(ADR 0022 の合成、veriss-tsrx の同じ module の子)。正確だが、子の状態が親の状態に
+  掛け合わさり、子の検査を親ごとにやり直す。import した子や、親が渡す children には使えない。
+- 子を境界(`<!--isle-boundary:…-->`)にして Unknown にする。
+
+`{children}` を描くコンポーネントは、どの adapter でも `{children}` を短い placeholder の文字として読み、verified にしていた
+(isle の `examples/children/Frame.tsrx`、veriss-react の `{children}`)。中身が 600px の箱でも verified になるので健全でない。
+渡す側も children を Unknown にしていたので、渡した markup はどちらの側でも検査されていなかった。
+
+`docs/layout-contract-ir.md` の契約 IR は、親が割り当てる幅の範囲(`requires`)を人が宣言し、子の中身を展開した木の上で
+照合する。子の要約を取り込むことは「今後」に残っている。
+
+求めることは二つある。
+
+1. コンポーネントを一つずつ推論する。親の検査は子の中身を読み直さず、子の要約だけを使う。
+2. 親子の関係の正しさを追跡する。親が子に与える幅が子の前提を満たすか、親が渡す children が子の用意した場所に収まるかを
+   検査し、結果がどの子の要約に依存しているかを残す。
+
+## 決定
+
+### 要約
+
+コンポーネントを単独で解析した結果から、要約を推論する。要約は JSON にできる不変のデータで、ソースを読まずに親の検査に使える。
+
+```ts
+interface ComponentSummary {
+  version: 1; kind: 'summary';
+  component: string; file: string;
+  fingerprint: string;           // ソース、解析の option、依存した要約の fingerprint から作る
+  host: {                        // 親が根に割り当てる inline の幅(CSS px)ごとの判定
+    analyzed: LayoutRange;
+    verified: LayoutRange[];
+    violated: (LayoutRange & { reason: SummaryReason })[];
+    unknown: (LayoutRange & { reason: SummaryReason })[];
+  };
+  root: { display: string; fills: boolean };   // 根が割り当てを埋めるか(下の「置かれ方」)
+  slots: SummarySlot[];          // children を描く場所
+  assumptions: string[];
+  dependencies: SummaryDependency[];
+}
+interface SummaryReason { code: string; box: string; line?: number; choices?: Record<string, string> }
+interface SummarySlot {
+  name: 'children'; path: string;
+  // 場所の inline の幅を、host の幅の区分的な一次関数で持つ
+  inline: (LayoutRange & { size: LayoutAffine })[];
+  sizedByContent: boolean;       // 場所の幅が中身の大きさで変わるなら true(下の「場所」)
+}
+interface SummaryDependency { component: string; file: string; fingerprint: string }
+```
+
+### 推論
+
+根を host の幅 `h` で置き、`h` を `host.analyzed`(既定は 0 から検査する viewport の最大まで)にわたって解析する。
+既存の解析は、検査ごとに「使える幅」と「必要な幅」を `h` の一次関数として区間ごとに持つ(`LayoutSummary.checks` の
+`available` と `required`)。すべての状態のすべての検査で `available(h) ≥ required(h)` が成り立つ `h` の集合が `verified` で、
+端点は有理数で正確に求める。成り立たない区間は `violated`、解析が Unknown の区間は `unknown` にし、どれも理由(検査のコードと
+box、ソースの行、状態の選択)を付ける。`analyzed` の外は判定しない(親がそこへ割り当てれば Unknown)。
+
+例: 96px、`minmax(0, 1fr)`、96px の 3 列で gap 8px、左右の padding 12px の行。中央の列の文字が 16px を要るので、
+`verified` は [248px, 1200px]、[24px, 232px) は `E_LAYOUT_TRACKS` で `violated` になる。
+
+要約は props の値によらず、起こりうるすべての状態から作る。親が渡さない値の状態での違反も、要約では違反として残る。
+健全さは保つが、親の側で誤検出になりうる(「見送ったもの」)。
+
+### 置かれ方
+
+要約は、根が割り当てられた幅を埋める置かれ方(`fills: true`)を前提に推論する。根が block-level で inline の大きさが
+`auto`、inline の margin がないときと、根が inline-level でも親が grid や flex の item として blockify するときがこれに当たる。
+親の検査は、子の根を置く位置がこの前提を満たすかを確かめる。満たさないとき(block の流れに inline の根を置く、`fit-content`、
+`position: absolute` で縮める)は Unknown(`U_LAYOUT_CHILD_SIZE`)。
+
+### 親の照合
+
+親を検査するときは、子のタグを、割り当てを埋める空の箱に置き換える。子の中身は親の木に入れない。親の解析がその箱に割り当てる
+幅 `a(v)` は viewport の幅 `v` の区分的な一次関数なので、親のすべての状態と viewport の区間で、`a(v)` が子の `verified` に
+入ることを確かめる。
+
+- `violated` に入る `v` があれば `E_LAYOUT_CHILD_HOST`(error)。親のタグの行に出し、反例の viewport、割り当てた幅、
+  子の理由(子のファイルと行、コード)を示す。
+- `unknown` か `analyzed` の外に入れば `U_LAYOUT_CHILD_HOST`。
+- 親の配置が子の内在的な大きさに依存するとき(`auto` の track、内容で決まる flex-basis、shrink-to-fit)は、子の要約に大きさが
+  ないので `U_LAYOUT_CHILD_SIZE`。
+- 子の高さは要約にない。親の block 軸の検査のうち、子の高さに依存するもの(後に続く箱の `noshift`、block の溢れ)は Unknown。
+
+### 場所と children
+
+`{children}` を描く位置を、子の解析では空の箱(場所)にする。placeholder の文字としては読まない。場所の幅は、子の解析が
+`h` の一次関数として求めて `slots` に書く。
+
+- 子を単独で検査した結果は、場所の幅が中身によらない(`sizedByContent: false`)なら、子自身の箱について判定できる。
+  「渡される children は場所の幅に収まること」を義務として報告し(info の `OBLIGATION`)、その義務は使う側で検査する。
+  中身の大きさで場所や子の配置が変わるなら Unknown(`U_LAYOUT_SLOT_SIZE`)。
+- 親が children を渡すときは、渡した markup を、幅 `slot(a(v))` の host に置いて解析する。一次関数を合成したものも区分的な
+  一次関数で、連続なので、その像の区間の幅はどれも実際に起こる。指摘は親のファイルの行に出す。渡した markup の持ち主は親
+  (isle の runtime の決定と同じ)。
+
+### 追跡
+
+検査の結果は、使った要約を `dependencies`(コンポーネント、ファイル、fingerprint)として持つ。子を通した指摘は、親のタグから
+子の理由までの道筋(`via`)を持つ。要約の fingerprint は、子のソース、解析の option、子が依存した要約の fingerprint から作るので、
+子が変わると親の結果が古いことが分かる。要約は module の依存グラフを葉から順に作る。循環は Unknown。
+
+### 展開との関係
+
+子を要約で扱うことを既定にする。要約で `U_LAYOUT_CHILD_SIZE` になり、子が同じ module で展開できるとき(veriss-tsrx の値の方言、
+Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状態を親の状態に掛け合わせるが、内在的な大きさまで分かる。
+
+### 既存の契約との関係
+
+`host: fill <min>px <max>px` を書いたコンポーネントは、その範囲が推論した `verified` に含まれることを検査する。含まれなければ、
+これまでどおりその範囲の中の違反として報告される。要約の `verified` が一つの区間なら `ContractIR` の `requires.inlineSize` に
+写せるので、版をまたいだ refinement の照合(`createRefinementObligationIR`)にも使える。
+
+## 検証
+
+- 推論した `verified` の端点の前後(±1px)と区間の中の数点で、子を 3 ブラウザーに描き、溢れるのが `violated` の側だけで
+  あることを確かめる(`e2e/`)。対照として、端点を 1px 内側にずらした予測が外れることも見る。
+- 親が狭すぎる幅を割り当てる例で、`E_LAYOUT_CHILD_HOST` の反例の viewport で子が溢れることを 3 ブラウザーで再現する。
+- children を渡す例で、場所の幅に収まらない markup が、反例の viewport で溢れることを再現する。
+- 同じ例を展開(ADR 0022、veriss-tsrx の値の方言)でも検査し、要約での判定が展開での判定より強くならない(展開で Unknown か
+  違反のものを要約で verified にしない)ことを照合する。
+
+## 段階
+
+1. veriss: 単独の解析から要約を推論する API(`inferSummary`)と型、ブラウザーとの照合。
+2. veriss と adapter-core: 子のタグを箱に置き換え、要約と照合する(`E_LAYOUT_CHILD_HOST` など)。
+3. 場所と children。
+4. veriss-tsrx: 別の module の import を解決し、依存グラフを葉から要約する。isle の `isle check` と `isle layout` から使う。
+5. ほかの adapter(React、Solid、Vue、Svelte)。
+
+## 見送ったもの
+
+- 子の高さと内在的な大きさ(min-content、max-content)の要約。親の配置がそれに依存する形は Unknown のまま。
+- 親が渡す props で要約の状態を絞ること。状態ごとの要約を props の値で選べば、誤検出を減らせる。
+- 要約の照合を Z3 で行うこと。1 次元の区分的な一次関数の比較なので、有理数で直接求める。
