@@ -188,23 +188,25 @@ export function namespaced(s, prefix) {
 }
 
 // The CSS a configuration means (for the browsers and the engine). Items carry the classes i0, i1, …
-export function toCSS(c) {
-  const len = v => `${v}px`;
-  // Stage 2 (models/lean): an item's edges. box-sizing is written whenever an edge is, so the page's reset does not decide it.
-  const edges = it => [
-    it.margin && `margin:${it.margin.map(len).join(' ')}`,
-    it.padding && `padding:${it.padding.map(len).join(' ')}`,
-    it.border && `border-style:solid;border-width:${it.border.map(len).join(' ')}`,
-    (it.margin || it.padding || it.border || it.boxSizing) && `box-sizing:${it.boxSizing ?? 'content-box'}`,
-  ].filter(Boolean).map(s => `;${s}`).join('');
-  if (c.display === 'grid') {
-    const css = [`.c{display:grid;grid-template-columns:${c.columns.map(t => 'px' in t ? len(t.px) : `minmax(0,${t.fr}fr)`).join(' ')};grid-template-rows:${c.rows.map(t => len(t.px)).join(' ')};column-gap:${len(c.columnGap ?? 0)};row-gap:${len(c.rowGap ?? 0)}}`];
-    c.items.forEach((it, k) => css.push(`.i${k}{grid-column:${it.column[0]}/${it.column[1]};grid-row:${it.row[0]}/${it.row[1]};justify-self:${it.justify ?? 'stretch'};align-self:${it.align ?? 'stretch'}${it.width !== undefined && it.width !== 'auto' ? `;width:${len(it.width)}` : ''}${it.height !== undefined && it.height !== 'auto' ? `;height:${len(it.height)}` : ''}${edges(it)}}`));
-    return css.join('');
-  }
-  const css = [`.c{display:flex;flex-direction:row;flex-wrap:${c.wrap ?? 'nowrap'}${c.wrap === 'wrap' ? `;align-content:${c.alignContent ?? 'stretch'}` : ''};height:${len(c.height)};column-gap:${len(c.gap ?? 0)};justify-content:${c.justify ?? 'flex-start'};align-items:${c.alignItems ?? 'stretch'}}`];
-  c.items.forEach((it, k) => css.push(`.i${k}{flex:${it.grow ?? 0} ${it.shrink ?? 1} ${len(it.basis)};min-width:${len(it.min ?? 0)}${it.align ? `;align-self:${it.align}` : ''}${it.height !== undefined && it.height !== 'auto' ? `;height:${len(it.height)}` : ''}${it.max !== undefined ? `;max-width:${len(it.max)}` : ''}${edges(it)}}`));
-  return css.join('');
+const len = v => `${v}px`;
+// Stage 2 (models/lean): an item's edges. box-sizing is written whenever an edge is, so the page's reset does not decide it.
+const edges = it => [
+  it.margin && `margin:${it.margin.map(len).join(' ')}`,
+  it.padding && `padding:${it.padding.map(len).join(' ')}`,
+  it.border && `border-style:solid;border-width:${it.border.map(len).join(' ')}`,
+  (it.margin || it.padding || it.border || it.boxSizing) && `box-sizing:${it.boxSizing ?? 'content-box'}`,
+].filter(Boolean).map(s => `;${s}`).join('');
+/** A container's declarations. A nested container (models/lean/L1/Nest.lean) takes its height from its item. */
+export function containerDecls(c, { nested = false } = {}) {
+  if (c.display === 'grid') return `display:grid;grid-template-columns:${c.columns.map(t => 'px' in t ? len(t.px) : `minmax(0,${t.fr}fr)`).join(' ')};grid-template-rows:${c.rows.map(t => len(t.px)).join(' ')};column-gap:${len(c.columnGap ?? 0)};row-gap:${len(c.rowGap ?? 0)}`;
+  return `display:flex;flex-direction:row;flex-wrap:${c.wrap ?? 'nowrap'}${c.wrap === 'wrap' ? `;align-content:${c.alignContent ?? 'stretch'}` : ''}${nested ? '' : `;height:${len(c.height)}`};column-gap:${len(c.gap ?? 0)};justify-content:${c.justify ?? 'flex-start'};align-items:${c.alignItems ?? 'stretch'}`;
 }
+/** The declarations of item `it` of container `c`. */
+export function itemDecls(c, it) {
+  const height = it.height !== undefined && it.height !== 'auto' ? `;height:${len(it.height)}` : '';
+  if (c.display === 'grid') return `grid-column:${it.column[0]}/${it.column[1]};grid-row:${it.row[0]}/${it.row[1]};justify-self:${it.justify ?? 'stretch'};align-self:${it.align ?? 'stretch'}${it.width !== undefined && it.width !== 'auto' ? `;width:${len(it.width)}` : ''}${height}${edges(it)}`;
+  return `flex:${it.grow ?? 0} ${it.shrink ?? 1} ${len(it.basis)};min-width:${len(it.min ?? 0)}${it.align ? `;align-self:${it.align}` : ''}${height}${it.max !== undefined ? `;max-width:${len(it.max)}` : ''}${edges(it)}`;
+}
+export const toCSS = c => [`.c{${containerDecls(c)}}`, ...c.items.map((it, k) => `.i${k}{${itemDecls(c, it)}}`)].join('');
 // data-id names an item across two states (an item inserted before it changes its index, not its id).
 export const toHTML = c => `<div class="c">${c.items.map((it, k) => `<div class="i${k}" data-id="${it.id ?? k}"></div>`).join('')}</div>`;

@@ -93,11 +93,31 @@ def flex (c : Json) : Except String Flex := do
   pure { height := ← num c "height", gap := ← num c "gap", justify := ← justify (str c "justify" "flex-start"),
          alignItems, wrap, alignContent, items }
 
+/-- A configuration and the children of its items (`child` of an item, L1/Nest.lean). A nested container takes its
+height from its item, so it must not give one. An auto-height item of a wrapping flex container sizes its line by its
+content (§9.4 step 7), so a child there would feed its size back up: such an item needs a written height. -/
+partial def node (c : Json) (nested : Bool) : Except String Node := do
+  if nested && (c.getObjVal? "height").isOk then throw "a nested container's height is its item's"
+  let items ← arr c "items"
+  let kids ← items.toList.mapM fun it => match it.getObjVal? "child" with
+    | .ok ch => node ch true
+    | .error _ => pure Node.leaf
+  if str c "display" "flex" == "grid" then return .grid (← grid c) kids
+  let f ← flex c
+  let autoNested := (f.items.zip kids).any fun (it, k) => it.height.isNone && !(k matches .leaf)
+  if f.wrap && autoNested then throw "a nested container in a wrapping flex container needs a height (its line is sized by content)"
+  return .flex f kids
+
+/-- The boxes of a laid-out tree in document order (an item, then its children). -/
+partial def Tree.preorder : Tree → List Box
+  | .node b kids => b :: (kids.map Tree.preorder).flatten
+
 def run (case : Json) : Json :=
   let result : Except String (List Box) := do
     let c ← case.getObjVal? "config"
     let W ← match case.getObjVal? "W" with | .ok (.num n) => pure (rat n) | _ => throw "W"
-    if str c "display" "flex" == "grid" then pure ((← grid c).layout W) else pure ((← flex c).layout W)
+    let trees := (← node c false).layout W (← num c "height")
+    pure (trees.map Tree.preorder).flatten
   match result with
   | .ok boxes => Json.arr (boxes.toArray.map fun b => Json.mkObj [("x", ratStr b.x), ("y", ratStr b.y), ("w", ratStr b.w), ("h", ratStr b.h), ("ok", b.ok)])
   | .error e => Json.mkObj [("outside", e)]
