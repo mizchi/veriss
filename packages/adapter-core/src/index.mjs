@@ -499,6 +499,17 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     }
     try { report = analyzeHTML(wrap(html, { rootClass }), { name, ...options, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) }); }
     catch (error) { report = { status: 'unknown', diagnostics: [{ code: 'U_ADAPTER_ANALYSIS', severity: 'unknown', message: `the analysis of this state failed: ${error.message}` }], sizes: [] }; }
+    // The markup passed to a child with a summary is the parent's (ADR-0031), analysed apart at the child's slot width:
+    // the parent's selector checks (unused, relations, scope) read it in place, inside the child's box, with the child's
+    // own elements unseen behind its boundary. (A second analysis of the state for its selectors only.)
+    if (report.selectors && children.some(c => c.content !== undefined)) {
+      let grafted = html;
+      for (const c of children) if (c.content !== undefined) grafted = grafted.replace(c.slot.html, c.slot.html.replace(/>[^<]*<\/veriss-child>$/, `>${c.content}</veriss-child>`));
+      try {
+        const seen = analyzeHTML(wrap(grafted, { rootClass }), { name, ...options, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) });
+        if (seen.selectors) report = { ...report, selectors: seen.selectors };
+      } catch { /* the selector checks of the state stay as they were */ }
+    }
     if (report.selectors) report = { ...report, selectors: ownSelectors(report.selectors) };
     if (slots.length && report.sizes) report = checkSlots(report, slots.map(slot => slot.find(report)));
     if (children.length && report.sizes) {
