@@ -92,7 +92,15 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   checks at the width it gives the child and at the width of the slot for the children passed. An accessibility Unknown
   of the child no longer makes its widths Unknown.
 
+- `veriss/component-summary`, `veriss-adapter-core`: a summary records the elements the child renders and the rules
+  it was analysed with (`markup`). A rule of the parent that may style the child's elements otherwise than where its
+  summary was made (one the child was not analysed with, or one that matches by ancestors or siblings), and a rule that
+  may reach the children passed through the child's markup or from the child's own CSS, is `U_SUMMARY_SCOPE`
+  (Unknown). `summarizeGraph` builds the summaries of a component graph for any adapter.
+
 ### Fixed
+- `veriss/component-summary`: a child whose analysis sized no box (an inline root) gave an accessibility Unknown (a
+  contrast) as the reason of its host column; the reason is the layout's (`U_SUMMARY_ROOT`).
 - `veriss/component-summary`: a parent that covers, clips or hides a child's tag (a fixed header over it) was verified,
   as the findings on the tag were dropped; it is `U_A11Y_CHILD` (Unknown), as the tag does not have the child's text or
   controls. The same for the box that stands for the children passed.

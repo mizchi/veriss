@@ -110,3 +110,10 @@ test('summaries never verify a parent whose expansion has an accessibility viola
   }
   assert.ok(compared >= 5, `${compared} compared`);
 });
+
+test('a child whose analysis sized no box is Unknown in the host column for a layout reason, not for an accessibility one', () => {
+  const r = analyzeStates({states: [{html: '<a href="x">Hi</a>', choices: {}}], css: ''}, {pageCSS: '*{margin:0}', host: {min: 0, max: 1280}, viewport: {min: 0, max: 1280}, assumeText: true, accessibility: true, defaultColors: true});
+  const s = inferSummary(r, {component: 'Link', css: r.analyzedCSS});
+  assert.ok(s.host.unknown.length, JSON.stringify(s.host));
+  for (const p of s.host.unknown) assert.doesNotMatch(p.reason.code, /A11Y/, JSON.stringify(p.reason));
+});

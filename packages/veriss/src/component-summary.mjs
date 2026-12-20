@@ -40,10 +40,63 @@ const pageBox = label => /^(?:html|body)(?:@|$)/.test(String(label));
 
 function normalize(analysis) {
   if (Array.isArray(analysis)) return {states: analysis.map(report => ({report})), unknowns: [], assumptions: [], host: null};
-  return {states: analysis.states ?? [], unknowns: analysis.unknowns ?? [], assumptions: analysis.coverage?.assumptions ?? [], host: analysis.host ?? null, slotHeights: Boolean(analysis.slotHeights)};
+  return {states: analysis.states ?? [], unknowns: analysis.unknowns ?? [], assumptions: analysis.coverage?.assumptions ?? [], host: analysis.host ?? null, analyzedCSS: typeof analysis.analyzedCSS === 'string' ? analysis.analyzedCSS : null, slotHeights: Boolean(analysis.slotHeights)};
 }
 
 // The component root: the box the page places (an authored host's, or the one box at the top below html and body).
+// ADR-0031 stage 5: the elements a component renders (their tags and classes, from every state, with those its own
+// children render: given as markup.elements) and the rules of the CSS it was analysed with (markup.rules, from css;
+// null without it), which a parent reads to find the rules that may style them otherwise than in this analysis.
+const markupTags = new Set(['html', 'body', 'veriss-child', 'veriss-slot']);
+function markupOf(input, given, css) {
+  const seen = new Map();
+  for (const e of [...input.states.flatMap(st => (st.report?.elements ?? []).filter(e => !e.variant && !markupTags.has(e.tag)).map(e => ({tag: e.tag, classes: [...(e.classes ?? [])].filter(c => !/^__(?:text|child|slot)\d+$/.test(c)).sort()}))), ...(given?.elements ?? [])])
+    seen.set(JSON.stringify([e.tag, e.classes]), {tag: e.tag, classes: e.classes});
+  return {elements: [...seen.values()].sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1), rules: typeof css === 'string' ? [...new Map(cssRules(css).map(r => [r.key, r])).values()] : null};
+}
+/**
+ * The style rules of a stylesheet, one per complex selector: {selector, key}. key names the rule with its conditions
+ * (the at-rules around it) and its declarations, so that two stylesheets holding the same rule give it the same key.
+ */
+export function cssRules(css) {
+  const out = [], text = String(css ?? '').replace(/\/\*[\s\S]*?\*\//g, ''), context = [];
+  let start = 0, quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
+    if (c === '"' || c === "'") { quote = c; continue; }
+    if (c === '{') {
+      const prelude = text.slice(start, i).split(';').pop().trim();
+      if (prelude.startsWith('@') || /^(?:from|to|\d+(?:\.\d+)?%)(?:\s*,\s*(?:from|to|\d+(?:\.\d+)?%))*$/i.test(prelude)) { context.push(prelude); start = i + 1; continue; }
+      // a style rule: its declarations up to the matching brace (nested rules are read as their own)
+      let depth = 1, j = i + 1, q = null;
+      for (; j < text.length && depth; j++) { const d = text[j]; if (q) { if (d === '\\') j++; else if (d === q) q = null; } else if (d === '"' || d === "'") q = d; else if (d === '{') depth++; else if (d === '}') depth--; }
+      const declarations = text.slice(i + 1, j - 1).replace(/\s+/g, ' ').trim();
+      for (const selector of splitSelectors(prelude)) out.push({selector, key: sha256(JSON.stringify([context, selector, declarations])).slice(0, 16)});
+      i = j - 1; start = j;
+      continue;
+    }
+    if (c === '}') { context.pop(); start = i + 1; }
+  }
+  return out;
+}
+// A selector list split at the commas outside parentheses and brackets.
+export function splitSelectors(list) {
+  const out = [];
+  let depth = 0, begin = 0, quote = null;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '\\') i++;
+    else if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    else if (c === ',' && depth === 0) { out.push(list.slice(begin, i).trim()); begin = i + 1; }
+  }
+  out.push(list.slice(begin).trim());
+  return out.filter(Boolean);
+}
+
 // The accessibility findings (ADR-0031 "accessibility"): out of the host verdicts, in a column of their own.
 const a11yCode = code => /^[EUW]_A11Y_/.test(String(code ?? ''));
 // (A finding about the colours of a placeholder's text: the text is the placeholder's, its colours the child's own check's.)
@@ -152,7 +205,7 @@ const inheritedDifferences = (assumed, given) => {
     .map(k => `${k}: ${given.values[k] ?? '(not set)'} here, ${assumed[k] ?? '(not set)'} in the summary`);
 };
 
-export function inferSummary(analysis, {component = 'Component', file = '', source, options, css, dependencies = [], blocks, intrinsic} = {}) {
+export function inferSummary(analysis, {component = 'Component', file = '', source, options, css, dependencies = [], blocks, intrinsic, markup} = {}) {
   const input = normalize(analysis);
   const reports = input.states.map(s => s.report).filter(Boolean);
   const assumptions = [...new Set([...input.assumptions, ...reports.flatMap(r => r.assumptions ?? [])])];
@@ -181,7 +234,8 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
     for (const row of report.sizes.filter(s => s.path === root)) if (row.display) display.add(row.display);
   }
   // No root in any state: an analysis that stopped before sizing it says why; otherwise nothing was placed.
-  if (!roots.size && !broken.length) broken.push(input.states.flatMap(st => st.report?.diagnostics ?? []).find(d => d.severity === 'unknown') ?? {code: 'U_SUMMARY_ROOT', box: 'component'});
+  // (An accessibility Unknown does not say why: it is not the layout's.)
+  if (!roots.size && !broken.length) broken.push(input.states.flatMap(st => st.report?.diagnostics ?? []).find(d => d.severity === 'unknown' && !a11yCode(d.code)) ?? {code: 'U_SUMMARY_ROOT', box: 'component'});
   c ??= zero;
   if (!(input.host && input.host.min !== undefined)) {
     // Without a host range the analysis is over the viewport: the viewport stands for the host only if the CSS ignores it.
@@ -302,7 +356,7 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
       }
     }
   }
-  const body = {host, accessibility, root, slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts),
+  const body = {host, accessibility, root, markup: markupOf(input, markup, input.analyzedCSS ?? css), slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts),
     paint: paints.every(p => p && JSON.stringify(p) === JSON.stringify(paints[0])) ? paints[0] : null})), assumptions, dependencies: [...dependencies]};
   if (root.intrinsic) root.intrinsic.children = body.slots.length > 0;
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
@@ -636,6 +690,12 @@ export function checkChildren(report, children) {
     if (differs.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, inherited: differs, message: `<${c.name}>: its root inherits other values here than its summary was made under (${differs.join('; ')}), so its summary does not hold here`}); continue; }
     const styled = movingRules(report, c.path);
     if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
+    // (ADR-0031 stage 5) A rule of the parent's that may style the child's elements otherwise than where its summary
+    // was made: Unknown wherever the child is.
+    if (c.reach?.length) diagnostics.push({code: 'U_SUMMARY_SCOPE', severity: 'unknown', ...base, selectors: c.reach,
+      message: `<${c.name}>: a rule here may style the child's elements otherwise than where its summary was made (${c.reach.slice(0, 3).join(', ')}${c.reach.length > 3 ? ', …' : ''}), so its summary may not hold here`});
+    if (c.contentReach?.length) diagnostics.push({code: 'U_SUMMARY_SCOPE', severity: 'unknown', box: `<${c.name}> children`, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {}), selectors: c.contentReach,
+      message: `the children passed to <${c.name}>: a rule may style them through the child's markup, or the child's own (${c.contentReach.slice(0, 3).join(', ')}${c.contentReach.length > 3 ? ', …' : ''}), which was not applied where they were analysed`});
     const unusable = (code, why) => r => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
     // The child's contrast was measured against what lay behind its root where its summary was made: elsewhere it is
     // Unknown (with the accessibility checks on).

@@ -7,6 +7,8 @@ import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 export { authoredItems } from 'veriss';
 import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
+import { reachingRules } from './reach.mjs';
+import { cssRules } from 'veriss/component-summary';
 import { viewportDependent, heightDependent, childPlaceholder, blockProfile, contentWidths, checkChildren, withBlockAxisUnknown, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
 import { lineAt } from './source-line.mjs';
 /** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
@@ -440,6 +442,19 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     contents.set(key, summary);
     return summary;
   };
+  // ADR-0031 stage 5: the rules that may style a child's elements otherwise than where its summary was made: of this
+  // component's CSS, those its summary was not analysed with (any subject), and those it was (by the element's
+  // ancestors or siblings only). For the children passed (analysed with this component's CSS): those that reach them
+  // through the child's markup, and the child's rules that are not this component's. Without the child's rules
+  // (markup.rules), any may.
+  const reach = summary => summary.markup?.elements ? reachingRules(allCSS, summary.markup.elements, { shared: (summary.markup.rules ?? []).map(r => r.key) }) : [];
+  const contentReach = (summary, content) => {
+    const elements = content.markup?.elements ?? [];
+    if (!elements.length) return [];
+    if (!summary.markup?.rules) return ['(the rules of the child, which its summary does not list)'];
+    const own = new Set(cssRules(allCSS).map(r => r.key));
+    return [...new Set([...reachingRules(allCSS, elements, { contextualOnly: true }), ...reachingRules(summary.markup.rules.filter(r => !own.has(r.key)), elements)])];
+  };
   const results = states.map(state => {
     let html = state.html, boxes = options.boxes, rootClass = null, texts = {};
     const passed = new Map(), slots = [];
@@ -538,8 +553,10 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       if (slots.length && report.sizes) report = checkSlots(report, slots.map(slot => slot.find(report)));
       if (children.length && report.sizes) {
         const max = Number(report.scope?.viewport?.maxExact);
-        report = checkChildren(report, children.map(c => ({ name: c.name, summary: c.summary, ...(c.heights ? { heights: c.heights } : {}), ...c.slot.find(report),
-          ...(c.content !== undefined ? { content: contentSummary(c.name, c.content, Number.isFinite(max) ? Math.ceil(max) : 0) } : {}) })));
+        report = checkChildren(report, children.map(c => {
+          const content = c.content !== undefined ? contentSummary(c.name, c.content, Number.isFinite(max) ? Math.ceil(max) : 0) : undefined;
+          return { name: c.name, summary: c.summary, ...(c.heights ? { heights: c.heights } : {}), ...c.slot.find(report), reach: reach(c.summary), ...(content ? { content, contentReach: contentReach(c.summary, content) } : {}) };
+        }));
       }
       return report;
     };
@@ -657,7 +674,8 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     grouped.set(key, { code: 'E_CONTRACT_SYNTAX', severity: 'error', box: `<${m[1]}>`, rule: 'authored-contract', states: results.map(x => x.choices), message: `<${m[1]}>: ${retiredMessage(attribute)}` });
     finalStatus = 'violated';
   }
-  const out = { status: finalStatus, ...(slotHeights ? { slotHeights: true } : {}), states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions: [...assumptions, ...usedAssumptions] }, findings: [...grouped.values()], ...(used.size ? { dependencies: [...used.values()] } : {}) };
+  // (analyzedCSS: all the CSS the states were analysed with, which a summary made from this keeps the rules of.)
+  const out = { status: finalStatus, analyzedCSS: allCSS, ...(slotHeights ? { slotHeights: true } : {}), states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions: [...assumptions, ...usedAssumptions] }, findings: [...grouped.values()], ...(used.size ? { dependencies: [...used.values()] } : {}) };
   if (options.selectors) {
     // A selector is unused only when it is unused in every state; a row's count is its largest over the states.
     // The code may differ by state (no .item at 0 items: unmatched; with items: a broken relation); the explanation
@@ -682,3 +700,5 @@ export const notCompiled = compileErrors => ({ status: 'violated', states: [], u
 export { lint, formatText, recommended, strict } from './lint.mjs';
 export { lowerNested, relocateSelectorWarnings, relocateFindings } from './nested.mjs';
 export { readCssModules, isCssModule } from './css-modules.mjs';
+export { reachingRules } from './reach.mjs';
+export { summarizeGraph } from './graph.mjs';

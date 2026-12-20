@@ -1,0 +1,53 @@
+// ADR-0031 stage 5, the reach of a stylesheet: a child's summary was made with the CSS of its own analysis. A rule of the
+// parent's that may style the child's elements by their ancestors (a combinator, a structural pseudo-class), or a rule
+// of the parent's own (not the page's) that may style them at all, was not applied there: the child is Unknown. The
+// same for the children passed: a rule that reaches them through the child's markup, or one of the child's own, was
+// not applied where they were analysed.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {analyzeStates, boundary, reachingRules} from '../src/index.mjs';
+import {inferSummary} from 'veriss/component-summary';
+
+const viewport = {min: 320, max: 1200};
+const card = {html: '<article class="card"><p class="t">Hi</p></article>', css: '.card{padding:0 8px}'};
+const summarize = (component, pageCSS) => inferSummary(analyzeStates(component, {pageCSS, host: {min: 0, max: 1200}, assumeText: true}), {component: 'Card', css: pageCSS + component.css});
+const codes = r => r.states.flatMap(s => s.report.diagnostics.map(d => d.code));
+
+test('which rules may reach a set of elements, and which only through their ancestors', () => {
+  const elements = [{tag: 'article', classes: ['card']}, {tag: 'p', classes: ['t']}];
+  assert.deepEqual(reachingRules('.page p { color: red } .card { margin: 0 } .other { margin: 0 } p:first-child { x: y } div > .t { x: y }', elements, {contextualOnly: true}),
+    ['.page p', 'p:first-child', 'div > .t']);
+  assert.deepEqual(reachingRules('.page p { color: red } .card { margin: 0 } .other { margin: 0 } span { x: y }', elements), ['.page p', '.card']);
+  // A rule the elements were analysed with is taken only by their ancestors or siblings.
+  assert.deepEqual(reachingRules('.page p { color: red } .card { margin: 0 }', elements, {shared: reachingRules.keys('.card { margin: 0 }')}), ['.page p']);
+});
+
+test('a page rule that reaches the child\'s elements by their ancestors is Unknown; one that does not is not', () => {
+  for (const [pageCSS, reaches] of [['*{margin:0} main p{padding:0 400px}', true], ['*{margin:0} main span{padding:0 400px}', false], ['*{margin:0} p{padding:0 4px}', false]]) {
+    const summary = summarize({states: [{html: card.html, choices: {}}], css: card.css}, pageCSS);
+    const r = analyzeStates({states: [{html: `<main class="p">${boundary('component', 'Card', undefined, [], [], 1)}</main>`, choices: {}}], css: ''}, {pageCSS, viewport, assumeText: true, summaries: {Card: summary}});
+    const e = analyzeStates({states: [{html: `<main class="p">${card.html}</main>`, choices: {}}], css: card.css}, {pageCSS, viewport, assumeText: true});
+    if (e.status !== 'verified') assert.notEqual(r.status, 'verified', pageCSS);
+    assert.equal(codes(r).includes('U_SUMMARY_SCOPE'), reaches, `${pageCSS}: ${codes(r)}`);
+  }
+});
+
+test('the parent\'s own rule that may style the child\'s elements is Unknown, even without a combinator', () => {
+  const summary = summarize({states: [{html: card.html, choices: {}}], css: card.css}, '*{margin:0}');
+  const r = analyzeStates({states: [{html: `<main class="p">${boundary('component', 'Card', undefined, [], [], 1)}</main>`, choices: {}}], css: '.t{padding:0 400px}'},
+    {pageCSS: '*{margin:0}', viewport, assumeText: true, summaries: {Card: summary}});
+  assert.ok(codes(r).includes('U_SUMMARY_SCOPE'), JSON.stringify(codes(r)));
+  assert.notEqual(r.status, 'verified');
+});
+
+test('the children passed: a child\'s own rule or a rule through the child\'s markup that may style them is Unknown', () => {
+  const frame = {html: `<section class="f">${boundary('slot', 'children', undefined, [], [], 1)}</section>`};
+  for (const [css, reaches] of [['.f p{padding:0 400px}', true], ['p{padding:0 400px}', true], ['.f{padding:0 8px}', false]]) {
+    const summary = inferSummary(analyzeStates({states: [{html: frame.html, choices: {}}], css}, {pageCSS: '*{margin:0}', host: {min: 0, max: 1200}, assumeText: true}),
+      {component: 'Frame', css: `*{margin:0}${css}`});
+    const r = analyzeStates({states: [{html: `<main>${boundary('component', 'Frame', undefined, [], [], 1)}<!--isle-children:0--><p class="x">Hi</p><!--/isle-children:0--></main>`, choices: {}}], css: ''},
+      {pageCSS: '*{margin:0}', viewport: {...viewport, height: {min: 480, max: 900}}, assumeText: true, summaries: {Frame: summary}});
+    assert.equal(codes(r).includes('U_SUMMARY_SCOPE'), reaches, `${css}: ${codes(r)}`);
+    if (reaches) assert.notEqual(r.status, 'verified', css);
+  }
+});
