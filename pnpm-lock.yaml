@@ -328,6 +328,51 @@ importers:
         specifier: 8.4.0
         version: 8.4.0(@types/node@26.6.6)(esbuild@0.28.2)
 
+  examples/tsrx:
+    devDependencies:
+      '@babel/core':
+        specifier: 7.29.7
+        version: 7.29.7
+      '@solidjs/web':
+        specifier: 2.0.5
+        version: 2.0.5(solid-js@2.0.5)
+      '@tsrx/react':
+        specifier: 0.5.21
+        version: 0.5.21(react@19.1.10)
+      '@tsrx/solid':
+        specifier: 0.4.21
+        version: 0.4.21(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
+      babel-preset-solid:
+        specifier: 2.0.0-rc.2
+        version: 2.0.0-rc.2(@babel/core@7.29.7)(solid-js@2.0.5)
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      react:
+        specifier: 19.1.10
+        version: 19.1.10
+      react-dom:
+        specifier: 19.1.10
+        version: 19.1.10(react@19.1.10)
+      solid-js:
+        specifier: 2.0.5
+        version: 2.0.5
+      veriss:
+        specifier: workspace:*
+        version: link:../../packages/veriss
+      veriss-adapter-core:
+        specifier: workspace:*
+        version: link:../../packages/adapter-core
+      veriss-react:
+        specifier: workspace:*
+        version: link:../../packages/react-adapter
+      veriss-solid:
+        specifier: workspace:*
+        version: link:../../packages/solid-adapter
+      veriss-tsrx:
+        specifier: workspace:*
+        version: link:../../packages/tsrx-adapter
+
   examples/vue:
     devDependencies:
       veriss:
@@ -499,6 +544,34 @@ importers:
       veriss-adapter-core:
         specifier: workspace:*
         version: link:../adapter-core
+
+  packages/tsrx-adapter:
+    dependencies:
+      '@babel/parser':
+        specifier: 7.29.12
+        version: 7.29.12
+      '@jridgewell/sourcemap-codec':
+        specifier: 1.6.0
+        version: 1.6.0
+      '@tsrx/core':
+        specifier: 0.13.3
+        version: 0.13.3
+      '@tsrx/solid':
+        specifier: 0.4.21
+        version: 0.4.21(@solidjs/web@2.0.0-rc.3(solid-js@2.0.0-rc.3))(solid-js@2.0.0-rc.3)
+    devDependencies:
+      veriss:
+        specifier: workspace:*
+        version: link:../veriss
+      veriss-adapter-core:
+        specifier: workspace:*
+        version: link:../adapter-core
+      veriss-react:
+        specifier: workspace:*
+        version: link:../react-adapter
+      veriss-solid:
+        specifier: workspace:*
+        version: link:../solid-adapter
 
   packages/veriss:
     dependencies:
@@ -889,6 +962,10 @@ packages:
     peerDependencies:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3
+
+  '@noble/hashes@2.5.1':
+    resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
+    engines: {node: '>= 20.19.0'}
 
   '@oxc-parser/binding-android-arm-eabi@0.131.0':
     resolution: {integrity: sha512-t2xicr9pfzkSRYx5aPqZqlLaayIwJTqgQ81Jor31Xep2nGyL2Aq3d0K5wOfeR7VevaSdxaS9dzSQP9xDwn8fDg==}
@@ -1509,6 +1586,11 @@ packages:
     resolution: {integrity: sha512-oiqlo1pQYs6YjXqmdHv7Iw8K8LPUeez0JHrLCViZg7JfPGyF+0yTjPLoI9tsW6GIla6dPwFuVX+1ChSWpuGugQ==}
     engines: {node: '>=22.12.0'}
 
+  '@solidjs/web@2.0.0-rc.3':
+    resolution: {integrity: sha512-5ckKgOjem1pN5ADycOk6TjHmTtjbbN2fukqxo6RW3Oe3H7z0gaXWAdt8dLISto5/O4Nn8VxprFXFWpfy31+DUg==}
+    peerDependencies:
+      solid-js: ^2.0.0-rc.3
+
   '@solidjs/web@2.0.5':
     resolution: {integrity: sha512-Ko6SGud0TeytNFpho1jw4O86cUjZkSUdOqY8OR150LSzqTu8e5CsA1fWZdcSwrH9hmqM3Ky9wRr/E+yG+LiDrg==}
     engines: {node: '>=22.12.0'}
@@ -1536,8 +1618,39 @@ packages:
       svelte: ^5.46.4
       vite: ^8.0.0-beta.7 || ^8.0.0
 
+  '@tsrx/core@0.13.3':
+    resolution: {integrity: sha512-FWHgRiADKsSTy4NWuZjsknh33IwvzHhBc2+HJxUH6qdl5uTgWvgWvCwFxHE1oW0RbYNHjnsQqfLLNWC5YBBlGg==}
+
+  '@tsrx/react-runtime@0.2.1':
+    resolution: {integrity: sha512-iNeeeqGQOfHHRzJHTUSg5EPH5ph91+X5DqyyKslgtK4B6Vt0RL1WOB2u9xNX2Pb/h3IcWUimjQ2CTn5qzUk2uw==}
+    peerDependencies:
+      react: '>=18'
+
+  '@tsrx/react@0.5.21':
+    resolution: {integrity: sha512-ggHd+W+plcbtuWtAN7nRW8LqC1iKvK1J/1Zjgj+0cvvsMd2yl1GNkqex9Q6wHL4U8i8EdAfjfzGiInW9uZ5ipA==}
+    peerDependencies:
+      react: '>=18'
+
+  '@tsrx/runtime@0.2.6':
+    resolution: {integrity: sha512-89G4IbOW36PcXalOgHSroRksPNm0mZ3B0kt0rmkh3M3cexNPeQfE542urNS6OHVP18VfOUGh/HculdpfaGRc0w==}
+
+  '@tsrx/solid-runtime@0.1.14':
+    resolution: {integrity: sha512-8qWPBQP+XC2Ui5nRcUYjdK1D4m6PcE+LjHFsaQDv26Hoe2pRLhy8IzF+oZmB6Bp1V+8TgYA3LGDIUZJ/eJmLew==}
+    peerDependencies:
+      '@solidjs/web': 2.0.0-rc.3
+      solid-js: 2.0.0-rc.3
+
+  '@tsrx/solid@0.4.21':
+    resolution: {integrity: sha512-h66Y2v89FC3fucrKBUfapmsp4xn9PrAfDYQlR6eDYeUStdmoy9uiFazTQLbv2/ez3HU3NEFQ06Rh7N2UZfp6Kg==}
+    peerDependencies:
+      '@solidjs/web': 2.0.0-rc.3
+      solid-js: 2.0.0-rc.3
+
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
+
+  '@types/estree-jsx@1.0.5':
+    resolution: {integrity: sha512-52CcUVNFyfb1A2ALocQw/Dd1BQFNmSdkuC3BkZ6iqhdMfQz7JWOFRuJFloOzjk+6WijU56m9oKXFAXc7o3Towg==}
 
   '@types/estree@1.0.10':
     resolution: {integrity: sha512-lTyOMnOcmRBzdCv6/4zUZCrEhV0xrqQiUZBZtVcbmLHBXKLnN8q89v/wKRF/Q0HbwVsqbIG3o5HDoFl9sduM+g==}
@@ -1974,6 +2087,10 @@ packages:
     resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
     engines: {node: '>=6.9.0'}
 
+  get-tsconfig@5.0.0-beta.6:
+    resolution: {integrity: sha512-X6fBC0pmImC70gvX2zm56go9hx0MyoGVdG0tUCkg/D+Xnh5TJsOZ7iDbOdI3PvmtrDxnu1YdDufpK2QJX1Meqw==}
+    engines: {node: '>=20.20.0'}
+
   goober@2.2.0:
     resolution: {integrity: sha512-VkDFI+icPVDEqAoKAFmcmmgWC/uSh02shJKwXD+hzC80Z0BehhnLm1KYLo8032l0Of2VyeZMQt5lVIG0xPic0A==}
     peerDependencies:
@@ -2284,6 +2401,9 @@ packages:
     resolution: {integrity: sha512-pb/MYmXstAkysRFx8piNI1tGFNQIFA3vkE3Gq4EuA1dF6gHp/+vgZqsCGJapvy8N3Q+4o7FwvquPJcnZ7RYy4g==}
     engines: {node: '>=4'}
 
+  resolve-pkg-maps@1.0.0:
+    resolution: {integrity: sha512-seS2Tj26TBVOC2NIc2rOe2y2ZO7efxITtLZcGSOnHHNOQ7CkiUBfw0Iw2ck6xkIhPwLhKNLS8BO+hEpngQlqzw==}
+
   resolve@1.22.14:
     resolution: {integrity: sha512-1ZjYvR9sbkiwC5+9QHetqW5HmA2pHRMaoupD01t2HlYnV/vydC2zPwLixhsMieSWVZt0JJRg5LVIk0Ow1D/TrA==}
     engines: {node: '>= 0.4'}
@@ -2306,6 +2426,12 @@ packages:
     resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
     hasBin: true
 
+  seroval-plugins@1.5.6:
+    resolution: {integrity: sha512-HXuLAX2pu/UByPpaeo/TaMfvMIi+1QqIoPJYCcAtU8QkVNwgR6MPlGuCQTErV1JwraaMbYaWVIBX7mppzGLATQ==}
+    engines: {node: '>=10'}
+    peerDependencies:
+      seroval: ^1.0
+
   seroval-plugins@1.6.12:
     resolution: {integrity: sha512-+reiwp/lYxiyctSrdvX7OQ1YLrcbWYgBiZrhSFL+V43b0/DGRLNVSDyZINbQe+tWplPOI2fw2dPrdv6hcc09kQ==}
     engines: {node: '>=10'}
@@ -2317,6 +2443,10 @@ packages:
     engines: {node: '>=20'}
     peerDependencies:
       seroval: ^1.8.0
+
+  seroval@1.5.6:
+    resolution: {integrity: sha512-rVQVWjjSvlINzaQPZH5JFqsqEsIWdTxY3iJZCnTL/5gQbXIRooVZKI60tVCkOVfzcRPejboxO2t0P89dg5mQaA==}
+    engines: {node: '>=10'}
 
   seroval@1.6.12:
     resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
@@ -2331,6 +2461,9 @@ packages:
 
   solid-js@1.9.21:
     resolution: {integrity: sha512-KN9H1aPHJHJG3si1y1PUJVohSellzJ2U2ls7HyfaRgYhBuVcXt7djyrLrEShDERfF1V0KfRvNa/QoMowawQbVQ==}
+
+  solid-js@2.0.0-rc.3:
+    resolution: {integrity: sha512-pmW6bRoTvfp/rN4jN7JmLvSaoIpFt7wm0Hi3j508S/smuJqUbRg3dQEjOPTkAwHW+McYnXrMG7cJ4AMNpLevtQ==}
 
   solid-js@2.0.5:
     resolution: {integrity: sha512-NCckQA6aM+SJQqRJr8Cnb6l7xqKrwW1srq6Ebz09LH7cOFlj8lUxY9UmrnMjjzlPW2Ylq+hyyp+0f2hHyfN8lA==}
@@ -2915,6 +3048,8 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
+  '@noble/hashes@2.5.1': {}
+
   '@oxc-parser/binding-android-arm-eabi@0.131.0':
     optional: true
 
@@ -3244,6 +3379,12 @@ snapshots:
 
   '@solidjs/signals@2.0.5': {}
 
+  '@solidjs/web@2.0.0-rc.3(solid-js@2.0.0-rc.3)':
+    dependencies:
+      seroval: 1.5.6
+      seroval-plugins: 1.5.6(seroval@1.5.6)
+      solid-js: 2.0.0-rc.3
+
   '@solidjs/web@2.0.5(solid-js@2.0.5)':
     dependencies:
       csstype: 3.2.4
@@ -3284,10 +3425,81 @@ snapshots:
       vite: 8.4.0(@types/node@26.6.6)(esbuild@0.28.2)
       vitefu: 1.1.4(vite@8.4.0(@types/node@26.6.6)(esbuild@0.28.2))
 
+  '@tsrx/core@0.13.3':
+    dependencies:
+      '@jridgewell/sourcemap-codec': 1.6.0
+      '@noble/hashes': 2.5.1
+      '@sveltejs/acorn-typescript': 1.0.13(acorn@8.19.0)
+      '@tsrx/runtime': 0.2.6
+      '@types/estree': 1.0.10
+      '@types/estree-jsx': 1.0.5
+      acorn: 8.19.0
+      esrap: 2.4.2
+      get-tsconfig: 5.0.0-beta.6
+      magic-string: 0.30.21
+      zimmerframe: 1.1.5
+    transitivePeerDependencies:
+      - '@typescript-eslint/types'
+
+  '@tsrx/react-runtime@0.2.1(react@19.1.10)':
+    dependencies:
+      '@tsrx/runtime': 0.2.6
+      react: 19.1.10
+
+  '@tsrx/react@0.5.21(react@19.1.10)':
+    dependencies:
+      '@tsrx/core': 0.13.3
+      '@tsrx/react-runtime': 0.2.1(react@19.1.10)
+      esrap: 2.4.2
+      react: 19.1.10
+      zimmerframe: 1.1.5
+    transitivePeerDependencies:
+      - '@typescript-eslint/types'
+
+  '@tsrx/runtime@0.2.6': {}
+
+  '@tsrx/solid-runtime@0.1.14(@solidjs/web@2.0.0-rc.3(solid-js@2.0.0-rc.3))(solid-js@2.0.0-rc.3)':
+    dependencies:
+      '@solidjs/web': 2.0.0-rc.3(solid-js@2.0.0-rc.3)
+      '@tsrx/runtime': 0.2.6
+      solid-js: 2.0.0-rc.3
+
+  '@tsrx/solid-runtime@0.1.14(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)':
+    dependencies:
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      '@tsrx/runtime': 0.2.6
+      solid-js: 2.0.5
+
+  '@tsrx/solid@0.4.21(@solidjs/web@2.0.0-rc.3(solid-js@2.0.0-rc.3))(solid-js@2.0.0-rc.3)':
+    dependencies:
+      '@solidjs/web': 2.0.0-rc.3(solid-js@2.0.0-rc.3)
+      '@tsrx/core': 0.13.3
+      '@tsrx/solid-runtime': 0.1.14(@solidjs/web@2.0.0-rc.3(solid-js@2.0.0-rc.3))(solid-js@2.0.0-rc.3)
+      esrap: 2.4.2
+      solid-js: 2.0.0-rc.3
+      zimmerframe: 1.1.5
+    transitivePeerDependencies:
+      - '@typescript-eslint/types'
+
+  '@tsrx/solid@0.4.21(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)':
+    dependencies:
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      '@tsrx/core': 0.13.3
+      '@tsrx/solid-runtime': 0.1.14(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
+      esrap: 2.4.2
+      solid-js: 2.0.5
+      zimmerframe: 1.1.5
+    transitivePeerDependencies:
+      - '@typescript-eslint/types'
+
   '@tybys/wasm-util@0.10.5':
     dependencies:
       tslib: 2.9.1
     optional: true
+
+  '@types/estree-jsx@1.0.5':
+    dependencies:
+      '@types/estree': 1.0.10
 
   '@types/estree@1.0.10': {}
 
@@ -3698,6 +3910,10 @@ snapshots:
 
   gensync@1.0.0-beta.2: {}
 
+  get-tsconfig@5.0.0-beta.6:
+    dependencies:
+      resolve-pkg-maps: 1.0.0
+
   goober@2.2.0(csstype@3.2.4):
     dependencies:
       csstype: 3.2.4
@@ -4023,6 +4239,8 @@ snapshots:
 
   resolve-from@4.0.0: {}
 
+  resolve-pkg-maps@1.0.0: {}
+
   resolve@1.22.14:
     dependencies:
       es-errors: 1.3.0
@@ -4088,6 +4306,10 @@ snapshots:
 
   semver@6.3.2: {}
 
+  seroval-plugins@1.5.6(seroval@1.5.6):
+    dependencies:
+      seroval: 1.5.6
+
   seroval-plugins@1.6.12(seroval@1.6.12):
     dependencies:
       seroval: 1.6.12
@@ -4095,6 +4317,8 @@ snapshots:
   seroval-plugins@1.9.1(seroval@1.9.4):
     dependencies:
       seroval: 1.9.4
+
+  seroval@1.5.6: {}
 
   seroval@1.6.12: {}
 
@@ -4107,6 +4331,13 @@ snapshots:
       csstype: 3.2.4
       seroval: 1.6.12
       seroval-plugins: 1.6.12(seroval@1.6.12)
+
+  solid-js@2.0.0-rc.3:
+    dependencies:
+      '@solidjs/signals': 2.0.5
+      csstype: 3.2.4
+      seroval: 1.5.6
+      seroval-plugins: 1.5.6(seroval@1.5.6)
 
   solid-js@2.0.5:
     dependencies:

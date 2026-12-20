@@ -1,0 +1,49 @@
+src/broken/Banner.tsrx:4  error    E_LAYOUT_ITEM_SIZE  .banner.tsrx-60b76350 requires 480px but receives 400px on inline axis at viewport 400px × 690px (also: 1 box inside it reaches past the viewport)  [pinned=true]
+    fix: give the box room (a flexible track, max-width: 100%, min-width: 0) or let it shrink
+src/broken/Banner.tsrx:4  error    E_LAYOUT_PAGE_OVERFLOW  .banner.tsrx-60b76350 reaches past the viewport, so the page scrolls horizontally  [pinned=true]
+    fix: keep the box inside the viewport width
+src/broken/Banner.tsrx:4  info     E_LAYOUT_PROTRUSION  outside the recommended rules: .banner.tsrx-60b76350 sticks out of its parent div@Component/0/0 on the inline axis  [pinned=true]
+src/broken/Banner.tsrx:4  info     E_A11Y_REFLOW  outside the recommended rules: .banner.tsrx-60b76350 makes the page scroll horizontally at 320 CSS px  [pinned=true]
+src/broken/Banner.tsrx:5  info     E_A11Y_REFLOW  outside the recommended rules: .tsrx-60b76350 makes the page scroll horizontally at 320 CSS px  [pinned=true]
+src/broken/Banner.tsrx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/Banner.tsrx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Banner.tsrx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/PlanGrid.tsrx:3  error    E_LAYOUT_TRACKS  .grid.tsrx-d6c64459 requires 632px but receives 476px on inline axis at viewport 476px × 690px (also: 1 box inside it reaches past the viewport)
+    fix: use flexible tracks (minmax(0, 1fr)) or fewer columns at this width
+src/broken/PlanGrid.tsrx:3  warning  W_LAYOUT_FIXED_TRACKS  .grid.tsrx-d6c64459 has grid-template-columns: repeat(3, 200px), only fixed px tracks, so it cannot shrink below their sum and overflows narrower containers. Use flexible tracks: repeat(N, minmax(0, 1fr)), or fewer columns under a media or container query
+    fix: use repeat(N, minmax(0, 1fr)) or fewer columns under a query
+src/broken/PlanGrid.tsrx:5  info     E_LAYOUT_PROTRUSION  outside the recommended rules: .tsrx-d6c64459 sticks out of its parent .grid.tsrx-d6c64459 on the inline axis  [plans ×2]
+src/broken/PlanGrid.tsrx:5  info     E_A11Y_REFLOW  outside the recommended rules: .tsrx-d6c64459 makes the page scroll horizontally at 320 CSS px  [plans ×2]
+src/broken/PlanGrid.tsrx  info     ASSUMPTION  <For each={plans}> is checked at 0, 2 items, all items taking the same branch choices
+src/broken/PlanGrid.tsrx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
+src/broken/PlanGrid.tsrx  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/PlanGrid.tsrx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/PlanGrid.tsrx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/Price.tsrx:3  error    E_CONTRACT_SYNTAX  .amount.tsrx-c4630e22: data-text-max-length is no longer read: write data-veriss="max-length: 12" in its place
+    fix: write a known constraint (max-length, chars, lines, noshift, …) with a value it takes, in data-veriss (or @veriss for the text names, outside @media and without states)
+src/broken/Price.tsrx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
+src/broken/Price.tsrx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/Price.tsrx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Price.tsrx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/Search.tsrx:4  error    E_A11Y_LABEL  input@Component/0/0/0 has no label: add a visible <label>, aria-label, aria-labelledby or title (checked from the markup; the layout was not analysed)  [open=true]
+    fix: label the field
+src/broken/Search.tsrx  info     U_LAYOUT_INLINE  not checked: input@Component/0/0/0 is inline-level inside the block container form@Component/0/0: its baseline is not the baseline of its own text (an inline-block with text and no child boxes, or with one block of text, is modeled) (give it display: block, or make form@Component/0/0 a grid or flex container)
+src/broken/Search.tsrx  info     U_LAYOUT_INLINE  not checked: button@Component/0/0/0 is inline-level inside the block container form@Component/0/0: the baseline of button@Component/0/0/0's text is not known (measure it with a font file) (give it display: block, or make form@Component/0/0 a grid or flex container)
+src/broken/Search.tsrx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/Search.tsrx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Search.tsrx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+src/broken/Steps.tsrx:6  error    E_LAYOUT_TRACKS  .steps.tsrx-b8e4ac92 requires 428px but receives 374px on inline axis at viewport 374px × 690px (also: 2 boxes inside it reach past the viewport)  [steps ×2]
+    fix: let the items shrink (flex-shrink: 1 with min-width: 0 and a flexible width), wrap them (flex-wrap: wrap), or scroll the row (overflow-x: auto)
+src/broken/Steps.tsrx:8  info     E_LAYOUT_PROTRUSION  outside the recommended rules: .step.first.tsrx-b8e4ac92 sticks out of its parent .steps.tsrx-b8e4ac92 on the inline axis  [steps ×2]
+src/broken/Steps.tsrx:8  info     E_LAYOUT_PROTRUSION  outside the recommended rules: .step.tsrx-b8e4ac92 sticks out of its parent .steps.tsrx-b8e4ac92 on the inline axis  [steps ×2]
+src/broken/Steps.tsrx:8  info     E_A11Y_REFLOW  outside the recommended rules: .step.first.tsrx-b8e4ac92 makes the page scroll horizontally at 320 CSS px  [steps ×2]
+src/broken/Steps.tsrx:8  info     E_A11Y_REFLOW  outside the recommended rules: .step.tsrx-b8e4ac92 makes the page scroll horizontally at 320 CSS px  [steps ×2]
+src/broken/Steps.tsrx  info     ASSUMPTION  steps is checked at 0, 2 items
+src/broken/Steps.tsrx  info     ASSUMPTION  @for (… of steps) is checked at 0, 2 items
+src/broken/Steps.tsrx  info     ASSUMPTION  @for (… of steps): what an item's fields decide is taken alike for every item
+src/broken/Steps.tsrx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
+src/broken/Steps.tsrx  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
+src/broken/Steps.tsrx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Steps.tsrx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
+
+6 error(s), 1 warning(s), 33 not checked or assumed

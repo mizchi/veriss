@@ -2,11 +2,30 @@
 
 All packages of the workspace are released together from one `v*` tag, at one version: `veriss`
 (packages/veriss), `veriss-adapter-core`, `veriss-react`, `veriss-svelte`, `veriss-linaria`, `veriss-vue` and
-`veriss-solid` (the first npm version of `veriss-vue` is 0.2.0, of `veriss-solid` 0.3.0). `release.yml` takes the
+`veriss-solid` and `veriss-tsrx` (the first npm version of `veriss-vue` is 0.2.0, of `veriss-solid` 0.3.0). `release.yml` takes the
 GitHub release notes from the section below whose heading starts with `## <version>`.
 
 Findings are part of the interface: a release that adds a rule, adds an Unknown code, or turns a decided result into
 another one is a minor release while veriss is 0.x, even when the API only gains exports.
+
+## Unreleased
+
+### Added
+
+- `veriss-tsrx` (packages/tsrx-adapter): checks [TSRX](https://github.com/tsrx-org/tsrx) components (`.tsrx`) in two
+  dialects, picked by the target (`target`, `--target` in the CLI, else the module's imports). The value dialect (`react`, `isle`) reads the
+  `.tsrx` by its own meaning: an `@for` item is its value and its index a number, props are enumerated from their types (an optional array prop also absent).
+  The solid dialect (`solid`, the default) compiles with the TSRX Solid target (`@tsrx/solid` 0.4.21, pinned) and reads
+  the output with `veriss-solid` in its Solid 2.0 dialect. In both, `@if`, `@for`, `@switch` and `@try` are states,
+  scoped `<style>` blocks apply through the compiler's classes, and findings are at their `.tsrx` lines. New Unknown
+  codes: `U_TSRX_TARGET` (a target not read), `U_TSRX_COMPONENT` (several exported components and none named),
+  `U_TSRX_FOR_KEYED_ITEM` (solid: a keyed `@for` whose markup reads its item or index, which Solid 2.0 renders as
+  accessors), `U_TSRX_FOR_INDEXED_ITEM` (solid: an `@for` with an index and no key whose markup reads its item),
+  `U_TSRX_CHILD_COMPONENT`, `U_TSRX_SPREAD`, `U_TSRX_STYLE`, `U_TSRX_DYNAMIC_CLASS`, `U_TSRX_STATEMENT`,
+  `U_TSRX_STYLE_APPLY`, `U_TSRX_EXPRESSION` and `U_TSRX_LIMIT` (value dialect); `veriss-solid`'s Unknowns are reported as
+  `U_TSRX_*`. See [ADR 0030](docs/adr/0030-tsrx-adapter.md).
+- `veriss-react`: `expandReact` and `analyzeReact` take `lineMap`, a function that maps a position in the module to the
+  position in the source another compiler generated it from.
 
 ## 0.3.1 — 2026-12-20
 

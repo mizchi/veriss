@@ -1,10 +1,11 @@
 name: release
 
 # Push a v* tag to publish every public package of the workspace, in dependency order:
-#   veriss → veriss-adapter-core → veriss-react → veriss-svelte → veriss-linaria → veriss-vue → veriss-solid
+#   veriss → veriss-adapter-core → veriss-react → veriss-svelte → veriss-linaria → veriss-vue → veriss-solid → veriss-tsrx
 # All of them share the tag's version. npm can only trust a workflow for an existing package, so a package not yet on
-# npm (veriss-solid until its first release) is skipped with a notice: publish it by hand from the same run's tarballs
-# artifact with `npm publish ./<name>-<version>.tgz --access public --ignore-scripts --tag latest`, then configure:
+# npm (veriss-tsrx until its first release) is skipped with a notice: publish it by hand from the same run's tarballs
+# artifact with `npm publish ./<name>-<version>.tgz --access public --ignore-scripts --tag <tag>`, where <tag> is
+# `latest`, or `next` for a version with a prerelease part (as the publish job picks), then configure:
 #   npm trust github <name> --repo mizchi/veriss --file release.yml --allow-publish -y
 # No NPM_TOKEN: npm authenticates through OIDC and attaches provenance.
 #
@@ -20,8 +21,8 @@ permissions: {}
 
 env:
   # Package directories and their npm names, in dependency order.
-  PACKAGES: veriss adapter-core react-adapter svelte-adapter linaria vue-adapter solid-adapter
-  NAMES: veriss veriss-adapter-core veriss-react veriss-svelte veriss-linaria veriss-vue veriss-solid
+  PACKAGES: veriss adapter-core react-adapter svelte-adapter linaria vue-adapter solid-adapter tsrx-adapter
+  NAMES: veriss veriss-adapter-core veriss-react veriss-svelte veriss-linaria veriss-vue veriss-solid veriss-tsrx
 
 jobs:
   test:
@@ -46,7 +47,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The unit tests of the published packages (the browser e2e and the evals are tools/gate.sh, run before a push),
       # and the packaging tests: each tarball installed on its own, the checkers' CLIs run on fixtures.
-      - run: pnpm --filter veriss --filter veriss-adapter-core --filter veriss-react --filter veriss-svelte --filter veriss-linaria --filter veriss-vue --filter veriss-solid test
+      - run: pnpm --filter veriss --filter veriss-adapter-core --filter veriss-react --filter veriss-svelte --filter veriss-linaria --filter veriss-vue --filter veriss-solid --filter veriss-tsrx test
       - run: node --test tests/veriss-package.test.mjs tests/checker-packages.test.mjs
       - name: Pack
         run: |
@@ -96,7 +97,7 @@ jobs:
             # Only npm's 404 means the package is new; any other failed lookup (network, rate limit) stops the job.
             if ! lookup=$(npm view "$name" name 2>&1); then
               if printf '%s' "$lookup" | grep -q 'code E404'; then
-                echo "::notice::$name is not on npm yet: publish $name@$version by hand from this run's tarballs artifact."
+                echo "::notice::$name is not on npm yet: publish $name@$version by hand from this run's tarballs artifact, with --tag $tag."
                 continue
               fi
               echo "::error::npm view $name failed: $lookup"; exit 1

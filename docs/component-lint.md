@@ -29,10 +29,11 @@ npx veriss-svelte --viewport 320-1280 src/**/*.svelte
 npx veriss-linaria --viewport 320-1280 src/**/*.tsx   # .js / .jsx / .ts / .tsx。Linaria の css`` と styled.tag``(veriss-react)
 npx veriss-vue --viewport 320-1280 src/**/*.vue       # Vue 3 SFC
 npx veriss-solid --viewport 320-1280 src/**/*.tsx     # Solid の JSX
+npx veriss-tsrx --viewport 320-1280 src/**/*.tsrx     # TSRX(Solid target の出力を veriss-solid で読む)
 ```
 
 導入の手順(インストール、出力の読み方、package.json と CI、指摘から構造を直す方法)は [導入ガイド](guide/README.md) に、壊れた例と直した例の組は
-[`examples/svelte/`](../examples/svelte/)、[`examples/vue/`](../examples/vue/)、[`examples/linaria/`](../examples/linaria/)、[`examples/solid/`](../examples/solid/) にあります。
+[`examples/svelte/`](../examples/svelte/)、[`examples/vue/`](../examples/vue/)、[`examples/linaria/`](../examples/linaria/)、[`examples/solid/`](../examples/solid/)、[`examples/tsrx/`](../examples/tsrx/) にあります。
 
 ## オプション
 

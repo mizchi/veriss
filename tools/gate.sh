@@ -53,14 +53,16 @@ unit() { # <label> <dir>: node --test in <dir>, print its fail count
 pids=()
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 unit root . 'tests/*.test.mjs' > "$out/root" & pids+=($!)
-for p in veriss adapter-core react-adapter vue-adapter linaria solid-adapter; do
+for p in veriss adapter-core react-adapter vue-adapter linaria solid-adapter tsrx-adapter; do
   unit "$p" "packages/$p" 'test/*.test.mjs' > "$out/$p" & pids+=($!)
 done
 # (examples/solid2: veriss-solid against Solid 2.0's own render, which cannot share solid-adapter's solid-js 1.x)
 unit solid2 examples/solid2 'test/*.test.mjs' > "$out/solid2" & pids+=($!)
+# (examples/tsrx: veriss-tsrx against the TSRX Solid target rendered by Solid 2.0)
+unit tsrx examples/tsrx 'test/*.test.mjs' > "$out/tsrx" & pids+=($!)
 for pid in "${pids[@]}"; do wait "$pid" || bad=1; done
 unit svelte-adapter packages/svelte-adapter 'test/*.test.mjs' > "$out/svelte-adapter" || bad=1
-cat "$out/root"; for p in veriss adapter-core react-adapter vue-adapter svelte-adapter linaria solid-adapter solid2; do cat "$out/$p"; done
+cat "$out/root"; for p in veriss adapter-core react-adapter vue-adapter svelte-adapter linaria solid-adapter tsrx-adapter solid2 tsrx; do cat "$out/$p"; done
 if [ "$mode" = fast ]; then
   [ $bad = 0 ] && echo "unit tests pass; the e2e and the eval run on the pull request (ci.yml)"
   exit $bad

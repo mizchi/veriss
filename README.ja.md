@@ -48,6 +48,7 @@ CSS の表現力を損なわずに安全なレイアウトの命令だけを抜�
 | Linaria を使う React | `veriss-linaria` | `npx veriss-linaria src/**/*.tsx` |
 | StyleX、vanilla-extract、CSS Modules、styled-components、素の `className` を使う React | `veriss-react` | `analyzeReact(source, options)` |
 | Solid 1.x か 2.0 のコンポーネント | `veriss-solid`(npm には未公開) | `veriss-solid src/**/*.tsx` |
+| TSRX のコンポーネント(`.tsrx`、Solid target) | `veriss-tsrx`(npm には未公開) | `veriss-tsrx src/**/*.tsrx` |
 | HTML と CSS | `veriss` | `veriss/html` の `analyzeHTML(html, options)` |
 | Playwright で動かしているアプリ | `veriss-playwright`(npm には未公開) | `analyzePage(page, options)` |
 
@@ -136,6 +137,7 @@ console.log(report.diagnostics.find(finding => finding.code === 'E_LAYOUT_ITEM_S
 | `veriss-svelte` | `packages/svelte-adapter` | 0.2.0 |
 | `veriss-linaria` | `packages/linaria` | 0.2.0 |
 | `veriss-solid` | `packages/solid-adapter` | 未公開 |
+| `veriss-tsrx` | `packages/tsrx-adapter` | 未公開 |
 | `veriss-playwright` | `packages/playwright-adapter` | 未公開 |
 
 各 package が何を読み、何が Unknown のまま残るかは、それぞれの README(英語)にあります。`veriss` は
