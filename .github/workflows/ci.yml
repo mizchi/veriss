@@ -189,6 +189,8 @@ jobs:
       HOME: /root
       # A missing Lean fails the tests here instead of skipping them (models/lean/oracle.mjs).
       L1_REQUIRE: 1
+      # tests/lean-taffy.test.mjs builds models/taffy with the runner's cargo; a missing cargo fails instead of skipping.
+      TAFFY_REQUIRE: 1
       PLAYWRIGHT_HTML_OPEN: never
     steps:
       - uses: actions/checkout@v6
@@ -205,6 +207,8 @@ jobs:
           auto-config: false
           build: true
           use-mathlib-cache: false
+      # Rust for models/taffy (tests/lean-taffy.test.mjs builds it), at the version the crate was written with.
+      - uses: dtolnay/rust-toolchain@1.100.1
       - name: Lean = Z3 reference and engine
         run: node --test tests/lean-*.test.mjs
       - name: Lean = Chromium, Firefox, WebKit
