@@ -30,6 +30,10 @@ const summary = inferSummary(analyzeStates(component, {pageCSS, viewport, host: 
 summary.host.verified; // [{minExact: '360', maxExact: '1200', ...}]: the widths a parent may give the root
 ```
 
+`summaries: {Name: ComponentSummary}` checks the child components an adapter marks with a boundary against their
+summaries (`checkChildren`), in place of leaving them Unknown; the result lists them in `dependencies`. An adapter passes
+the tag's line in `boundary(kind, name, contract, rootClasses, retired, line)` so a finding about the child is at the tag.
+
 ## Choices and states
 
 `merge`, `choose`, `product(lists, {maxStates})` and `conditionKey` build the states: a choice names the

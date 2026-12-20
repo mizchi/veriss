@@ -40,6 +40,14 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   viewport's widths cannot stand for the host's, every width is Unknown (`U_SUMMARY_VIEWPORT`, `U_SUMMARY_HOST`,
   `U_SUMMARY_ROOT`). Checked against Chromium, Firefox and WebKit (`e2e/layout-component-summary.spec.mjs`). See
   [ADR 0031](docs/adr/0031-component-summary.md) (stage 1).
+- `veriss/component-summary`: `checkChildren` and `childPlaceholder` check a parent against its children's summaries
+  (ADR 0031 stage 2). New codes: `E_LAYOUT_CHILD_HOST` (the parent gives a child a width its summary violates; a
+  recommended lint error), `U_LAYOUT_CHILD_HOST` (a width the summary calls Unknown or did not analyse) and
+  `U_LAYOUT_CHILD_SIZE` (the parent's layout asks for the child's own width or height). Checked against Chromium, Firefox
+  and WebKit (`e2e/layout-component-summary-parent.spec.mjs`).
+- `veriss-adapter-core`: `analyzeStates` takes `summaries`, and the result lists the summaries it used in
+  `dependencies`; `boundary` takes the tag's line. `veriss-tsrx`: the value dialect takes `summaries` and expands a
+  child of the module only where the parent asks for its own size (`expanded`).
 - `veriss-adapter-core`: `analyzeStates` takes `host: {min, max}`, the authored `host: fill <min>px <max>px` given by
   the caller, and the result carries the `host` it placed the root by.
 - `veriss-react`: `expandReact` and `analyzeReact` take `lineMap`, a function that maps a position in the module to the

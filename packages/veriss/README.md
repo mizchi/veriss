@@ -33,7 +33,14 @@ parent allocates to its root, where every state fits (`host.verified`), where on
 check's code, box and the state's choices) and where the analysis is Unknown (`host.unknown`). Ends are exact rationals
 (`minExact: '500/3'`). The viewport's widths stand for the host's only when the adapter placed the root by a host range
 or `css` shows the CSS reads no viewport; otherwise every width is Unknown. `root.fills` says whether the root's border
-box is the allocated width, and `fingerprint` hashes the inputs. [ADR 0031](https://github.com/mizchi/veriss/blob/main/docs/adr/0031-component-summary.md)
+box is the allocated width, and `fingerprint` hashes the inputs.
+
+A parent is checked against the summaries of its children with `checkChildren(report, children)`: each child's tag is
+put in the parent's markup as `childPlaceholder(name, index, line).html` (a box that fills what it is given and has no
+size of its own), and the width the parent gives it over every viewport range is checked against the summary:
+`E_LAYOUT_CHILD_HOST` where the child overflows (with the counterexample viewport, the width given and the child's reason
+in `via`), `U_LAYOUT_CHILD_HOST` where the summary is Unknown or did not look, and `U_LAYOUT_CHILD_SIZE` where the parent
+asks for the child's own width or height. The report lists the summaries it used in `dependencies`. [ADR 0031](https://github.com/mizchi/veriss/blob/main/docs/adr/0031-component-summary.md)
 
 ## Sample animation tracks
 

@@ -1242,6 +1242,14 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   gap 7.5px の 3 列で 33.25px の箱)を、推論した verified の端(248、272、500/3、499/4)の ±1px と端を挟む整数、各区間の 1/4・1/2・3/4 の
   点で、その幅の host に描いた。箱の border box が親の content box から inline 方向にはみ出すのは violated の幅だけで、Chromium・
   Firefox・WebKit で一致した。対照として、verified の端を 1px 内側と外側にずらした予測は、どの例でも標本のどこかで外れた。
+- [x] **L2. 親の照合**(`E_LAYOUT_CHILD_HOST`、`U_LAYOUT_CHILD_HOST`、`U_LAYOUT_CHILD_SIZE`、段階 2): 子のタグを、割り当てを埋める
+  内在的な大きさのない箱にして、親が割り当てる幅 `a(v)` を子の要約と照合する。e2e は
+  `e2e/layout-component-summary-parent.spec.mjs`、単体テストは `packages/veriss/test/component-summary-parent.test.mjs`、
+  `packages/adapter-core/test/child-summary.test.mjs`、`packages/tsrx-adapter/test/summaries.test.mjs`。
+  測ったこと: 子(verified [248, 1200])を `100px minmax(0,1fr)` gap 8px の親に置くと、反例の viewport 200px と 340px、と 355px で
+  子の中の箱が親の content box からはみ出し、356px、357px、800px でははみ出さない(Chromium・Firefox・WebKit)。対照の
+  `minmax(248px,1fr)` の親では、同じ幅で子ははみ出さない。展開(veriss-tsrx の値の方言)で violated か Unknown の 7 通りの親は、
+  要約でも verified にならない。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 
