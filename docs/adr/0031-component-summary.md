@@ -88,6 +88,7 @@ box、ソースの行、状態の選択)を付ける。`analyzed` の外は判�
 - 親の配置が子の内在的な大きさに依存するとき(`auto` の track、内容で決まる flex-basis、shrink-to-fit)は、子の要約に大きさが
   ないので `U_LAYOUT_CHILD_SIZE`。
 - 子の高さは要約にない。親の block 軸の検査のうち、子の高さに依存するもの(後に続く箱の `noshift`、block の溢れ)は Unknown。
+  幅の判定は、高さを切った解析から取る(「block 軸」の節)。
 
 ### 場所と children
 
@@ -297,6 +298,32 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
   verified だが、要約では受け継ぐ値の違いで Unknown。展開で violated か Unknown のものを verified にしたものはなかった。
 - 新しい幾何の判定はないので、e2e は足していない。
 
+### block 軸
+
+viewport の高さを与えた検査(CLI の既定は 480〜900px)では、親の block sizing が子や場所の高さを問うところで layout が
+止まり、状態の判定が `U_LAYOUT_CHILD_SIZE`(`axis: 'block'`)だけになる。幅の判定まで失わないように、次のとおりにする。
+
+- 高さありの解析で、`axis: 'block'` の `U_LAYOUT_CHILD_SIZE` か `U_LAYOUT_SLOT_SIZE` があり、大きさの行が一つもない(layout が
+  止まった)状態だけを、viewport の高さを外して(block sizing なしで)もう一度解析する。
+- その解析から inline 軸の判定をすべて取る。`E_LAYOUT_CHILD_HOST`、children の検査、幅の checks、selector の検査。
+- block 軸の判定はしない。高さありの解析の `axis: 'block'` の Unknown をそのまま残し、report に `blockAxis: {status: 'unknown'}`
+  を付ける。Unknown が残るので、状態の status は unknown のまま(error の finding は、ほかの Unknown と同じく報告する)。
+
+高さを切った解析は、高さで inline 軸が変わる形を見られない。次のどれかが CSS か markup(style 属性)の文字列にあれば、
+高さを切った解析を使わず、状態は高さありの解析のまま(すべて Unknown)にし、理由を `U_LAYOUT_CHILD_SIZE` の文に足す。
+文字列に現れれば当てはまるとみなすので、当たるかどうか判らないものも Unknown に倒れる。
+
+- 幅のある scrollbar の profile(`inlineSize` か `thinInlineSize` が 0 より大きい)。box や page が高さで溢れると縦の
+  scrollbar が出て、幅が減る。overlay(幅 0)の profile だけなら当たらない。
+- `::-webkit-scrollbar`。Chromium と WebKit は overlay の環境でも幅を取る scrollbar を描く。
+- viewport か container の高さによる長さ(`vh`、`svh`、`lvh`、`dvh`、`vb`、`vmin`、`vmax`、`cqh`、`cqb`、`cqmin`、`cqmax`)。
+- `aspect-ratio`(property と media の特性)。高さから幅が決まる。
+- `horizontal-tb` でない `writing-mode`。inline 軸が縦になる。
+- 高さ、`block-size`、`orientation` を読む `@media` と `@container`。
+- 段組(`columns`、`column-count`、`column-width`)。高さで段の数が変わる。
+- 置換要素(img、video、canvas、svg、iframe、object、embed、picture)がある markup での、% か `stretch` の高さ。比率を持つ
+  置換要素の幅が、block sizing の決める高さに従う。
+
 ## 段階
 
 1. veriss: 単独の解析から要約を推論する API(`inferSummary`)と型、ブラウザーとの照合。
@@ -307,6 +334,7 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
 
 ## 見送ったもの
 
-- 子の高さと内在的な大きさ(min-content、max-content)の要約。親の配置がそれに依存する形は Unknown のまま。
+- 子の高さと内在的な大きさ(min-content、max-content)の要約。親の配置がそれに依存する形は Unknown のまま。高さを要約に
+  入れれば block 軸も判定できるが、子の高さは幅と内容で変わるので、区分的な一次関数では書けない。
 - 親が渡す props で要約の状態を絞ること。状態ごとの要約を props の値で選べば、誤検出を減らせる。
 - 要約の照合を Z3 で行うこと。1 次元の区分的な一次関数の比較なので、有理数で直接求める。

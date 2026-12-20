@@ -341,6 +341,14 @@ export function checkChildren(report, children) {
   const dependencies = [...new Map(placed.map(c => [c.summary.fingerprint, identity(c.summary)])).values()];
   return withDiagnostics(report, diagnostics, row => !within(row.path), {dependencies});
 }
+/**
+ * The reading of a state without block sizing (its inline axis), joined with the block-axis Unknowns (axis: 'block')
+ * where the reading with heights stopped on a child's or the children's height: the widths are judged, the block axis
+ * is not.
+ */
+export function withBlockAxisUnknown(inline, stopped) {
+  return withDiagnostics(inline, [...inline.diagnostics, ...stopped], () => true, {blockAxis: {status: 'unknown', diagnostics: stopped.length}});
+}
 function withDiagnostics(report, diagnostics, keep, extra = {}) {
   const out = {...report, diagnostics, status: reportStatus(diagnostics), ...extra};
   out.ok = out.status === 'verified';
@@ -393,7 +401,7 @@ export function checkSlots(report, slots) {
     const x = within(d.path) ?? placed.find(y => d.needs?.some(n => n.path === y.path));
     if (!x) { diagnostics.push(d); continue; }
     if (d.severity !== 'unknown') continue;
-    diagnostics.push({...d, code: 'U_LAYOUT_SLOT_SIZE', slot: 'children', ...(Number.isInteger(x.line) ? {line: x.line} : {}), message: `{children}: the layout here depends on the size of the children passed (${d.message})`});
+    diagnostics.push({...d, code: 'U_LAYOUT_SLOT_SIZE', slot: 'children', ...(/height/i.test(d.message) ? {axis: 'block'} : {}), ...(Number.isInteger(x.line) ? {line: x.line} : {}), message: `{children}: the layout here depends on the size of the children passed (${d.message})`});
   }
   for (const x of placed) {
     const parent = x.path.split('/').slice(0, -1).join('/'), at = {box: '{children}', path: x.path, slot: 'children', ...(Number.isInteger(x.line) ? {line: x.line} : {})};

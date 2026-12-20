@@ -7,7 +7,7 @@ import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
 export { authoredItems } from 'veriss';
 import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
-import { viewportDependent, childPlaceholder, checkChildren, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
+import { viewportDependent, childPlaceholder, checkChildren, withBlockAxisUnknown, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
 import { lineAt } from './source-line.mjs';
 /** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
 export const declaresNoshift = text => verissValue(text, 'noshift') !== undefined;
@@ -368,6 +368,27 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
 
 // The markup is the adapter's expansion, not the DOM the framework renders (its text nodes, comments and anchors
 // differ): analyzeHTML is told so (expandedMarkup), and no text in it is taken as one text node.
+// The options of a reading without block sizing: the viewport keeps its widths only.
+const inlineOnly = ({ viewport: { height, ...viewport }, block, hostBlockInset, ...options }) => ({ ...options, viewport });
+// Why the inline axis of the page may follow heights (ADR-0031, block axis), so that a reading without block sizing
+// may not give the widths the browser lays out; null where none is found. Read from the text of the CSS and the markup
+// (its style attributes), so a mention is enough: where it cannot be told whether one applies, it counts.
+const heightRoutes = [
+  [/\d(?:[sld]?v(?:h|b|min|max)|cq(?:h|b|min|max))\b/i, 'a length relative to the viewport\'s or a container\'s height (vh, vb, vmin, vmax, cqh, …)'],
+  [/aspect-ratio/i, 'an aspect ratio (aspect-ratio) sizes a width from a height'],
+  [/writing-mode\s*:\s*(?!\s*horizontal-tb\s*[;}"'!])/i, 'a writing mode other than horizontal-tb turns the inline axis vertical'],
+  [/@(?:media|container)[^{]*\b(?:height|block-size|orientation)\b/i, 'a media or container query reads a height'],
+  [/(?<![-\w])column(?:s|-count|-width)\s*:/i, 'a multi-column layout lays out by its height'],
+  [/::-webkit-scrollbar/i, 'a custom scrollbar takes width where a box overflows its height'],
+  [/(?:^|[\s;{"'])(?:min-|max-)?(?:height|block-size)\s*:[^;}]*(?:%|stretch|fill-available)/i, 'a height in % (or stretch) of a box the block sizing sizes, which a replaced element\'s width can follow'],
+];
+const replaced = /<(?:img|video|canvas|svg|iframe|object|embed|picture)\b/i;
+function heightReaches(css, html, options) {
+  if ((options.scrollbars ?? []).some(p => p.inlineSize > 0 || p.thinInlineSize > 0)) return 'a scrollbar profile with a width: a box (or the page) that overflows its height shows a scrollbar that narrows it';
+  const text = `${css}\n${html}`;
+  for (const [pattern, why] of heightRoutes) if (pattern.test(text) && (!why.startsWith('a height in %') || replaced.test(html))) return why;
+  return null;
+}
 function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, allOptions = {}) {
   let { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, ...options } = allOptions;
   // (file and compose: the component's path and whether to expand the child components it imports, which adapters
@@ -497,25 +518,44 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
         if (!fresh.length) { unmeasured = Math.max(unmeasured ?? 0, [...textLeaves].filter(m => !boxes[`.${m}`]?.font).length); break; }
       } catch { break; /* the final analysis below reports the failure */ }
     }
-    try { report = analyzeHTML(wrap(html, { rootClass }), { name, ...options, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) }); }
-    catch (error) { report = { status: 'unknown', diagnostics: [{ code: 'U_ADAPTER_ANALYSIS', severity: 'unknown', message: `the analysis of this state failed: ${error.message}` }], sizes: [] }; }
-    // The markup passed to a child with a summary is the parent's (ADR-0031), analysed apart at the child's slot width:
-    // the parent's selector checks (unused, relations, scope) read it in place, inside the child's box, with the child's
-    // own elements unseen behind its boundary. (A second analysis of the state for its selectors only.)
-    if (report.selectors && children.some(c => c.content !== undefined)) {
-      let grafted = html;
-      for (const c of children) if (c.content !== undefined) grafted = grafted.replace(c.slot.html, c.slot.html.replace(/>[^<]*<\/veriss-child>$/, `>${c.content}</veriss-child>`));
-      try {
-        const seen = analyzeHTML(wrap(grafted, { rootClass }), { name, ...options, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) });
-        if (seen.selectors) report = { ...report, selectors: seen.selectors };
-      } catch { /* the selector checks of the state stay as they were */ }
+    // One reading of the state's markup: the analysis, its selectors, its slots and its children against their summaries.
+    const read = analysis => {
+      let report;
+      try { report = analyzeHTML(wrap(html, { rootClass }), { name, ...analysis, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) }); }
+      catch (error) { report = { status: 'unknown', diagnostics: [{ code: 'U_ADAPTER_ANALYSIS', severity: 'unknown', message: `the analysis of this state failed: ${error.message}` }], sizes: [] }; }
+      // The markup passed to a child with a summary is the parent's (ADR-0031), analysed apart at the child's slot width:
+      // the parent's selector checks (unused, relations, scope) read it in place, inside the child's box, with the child's
+      // own elements unseen behind its boundary. (A second analysis of the state for its selectors only.)
+      if (report.selectors && children.some(c => c.content !== undefined)) {
+        let grafted = html;
+        for (const c of children) if (c.content !== undefined) grafted = grafted.replace(c.slot.html, c.slot.html.replace(/>[^<]*<\/veriss-child>$/, `>${c.content}</veriss-child>`));
+        try {
+          const seen = analyzeHTML(wrap(grafted, { rootClass }), { name, ...analysis, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) });
+          if (seen.selectors) report = { ...report, selectors: seen.selectors };
+        } catch { /* the selector checks of the state stay as they were */ }
+      }
+      if (report.selectors) report = { ...report, selectors: ownSelectors(report.selectors) };
+      if (slots.length && report.sizes) report = checkSlots(report, slots.map(slot => slot.find(report)));
+      if (children.length && report.sizes) {
+        const max = Number(report.scope?.viewport?.maxExact);
+        report = checkChildren(report, children.map(c => ({ name: c.name, summary: c.summary, ...c.slot.find(report),
+          ...(c.content !== undefined ? { content: contentSummary(c.name, c.content, Number.isFinite(max) ? Math.ceil(max) : 0) } : {}) })));
+      }
+      return report;
+    };
+    report = read(options);
+    // A child's summary (or the children a slot holds) gives widths, not heights (ADR-0031): where the block sizing needs
+    // one, the layout stops. The state is read again without block sizing for its inline axis, and the block axis stays
+    // Unknown; not where the inline axis may follow heights (heightReaches), which the reading without them cannot see.
+    const stopped = options.viewport?.height && !report.sizes?.length ? report.diagnostics.filter(d => d.axis === 'block' && ['U_LAYOUT_CHILD_SIZE', 'U_LAYOUT_SLOT_SIZE'].includes(d.code)) : [];
+    if (stopped.length) {
+      const why = heightReaches(allCSS, html, options);
+      if (why) report = { ...report, diagnostics: report.diagnostics.map(d => stopped.includes(d) ? { ...d, message: `${d.message}; its widths are not read apart from the heights either: ${why}` } : d) };
+      else {
+        report = withBlockAxisUnknown(read(inlineOnly(options)), stopped);
+      }
     }
-    if (report.selectors) report = { ...report, selectors: ownSelectors(report.selectors) };
-    if (slots.length && report.sizes) report = checkSlots(report, slots.map(slot => slot.find(report)));
-    if (children.length && report.sizes) {
-      const max = Number(report.scope?.viewport?.maxExact);
-      report = checkChildren(report, children.map(c => ({ name: c.name, summary: c.summary, ...c.slot.find(report),
-        ...(c.content !== undefined ? { content: contentSummary(c.name, c.content, Number.isFinite(max) ? Math.ceil(max) : 0) } : {}) })));
+    if (children.length && report.dependencies) {
       for (const d of report.dependencies) used.set(d.fingerprint, d);
       for (const c of children) for (const a of c.summary.assumptions ?? []) usedAssumptions.add(`<${c.name}> (by its summary): ${a}`);
     }

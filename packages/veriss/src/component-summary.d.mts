@@ -92,6 +92,8 @@ export interface ChildHostDiagnostic extends LayoutDiagnostic {
  * a(v), over every viewport range, in the child's host ranges. Findings inside a placeholder are dropped; an Unknown it
  * causes (the parent asks for its own size or its height) is U_LAYOUT_CHILD_SIZE. `dependencies` lists the summaries used.
  */
+/** A state read without block sizing, joined with the block-axis Unknowns of the reading with heights (ADR-0031). */
+export function withBlockAxisUnknown<R extends LayoutSummary>(inline: R, stopped: readonly LayoutDiagnostic[]): R & { blockAxis: { status: 'unknown'; diagnostics: number } };
 export function checkChildren<R extends LayoutSummary>(report: R, children: readonly ChildPlacement[]): R & { dependencies: SummaryDependency[] };
 
 /** ADR-0031 stage 3: the markup and box contract that stand for the children a component renders ({children}). */
