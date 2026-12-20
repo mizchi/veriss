@@ -398,7 +398,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   // through classes on the tag (root-class, Vue) are not: the summary was made without those styles.
   const summarized = name => Object.hasOwn(summaries, name);
   unknowns = unknowns.filter(u => !(u.child && summarized(u.child)));
-  const used = new Map();
+  const used = new Map(), usedAssumptions = new Set();
   // The markup a parent passes as a summarized child's children (<!--isle-children:ID-->…<!--/isle-children:ID--> after
   // its boundary) is taken out of the parent's layout and checked at the width of the child's slot (ADR-0031 stage 3):
   // as a component of its own, placed in a host of any width up to the viewport's, in the parent's CSS.
@@ -506,6 +506,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       report = checkChildren(report, children.map(c => ({ name: c.name, summary: c.summary, ...c.slot.find(report),
         ...(c.content !== undefined ? { content: contentSummary(c.name, c.content, Number.isFinite(max) ? Math.ceil(max) : 0) } : {}) })));
       for (const d of report.dependencies) used.set(d.fingerprint, d);
+      for (const c of children) for (const a of c.summary.assumptions ?? []) usedAssumptions.add(`<${c.name}> (by its summary): ${a}`);
     }
     report = namedMarkers(report, html, name, rootClass);
     analyzed.set(state, wrap(html, { rootClass }));
@@ -605,7 +606,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     grouped.set(key, { code: 'E_CONTRACT_SYNTAX', severity: 'error', box: `<${m[1]}>`, rule: 'authored-contract', states: results.map(x => x.choices), message: `<${m[1]}>: ${retiredMessage(attribute)}` });
     finalStatus = 'violated';
   }
-  const out = { status: finalStatus, states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions }, findings: [...grouped.values()], ...(used.size ? { dependencies: [...used.values()] } : {}) };
+  const out = { status: finalStatus, states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions: [...assumptions, ...usedAssumptions] }, findings: [...grouped.values()], ...(used.size ? { dependencies: [...used.values()] } : {}) };
   if (options.selectors) {
     // A selector is unused only when it is unused in every state; a row's count is its largest over the states.
     // The code may differ by state (no .item at 0 items: unmatched; with items: a broken relation); the explanation
