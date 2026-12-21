@@ -1,0 +1,83 @@
+// An incremental store (ADR-0032): inputs, and values derived from them by pure functions that record what they read.
+// After an input changes, a derived value is computed again only where something it read last time changed; and a
+// value computed again to an equal result leaves the values that read it as they were (early cutoff). No dependency on
+// veriss: what it stores is the adapters' business.
+//
+// The soundness of a cached value rests on every read going through the store: a derived function reads inputs with
+// q.input() and other values by calling their derived functions, and nothing else that can change (no file, no global).
+
+/**
+ * @returns {{
+ *   set: (key: string, value: unknown, equals?: (a: unknown, b: unknown) => boolean) => void,
+ *   input: (key: string) => unknown,
+ *   derived: <K, V>(name: string, compute: (q: {input: (key: string) => unknown}, key: K) => V, options?: {equals?: (a: V, b: V) => boolean}) => (key: K) => V,
+ *   stats: () => Map<string, number>,
+ * }}
+ */
+export function createIncremental() {
+  let revision = 0;
+  const inputs = new Map(); // key -> {value, changedAt}
+  const frames = []; // the derived computations running, innermost last: {query, key, deps}
+  const computed = new Map(); // name -> how many times it was computed
+
+  const record = dep => { frames.at(-1)?.deps.push(dep); };
+
+  function set(key, value, equals = Object.is) {
+    const kept = inputs.get(key);
+    if (kept && equals(kept.value, value)) return;
+    revision++;
+    inputs.set(key, { value, changedAt: revision });
+  }
+
+  function input(key) {
+    if (!frames.length) throw new Error(`input ${key} read outside a derived computation: the read would not be tracked`);
+    const kept = inputs.get(key);
+    if (!kept) throw new Error(`input ${key} is not set`);
+    record({ input: key });
+    return kept.value;
+  }
+  const q = Object.freeze({ input });
+
+  // Whether a dependency changed after `since` (bringing a derived one up to date first). A dependency that cannot be
+  // brought up to date (it throws) counts as changed: the reader computes again and meets the error itself.
+  const changedSince = (dep, since) => {
+    if (dep.input !== undefined) { const kept = inputs.get(dep.input); return !kept || kept.changedAt > since; }
+    try { return dep.query.ensure(dep.key).changedAt > since; } catch { return true; }
+  };
+
+  function derived(name, compute, { equals = Object.is } = {}) {
+    const memo = new Map(); // key -> {value, changedAt, verifiedAt, deps}
+    const query = { name };
+    const run = key => {
+      const at = frames.findIndex(f => f.query === query && f.key === key);
+      if (at >= 0) throw new Error(`cycle: ${[...frames.slice(at), { query, key }].map(f => `${f.query.name}(${f.key})`).join(' -> ')}`);
+      const frame = { query, key, deps: [] };
+      frames.push(frame);
+      let value;
+      try { value = compute(q, key); }
+      catch (error) { memo.delete(key); throw error; }
+      finally { frames.pop(); }
+      computed.set(name, (computed.get(name) ?? 0) + 1);
+      const old = memo.get(key);
+      // (Backdated: an equal result keeps the revision it changed at, so what read it does not compute again.)
+      const entry = { value, changedAt: old && equals(old.value, value) ? old.changedAt : revision, verifiedAt: revision, deps: frame.deps };
+      memo.set(key, entry);
+      return entry;
+    };
+    query.ensure = key => {
+      const entry = memo.get(key);
+      if (entry && entry.verifiedAt === revision) return entry;
+      if (entry && !frames.some(f => f.query === query && f.key === key) && !entry.deps.some(dep => changedSince(dep, entry.verifiedAt))) {
+        entry.verifiedAt = revision;
+        return entry;
+      }
+      return run(key);
+    };
+    return key => {
+      record({ query, key });
+      return query.ensure(key).value;
+    };
+  }
+
+  return { set, input, derived, stats: () => new Map(computed) };
+}
