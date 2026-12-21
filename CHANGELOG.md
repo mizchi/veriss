@@ -89,10 +89,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   track, a grid's implicit column, a flex item, shrink-to-fit) is checked with them (`contentWidths`). Where the parent
   passes children that change them, they stay Unknown. Checked against Chromium, Firefox and WebKit
   (`e2e/layout-component-summary-intrinsic.spec.mjs`).
-- `veriss/component-summary`: a summary's host verdicts are the layout's alone; the accessibility findings that change
-  with the width (target size, a focus off screen) are in a column of their own (`accessibility`), which a parent
-  checks at the width it gives the child and at the width of the slot for the children passed. An accessibility Unknown
-  of the child no longer makes its widths Unknown.
+- `veriss/component-summary`: a summary's host verdicts are the layout's alone; the child's accessibility findings are
+  in a column of their own (`accessibility`), which a parent checks at the width it gives the child and at the width of
+  the slot for the children passed. A contrast or target-size violation is reported with the child's code; any other
+  (a list item outside a list, a label elsewhere) may depend on where the child is placed, and is `U_A11Y_CHILD`
+  (Unknown). An accessibility Unknown of the child no longer makes its widths Unknown.
 
 ### Fixed
 - `veriss/component-summary`: a parent that covers, clips or hides a child's tag (a fixed header over it) was verified,
@@ -103,6 +104,12 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   and color (`root.paint`, `slots[].paint`, from the engine's new `paintContext`); a parent where they differ is
   `U_A11Y_CHILD`, unless the child paints an opaque background and sets its color itself. The same for the children
   passed, against what lies behind the slot.
+- `veriss/component-summary`: a grandchild's contrast Unknown in its parent (an unranged `U_A11Y_CHILD`) was left out
+  of the parent's summary, and a page with that parent was verified; findings without a range are in the
+  `accessibility` column at every width.
+- `veriss`: a list, a definition list or a role that requires its children (role="list") counted the box that stands for
+  a child component or the children passed as a stray child, and a list item component in a `ul` was violated; it is
+  `U_A11Y_CHILD` (Unknown) over such a box, and role="list" no longer looks through it.
 - `veriss`: the target-size check (`accessibility`) no longer fails the analysis on a target whose height is not known
   (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
   decide it.

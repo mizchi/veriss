@@ -13,9 +13,9 @@ export interface ComponentSummary {
     violated: (LayoutRange & { reason: SummaryReason })[];
     unknown: (LayoutRange & { reason: SummaryReason })[];
   };
-  /** The accessibility findings that change with the host's width (those with a range: target size, a focus off
-   * screen), by host width; out of host, which is the layout's alone. One the same at every width (a name, a
-   * contrast) is not here: the component's own check reports it. */
+  /** The accessibility findings, by host width (one without a range at every width); out of host, which is the
+   * layout's alone. A parent reports a violation here as the child's only for a contrast and a target size; any other
+   * may depend on where the child is placed, and is U_A11Y_CHILD (Unknown) there. */
   accessibility: {
     analyzed: LayoutRange;
     verified: LayoutRange[];

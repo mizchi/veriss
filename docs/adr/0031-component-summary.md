@@ -387,14 +387,17 @@ children に依存する中身の幅(Toggle のように、場所を grid の it
 
 ### accessibility
 
-要約の `host` は配置の判定だけを持つ。accessibility の検査(`E_A11Y_*`、`U_A11Y_*`)のうち範囲を持つもの、つまり幅で結果が
-変わるもの(target size、画面の外に出る focus など)は、別の欄 `accessibility` に host の幅ごとの判定と理由として持つ。
-範囲を持たないもの(名前、コントラストなど)は、どの幅を与えても同じなので、子自身の検査が報告し、要約には入れない。
+要約の `host` は配置の判定だけを持つ。accessibility の検査(`E_A11Y_*`、`U_A11Y_*`)の結果は、別の欄 `accessibility` に
+host の幅ごとの判定と理由として持つ。範囲を持たないものは、すべての幅の判定にする。ページは子の要約で検査し、子自身の検査は
+回さないので、要約に入れないものはどの報告にも届かない(以前は範囲を持たないものを入れず、親の暗い背景の上で孫のコントラストが
+成り立たない形を、ページで verified にしていた)。
 
 - 配置が Unknown の幅では、accessibility の検査は置かれなかった箱を見ていないので、`accessibility` も Unknown にする。
   block sizing をした解析(`blocks`)があれば、配置と同じく、そちらの判定を取る(target size は箱の高さが要る)。
-- 親は、子に与える幅 a(v) を `accessibility` とも照合する。違反と Unknown は子のタグの行に、子の理由のコードで出し、`via` に
-  子の理由と host の範囲を入れる。理由が配置のもので、`host` の Unknown と同じ幅のものは、`host` の行がすでに出すので出さない。
+- 親は、子に与える幅 a(v) を `accessibility` とも照合する。違反と Unknown は子のタグの行に出し、`via` に子の理由と host の
+  範囲を入れる。コードは、親が取り消せない違反だけ子のものを使う。コントラスト(子の `root.paint` がその場所で成り立つとき)と
+  target size(親の target は間隔を狭めるだけ)。ほかの違反は置かれる場所で変わりうる(list の外の li、別の場所の label や
+  id)ので、`U_A11Y_CHILD`(Unknown)にする。Unknown は子の理由のコードのまま出す。理由が配置のもので、`host` の Unknown と同じ幅のものは、`host` の行がすでに出すので出さない。
   渡した children の要約の `accessibility` も、場所の幅で同じように照合する。
 - 子のタグ(と場所の箱)にかかる accessibility の結果は、箱の文字についてのもので、子の markup についてのものではない。色
   (コントラスト)のものは捨てる。それ以外(親の箱が覆う、切る、固定の箱が隠すなど)は、子の文字や操作を隠しうるが、箱は
@@ -412,6 +415,9 @@ children に依存する中身の幅(Toggle のように、場所を grid の it
 - 場所に渡した children も同じ。子の要約は場所の箱の背後(`slots[].paint`)を持つ。親で子の前提が等しく成り立つか、子が
   場所の背後に不透明な背景を自分で塗っているときだけ、それを children の要約の前提と比べる。ほかは Unknown。
 - 前提は要約の本体に入るので fingerprint にも入る。
+- 子のタグと場所の箱(`veriss-child`、`veriss-slot`)は、子の根や children のタグを持たない。子の種類を決める検査(ul と ol
+  の子は li、dl の子は dt と dd、role が子の role を決めるもの)は、それらの箱を違反に数えず、ほかに外れた子がなければ
+  `U_A11Y_CHILD`(Unknown)にする。以前は、li を根に持つ子を ul に置くと違反にしていた。
 
 ## 段階
 

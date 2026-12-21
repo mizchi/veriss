@@ -214,10 +214,10 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
     for (const d of [...s.errors, ...s.unknowns]) if (d.range) bounds.push(d.range.min, d.range.max);
   }
   // A verdict per cell between the ends: violated in some state, else Unknown in some state, else verified. The layout's
-  // (host) leaves the accessibility findings out; the accessibility column reads only those that change with the width,
-  // the ones with a range (target size, a focus that goes off screen): one without a range (a name, a contrast) is the
-  // same at every width the child is given, and its own check reports it.
-  const kept = (d, column) => column === 'accessibility' ? a11yCode(d.row.code) && Boolean(d.range) : !a11yCode(d.row.code);
+  // (host) leaves the accessibility findings out; the accessibility column reads them, one without a range at every
+  // width. (A page is checked with its children's summaries, not their own checks: a finding left out here would reach
+  // no report.)
+  const kept = (d, column) => column === 'accessibility' ? a11yCode(d.row.code) : !a11yCode(d.row.code);
   const verdictAt = (h, column = 'host') => {
     if (broken.length) return {status: 'unknown', reason: reasonOf(broken[0])};
     let unknown = null;
@@ -229,7 +229,7 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
         if (v === 'fail') { failed = k.row; break; }
         if (v === 'unknown') unsure ??= k.row;
       }
-      failed ??= s.errors.find(d => kept(d, column) && (d.range ? contains(d.range, h) : /^E_LAYOUT_/.test(d.row.code)))?.row;
+      failed ??= s.errors.find(d => kept(d, column) && (d.range ? contains(d.range, h) : column === 'accessibility' || /^E_LAYOUT_/.test(d.row.code)))?.row;
       if (failed) return {status: 'violated', reason: reasonOf(failed, s.choices)};
       unsure ??= s.unknowns.find(d => kept(d, column) && (!d.range || contains(d.range, h)))?.row;
       // A state the analysis calls violated or Unknown that no row above explains: Unknown, never verified.
@@ -596,6 +596,12 @@ const mirrorsHost = (f, s) => f.severity === 'unknown' && !a11yCode(f.reason?.co
   return (cmp(m.min, x.min) < 0 || (cmp(m.min, x.min) === 0 && (m.minInclusive || !x.minInclusive))) && (cmp(m.max, x.max) > 0 || (cmp(m.max, x.max) === 0 && (m.maxInclusive || !x.maxInclusive)));
 });
 const identity = s => ({component: s.component, file: s.file, fingerprint: s.fingerprint});
+// A child's accessibility violation as the parent reports it: its own where the parent cannot undo it: a contrast, where
+// the paint its summary assumed holds here (paintHolds), and a target too small, which the parent's targets can only
+// crowd further. Any other may depend on where the child is (a list item outside a list, a label or an id elsewhere):
+// U_A11Y_CHILD (Unknown).
+const holdsAnywhere = (code, paintHolds) => code === 'E_A11Y_TARGET_SIZE' || (paintHolds && /CONTRAST$/.test(code));
+const placedFinding = (f, paintHolds) => f.severity === 'error' && !holdsAnywhere(f.reason.code, paintHolds) ? {code: 'U_A11Y_CHILD', severity: 'unknown', contextual: true} : {code: f.reason.code, severity: f.severity, contextual: false};
 const where = (s, reason) => `${reason.code} on ${reason.box}${s.file ? ` in ${s.file}${reason.line ? `:${reason.line}` : ''}` : ''}`;
 // The viewport ranges and allocations a(v) of a placed box, or the reason none can be read on a row.
 const allocations = (report, path) => (report.sizes ?? []).filter(x => x.path === path).map(row => ({r: range(row.range), a: affine(row.allocatedInlineSize), fills: same(affine(row.allocatedInlineSize), affine(row.inlineSize))}));
@@ -675,9 +681,12 @@ export function checkChildren(report, children) {
     }
     // The accessibility findings that change with the width (the summary's accessibility column), at the width the
     // parent gives: on the child's tag, with the child's reason.
-    for (const f of judge(usable, s, 'accessibility')) if (!mirrorsHost(f, s)) diagnostics.push({code: f.reason.code, severity: f.severity, ...base, range: f.range, witness: f.witness,
-      via: [{...identity(s), ...f.reason, host: f.host}],
-      message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and its accessibility check ${f.severity === 'error' ? 'fails' : 'is Unknown'} at that width (${where(s, f.reason)})`});
+    for (const f of judge(usable, s, 'accessibility')) {
+      if (mirrorsHost(f, s)) continue;
+      const {code, severity, contextual} = placedFinding(f, !paintDiffers);
+      diagnostics.push({code, severity, ...base, range: f.range, witness: f.witness, via: [{...identity(s), ...f.reason, host: f.host}],
+        message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and its accessibility check ${contextual ? 'fails where it was checked on its own, which may not hold where it is placed' : f.severity === 'error' ? 'fails' : 'is Unknown'} at that width (${where(s, f.reason)})`});
+    }
     if (!c.content) continue;
     // (A summary with no slot was made without the children rendered: where they go is not known.)
     if (!s.slots?.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', 'its summary has no slot for the children passed (it was made without them)')(row.r); continue; }
@@ -688,9 +697,11 @@ export function checkChildren(report, children) {
       if (slot.sizedByContent) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the width of its ${slot.name} depends on what is passed`)(row.r); continue; }
       // The children's contrast against what lies behind the slot: known where the child's own paint holds here as its
       // summary assumed it, or the child paints an opaque background behind the slot itself.
+      let contentPaintHolds = true;
       if (report.accessibility && s.root.paint !== undefined) {
         const known = !paintDiffers && s.root.paint && (!s.root.paint.independent || slot.paint?.backdrop.opaque) ? slot.paint : null;
         const why = known ? paintDifference(c.content.root?.paint, known) : 'what lies behind its children here is not known';
+        contentPaintHolds = !why;
         if (why) diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: `<${c.name}> ${slot.name}`, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {}), via: [{...identity(s), code: 'U_A11Y_CHILD', box: slot.name}],
           message: `the ${slot.name} passed to <${c.name}>: their text's contrast was judged on its own, and does not hold there: ${why}`});
       }
@@ -699,9 +710,9 @@ export function checkChildren(report, children) {
         return hit ? [{r: hit, a: compose(affine(piece.size), row.a)}] : [];
       }));
       const slotAt = {...identity(s), name: slot.name, path: slot.path};
-      for (const f of [...judge(widths, c.content), ...judge(widths, c.content, 'accessibility').filter(f => !mirrorsHost(f, c.content))]) {
+      for (const f of [...judge(widths, c.content), ...judge(widths, c.content, 'accessibility').filter(f => !mirrorsHost(f, c.content)).map(f => ({...f, placed: placedFinding(f, contentPaintHolds)}))]) {
         const reason = f.reason ?? {code: 'U_LAYOUT_CHILD_HOST', box: `<${c.name}> ${slot.name}`};
-        diagnostics.push({code: reason.code, severity: f.severity, box: reason.box, child: c.name, ...(Number.isInteger(reason.line) ? {line: reason.line} : Number.isInteger(c.line) ? {line: c.line} : {}),
+        diagnostics.push({code: f.placed?.code ?? reason.code, severity: f.placed?.severity ?? f.severity, box: reason.box, child: c.name, ...(Number.isInteger(reason.line) ? {line: reason.line} : Number.isInteger(c.line) ? {line: c.line} : {}),
           range: f.range, witness: f.witness, via: [{...reason, host: f.host, slot: slotAt}],
           message: `the ${slot.name} passed to <${c.name}> get ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and ${f.severity === 'error' ? `overflow there (${where(c.content, reason)})` : f.reason ? `are Unknown there (${reason.code})` : 'were not analysed at that width'}`});
       }

@@ -40,8 +40,9 @@ put in the parent's markup as `childPlaceholder(name, index, line).html` (a box 
 size of its own), and the width the parent gives it over every viewport range is checked against the summary:
 `E_LAYOUT_CHILD_HOST` where the child overflows (with the counterexample viewport, the width given and the child's reason
 in `via`), `U_LAYOUT_CHILD_HOST` where the summary is Unknown or did not look, and `U_LAYOUT_CHILD_SIZE` where the parent
-asks for the child's own width or height. The summary's `accessibility` (the findings that change with the width, such as
-the target size) is checked at the same width, on the child's tag with the child's code; a parent that covers or clips the
+asks for the child's own width or height. The summary's `accessibility` (the child's accessibility findings, by width) is checked at the same width, on the
+child's tag: a contrast or target-size violation with the child's code, any other violation as `U_A11Y_CHILD`, as it may
+depend on where the child is placed; a parent that covers or clips the
 tag, or puts it over another background or color than its contrast was judged against (`root.paint`), is
 `U_A11Y_CHILD`. The report lists the summaries it used in `dependencies`.
 

@@ -1305,6 +1305,11 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   `U_A11Y_CHILD`。対照として、不透明な背景と color を自分で持つ子は、親の背景と color を変えても両方で verified。3 つの子と
   9 つの親で、展開にコントラストの違反か Unknown があれば要約で verified にしない。場所に渡した children も、暗い枠の中では
   `U_A11Y_CHILD`、何も塗らない枠では出ない。
+  置かれる場所の文脈は `packages/adapter-core/test/child-a11y-context.test.mjs` で展開と比べた: 暗い背景の Mid の中の、背景の
+  ない暗い文字の孫は、展開で violated、ページで `U_A11Y_CHILD`(対照の背景なしの Mid は verified)。li を根に持つ子は、ul の
+  中で展開が verified、要約で違反なし(以前は `E_A11Y_LIST`)。div の中では展開が violated、要約で Unknown。ul、dl、
+  role="list" が子のタグの箱だけを持てば `U_A11Y_CHILD`、ほかに p を持てば違反。子自身のコントラストの違反は、ページでも
+  `E_A11Y_CONTRAST`。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 
