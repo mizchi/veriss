@@ -226,12 +226,14 @@ export function expandTsrx(source, options = {}) {
 export function analyzeTsrx(source, options = {}) {
   // resolve (file -> source): the .tsrx modules this one imports are resolved and their components summarized from the
   // leaves (modules.mjs); each child is then checked by its summary, as with options.summaries (which win).
-  if (typeof options.resolve === 'function' && options.file) {
-    const { resolve: _resolve, ...rest } = options;
+  // With store (ADR-0032) in place of resolve, the modules are the store's inputs, this one the source given.
+  if ((typeof options.resolve === 'function' || options.store) && options.file) {
+    const { resolve: _resolve, store, ...rest } = options;
     const probe = prepare(source, rest);
     if (probe.result || probe.dialect !== 'value') return analyzeTsrx(source, rest);
+    if (store) store.set(options.file, source);
     // The component prepare chose (a module's only export when none is named) is the graph's entry too.
-    const graph = summarizeModules(options.file, { ...options, component: probe.component, resolve: file => file === options.file ? source : options.resolve(file), ...(options.target ? {} : { target: importedTarget(probe.ast) }) });
+    const graph = summarizeModules(options.file, { ...rest, component: probe.component, ...(store ? { store } : { resolve: file => file === options.file ? source : options.resolve(file) }), ...(options.target ? {} : { target: importedTarget(probe.ast) }) });
     const summaries = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));
     return analyzeTsrx(source, { ...rest, summaries: { ...summaries, ...(options.summaries ?? {}) } });
   }
