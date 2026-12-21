@@ -27,7 +27,7 @@ function parseRational(text) {
 // Integers and zero, the common operands, need no gcd: the result is already in lowest terms.
 export const add = (x, y) => x.d === 1n && y.d === 1n ? { n: x.n + y.n, d: 1n } : x.n === 0n ? y : y.n === 0n ? x : make(x.n * y.d + y.n * x.d, x.d * y.d);
 export const sub = (x, y) => x.d === 1n && y.d === 1n ? { n: x.n - y.n, d: 1n } : y.n === 0n ? x : make(x.n * y.d - y.n * x.d, x.d * y.d);
-export const mul = (x, y) => make(x.n * y.n, x.d * y.d);
+export const mul = (x, y) => x.n === 0n ? x : y.n === 0n ? y : x.d === 1n && y.d === 1n ? { n: x.n * y.n, d: 1n } : make(x.n * y.n, x.d * y.d);
 export const div = (x, y) => make(x.n * y.d, x.d * y.n);
 export const cmp = (x, y) => { const delta = x.n * y.d - y.n * x.d; return delta < 0n ? -1 : delta > 0n ? 1 : 0; };
 export const number = x => Number(x.n) / Number(x.d);
