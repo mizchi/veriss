@@ -410,13 +410,13 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   // its boundary) is taken out of the parent's layout and checked at the width of the child's slot (ADR-0031 stage 3):
   // as a component of its own, placed in a host of any width up to the viewport's, in the parent's CSS.
   const contents = new Map();
-  const contentSummary = (child, content, max) => {
+  const contentSummary = (child, content, max, name = 'children') => {
     // The children inherit what the slot's ancestors in the child give (its summary's slots[].inherits): the body they are
     // analysed in is given those values first, ahead of the page's CSS. (Values the engine keeps as its own markers, and
     // lang, are not CSS: where they differ, checkChildren finds the difference and the children are Unknown.)
-    const inherits = summaries[child]?.slots?.[0]?.inherits ?? {};
+    const inherits = (summaries[child]?.slots?.find(s => s.name === name) ?? summaries[child]?.slots?.[0])?.inherits ?? {};
     const given = Object.entries(inherits).filter(([p, v]) => p !== 'lang' && typeof v === 'string' && !/^(?:ua-default|ua|white-space)$/.test(v) && !/^[[{$]/.test(v));
-    const key = JSON.stringify([child, content, max, given]);
+    const key = JSON.stringify([child, content, max, given, name]);
     if (contents.has(key)) return contents.get(key);
     const { uas: _uas, textResize: _resize, viewport: _viewport, slotHeights: _slotHeights, ...rest } = allOptions;
     const context = given.length ? `html>body{${given.map(([p, v]) => `${p}:${v} !important`).join(';')}}` : '';
@@ -458,16 +458,27 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   const results = states.map(state => {
     let html = state.html, boxes = options.boxes, rootClass = null, texts = {};
     const passed = new Map(), slots = [];
-    html = html.replace(/(<!--isle-boundary:component (\S+)([^>]*)-->)<!--isle-children:(\w+)-->([\s\S]*?)<!--\/isle-children:\4-->/g, (whole, mark, child, rest, id, content) => {
+    // (A child may be given markup for several slots, one block each, by name: <!--isle-children:K slot=NAME-->.)
+    html = html.replace(/(<!--isle-boundary:component (\S+)([^>]*)-->)((?:<!--isle-children:\w+(?: slot=[\w.$-]+)?-->[\s\S]*?<!--\/isle-children:\w+-->)+)/g, (whole, mark, child, rest, blocks) => {
       if (!summarized(child) || / root-class=/.test(rest)) return whole;
-      passed.set(id, content);
-      return `${mark}<!--isle-passed:${id}-->`;
+      const ids = [];
+      for (let at = 0; at < blocks.length;) {
+        const open = /^<!--isle-children:(\w+)(?: slot=([\w.$-]+))?-->/.exec(blocks.slice(at));
+        if (!open) return whole;
+        const close = `<!--/isle-children:${open[1]}-->`, end = blocks.indexOf(close, at + open[0].length);
+        if (end < 0) return whole;
+        passed.set(open[1], { name: open[2] ?? 'children', content: blocks.slice(at + open[0].length, end) });
+        ids.push(open[1]);
+        at = end + close.length;
+      }
+      return `${mark}<!--isle-passed:${ids.join(',')}-->`;
     });
     // {children} (ADR-0031 stage 3): a box with no size, as a child's placeholder; checkSlots reads it.
-    html = html.replace(/<!--isle-boundary:slot children([^>]*)-->/g, (whole, rest) => {
+    // (A named slot, as Vue's <slot name> and Svelte's snippets: its name is the summary's slots[].name.)
+    html = html.replace(/<!--isle-boundary:slot ([\w.$-]+)([^>]*)-->/g, (whole, name, rest) => {
       // (With no children passed, nothing is there: a placeholder box would be an item of a flex or grid container, with its gap.)
       if (intrinsic) return '<!--isle-boundary:children-->';
-      const line = / line=(\d+)/.exec(rest)?.[1], slot = slotPlaceholder(slots.length, line ? Number(line) : undefined, { height: slotHeights });
+      const line = / line=(\d+)/.exec(rest)?.[1], slot = slotPlaceholder(slots.length, line ? Number(line) : undefined, { height: slotHeights, name });
       slots.push(slot);
       // (The boundary stays: the scope check reads it, a selector that reaches {children} styles the caller's elements.)
       return `${slot.html}<!--isle-boundary:children-->`;
@@ -482,10 +493,13 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     }
     for (const slot of slots) boxes = { ...(boxes ?? {}), ...slot.boxes };
     const children = [];
-    html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->(?:<!--isle-passed:(\w+)-->)?/g, (whole, child, rest, id) => {
+    html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->(?:<!--isle-passed:([\w,]+)-->)?/g, (whole, child, rest, ids) => {
       if (!summarized(child) || / root-class=/.test(rest)) return whole;
-      const line = / line=(\d+)/.exec(rest)?.[1], content = id && options.viewport?.height ? contentSummary(child, passed.get(id), Math.ceil(options.viewport.max)) : undefined, heights = options.viewport?.height ? blockProfile(summaries[child], { content }) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights, widths: contentWidths(summaries[child], { content: id ? true : undefined }) });
-      children.push({ name: child, summary: summaries[child], slot, ...(heights ? { heights } : {}), ...(id ? { content: passed.get(id) } : {}) });
+      // given: the markup passed to each slot by its name. (The heights take one content: blockProfile is null for a
+      // child with more than one slot.)
+      const given = ids ? Object.fromEntries(ids.split(',').map(id => [passed.get(id).name, passed.get(id).content])) : null, first = given && Object.entries(given)[0];
+      const line = / line=(\d+)/.exec(rest)?.[1], content = first && options.viewport?.height ? contentSummary(child, first[1], Math.ceil(options.viewport.max), first[0]) : undefined, heights = options.viewport?.height ? blockProfile(summaries[child], { content }) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights, widths: contentWidths(summaries[child], { content: given ? true : undefined }) });
+      children.push({ name: child, summary: summaries[child], slot, ...(heights ? { heights } : {}), ...(given ? { contents: given } : {}) });
       boxes = { ...(boxes ?? {}), ...slot.boxes };
       // (The boundary stays beside the box: the selector checks read it, the child renders elements a selector of the
       // parent can reach.)
@@ -541,9 +555,9 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       // The markup passed to a child with a summary is the parent's (ADR-0031), analysed apart at the child's slot width:
       // the parent's selector checks (unused, relations, scope) read it in place, inside the child's box, with the child's
       // own elements unseen behind its boundary. (A second analysis of the state for its selectors only.)
-      if (report.selectors && children.some(c => c.content !== undefined)) {
+      if (report.selectors && children.some(c => c.contents)) {
         let grafted = html;
-        for (const c of children) if (c.content !== undefined) grafted = grafted.replace(c.slot.html, c.slot.html.replace(/>[^<]*<\/veriss-child>$/, `>${c.content}</veriss-child>`));
+        for (const c of children) if (c.contents) grafted = grafted.replace(c.slot.html, c.slot.html.replace(/>[^<]*<\/veriss-child>$/, `>${Object.values(c.contents).join('')}</veriss-child>`));
         try {
           const seen = analyzeHTML(wrap(grafted, { rootClass }), { name, ...analysis, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) });
           if (seen.selectors) report = { ...report, selectors: seen.selectors };
@@ -554,8 +568,9 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       if (children.length && report.sizes) {
         const max = Number(report.scope?.viewport?.maxExact);
         report = checkChildren(report, children.map(c => {
-          const content = c.content !== undefined ? contentSummary(c.name, c.content, Number.isFinite(max) ? Math.ceil(max) : 0) : undefined;
-          return { name: c.name, summary: c.summary, ...(c.heights ? { heights: c.heights } : {}), ...c.slot.find(report), reach: reach(c.summary), ...(content ? { content, contentReach: contentReach(c.summary, content) } : {}) };
+          const contents = c.contents ? Object.fromEntries(Object.entries(c.contents).map(([name, html]) => [name, contentSummary(c.name, html, Number.isFinite(max) ? Math.ceil(max) : 0, name)])) : null;
+          return { name: c.name, summary: c.summary, ...(c.heights ? { heights: c.heights } : {}), ...c.slot.find(report), reach: reach(c.summary),
+            ...(contents ? { contents, contentReach: [...new Set(Object.values(contents).flatMap(content => contentReach(c.summary, content)))] } : {}) };
         }));
       }
       return report;

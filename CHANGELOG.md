@@ -103,6 +103,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   summary was made (one the child was not analysed with, or one that matches by ancestors or siblings), and a rule that
   may reach the children passed through the child's markup or from the child's own CSS, is `U_SUMMARY_SCOPE`
   (Unknown). `summarizeGraph` builds the summaries of a component graph for any adapter.
+- `veriss/component-summary`, `veriss-adapter-core`: named slots. A slot boundary with a name other than `children`
+  becomes a slot of that name in the summary (`slots[].name`), and the markup a parent passes to it
+  (`<!--isle-children:K slot=NAME-->`) is checked at that slot's width. Markup passed to a name the child has no slot of
+  is `U_LAYOUT_SLOT_SIZE`.
 
 ### Fixed
 - `veriss/component-summary`: a child whose analysis sized no box (an inline root) gave an accessibility Unknown (a

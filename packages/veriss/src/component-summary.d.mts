@@ -49,7 +49,8 @@ export interface SummaryReason {
 export interface SummaryBackdrop { layers: { background: string; image: string; opacity: string; filter: string; position: string; unmodeled?: true }[]; opaque: boolean; hazard: boolean }
 export interface SummaryPaint { independent: boolean; backdrop: SummaryBackdrop; color: string; canvas: 'default' | null }
 export interface SummarySlot {
-  name: 'children'; path: string;
+  /** 'children' for the default slot ({children}, Vue's <slot>), else the slot's name (ADR-0031 stage 5). */
+  name: string; path: string;
   inline: (LayoutRange & { size: LayoutAffine })[];
   sizedByContent: boolean;
   /** The inherited values the children get at the slot (from its ancestors in the component); null where not known. */
@@ -119,6 +120,8 @@ export interface ChildPlacement {
   name: string; summary: ComponentSummary; path: string | null; line?: number;
   /** The summary of the markup the parent passes as children (its host: the slot's width), checked at slot(a(v)). */
   content?: ComponentSummary;
+  /** The summaries of the markup passed to each slot by its name ('children': the default one); content stands for {children}. */
+  contents?: Record<string, ComponentSummary>;
   /** The heights given to the child's placeholder (blockProfile): a tag given another height is Unknown on the block axis. */
   heights?: { atLeastInlineSize: number; blockSize: number }[];
   /** The selectors of the parent's rules that may style the child's elements otherwise than in its summary: U_SUMMARY_SCOPE. */
@@ -144,7 +147,7 @@ export function withBlockAxisUnknown<R extends LayoutSummary>(inline: R, stopped
 export function checkChildren<R extends LayoutSummary>(report: R, children: readonly ChildPlacement[]): R & { dependencies: SummaryDependency[] };
 
 /** ADR-0031 stage 3: the markup and box contract that stand for the children a component renders ({children}). */
-export function slotPlaceholder(index: number, line?: number, options?: { height?: boolean }): ReturnType<typeof childPlaceholder>;
+export function slotPlaceholder(index: number, line?: number, options?: { height?: boolean; name?: string }): ReturnType<typeof childPlaceholder>;
 /** What the children passed must fit: the slot's width on a viewport range. */
 export interface SlotObligation { code: 'OBLIGATION'; severity: 'info'; box: '{children}'; path: string; slot: 'children'; line?: number; range: LayoutRange; size: LayoutAffine; message: string }
 /**

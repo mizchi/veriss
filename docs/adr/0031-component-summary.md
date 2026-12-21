@@ -438,6 +438,14 @@ component が描くタグとそれが指す component(`nodeOf`)と、1 つの co
 子の global な CSS が渡した children に当たる穴を塞ぐ。要約に `markup.rules` がない(CSS を渡さずに作った)ときは、
 children があれば Unknown。
 
+#### 名前つきの slot
+
+slot の境界は名前を持つ(`<!--isle-boundary:slot NAME-->`、既定の slot は `children`)。要約は slot を名前ごとに持ち
+(`slots[].name`)、親が名前ごとに渡した markup(`<!--isle-children:K slot=NAME-->`)を、同じ名前の slot の幅で照合する。子に
+その名前の slot がなければ `U_LAYOUT_SLOT_SIZE`。何も渡さない slot は照合しない(箱は幅も高さも持たない)。高さの profile は
+渡した markup を 1 つしか取らないので、slot が 2 つ以上ある子に markup を渡すと、高さは Unknown になる(`blockProfile` が
+null)。
+
 #### React と Solid
 
 - `analyzeReact` に `file` を渡すと、同じ module の関数と、`resolveModule` で読める相対 import の component をグラフにする
