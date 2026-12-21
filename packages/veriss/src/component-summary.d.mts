@@ -16,12 +16,17 @@ export interface ComponentSummary {
   /** fills: the root's border box is the allocated width wherever it is not violated (block-level, auto width, no inline margins). */
   /** inherits: the inherited values (layout-relevant inherited properties and lang) the root took where the summary was
    * made; null where they were not known or differed between states. A parent that gives other values is Unknown. */
-  root: { display: string; fills: boolean; inherits: Record<string, string> | null };
+  /** block: the root's height at each host width (h), from the analysis with block sizing; with slotHeights, for each range
+   * of the children's height s too (height = coefficient × h + constant + children × s). null without that analysis. */
+  /** intrinsic: the root's min-content and max-content widths (null where not known); children: it renders children,
+   * which change them. null without those analyses. */
+  root: { display: string; fills: boolean; inherits: Record<string, string> | null; block: SummaryBlockPiece[] | null; intrinsic: { min: string | null; max: string | null; children: boolean } | null };
   /** Where the component renders children (ADR-0031 stage 3; empty until then). */
   slots: SummarySlot[];
   assumptions: string[];
   dependencies: SummaryDependency[];
 }
+export type SummaryBlockPiece = LayoutRange & ({ size: { coefficient: string; constant: string; children?: string }; childrenHeight?: LayoutRange } | { reason: SummaryReason & { message?: string } });
 export interface SummaryReason {
   code: string; box: string; path?: string; line?: number;
   /** The state's choices, as the adapter gives them. */
@@ -62,13 +67,23 @@ export interface InferSummaryOptions {
    */
   css?: string;
   dependencies?: readonly SummaryDependency[];
+  /** The same component analysed with block sizing (its heights; ADR-0031 "子の高さ"). */
+  blocks?: SummaryInput;
+  /** The same component analysed with veriss-adapter-core's intrinsic option at min-content and max-content. */
+  intrinsic?: { min: SummaryInput; max: SummaryInput };
 }
 export function inferSummary(analysis: SummaryInput, options?: InferSummaryOptions): ComponentSummary;
 /** Whether CSS reads the viewport (@media, viewport units, position: fixed): then a host's width is not the viewport's. */
 export function viewportDependent(css: string): boolean;
 
 /** ADR-0031 stage 2: the markup and box contract that stand for a child with a summary at its tag in a parent. */
-export function childPlaceholder(name: string, index: number, line?: number): {
+/** The intrinsicBlockSize profile of a child's placeholder: the summary's heights, or null where one is Unknown. */
+export function blockProfile(summary: ComponentSummary, options?: { content?: ComponentSummary }): { atLeastInlineSize: number; blockSize: number }[] | null;
+/** Why a layout may follow the viewport's height, read from its CSS and markup, or null. */
+export function heightDependent(css: string, html?: string, options?: { scrollbars?: readonly { inlineSize: number; thinInlineSize?: number }[] }): string | null;
+/** The child's min-content and max-content widths as its placeholder's contract, or null. */
+export function contentWidths(summary: ComponentSummary, options?: { content?: ComponentSummary }): { min: number; max?: number } | null;
+export function childPlaceholder(name: string, index: number, line?: number, options?: { heights?: { atLeastInlineSize: number; blockSize: number }[] | null; widths?: { min: number; max?: number } | null }): {
   html: string;
   boxes: Record<string, LayoutBoxContract>;
   /** The placeholder's path in the parent's report (null where no state renders it). */
@@ -78,6 +93,8 @@ export interface ChildPlacement {
   name: string; summary: ComponentSummary; path: string | null; line?: number;
   /** The summary of the markup the parent passes as children (its host: the slot's width), checked at slot(a(v)). */
   content?: ComponentSummary;
+  /** The heights given to the child's placeholder (blockProfile): a tag given another height is Unknown on the block axis. */
+  heights?: { atLeastInlineSize: number; blockSize: number }[];
 }
 /** A finding of a parent about a child: E_LAYOUT_CHILD_HOST, U_LAYOUT_CHILD_HOST or U_LAYOUT_CHILD_SIZE. */
 export interface ChildHostDiagnostic extends LayoutDiagnostic {
@@ -97,7 +114,7 @@ export function withBlockAxisUnknown<R extends LayoutSummary>(inline: R, stopped
 export function checkChildren<R extends LayoutSummary>(report: R, children: readonly ChildPlacement[]): R & { dependencies: SummaryDependency[] };
 
 /** ADR-0031 stage 3: the markup and box contract that stand for the children a component renders ({children}). */
-export function slotPlaceholder(index: number, line?: number): ReturnType<typeof childPlaceholder>;
+export function slotPlaceholder(index: number, line?: number, options?: { height?: boolean }): ReturnType<typeof childPlaceholder>;
 /** What the children passed must fit: the slot's width on a viewport range. */
 export interface SlotObligation { code: 'OBLIGATION'; severity: 'info'; box: '{children}'; path: string; slot: 'children'; line?: number; range: LayoutRange; size: LayoutAffine; message: string }
 /**

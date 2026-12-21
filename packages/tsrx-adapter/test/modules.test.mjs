@@ -149,7 +149,7 @@ export function Page() @{
   assert.deepEqual(r.dependencies.map(d => d.component), ['Row']);
 });
 
-test('a summary gives widths: it is made without the viewport height, which only the checked component is given', () => {
+test('a summary\'s widths do not follow the viewport height the checked component is given', () => {
   const files = {
     'frame.tsrx': `export function Frame({ children }) @{\n  <section class="f"><div class="body">{children}</div></section>\n}`,
     'page.tsrx': page(`import { Frame } from './frame.tsrx';`, '<Frame><div class="x" /></Frame>'),
@@ -159,5 +159,53 @@ test('a summary gives widths: it is made without the viewport height, which only
   const tall = summarizeModules('page.tsrx', options({resolve: resolver(files), viewport: {...viewport, height}})).summaries.get('frame.tsrx#Frame');
   assert.deepEqual(flat.host.unknown, []);
   assert.deepEqual(tall.host, flat.host);
-  assert.equal(tall.fingerprint, flat.fingerprint);
+  // (A summary made without a height has none; with one, the frame is as tall as the children passed.)
+  assert.equal(flat.root.block, null);
+  assert.ok(tall.root.block.some(p => p.size?.children === '1'), JSON.stringify(tall.root.block));
+});
+
+test('with a viewport height, a child that renders its children is as tall as the children the parent passes', () => {
+  const files = {
+    'frame.tsrx': `export function Frame({ children }) @{\n  <>\n    <section class="f"><h2 class="t" /><div class="body">{children}</div></section>\n    <style>.t { height: 20px; } .body { padding: 8px 0; }</style>\n  </>\n}`,
+    'page.tsrx': '',
+  };
+  const height = {min: 480, max: 900};
+  const run = css => {
+    const page = `import { Frame } from './frame.tsrx';\nexport default function Page() @{\n  <>\n    <div class="p"><Frame><div class="row" /></Frame></div>\n    <style>.row { height: 30px; } ${css}</style>\n  </>\n}`;
+    const all = {...files, 'page.tsrx': page};
+    return analyzeTsrx(page, options({file: 'page.tsrx', resolve: resolver(all), viewport: {min: 320, max: 1200, height}}));
+  };
+  // 20 + 16 + 30 = 66px.
+  const tight = run('.p { height: 60px; overflow: hidden; }');
+  assert.equal(tight.status, 'violated', codes(tight).join());
+  const roomy = run('.p { height: 66px; overflow: hidden; }');
+  assert.equal(roomy.status, 'verified', codes(roomy).join());
+});
+
+test('with a viewport height, an imported child is summarized with its heights: the parent\'s block axis is checked', () => {
+  const files = {
+    'card.tsrx': `export function Card() @{\n  <>\n    <div class="w"><i class="a" /><i class="b" /></div>\n    <style>.w { display: flex; flex-wrap: wrap; } .a, .b { display: block; width: 150px; height: 20px; }</style>\n  </>\n}`,
+    'page.tsrx': page(`import { Card } from './card.tsrx';`, '<Card />', '.p { height: 30px; overflow: hidden; }'),
+  };
+  const height = {min: 480, max: 900};
+  const card = summarizeModules('page.tsrx', options({resolve: resolver(files), viewport: {...viewport, height}})).summaries.get('card.tsrx#Card');
+  assert.deepEqual(card.root.block.map(p => [p.minExact, p.maxExact, p.size?.constant]), [['0', '300', '40'], ['300', '1200', '20']]);
+  const r = analyzeTsrx(files['page.tsrx'], options({file: 'page.tsrx', resolve: resolver(files), viewport: {min: 200, max: 1200, height}}));
+  assert.equal(r.status, 'violated', codes(r).join());
+  const block = r.states[0].report.diagnostics.find(d => d.severity === 'error' && d.axis === 'block');
+  assert.deepEqual([block?.range.minExact, block?.range.maxExact], ['200', '300']);
+  // Wide enough to hold it in one row, the card fits the 30px.
+  const wide = analyzeTsrx(files['page.tsrx'], options({file: 'page.tsrx', resolve: resolver(files), viewport: {min: 300, max: 1200, height}}));
+  assert.equal(wide.status, 'verified', codes(wide).join());
+});
+
+test('an imported child in a grid\'s implicit column is checked by its min-content width', () => {
+  const files = {
+    'badge.tsrx': 'export function Badge({ level }) {\n  return <p class="badge">Level {level}</p>;\n}',
+    'panel.tsrx': `import { Badge } from './badge.tsrx';\nexport default function Panel() @{\n  <>\n    <section class="panel"><div class="controls"><button type="button">Raise</button><Badge level={1} /></div></section>\n    <style>.controls { display: grid; gap: 8px; }</style>\n  </>\n}`,
+  };
+  const r = analyzeTsrx(files['panel.tsrx'], options({file: 'panel.tsrx', resolve: resolver(files), assumeText: true, viewport: {min: 320, max: 1200}}));
+  assert.ok(!codes(r).includes('U_LAYOUT_CHILD_SIZE'), codes(r).join());
+  const badge = summarizeModules('panel.tsrx', options({resolve: resolver(files), assumeText: true, viewport: {min: 320, max: 1200}})).summaries.get('badge.tsrx#Badge');
+  assert.deepEqual(badge.root.intrinsic, {min: '0', max: null, children: false});
 });

@@ -1277,6 +1277,21 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   (高さあり)が `E_LAYOUT_CHILD_HOST` になる。収まる親は子のタグの幅の checks が出て、Unknown は block 軸だけ。対照として、
   `min-height: 50vh` と、幅 15px の scrollbar の profile では幅の checks を出さない(高さなしの解析では出るので、対照は空振り
   でない)。ブラウザーで新しく測る幾何の判定はないので、e2e は足していない。
+- [x] **L6. 子の高さ**(新しい code はない、ADR-0031「子の高さ」): 要約が根の高さを host の幅ごとに持ち(`root.block`)、
+  親は子の箱にその高さを与えて block 軸を検査する。場所を持つ子は、渡した children の高さの一次関数として持ち、親で合成する。
+  単体テストは `packages/veriss/test/component-summary-block.test.mjs`、`packages/adapter-core/test/child-height.test.mjs`、
+  `packages/tsrx-adapter/test/modules.test.mjs`。測ったこと(`e2e/layout-component-summary-height.spec.mjs`、Chromium・
+  Firefox・WebKit): 幅で折り返す子(300px 未満で 40px、以上で 20px)と、それを children として受ける frame を、親で要約から
+  検査した値と、子を展開して描いた値で比べた。後ろの箱の位置と親の高さは 200〜1200px の 7 つの幅で一致し、固定の高さ
+  (30px、60px)の溢れは報告した範囲 [200, 300) でだけ起きた。対照の高さ(40px、76px)はどの幅でも溢れない。展開で violated か
+  Unknown の親を要約で verified にしない(単体テスト、8 通り)。伸ばした grid の item は Unknown。
+- [x] **L7. 子の中身の幅**(新しい code はない、ADR-0031「子の中身の幅」): 要約が根の min-content と max-content を持ち
+  (`root.intrinsic`)、親は子の箱にそれを与えて、auto の track、grid の暗黙の列、内容で決まる flex item を検査する。
+  単体テストは `packages/adapter-core/test/child-intrinsic.test.mjs`(展開との比較 18 通り、margin を持つ根)、
+  `packages/tsrx-adapter/test/modules.test.mjs`。測ったこと(`e2e/layout-component-summary-intrinsic.spec.mjs`、Chromium・
+  Firefox・WebKit): 折り返す子(min 150px、max 300px)と固定の列の grid(108px)を、auto の列の grid と flex の親に置き、
+  100〜1200px の 13 の幅で、子の幅(列の幅)と溢れを、要約から検査した値と展開して描いた値で比べ、すべて一致した。対照として、
+  幅が % の子(要約に中身の幅がない)は両方の親で Unknown のままで、描くと flex の親で溢れる。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 
