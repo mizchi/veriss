@@ -47,11 +47,12 @@ test('blockProfile: the heights as a box contract of the child\'s placeholder, o
   assert.equal(blockProfile(inferSummary([analyse(two, wrap, widths)], {component: 'Card', css: page + wrap})), null);
 });
 
-test('an Unknown summary (a module error, a cycle) says it has no heights and no intrinsic widths', async () => {
+test('an Unknown summary (a module error, a cycle) says it has no heights, no intrinsic widths and no paint context', async () => {
   const {unknownSummary} = await import('../src/component-summary.mjs');
   const s = unknownSummary({component: 'Card', max: 1200});
   assert.equal(s.root.block, null);
   assert.equal(s.root.intrinsic, null);
+  assert.equal(s.root.paint, null);
 });
 
 test('contentWidths: a fractional width is given exactly; one with no finite decimal is none', async () => {

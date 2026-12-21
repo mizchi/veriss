@@ -809,7 +809,7 @@ export function checkSlots(report, slots) {
 export function unknownSummary({component = 'Component', file = '', reason, max = 0, options, dependencies = []} = {}) {
   const analyzed = {min: 0, max, minInclusive: true, maxInclusive: true, minExact: '0', maxExact: String(max)};
   const why = {code: reason?.code ?? 'U_SUMMARY_STATE', box: reason?.box ?? 'component', ...(reason?.message ? {message: reason.message} : {}), ...(Number.isInteger(reason?.line) ? {line: reason.line} : {})};
-  const body = {host: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, accessibility: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, root: {display: 'none', fills: false, inherits: null, block: null, intrinsic: null}, slots: [], assumptions: [], dependencies: [...dependencies]};
+  const body = {host: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, accessibility: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, root: {display: 'none', fills: false, inherits: null, block: null, intrinsic: null, paint: null}, slots: [], assumptions: [], dependencies: [...dependencies]};
   const fingerprint = sha256(canonical({version: 1, component, file, options: options ?? null, ...body}));
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
 }
