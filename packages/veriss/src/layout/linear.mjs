@@ -5,17 +5,28 @@ const make = (n, d = 1n) => {
   if (d < 0n) { n = -n; d = -d; }
   const g = gcd(n, d); return { n: n / g, d: d / g };
 };
+// q() of the same number or text recurs throughout a layout: its rational is kept (a frozen value; none is mutated).
+const parsed = new Map();
 export function q(value) {
   if (value?.n !== undefined) return value;
   const text = String(value);
+  const kept = parsed.get(text);
+  if (kept) return kept;
+  if (parsed.size > 100_000) parsed.clear();
+  const result = Object.freeze(parseRational(text));
+  parsed.set(text, result);
+  return result;
+}
+function parseRational(text) {
   // A decimal is an exact rational at any precision (a script writes 80 / 3 + 'px' as 26.666666666666668px); the
   // bound only keeps the numbers finite text.
   if (!/^-?\d{1,12}(?:\.\d{1,20})?$/.test(text)) throw new Error('Layout numbers require at most twelve integer and twenty decimal digits');
   const digits = text.split('.')[1]?.length ?? 0;
   return make(BigInt(text.replace('.', '')), 10n ** BigInt(digits));
 }
-export const add = (x, y) => make(x.n * y.d + y.n * x.d, x.d * y.d);
-export const sub = (x, y) => make(x.n * y.d - y.n * x.d, x.d * y.d);
+// Integers and zero, the common operands, need no gcd: the result is already in lowest terms.
+export const add = (x, y) => x.d === 1n && y.d === 1n ? { n: x.n + y.n, d: 1n } : x.n === 0n ? y : y.n === 0n ? x : make(x.n * y.d + y.n * x.d, x.d * y.d);
+export const sub = (x, y) => x.d === 1n && y.d === 1n ? { n: x.n - y.n, d: 1n } : y.n === 0n ? x : make(x.n * y.d - y.n * x.d, x.d * y.d);
 export const mul = (x, y) => make(x.n * y.n, x.d * y.d);
 export const div = (x, y) => make(x.n * y.d, x.d * y.n);
 export const cmp = (x, y) => { const delta = x.n * y.d - y.n * x.d; return delta < 0n ? -1 : delta > 0n ? 1 : 0; };
