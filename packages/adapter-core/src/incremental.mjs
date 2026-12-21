@@ -10,11 +10,16 @@
  * @returns {{
  *   set: (key: string, value: unknown, equals?: (a: unknown, b: unknown) => boolean) => void,
  *   input: (key: string) => unknown,
+ *   read: (key: string) => unknown,
  *   derived: <K, V>(name: string, compute: (q: {input: (key: string) => unknown}, key: K) => V, options?: {equals?: (a: V, b: V) => boolean}) => (key: K) => V,
+ *   keys: () => string[],
  *   stats: () => Map<string, number>,
  * }}
  */
-export function createIncremental() {
+// load: the value of an input read before it was set (a file read on first use), or undefined to refuse it. A loaded
+// input is set without a new revision: nothing computed before could have read it. A driver that sets every key
+// again before its next reads (with the value read again) makes a change to one of them a change.
+export function createIncremental({ load } = {}) {
   let revision = 0;
   const inputs = new Map(); // key -> {value, changedAt}
   const frames = []; // the derived computations running, innermost last: {query, key, deps}
@@ -29,13 +34,21 @@ export function createIncremental() {
     inputs.set(key, { value, changedAt: revision });
   }
 
+  const current = key => {
+    let kept = inputs.get(key);
+    if (!kept && load) { const value = load(key); if (value !== undefined) inputs.set(key, kept = { value, changedAt: revision }); }
+    if (!kept) throw new Error(`input ${key} is not set`);
+    return kept.value;
+  };
   function input(key) {
     if (!frames.length) throw new Error(`input ${key} read outside a derived computation: the read would not be tracked`);
-    const kept = inputs.get(key);
-    if (!kept) throw new Error(`input ${key} is not set`);
+    const value = current(key);
     record({ input: key });
-    return kept.value;
+    return value;
   }
+  // An input read from anywhere: tracked inside a derived computation, a plain read outside one (code that is run
+  // every time, as a driver's, may read what it likes).
+  const read = key => frames.length ? input(key) : current(key);
   const q = Object.freeze({ input });
 
   // Whether a dependency changed after `since` (bringing a derived one up to date first). A dependency that cannot be
@@ -79,5 +92,5 @@ export function createIncremental() {
     };
   }
 
-  return { set, input, derived, stats: () => new Map(computed) };
+  return { set, input, read, derived, keys: () => [...inputs.keys()], stats: () => new Map(computed) };
 }

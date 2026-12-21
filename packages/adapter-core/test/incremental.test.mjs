@@ -163,3 +163,36 @@ test('incremental results equal results from scratch (random graphs and edits)',
     }
   }
 });
+
+test('an input never set is loaded on its first read, and a later set of a new value is a change', () => {
+  const disk = new Map([['a.vue', 'one']]);
+  let loads = 0;
+  const inc = createIncremental({ load: key => { loads++; return disk.get(key) ?? null; } });
+  let runs = 0;
+  const length = inc.derived('length', (q, key) => { runs++; return q.input(key)?.length ?? -1; });
+  assert.equal(length('a.vue'), 3);
+  assert.equal(length('b.vue'), -1); // missing: null, kept as a value
+  assert.equal(loads, 2);
+  // the driver reads every loaded input again: unchanged ones change nothing
+  for (const key of inc.keys()) inc.set(key, disk.get(key) ?? null);
+  assert.equal(length('a.vue'), 3);
+  assert.equal(runs, 2);
+  disk.set('b.vue', 'created');
+  for (const key of inc.keys()) inc.set(key, disk.get(key) ?? null);
+  assert.equal(length('b.vue'), 7);
+  assert.equal(length('a.vue'), 3);
+  assert.equal(runs, 3);
+});
+
+test('read is tracked inside a derived computation and a plain read outside one (code that is not cached)', () => {
+  const inc = createIncremental({ load: () => 'loaded' });
+  inc.set('a', 1);
+  assert.equal(inc.read('a'), 1);
+  assert.equal(inc.read('b'), 'loaded');
+  let runs = 0;
+  const viaRead = inc.derived('viaRead', (q, key) => { runs++; return inc.read(key); });
+  assert.equal(viaRead('a'), 1);
+  inc.set('a', 2);
+  assert.equal(viaRead('a'), 2);
+  assert.equal(runs, 2);
+});

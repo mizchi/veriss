@@ -1,6 +1,6 @@
 # ADR-0032: 差分だけを計算し直す store を adapter の共通の層に置く
 
-状態: 提案(段階 1: 純粋な層)
+状態: 提案(段階 2: Vue の adapter と CLI)
 
 ## 背景
 
@@ -12,8 +12,10 @@ adapter(React、Solid、Vue、Svelte、tsrx)は、どれも同じ流れで検査
 
 ここには二つの無駄がある。`examples/vue-app` を段階 5 の要約つきで検査したときの実測は次のとおり。
 
-- **一回の実行の中**: CLI はファイルごとに子孫の要約を作り直す。analyzeHTML の 316 回の呼び出しのうち 84 回は、同じ入力の
-  繰り返しだった(5.4 秒のうち 1.5 秒)。
+- **一回の実行の中**: analyzeHTML の 316 回の呼び出しのうち 84 回は、同じ入力の繰り返しだった(5.4 秒のうち 1.5 秒)。
+  繰り返しはすべて、一つの要約を作る 4 回の解析の中にある(文字のフォントを知る下準備の解析が、4 回とも同じ入力になる)。
+  ファイルをまたいだ繰り返しはなかった。App.vue から見た BookCard と BookList.vue から見た BookCard は、page の CSS
+  (entry から辿った graph の global な style)が違うので、別の計算である。
 - **実行をまたぐとき**: isle の vite plugin や watch では、一つのファイルを直すたびに全部を解析し直す。直したファイルと、
   それを描く親のほかは、結果が変わらない。
 
@@ -45,9 +47,30 @@ adapter-core に、veriss を import しない store(`src/incremental.mjs`)を�
 - この property test が空振りしていないことは、実装を壊した版(入力の変化を見ない、依存を記録しない、常に backdate する、
   検証のたびに changedAt を戻す)のどれでも落ちることで確かめた。
 
+## 段階 2 の結果
+
+要約は store の派生 `summary` になり、キーは「component、要約が名乗るファイルの表記、option(fingerprint の option、page の
+CSS、css)、子の要約の内容」である。子が等しい要約に作り直されれば、親のキーは変わらない。adapter は、検査するファイルの
+ほかは `readFile` を通してだけ読む(Vue の adapter では `test/incremental.test.mjs` が直接の読み取りがないことを検査する)。
+
+`examples/vue-app` の App.vue を、一つの store で続けて検査したときの実測(CPU 時間)。結果は store なしの検査と一致した。
+
+| 実行 | CPU | 作り直した要約 |
+|---|---|---|
+| 最初(store は空) | 1.2 秒 | 6 |
+| 何も変えずにもう一度 | 0.1 秒 | 0 |
+| AppHeader.vue にコメントを足す | 0.2 秒(store なしで 0.8 秒) | 1 |
+| BookCard.vue に rule を足す | 0.6 秒(store なしで 0.9 秒) | 2(BookCard と BookList) |
+
+一回の CLI の実行の中では、上の理由で要約の再利用は起きず、解析の回数は変わらない(316 回)。
+
+制約: font のファイルは入力ではない。一つの store は一組の font のファイルのためのもので、font を変えるなら store を作り直す。
+
 ## 段階
 
 1. 純粋な層とその検査(この ADR)。
 2. `summarizeGraph` が store を受け取り、要約を `file#name` と option ごとの派生にする。adapter は source を store の入力として
    読む(`nodeOf` と `analyze` に `read` を渡す)。CLI はファイルをまたいで一つの store を使う。
-3. isle の vite plugin と watch で、実行をまたいで store を保つ。
+3. React、Solid、Svelte の adapter を同じ形にする(`readFile` と `store`)。
+4. isle の vite plugin と watch で、実行をまたいで store を保つ。
+5. 一つの要約の 4 回の解析で、下準備の解析を共有する。
