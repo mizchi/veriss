@@ -38,9 +38,20 @@ same class name in two components never meets. A selector that matches none of t
 even when it points into a child component, `{@render}` or `{@html}` (as Svelte's `css_unused_selector`); only a
 `:global(…)` part reaches out, and that is `E_SCOPE_ESCAPE`.
 
+## Child components
+
+Given the file (the CLI gives it), a child imported from a relative `.svelte` file is checked by its summary
+(ADR-0031): the children are summarized from the leaves, and the parent checks each tag against the width it gives
+(`E_LAYOUT_CHILD_HOST`). `{@render children()}` (or `<slot />`) is the default slot and `{@render header()}` (or
+`<slot name="header" />`) a named one, for a snippet that is a prop; the tag's content, its `{#snippet header()}` blocks
+and its `slot="header"` elements are checked at the width of the slot of that name. A `--custom` property on the tag,
+and a snippet passed as an attribute named as one of the child's slots, keep the tag `U_SVELTE_COMPONENT`. A rule of the
+parent with `:global(…)` that may style the child's elements is `U_SUMMARY_SCOPE`; its scoped rules do not reach them.
+The rules that are `:global(…)` alone in the imported components are the page's CSS. `summaries: false` turns it off.
+
 ## Unknown
 
-Child components, `{@html}`, `{@render}`, `<slot>`, `<svelte:element>`, a dynamic `class={…}` that is not a literal
+Child components that are not resolved, `{@html}`, `{@render}` of a snippet that is not a prop, `<slot>` with fallback content, `<svelte:element>`, a dynamic `class={…}` that is not a literal
 conditional, `style:` directives and dynamic `style`, attribute spreads, and more states than `maxStates` (default 64).
 Other dynamic attributes are rendered with a placeholder value and listed in `coverage.assumptions`; `{expression}`
 text is placeholder text, sized by the box contracts.

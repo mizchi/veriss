@@ -49,12 +49,11 @@ Each child was then checked again in its parent's place (second `--page-css`, se
 
 ## What is left Unknown, and why that is acceptable
 
-The final `pnpm run check` prints 7 + 28 + 8 info lines, no error, no warning.
+The final `pnpm run check` prints info lines only, no error, no warning.
 
 | Info | Where | Why it stays |
 |---|---|---|
-| `U_SVELTE_COMPONENT` | App ×4, BookList ×2 | The children are checked in their own runs, in their parent's place. Nothing else to give. |
-| `U_A11Y_ORDER` `.item and .item: their visual order depends on content another component renders` | BookList | The list is a grid in DOM order with no `order` / `grid-row` / `dense`: visual and reading order cannot differ. |
+| `U_LAYOUT_CHILD_SIZE`, `U_LAYOUT_CHILD_HOST`, `U_A11Y_CHILD` | App (its 4 children), BookList (BookCard, EmptyState) | The children are checked by their summaries (ADR-0031). The page and the list ask for a child's own width or height (an auto grid column, an automatic height), which a summary does not give, and a child's contrast was judged over what lay behind it in its own run. The children are also checked in their own runs, in their parent's place. |
 | `{expression} text is rendered as placeholder text` / `2 text box(es) sized by assumption` | AppHeader (badge), BookCard (title, author) | Book data is arbitrary. The title is clamped and breaks anywhere, the author ellipsised (no overflow whatever the length), the badge bounded to 3 digits; the long-URL title was checked in the browser (claim 6). A gap remains for multi-line dynamic text: `docs/issues-drafts/07-dynamic-multiline-long-word.md`. |
 | `dynamic attribute onclick / onsubmit / aria-label … placeholder value` | AddForm, FilterTabs, BookCard, AppHeader | Event handlers do not render; the badge's `aria-label` is a non-empty name either way (claim 7 read the real one). |
 | `text of props typed as literal unions (filter) is each of their values` | FilterTabs | The point: each filter value is a state. |

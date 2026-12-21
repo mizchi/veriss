@@ -34,7 +34,9 @@ export interface ComponentSummary {
     paint: SummaryPaint | null };
   /** The elements it and its children render, and the rules it was analysed with (ADR-0031 stage 5): a parent finds the
    * rules that may style them otherwise than where the summary was made. rules: null where made without the CSS. */
-  markup: { elements: { tag: string; classes: string[] }[]; rules: CssRule[] | null };
+  markup: { elements: { tag: string; classes: string[] }[]; rules: CssRule[] | null;
+    /** The keys of the rules that may style other components' elements (a scoped stylesheet's own do not); absent: all. */
+    reaching?: string[] };
   /** Where the component renders children (ADR-0031 stage 3; empty until then). */
   slots: SummarySlot[];
   assumptions: string[];
@@ -73,6 +75,8 @@ export type SummaryInput = readonly LayoutSummary[] | {
   coverage?: { assumptions?: readonly string[] };
   /** All the CSS the states were analysed with (analyzeStates gives it): the summary keeps its rules (markup.rules). */
   analyzedCSS?: string;
+  /** The CSS whose rules may style other components' elements, where a scope says (Svelte's :global rules and the page's). */
+  reachCSS?: string;
   host?: { mode: string; min?: number; max?: number };
 };
 export interface InferSummaryOptions {

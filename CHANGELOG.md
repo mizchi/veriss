@@ -108,6 +108,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   class, a style, an attribute that is not a prop) stays `U_VUE_COMPONENT`; `--compose` still expands every child.
   `defineModel()` is read as declaring its prop. The plain `<style>` blocks of the imported components are read as the
   page's CSS.
+- `veriss-svelte`: given the file, the `.svelte` children a component imports are checked by their summaries
+  (ADR-0031). `{@render name()}` of a prop and `<slot>` without fallback are slots by name; the tag's content,
+  `{#snippet name()}` blocks and `slot="name"` elements are checked at their slot's width. Only `:global(…)` rules
+  count as reaching a child's elements (`scope.reach` in `veriss-adapter-core`), and those that are `:global(…)` alone
+  in the imported components are read as the page's CSS.
 - `veriss/component-summary`, `veriss-adapter-core`: named slots. A slot boundary with a name other than `children`
   becomes a slot of that name in the summary (`slots[].name`), and the markup a parent passes to it
   (`<!--isle-children:K slot=NAME-->`) is checked at that slot's width. Markup passed to a name the child has no slot of
@@ -135,6 +140,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   (`U_LAYOUT_CHILD_*`, `U_A11Y_CHILD`, `U_SUMMARY_SCOPE` where the child was `U_VUE_COMPONENT`). A component's own `<slot>` with no fallback content is no longer
   `U_VUE_SLOT`: it is a slot (an `OBLIGATION` on its own, or `U_LAYOUT_SLOT_SIZE` where its width depends on what is
   passed). Pass `summaries: false` to keep the previous behaviour.
+- `veriss-svelte`: a child imported from a `.svelte` file is checked by its summary where it was `U_SVELTE_COMPONENT`,
+  and `{@render children()}` / `<slot />` are slots where they were `U_SVELTE_RENDER` / `U_SVELTE_SLOT`. Checking a
+  parent now analyses its children too: `examples/svelte-app`'s `App.svelte` went from 0.1s to about 11s.
 
 ## 0.3.1 — 2026-12-20
 

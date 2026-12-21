@@ -1321,6 +1321,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   子と親で、展開で violated か Unknown のものを要約で verified にしない。親の `.p section` は `U_SUMMARY_SCOPE`、子の
   plain な `<style>` が親の要素を広げる形は violated。core の名前つきの slot は
   `packages/adapter-core/test/named-slots.test.mjs`。
+- [x] **L11. Svelte の子の要約**(新しい code はない、ADR-0031「段階 5 で決めたこと」の Svelte): `.svelte` の子を要約で
+  照合し、`{@render name()}`、`<slot>` を名前つきの場所として、`{#snippet}` と `slot="x"` で渡した markup をその幅で照合する。
+  新しい幾何の判定は足していないので e2e はない。単体テスト `packages/svelte-adapter/test/child-summary.test.mjs` で同じ
+  markup を親に書いた source と比べた: header の snippet の 300px は 316px 未満、既定の場所は 400px 未満で violated。6 通りの
+  子の CSS と渡し方(`:global` の規則を含む)で、展開で violated か Unknown のものを要約で verified にしない。親の scoped な
+  `section` は子に当たらず(対照)、`.p :global(section)` は `U_SUMMARY_SCOPE`。属性で渡す snippet、`--custom` の属性、fallback
+  のある `<slot>` は Unknown。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 

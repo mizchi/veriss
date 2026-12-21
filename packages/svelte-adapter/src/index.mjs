@@ -15,7 +15,7 @@
 import { parse } from 'svelte/compiler';
 import { stripVerissRules, authoredItems } from 'veriss';
 import { listItems, itemsMisplaced, declaresNoshift, retiredOn } from 'veriss-adapter-core';
-import { analyzeStates, notCompiled, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree } from 'veriss-adapter-core';
+import { summarizeGraph, analyzeStates, notCompiled, scopeEscapes, boundary, literalUnionProps, propsMembers, literalChoicesAgree } from 'veriss-adapter-core';
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
@@ -33,7 +33,8 @@ function condition(source, node) {
  * Enumerate the component's trees.
  * @returns {{ states: { html: string, choices: Record<string, unknown> }[], css: string, unknowns: { code: string, message: string }[], assumptions: string[] }}
  */
-export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false } = {}) {
+export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, summaries = {} } = {}) {
+  // summaries: tag → the names of the child's slots, for the tags checked by their child's summary (ADR-0031).
   const ast = parse(source, { modern: true });
   const unknowns = [], assumptions = new Set(), templateErrors = [];
   const unknown = (code, message) => { if (!unknowns.some(u => u.message === message)) unknowns.push({ code, message }); };
@@ -41,6 +42,11 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
   // Props typed as literal unions (let { status }: { status: 'Active' | 'Pending' } = $props()): their text is each value.
   const script = ast.instance?.content.body ?? [];
   const propsDecl = script.flatMap(stmt => stmt.type === 'VariableDeclaration' ? stmt.declarations : []).find(d => d.init?.type === 'CallExpression' && d.init.callee.name === '$props' && d.id.type === 'ObjectPattern');
+  // The props a snippet may come in by ({@render header()}: header is a slot of that name; children the default one).
+  const propNames = new Set((propsDecl?.id.properties ?? []).filter(p => p.type === 'Property' && p.key.type === 'Identifier').map(p => p.key.name));
+  const propsObject = script.flatMap(stmt => stmt.type === 'VariableDeclaration' ? stmt.declarations : []).find(d => d.init?.type === 'CallExpression' && d.init.callee.name === '$props' && d.id.type === 'Identifier')?.id.name;
+  const lineOf = n => source.slice(0, n.start).split('\n').length;
+  let passedIds = 0;
   const plainProps = new Set((propsDecl?.id.properties ?? []).filter(p => p.type === 'Property' && p.key.type === 'Identifier' && (p.value.type === 'Identifier' && p.value.name === p.key.name)).map(p => p.key.name));
   const literalProps = literalUnionProps(propsMembers(propsDecl?.id.typeAnnotation?.typeAnnotation, script), name => plainProps.has(name), script);
   // A prop with a literal default (let { label = 'Save changes' } = $props()): when the caller leaves it out, its text is
@@ -122,6 +128,28 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
     return acc.map(v => ({ choices: v.choices, classList: [...classes, ...v.classes], statics: statics.join('') + v.attrs }));
   }
 
+  // ADR-0031 stage 5: the markup a tag passes to each slot of a child checked by its summary: [name, nodes]. Svelte
+  // passes nothing to the child's root (a class is a prop like any other), but a --custom property on the tag sets it on
+  // a wrapper around the child, and a snippet passed as an attribute named as one of its slots is not read: null.
+  function summaryUse(node, slots) {
+    for (const a of node.attributes ?? []) {
+      if (a.type === 'Attribute' && (a.name.startsWith('--') || (slots.includes(a.name) && a.name !== 'children') || a.name === 'children')) return null;
+      if (a.type === 'SpreadAttribute' && slots.some(n => n !== 'children')) return null;
+    }
+    const content = (node.fragment?.nodes ?? []).filter(n => !(n.type === 'Text' && !n.data.trim()) && n.type !== 'Comment');
+    const blocks = new Map();
+    const add = (name, nodes) => { if (blocks.has(name)) return false; blocks.set(name, nodes); return true; };
+    const rest = [];
+    for (const n of content) {
+      if (n.type === 'SnippetBlock') { if (n.expression.type !== 'Identifier' || !add(n.expression.name === 'default' ? 'children' : n.expression.name, n.body.nodes)) return null; continue; }
+      const slotAttr = n.type === 'RegularElement' ? n.attributes.find(a => a.type === 'Attribute' && a.name === 'slot') : null;
+      if (slotAttr) { if (!Array.isArray(slotAttr.value) || !slotAttr.value.every(p => p.type === 'Text') || !add(slotAttr.value.map(p => p.data).join(''), [{ ...n, attributes: n.attributes.filter(a => a !== slotAttr) }])) return null; continue; }
+      rest.push(n);
+    }
+    if (rest.length && !add('children', rest)) return null;
+    return [...blocks];
+  }
+
   function renderNodes(nodes, context) { return product((nodes ?? []).map(n => renderNode(n, context))); }
   function renderNode(node, context) {
     switch (node.type) {
@@ -169,9 +197,33 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
       }
       case 'ConstTag': case 'DebugTag': case 'SnippetBlock': case 'SvelteHead': case 'SvelteWindow': case 'SvelteDocument': case 'SvelteBody': case 'SvelteOptions': return [{ html: '', choices: {} }];
       case 'HtmlTag': unknown('U_SVELTE_HTML', '{@html …} inserts markup that is not known statically'); return [{ html: boundary('html'), choices: {} }];
-      case 'RenderTag': unknown('U_SVELTE_RENDER', '{@render …} inserts a snippet from the caller; its markup is not known here'); return [{ html: boundary('children'), choices: {} }];
-      case 'SlotElement': unknown('U_SVELTE_SLOT', '<slot> content comes from the caller'); return [{ html: boundary('slot'), choices: {} }];
-      case 'Component': case 'SvelteComponent': case 'SvelteSelf': unknown('U_SVELTE_COMPONENT', `child component <${node.name}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', node.name, node.attributes?.some(a => a.type === 'Attribute' && a.name === 'data-veriss' && Array.isArray(a.value) && a.value.every(p => p.type === 'Text') && declaresNoshift(a.value.map(p => p.data).join(''))) ? 'noshift' : undefined, [], retiredOn((node.attributes ?? []).map(a => a.name))), choices: {} }];
+      case 'RenderTag': {
+        // (ADR-0031 stage 5) {@render name()} of a prop: where the caller's snippet of that name goes. A snippet of
+        // this component, or one read another way, is not known here.
+        let call = node.expression;
+        if (call.type === 'ChainExpression') call = call.expression;
+        const callee = call?.callee, name = callee?.type === 'Identifier' && propNames.has(callee.name) ? callee.name
+          : callee?.type === 'MemberExpression' && !callee.computed && callee.object.type === 'Identifier' && callee.object.name === propsObject ? callee.property.name : null;
+        if (name) return [{ html: boundary('slot', name, undefined, [], [], lineOf(node)), choices: {} }];
+        unknown('U_SVELTE_RENDER', '{@render …} inserts a snippet from the caller; its markup is not known here'); return [{ html: boundary('children'), choices: {} }];
+      }
+      case 'SlotElement': {
+        // <slot /> and <slot name="x" /> without fallback content: where the caller's markup goes.
+        const nameAttr = node.attributes.find(a => a.type === 'Attribute' && a.name === 'name');
+        const named = !nameAttr || (Array.isArray(nameAttr.value) && nameAttr.value.every(p => p.type === 'Text'));
+        const fallback = (node.fragment?.nodes ?? []).some(n => !(n.type === 'Text' && !n.data.trim()) && n.type !== 'Comment');
+        if (named && !fallback && node.attributes.every(a => a === nameAttr)) { const name = nameAttr ? nameAttr.value.map(p => p.data).join('') : 'children'; return [{ html: boundary('slot', name === 'default' ? 'children' : name, undefined, [], [], lineOf(node)), choices: {} }]; }
+        unknown('U_SVELTE_SLOT', '<slot> content comes from the caller'); return [{ html: boundary('slot'), choices: {} }];
+      }
+      case 'Component': {
+        const use = node.type === 'Component' && Object.hasOwn(summaries, node.name) ? summaryUse(node, summaries[node.name]) : null;
+        if (use) {
+          const mark = [{ html: boundary('component', node.name, undefined, [], [], lineOf(node)), choices: {} }];
+          const parts = use.flatMap(([name, nodes]) => { const id = passedIds++; return [[{ html: `<!--isle-children:${id}${name === 'children' ? '' : ` slot=${name}`}-->`, choices: {} }], renderNodes(nodes, context), [{ html: `<!--/isle-children:${id}-->`, choices: {} }]]; });
+          return parts.length ? product([mark, ...parts]) : mark;
+        }
+      } // falls through
+      case 'SvelteComponent': case 'SvelteSelf': unknown('U_SVELTE_COMPONENT', `child component <${node.name}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', node.name, node.attributes?.some(a => a.type === 'Attribute' && a.name === 'data-veriss' && Array.isArray(a.value) && a.value.every(p => p.type === 'Text') && declaresNoshift(a.value.map(p => p.data).join(''))) ? 'noshift' : undefined, [], retiredOn((node.attributes ?? []).map(a => a.name))), choices: {} }];
       case 'SvelteElement': unknown('U_SVELTE_ELEMENT', '<svelte:element> has a dynamic tag'); return [{ html: '', choices: {} }];
       default: unknown('U_SVELTE_NODE', `unsupported template node ${node.type}`); return [{ html: '', choices: {} }];
     }
@@ -192,11 +244,15 @@ export const unscopeCSS = css => css.replace(/:global\(([^()]*)\)/g, '$1');
  *   pageCSS — CSS for the page around the component (html, body); page(html) — the document around it;
  *   maxStates, eachCounts — the enumeration bounds.
  */
-export function analyzeSvelte(source, { maxStates, eachCounts, sourceLines, ...options } = {}) {
+export function analyzeSvelte(source, { maxStates, eachCounts, sourceLines, file, summaries, ...options } = {}) {
+  // ADR-0031 stage 5: with the file (and node:fs), the .svelte components it imports are summarized from the leaves and
+  // each tag is checked by its child's summary. summaries: false turns it off.
+  if (file && summaries === undefined && nodeBuiltin('node:fs')) return analyzeSvelteGraph(source, { maxStates, eachCounts, sourceLines, file, ...options });
+  const given = summaries && typeof summaries === 'object' ? summaries : {};
   let expanded;
   // A component the Svelte compiler rejects (<p><div></div></p>: element_invalid_closing_tag_autoclosed) does not
   // build: its CompileError is the result, at 1-based line and column, without the docs link Svelte appends.
-  try { expanded = expandSvelte(source, { maxStates, eachCounts, sourceLines }); }
+  try { expanded = expandSvelte(source, { maxStates, eachCounts, sourceLines, summaries: Object.fromEntries(Object.entries(given).map(([tag, summary]) => [tag, (summary.slots ?? []).map(slot => slot.name)])) }); }
   catch (error) {
     if (error?.name !== 'CompileError' || !error.start) throw error;
     return notCompiled([{ code: error.code, message: error.message.replace(/\nhttps:\/\/svelte\.dev\/\S+$/, ''), line: error.start.line, column: error.start.column + 1 }]);
@@ -204,7 +260,7 @@ export function analyzeSvelte(source, { maxStates, eachCounts, sourceLines, ...o
   const { states, css, unknowns, assumptions, templateErrors } = expanded;
   // Svelte scopes every compound of a selector to the component (an ancestor outside it never matches: an unused
   // selector, which the Svelte compiler and W_CSS_SELECTOR_* report); :global(…) reaches past it (E_SCOPE_ESCAPE).
-  return analyzeStates({ states, css: unscopeCSS(css), unknowns, assumptions, templateErrors, scope: { mode: 'scoped', ancestors: 'scoped', escapes: scopeEscapes(css, ['global']).map(e => ({ ...e, unscoped: unscopeCSS(e.selector) })) } }, options);
+  return analyzeStates({ states, css: unscopeCSS(css), unknowns, assumptions, templateErrors, scope: { mode: 'scoped', ancestors: 'scoped', escapes: scopeEscapes(css, ['global']).map(e => ({ ...e, unscoped: unscopeCSS(e.selector) })), reach: globalCSS(source).reach } }, { ...options, ...(file ? { file } : {}), summaries: given });
 }
 
 /**
@@ -213,3 +269,56 @@ export function analyzeSvelte(source, { maxStates, eachCounts, sourceLines, ...o
  * @returns {import('svelte/compiler').PreprocessorGroup}
  */
 export const verissPreprocess = () => ({ name: 'veriss', style: ({ content }) => /@veriss\b/i.test(content) ? { code: stripVerissRules(content) } : undefined });
+
+const nodeBuiltin = name => globalThis.process?.getBuiltinModule?.(name);
+// The rules of a component's <style> that reach past it (ADR-0031 stage 5), unscoped: reach, every rule with a
+// :global(…) (the component's elements and those it renders, the children passed among them, and the page's); page, the
+// rules whose every selector is :global(…) alone, which style any element of the page.
+export function globalCSS(source) {
+  let ast;
+  try { ast = parse(source, { modern: true }); } catch { return { reach: '', page: '' }; }
+  if (!ast.css) return { reach: '', page: '' };
+  const reach = [], page = [];
+  const walk = (nodes, wrap) => {
+    for (const n of nodes ?? []) {
+      if (n.type === 'Atrule' && n.block) { const at = `@${n.name} ${n.prelude}`.trim(); walk(n.block.children, text => wrap(`${at} { ${text} }`)); continue; }
+      if (n.type !== 'Rule') continue;
+      const prelude = source.slice(n.prelude.start, n.prelude.end), block = source.slice(n.block.start, n.block.end);
+      if (!prelude.includes(':global')) continue;
+      reach.push(wrap(unscopeCSS(`${prelude} ${block}`)));
+      const whole = prelude.split(',').map(p => p.trim()).filter(p => /^:global\([^()]*\)$/.test(p));
+      if (whole.length) page.push(wrap(unscopeCSS(`${whole.join(', ')} ${block}`)));
+    }
+  };
+  walk(ast.css.children, text => text);
+  return { reach: reach.join('\n'), page: page.join('\n') };
+}
+
+// The graph of .svelte components (ADR-0031 stage 5): each component's tags and the relative .svelte import each is.
+// The rules of the graph's components that style any element of the page (:global(…) alone) are the page's CSS.
+function analyzeSvelteGraph(source, { file, ...options }) {
+  const fs = nodeBuiltin('node:fs'), path = nodeBuiltin('node:path');
+  const sources = new Map([[file, source]]);
+  const read = f => { if (!sources.has(f)) { let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch { /* not read */ } sources.set(f, text); } return sources.get(f); };
+  const asts = new Map();
+  const astOf = f => { if (!asts.has(f)) { let a = null; try { a = parse(read(f) ?? '', { modern: true }); } catch { /* not parsed */ } asts.set(f, a); } return asts.get(f); };
+  const tagsOf = n => { const out = []; const walk = x => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(walk); return; } if (x.type === 'Component') out.push(x.name); for (const [k, v] of Object.entries(x)) if (k !== 'parent' && v && typeof v === 'object') walk(v); }; walk(n); return out; };
+  const nodeOf = f => {
+    const a = astOf(f);
+    if (!a) return { tags: new Map(), error: { code: 'U_SUMMARY_MODULE', box: 'component', message: `${path.basename(f)} is not read or does not parse` } };
+    const imports = new Map();
+    for (const st of a.instance?.content.body ?? []) if (st.type === 'ImportDeclaration' && /^\.\.?\/.*\.svelte$/.test(st.source.value)) { const d = st.specifiers.find(x => x.type === 'ImportDefaultSpecifier'); if (d) imports.set(d.local.name, path.resolve(path.dirname(f), st.source.value)); }
+    const tags = new Map();
+    for (const tag of tagsOf(a.fragment)) { const target = imports.get(tag); tags.set(tag, target && read(target) !== null ? { file: target, name: 'default' } : null); }
+    return { tags, source: read(f) };
+  };
+  const globals = [], seen = new Set();
+  const walk = f => { if (seen.has(f)) return; seen.add(f); if (f !== file && read(f)) globals.push(globalCSS(read(f)).page); for (const t of nodeOf(f).tags.values()) if (t) walk(t.file); };
+  walk(file);
+  const pageCSS = [options.pageCSS ?? '', ...globals].filter(Boolean).join('\n');
+  const shared = { ...options, pageCSS };
+  const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: shared, label: f => path.relative(path.dirname(file), f),
+    analyze: (f, _name, more) => analyzeSvelte(read(f), { ...shared, ...more, file: f }) });
+  const given = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));
+  return analyzeSvelte(source, { ...shared, file, summaries: given });
+}

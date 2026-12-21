@@ -488,6 +488,23 @@ null)。
   だけで判定し、scope の属性は見ないので、実際には子の根にしか当たらない scoped な規則も Unknown になる(精度を落とす
   が健全)。
 
+#### Svelte
+
+- `analyzeSvelte` に `file` を渡すと(CLI は渡す)、相対 path で import する `.svelte` をグラフにする。`summaries: false`
+  で切れる。
+- 子の `{@render name()}`(`name?.()`、`props.name()` も)で、`name` が `$props()` の prop のものを、その名前の場所にする
+  (`children` が既定)。この component の `{#snippet}` を描くものなど、ほかの `{@render}` は `U_SVELTE_RENDER` のまま。
+  `<slot />` と `<slot name="x" />` も、fallback の中身がなければ場所にする。
+- 親は、タグの中の `{#snippet header()}` と `slot="header"` の要素を名前つきの場所に、残りを `children` に渡す。snippet を
+  属性で渡す形(`header={h}`)は、どの snippet かを読まないので、子の場所の名前と同じ属性があれば Unknown(`U_SVELTE_COMPONENT`)。
+  名前つきの場所がある子に spread を渡すときも同じ。
+- Svelte は子の根に何も渡さない(`class` もほかの prop と同じ)ので、fallthrough はない。ただし `--custom` の属性は子を包む
+  要素に custom property を置き、子の中に受け継がれるので Unknown にした。
+- scope: Svelte の CSS は component の要素にしか当たらない。`:global(…)` を含む規則だけが外に届く。analyzeStates に
+  `scope.reach`(外に届く規則)を渡し、届く範囲の検査はページの CSS とそれだけを見る。要約も、外に届く規則の key
+  (`markup.reaching`)を持ち、渡した children に当たりうる子の規則はそこから探す。`:global(…)` だけの規則は、グラフの
+  ほかの component のものもページの CSS にする。
+
 ## 段階
 
 1. veriss: 単独の解析から要約を推論する API(`inferSummary`)と型、ブラウザーとの照合。

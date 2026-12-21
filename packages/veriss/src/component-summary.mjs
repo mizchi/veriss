@@ -40,7 +40,7 @@ const pageBox = label => /^(?:html|body)(?:@|$)/.test(String(label));
 
 function normalize(analysis) {
   if (Array.isArray(analysis)) return {states: analysis.map(report => ({report})), unknowns: [], assumptions: [], host: null};
-  return {states: analysis.states ?? [], unknowns: analysis.unknowns ?? [], assumptions: analysis.coverage?.assumptions ?? [], host: analysis.host ?? null, analyzedCSS: typeof analysis.analyzedCSS === 'string' ? analysis.analyzedCSS : null, slotHeights: Boolean(analysis.slotHeights)};
+  return {states: analysis.states ?? [], unknowns: analysis.unknowns ?? [], assumptions: analysis.coverage?.assumptions ?? [], host: analysis.host ?? null, analyzedCSS: typeof analysis.analyzedCSS === 'string' ? analysis.analyzedCSS : null, reachCSS: typeof analysis.reachCSS === 'string' ? analysis.reachCSS : null, slotHeights: Boolean(analysis.slotHeights)};
 }
 
 // The component root: the box the page places (an authored host's, or the one box at the top below html and body).
@@ -48,11 +48,14 @@ function normalize(analysis) {
 // children render: given as markup.elements) and the rules of the CSS it was analysed with (markup.rules, from css;
 // null without it), which a parent reads to find the rules that may style them otherwise than in this analysis.
 const markupTags = new Set(['html', 'body', 'veriss-child', 'veriss-slot']);
-function markupOf(input, given, css) {
+// (reaching: the keys of the rules that may style elements of other components, where the analysis says which: a
+// scoped stylesheet's own rules do not. Without it, every rule may.)
+function markupOf(input, given, css, reachCSS) {
   const seen = new Map();
   for (const e of [...input.states.flatMap(st => (st.report?.elements ?? []).filter(e => !e.variant && !markupTags.has(e.tag)).map(e => ({tag: e.tag, classes: [...(e.classes ?? [])].filter(c => !/^__(?:text|child|slot)\d+$|^__slotname-/.test(c)).sort()}))), ...(given?.elements ?? [])])
     seen.set(JSON.stringify([e.tag, e.classes]), {tag: e.tag, classes: e.classes});
-  return {elements: [...seen.values()].sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1), rules: typeof css === 'string' ? [...new Map(cssRules(css).map(r => [r.key, r])).values()] : null};
+  return {elements: [...seen.values()].sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1), rules: typeof css === 'string' ? [...new Map(cssRules(css).map(r => [r.key, r])).values()] : null,
+    ...(typeof reachCSS === 'string' ? {reaching: [...new Set(cssRules(reachCSS).map(r => r.key))].sort()} : {})};
 }
 /**
  * The style rules of a stylesheet, one per complex selector: {selector, key}. key names the rule with its conditions
@@ -356,7 +359,7 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
       }
     }
   }
-  const body = {host, accessibility, root, markup: markupOf(input, markup, input.analyzedCSS ?? css), slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts),
+  const body = {host, accessibility, root, markup: markupOf(input, markup, input.analyzedCSS ?? css, input.reachCSS), slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts),
     paint: paints.every(p => p && JSON.stringify(p) === JSON.stringify(paints[0])) ? paints[0] : null})), assumptions, dependencies: [...dependencies]};
   if (root.intrinsic) root.intrinsic.children = body.slots.length > 0;
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));

@@ -447,13 +447,17 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   // ancestors or siblings only). For the children passed (analysed with this component's CSS): those that reach them
   // through the child's markup, and the child's rules that are not this component's. Without the child's rules
   // (markup.rules), any may.
-  const reach = summary => summary.markup?.elements ? reachingRules(allCSS, summary.markup.elements, { shared: (summary.markup.rules ?? []).map(r => r.key) }) : [];
+  // (scope.reach: a scoped stylesheet (Svelte's) styles only this component's elements, but for the rules it gives,
+  // which reach past it (:global): those with the page's are the rules that may reach another component's elements.)
+  const reachCSS = typeof scope?.reach === 'string' ? `${pageCSS}\n${scope.reach}` : allCSS;
+  const reach = summary => summary.markup?.elements ? reachingRules(reachCSS, summary.markup.elements, { shared: (summary.markup.rules ?? []).map(r => r.key) }) : [];
   const contentReach = (summary, content) => {
     const elements = content.markup?.elements ?? [];
     if (!elements.length) return [];
     if (!summary.markup?.rules) return ['(the rules of the child, which its summary does not list)'];
     const own = new Set(cssRules(allCSS).map(r => r.key));
-    return [...new Set([...reachingRules(allCSS, elements, { contextualOnly: true }), ...reachingRules(summary.markup.rules.filter(r => !own.has(r.key)), elements)])];
+    const reaching = summary.markup.reaching ? new Set(summary.markup.reaching) : null;
+    return [...new Set([...reachingRules(reachCSS, elements, { contextualOnly: true }), ...reachingRules(summary.markup.rules.filter(r => !own.has(r.key) && (!reaching || reaching.has(r.key))), elements)])];
   };
   const results = states.map(state => {
     let html = state.html, boxes = options.boxes, rootClass = null, texts = {};
@@ -690,7 +694,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     finalStatus = 'violated';
   }
   // (analyzedCSS: all the CSS the states were analysed with, which a summary made from this keeps the rules of.)
-  const out = { status: finalStatus, analyzedCSS: allCSS, ...(slotHeights ? { slotHeights: true } : {}), states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions: [...assumptions, ...usedAssumptions] }, findings: [...grouped.values()], ...(used.size ? { dependencies: [...used.values()] } : {}) };
+  const out = { status: finalStatus, analyzedCSS: allCSS, ...(typeof scope?.reach === 'string' ? { reachCSS: `${pageCSS}\n${scope.reach}` } : {}), ...(slotHeights ? { slotHeights: true } : {}), states: results, unknowns: allUnknowns, coverage: { states: states.length, assumptions: [...assumptions, ...usedAssumptions] }, findings: [...grouped.values()], ...(used.size ? { dependencies: [...used.values()] } : {}) };
   if (options.selectors) {
     // A selector is unused only when it is unused in every state; a row's count is its largest over the states.
     // The code may differ by state (no .item at 0 items: unmatched; with items: a broken relation); the explanation
