@@ -1292,6 +1292,24 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   Firefox・WebKit): 折り返す子(min 150px、max 300px)と固定の列の grid(108px)を、auto の列の grid と flex の親に置き、
   100〜1200px の 13 の幅で、子の幅(列の幅)と溢れを、要約から検査した値と展開して描いた値で比べ、すべて一致した。対照として、
   幅が % の子(要約に中身の幅がない)は両方の親で Unknown のままで、描くと flex の親で溢れる。
+- [x] **L8. 要約の accessibility**(`U_A11Y_CHILD`、ADR-0031「accessibility」): 要約の `host` は配置の判定だけにし、幅で
+  結果が変わる accessibility の結果(範囲を持つもの)を `accessibility` の欄に host の幅ごとに持つ。親は子に与える幅と場所の
+  幅で照合し、子の理由のコードを子のタグの行に出す。子のタグや場所の箱を親が覆う、切る、隠す形は `U_A11Y_CHILD`
+  (Unknown)。新しい幾何の判定は足していないので e2e はない。単体テスト `packages/adapter-core/test/child-a11y.test.mjs`
+  で展開と比べた: target size の違反が展開と同じ幅(子は [200, 480)、場所に渡した children は [200, 520))で出る。高さの
+  ない要約では target size が Unknown として親に届き、配置は verified のまま。固定の header、絶対配置の覆い、自分の
+  children を覆う子は、展開で violated のところを Unknown にする。対照として、流れの中の header は両方で verified。
+  9 通りの親で、展開に accessibility の違反か Unknown があれば、要約で verified にしない。
+  コントラストの前提(`root.paint`、`slots[].paint`)は `packages/adapter-core/test/child-contrast.test.mjs` で展開と比べた:
+  親の暗い背景の上の、背景のない暗い文字の子と、親が明るい color を与える color のない子は、展開で violated、要約で
+  `U_A11Y_CHILD`。対照として、不透明な背景と color を自分で持つ子は、親の背景と color を変えても両方で verified。3 つの子と
+  9 つの親で、展開にコントラストの違反か Unknown があれば要約で verified にしない。場所に渡した children も、暗い枠の中では
+  `U_A11Y_CHILD`、何も塗らない枠では出ない。
+  置かれる場所の文脈は `packages/adapter-core/test/child-a11y-context.test.mjs` で展開と比べた: 暗い背景の Mid の中の、背景の
+  ない暗い文字の孫は、展開で violated、ページで `U_A11Y_CHILD`(対照の背景なしの Mid は verified)。li を根に持つ子は、ul の
+  中で展開が verified、要約で違反なし(以前は `E_A11Y_LIST`)。div の中では展開が violated、要約で Unknown。ul、dl、
+  role="list" が子のタグの箱だけを持てば `U_A11Y_CHILD`、ほかに p を持てば違反。子自身のコントラストの違反は、ページでも
+  `E_A11Y_CONTRAST`。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 

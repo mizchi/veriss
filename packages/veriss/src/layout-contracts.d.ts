@@ -227,6 +227,10 @@ export interface LayoutSummary {
   /** The inherited values (layout-relevant inherited properties and lang) of the body and of the boxes for a child's root
    * or for children: what a root inherits (ADR 0031). varied where they differ across the viewport's widths. */
   inheritedContext?: {path:string;tag:string;values?:Record<string,string>;varied?:true}[];
+  /** With the accessibility checks: the paint layers behind the body, a child's tag, the box for children and each child of the body, and its own (ADR 0031). */
+  paintContext?: {path:string;tag:string;behind?:PaintLayer[];own?:PaintLayer;varied?:true}[];
+  /** 'default' where the contrast assumed the UA canvas and text colors (defaultColors), else null. */
+  paintCanvas?: 'default'|null;
   placeholderRules?: {path:string;tag:'veriss-child'|'veriss-slot';selector:string;file?:string;line?:number;declarations:{property:string;value:string}[]}[];
   /** Structural identities, including CSS-hidden boxes; never contract assumptions. */
   elements?:LayoutElement[];
@@ -258,3 +262,6 @@ export interface LayoutSubgrid extends LayoutScenarioIdentity {
 }
 export interface LayoutAffine { coefficient: string; constant: string; heightCoefficient?: string }
 export interface LayoutRegion { vertices: { width: string; height: string }[]; constraints: (LayoutAffine & { strict: boolean })[] }
+
+/** A paint layer as the contrast reads it (paintContext). */
+export interface PaintLayer {color:string;backgroundColor:string;backgroundImage:string;opacity:string;filter:string;position:string;paintUnmodeled?:true}

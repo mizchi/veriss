@@ -3,6 +3,7 @@
 // is placed in is v + c in every state. Ends are exact rationals, as the analysis gives them.
 import {q, add, sub, mul, div, cmp, exact, decimal as exactDecimal, contains, cells, midpoint, serializeRange, intersect, integerIn} from './layout/linear.mjs';
 import {reportStatus} from './layout/engine.mjs';
+import {parseColor, opaqueValue} from './color/index.mjs';
 
 /** Whether CSS reads the viewport (@media, viewport units, position: fixed): then a host's width is not the viewport's. */
 export const viewportDependent = css => /@media\b|(?:^|[^\w-])\d*\.?\d+[sld]?v(?:w|h|i|b|min|max)\b|position\s*:\s*fixed/i.test(css);
@@ -43,6 +44,70 @@ function normalize(analysis) {
 }
 
 // The component root: the box the page places (an authored host's, or the one box at the top below html and body).
+// The accessibility findings (ADR-0031 "accessibility"): out of the host verdicts, in a column of their own.
+const a11yCode = code => /^[EUW]_A11Y_/.test(String(code ?? ''));
+// (A finding about the colours of a placeholder's text: the text is the placeholder's, its colours the child's own check's.)
+const placeholderOnly = d => /CONTRAST/.test(d.code);
+
+// ADR-0031, a child's contrast: what its text was measured against where its summary was made. The layers behind a box
+// as its contrast reads them (color/index.mjs backdrop): from the innermost out to the first opaque background, without
+// the ones that change nothing (no background, opacity 1, no filter, not positioned); hazard: a layer further out has
+// an opacity, a filter or a rule the analysis cannot read, which the contrast reads too.
+const hazardous = l => !opaqueValue(l.opacity) || (l.filter ?? 'none') !== 'none' || Boolean(l.paintUnmodeled);
+function backdropOf(layers) {
+  const kept = [];
+  let hazard = false, opaque = false;
+  for (const l of [...layers].reverse()) {
+    if (opaque) { hazard ||= hazardous(l); continue; }
+    const c = parseColor(String(l.backgroundColor).toLowerCase() === 'currentcolor' ? l.color : l.backgroundColor);
+    if (!(c && c.a === 0 && l.backgroundImage === 'none' && !hazardous(l) && l.position === 'static'))
+      kept.push({background: c ? `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})` : String(l.backgroundColor), image: l.backgroundImage, opacity: opaqueValue(l.opacity) ? '1' : String(l.opacity), filter: l.filter ?? 'none', position: l.position, ...(l.paintUnmodeled ? {unmodeled: true} : {})});
+    if (c && c.a >= 1) opaque = true;
+  }
+  return {layers: kept, opaque, hazard};
+}
+// A color declaration that reads the inherited color (currentcolor, inherit, a relative color, a variable).
+const readsInheritedColor = css => /(?:^|[;{\s])color\s*:[^;}]*(?:currentcolor|inherit|unset|revert|color-mix|\bfrom\b|var\()/i.test(String(css ?? ''));
+// The paint a component's markup assumed, from every state (report.paintContext, made with the accessibility checks):
+// {independent, backdrop, color, canvas}, or null where it is not known. independent: every root paints an opaque
+// background of its own (no image, opacity or filter), sets a color other than the one it inherits, and has no
+// positioned box (which could paint outside it); then its text does not read what lies behind it or its inherited color.
+function paintOf(input, css) {
+  let out = null;
+  for (const {report} of input.states) {
+    const ctx = report?.paintContext, body = ctx?.find(x => x.tag === 'body');
+    if (!body || body.varied) return null;
+    const roots = ctx.filter(x => x.path.split('/').slice(0, -1).join('/') === body.path && x.tag !== 'body');
+    if (roots.some(x => x.varied)) return null;
+    const color = body.own.color, positioned = (report.sizes ?? []).some(row => roots.some(x => row.path === x.path || row.path.startsWith(`${x.path}/`)) && row.position && row.position !== 'static');
+    const independent = roots.length > 0 && !positioned && !readsInheritedColor(css) && roots.every(({own}) => parseColor(own.backgroundColor)?.a >= 1 && own.backgroundImage === 'none' && !hazardous(own) && own.color !== color);
+    const entry = {independent, backdrop: backdropOf(body.behind), color, canvas: report.paintCanvas ?? null};
+    if (out && JSON.stringify({...out, independent: true}) !== JSON.stringify({...entry, independent: true})) return null;
+    out = out ? {...entry, independent: out.independent && entry.independent} : entry;
+  }
+  return out;
+}
+// What lies behind a placeholder (a child's tag, or the box for the children) in a report: {backdrop, color, canvas,
+// hazard (any layer behind it with an opacity, filter or unreadable rule)}, or null.
+function paintAt(report, path) {
+  const x = report.paintContext?.find(e => e.path === path);
+  if (!x || x.varied || !x.behind.length) return null;
+  return {backdrop: backdropOf(x.behind), color: x.behind.at(-1).color, canvas: report.paintCanvas ?? null, hazard: x.behind.some(hazardous)};
+}
+// Why an assumed paint (paintOf) does not hold at a place (paintAt), or null where it does.
+function paintDifference(assumed, here) {
+  if (assumed === undefined) return null; // (a summary made before paints were recorded: its findings stand as they are)
+  if (!assumed) return 'its summary does not know what lay behind its text where it was made (it was made without the accessibility checks, or that differed)';
+  if (!here) return 'what lies behind it here is not known';
+  if (assumed.independent) return here.hazard ? 'an opacity, a filter or a rule the analysis cannot read lies behind it here' : null;
+  const out = [];
+  if (JSON.stringify(assumed.backdrop) !== JSON.stringify(here.backdrop)) out.push(`the background behind it is ${describe(here.backdrop)} here, ${describe(assumed.backdrop)} in its summary`);
+  if (assumed.color !== here.color) out.push(`it inherits color ${here.color} here, ${assumed.color} in its summary`);
+  if (assumed.canvas !== here.canvas) out.push(`the canvas is ${here.canvas ?? 'not assumed'} here, ${assumed.canvas ?? 'not assumed'} in its summary`);
+  return out.length ? out.join('; ') : null;
+}
+const describe = b => b.layers.length ? b.layers.map(l => `${l.background}${l.image !== 'none' ? ` ${l.image}` : ''}${l.opacity !== '1' ? ` at opacity ${l.opacity}` : ''}${l.filter !== 'none' ? ` filtered` : ''}${l.position !== 'static' ? ` (${l.position})` : ''}`).join(' over ') + (b.opaque ? '' : ' over the canvas') : 'the canvas';
+
 function rootOf(report) {
   if (report.hosts?.length === 1) return report.hosts[0].path;
   const rows = (report.sizes ?? []).filter(s => !pageBox(s.box));
@@ -148,23 +213,27 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
     for (const k of s.checks) { bounds.push(k.range.min, k.range.max); const r = slackRoot(k.row); if (r) bounds.push(add(r, c)); }
     for (const d of [...s.errors, ...s.unknowns]) if (d.range) bounds.push(d.range.min, d.range.max);
   }
-  // A verdict per cell between the ends: violated in some state, else Unknown in some state, else verified.
-  const verdictAt = h => {
+  // A verdict per cell between the ends: violated in some state, else Unknown in some state, else verified. The layout's
+  // (host) leaves the accessibility findings out; the accessibility column reads them, one without a range at every
+  // width. (A page is checked with its children's summaries, not their own checks: a finding left out here would reach
+  // no report.)
+  const kept = (d, column) => column === 'accessibility' ? a11yCode(d.row.code) : !a11yCode(d.row.code);
+  const verdictAt = (h, column = 'host') => {
     if (broken.length) return {status: 'unknown', reason: reasonOf(broken[0])};
     let unknown = null;
     for (const s of judged) {
       let failed = null, unsure = null;
-      for (const k of s.checks) {
+      if (column === 'host') for (const k of s.checks) {
         if (!contains(k.range, h)) continue;
         const v = judgeCheck(k.row, h, c);
         if (v === 'fail') { failed = k.row; break; }
         if (v === 'unknown') unsure ??= k.row;
       }
-      failed ??= s.errors.find(d => d.range ? contains(d.range, h) : /^E_LAYOUT_/.test(d.row.code))?.row;
+      failed ??= s.errors.find(d => kept(d, column) && (d.range ? contains(d.range, h) : column === 'accessibility' || /^E_LAYOUT_/.test(d.row.code)))?.row;
       if (failed) return {status: 'violated', reason: reasonOf(failed, s.choices)};
-      unsure ??= s.unknowns.find(d => !d.range || contains(d.range, h))?.row;
+      unsure ??= s.unknowns.find(d => kept(d, column) && (!d.range || contains(d.range, h)))?.row;
       // A state the analysis calls violated or Unknown that no row above explains: Unknown, never verified.
-      if (!unsure && s.status && s.status !== 'verified' && !s.errors.length && !s.unknowns.length) unsure = {code: 'U_SUMMARY_STATE', box: 'component'};
+      if (column === 'host' && !unsure && s.status && s.status !== 'verified' && !s.errors.length && !s.unknowns.length) unsure = {code: 'U_SUMMARY_STATE', box: 'component'};
       if (unsure) unknown ??= reasonOf(unsure, s.choices);
     }
     if (whole.length) return {status: 'unknown', reason: unknown ?? reasonOf(whole[0])};
@@ -174,20 +243,27 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   // verdict (an explicit height or a row track is Unknown without block sizing), unless the CSS may read the viewport's
   // height, which the analysis with block sizing covers only over the heights it was given.
   const sized = blocks && !input.states.some(st => heightDependent(String(css ?? ''), String(st.html ?? ''))) ? inferSummary(blocks, {component, css}) : null;
-  const sizedAt = h => {
+  const sizedAt = (h, column = 'host') => {
     if (!sized) return null;
-    for (const status of ['violated', 'verified']) { const p = sized.host[status].find(p => contains(range(p), h)); if (p) return {status, ...(p.reason ? {reason: p.reason} : {})}; }
+    // (In the accessibility column, its Unknown too: its reason says more than the stop on the inline axis.)
+    for (const status of column === 'host' ? ['violated', 'verified'] : ['violated', 'verified', 'unknown']) { const p = sized[column][status].find(p => contains(range(p), h)); if (p) return {status, ...(p.reason ? {reason: p.reason} : {})}; }
     return null;
   };
-  if (sized) for (const p of [...sized.host.verified, ...sized.host.violated, ...sized.host.unknown]) bounds.push(rational(p.minExact), rational(p.maxExact));
+  if (sized) for (const column of ['host', 'accessibility']) for (const p of [...sized[column].verified, ...sized[column].violated, ...sized[column].unknown]) bounds.push(rational(p.minExact), rational(p.maxExact));
+  const columnOf = column => {
   const pieces = [];
   for (const cell of cells(analyzed, bounds)) {
-    const at = cmp(cell.min, cell.max) === 0 ? cell.min : midpoint(cell), inline = verdictAt(at), verdict = inline.status === 'unknown' ? sizedAt(at) ?? inline : inline, last = pieces.at(-1);
+    // (Where the layout is Unknown, the accessibility checks did not run on what it did not place: Unknown too.)
+    const at = cmp(cell.min, cell.max) === 0 ? cell.min : midpoint(cell), own = verdictAt(at, column), layout = column === 'host' ? own : verdictAt(at),
+      inline = own.status === 'verified' && layout.status === 'unknown' ? layout : own, verdict = inline.status === 'unknown' ? sizedAt(at, column) ?? inline : inline, last = pieces.at(-1);
     if (last && last.status === verdict.status && (verdict.status === 'verified' || reasonKey(last.reason) === reasonKey(verdict.reason))) Object.assign(last.range, {max: cell.max, maxInclusive: cell.maxInclusive});
     else pieces.push({...verdict, range: {...cell}});
   }
-  const host = {analyzed: serializeRange(analyzed), verified: [], violated: [], unknown: []};
-  for (const p of pieces) host[p.status].push(p.status === 'verified' ? serializeRange(p.range) : {...serializeRange(p.range), reason: p.reason});
+  const out = {analyzed: serializeRange(analyzed), verified: [], violated: [], unknown: []};
+  for (const p of pieces) out[p.status].push(p.status === 'verified' ? serializeRange(p.range) : {...serializeRange(p.range), reason: p.reason});
+  return {pieces, out};
+  };
+  const {pieces, out: host} = columnOf('host'), accessibility = columnOf('accessibility').out;
 
   // fills: the root's border box is the host's width wherever it is not violated.
   const outside = r => pieces.every(p => p.status === 'violated' || !overlaps(p.range, r)), hostWidth = {a: one, b: c, h: zero};
@@ -201,16 +277,20 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   const root = {display: placed ? placed.display : display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: placed ? placed.fills : fills && display.size <= 1,
     inherits: agreed(input.states.map(st => (st.report?.inheritedContext ?? []).find(x => x.tag === 'body'))),
     block: blocks ? blockSizes(normalize(blocks), css) : null,
-    intrinsic: intrinsic ? {min: contentWidth(normalize(intrinsic.min)), max: contentWidth(normalize(intrinsic.max)), children: false} : null};
+    intrinsic: intrinsic ? {min: contentWidth(normalize(intrinsic.min)), max: contentWidth(normalize(intrinsic.max)), children: false} : null,
+    // paint: what the text was measured against (ADR-0031 "accessibility"); from the analysis with block sizing where
+    // the one on the inline axis stopped before painting.
+    paint: paintOf(input, css) ?? sized?.root.paint ?? null};
   // slots: where the component renders its children (slotPlaceholder), its width as a function of the host's width on
   // each range, from every state. sizedByContent where the children's own size changes it (U_LAYOUT_SLOT_SIZE).
   const slots = new Map();
   for (const {report} of input.states) {
     if (!report) continue;
     for (const e of (report.elements ?? []).filter(e => e.classes?.some(cl => /^__slot\d+$/.test(cl)) && !e.variant)) {
-      if (!slots.has(e.path)) slots.set(e.path, {name: 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: []});
+      if (!slots.has(e.path)) slots.set(e.path, {name: 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: [], paints: []});
       const slot = slots.get(e.path);
       slot.contexts.push((report.inheritedContext ?? []).find(x => x.path === e.path));
+      slot.paints.push(paintAt(report, e.path));
       // (No width of the host is read where the analysis stopped short of the sizes: the slot's width is not known.)
       if (broken.length) { slot.sizedByContent = true; continue; }
       if ((report.diagnostics ?? []).some(d => d.code === 'U_LAYOUT_SLOT_SIZE' && d.path === e.path || d.code === 'U_LAYOUT_SLOT_SIZE' && d.needs?.some(n => n.path === e.path))) slot.sizedByContent = true;
@@ -222,7 +302,8 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
       }
     }
   }
-  const body = {host, root, slots: placed ? sized.slots : [...slots.values()].map(({contexts, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts)})), assumptions, dependencies: [...dependencies]};
+  const body = {host, accessibility, root, slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts),
+    paint: paints.every(p => p && JSON.stringify(p) === JSON.stringify(paints[0])) ? paints[0] : null})), assumptions, dependencies: [...dependencies]};
   if (root.intrinsic) root.intrinsic.children = body.slots.length > 0;
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
@@ -480,13 +561,18 @@ const decimalText = x => String(Number(x.n) / Number(x.d));
 // Where a width w(v) (affine on each row's viewport range) lands in a summary's host ranges: the violated and Unknown
 // ranges, and the widths outside what the summary analysed. Returns, per range of the summary, the viewport ranges
 // that reach it and the width on each.
-function judge(rows, summary) {
-  const analyzed = range(summary.host.analyzed);
+// (column: the summary's host verdicts, or its accessibility column, whose widths outside the analysed ones the host's
+// verdicts already report.)
+function judge(rows, summary, column = 'host') {
+  const analyzed = range(summary.host.analyzed), verdicts = summary[column];
+  if (!verdicts) return [];
   const pieces = [
-    ...summary.host.violated.map(r => ({severity: 'error', set: range(r), reason: r.reason, host: r})),
-    ...summary.host.unknown.map(r => ({severity: 'unknown', set: range(r), reason: r.reason, host: r})),
-    {severity: 'unknown', set: {...unbounded, max: analyzed.min, maxInclusive: !analyzed.minInclusive}, reason: null},
-    {severity: 'unknown', set: {...unbounded, min: analyzed.max, minInclusive: !analyzed.maxInclusive}, reason: null},
+    ...verdicts.violated.map(r => ({severity: 'error', set: range(r), reason: r.reason, host: r})),
+    ...verdicts.unknown.map(r => ({severity: 'unknown', set: range(r), reason: r.reason, host: r})),
+    ...(column === 'host' ? [
+      {severity: 'unknown', set: {...unbounded, max: analyzed.min, maxInclusive: !analyzed.minInclusive}, reason: null},
+      {severity: 'unknown', set: {...unbounded, min: analyzed.max, minInclusive: !analyzed.maxInclusive}, reason: null},
+    ] : []),
   ];
   const found = new Map();
   for (const {r, a} of rows) for (const piece of pieces) {
@@ -503,7 +589,19 @@ function judge(rows, summary) {
     return {severity: f.severity, reason: f.reason, host, range: serializeRange(r), witness: {viewport: Number(decimalText(w)), viewportExact: exact(w), allocated: Number(decimalText(given)), allocatedExact: exact(given)}, given};
   }));
 }
+// An accessibility Unknown whose reason is the layout's, over host widths where the host verdict is Unknown: the host's
+// finding already says so.
+const mirrorsHost = (f, s) => f.severity === 'unknown' && !a11yCode(f.reason?.code) && merged(s.host.unknown.map(range)).some(m => {
+  const x = range(f.host);
+  return (cmp(m.min, x.min) < 0 || (cmp(m.min, x.min) === 0 && (m.minInclusive || !x.minInclusive))) && (cmp(m.max, x.max) > 0 || (cmp(m.max, x.max) === 0 && (m.maxInclusive || !x.maxInclusive)));
+});
 const identity = s => ({component: s.component, file: s.file, fingerprint: s.fingerprint});
+// A child's accessibility violation as the parent reports it: its own where the parent cannot undo it: a contrast, where
+// the paint its summary assumed holds here (paintHolds), and a target too small, which the parent's targets can only
+// crowd further. Any other may depend on where the child is (a list item outside a list, a label or an id elsewhere):
+// U_A11Y_CHILD (Unknown).
+const holdsAnywhere = (code, paintHolds) => code === 'E_A11Y_TARGET_SIZE' || (paintHolds && /CONTRAST$/.test(code));
+const placedFinding = (f, paintHolds) => f.severity === 'error' && !holdsAnywhere(f.reason.code, paintHolds) ? {code: 'U_A11Y_CHILD', severity: 'unknown', contextual: true} : {code: f.reason.code, severity: f.severity, contextual: false};
 const where = (s, reason) => `${reason.code} on ${reason.box}${s.file ? ` in ${s.file}${reason.line ? `:${reason.line}` : ''}` : ''}`;
 // The viewport ranges and allocations a(v) of a placed box, or the reason none can be read on a row.
 const allocations = (report, path) => (report.sizes ?? []).filter(x => x.path === path).map(row => ({r: range(row.range), a: affine(row.allocatedInlineSize), fills: same(affine(row.allocatedInlineSize), affine(row.inlineSize))}));
@@ -523,6 +621,16 @@ export function checkChildren(report, children) {
   for (const d of report.diagnostics ?? []) {
     const c = childOf(d);
     if (!c) { diagnostics.push(d); continue; }
+    // An accessibility finding on the box that stands for the child is about the placeholder's text, not the child's
+    // markup. Its colours are the child's own check's. Anything else (the parent covers, clips or scrolls the tag) may
+    // hide the child's text or controls, which the placeholder does not have: Unknown.
+    if (a11yCode(d.code) && within(d.path)) {
+      if (placeholderOnly(d) || (d.severity !== 'unknown' && d.severity !== 'error')) continue;
+      diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: `<${c.name}>`, path: c.path, child: c.name, ...(d.range ? {range: d.range} : {}), ...(Number.isInteger(c.line) ? {line: c.line} : {}),
+        via: [{code: d.code, box: d.box, ...(d.path ? {path: d.path} : {})}],
+        message: `<${c.name}>: the parent's layout affects the accessibility of the child's tag here (${d.code}: ${d.message}), and the tag does not have the child's text or controls`});
+      continue;
+    }
     if (d.severity !== 'unknown') continue;
     const height = /height/i.test(d.message);
     diagnostics.push({...d, code: 'U_LAYOUT_CHILD_SIZE', child: c.name, ...(height ? {axis: 'block'} : {}), ...(Number.isInteger(c.line) ? {line: c.line} : {}),
@@ -539,6 +647,11 @@ export function checkChildren(report, children) {
     const styled = movingRules(report, c.path);
     if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
     const unusable = (code, why) => r => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
+    // The child's contrast was measured against what lay behind its root where its summary was made: elsewhere it is
+    // Unknown (with the accessibility checks on).
+    const paintHere = report.accessibility ? paintAt(report, c.path) : null, paintDiffers = report.accessibility ? paintDifference(s.root.paint, paintHere) : null;
+    if (paintDiffers) diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', ...base, via: [{...identity(s), code: 'U_A11Y_CHILD', box: 'component'}],
+      message: `<${c.name}>: its text's contrast was judged where its summary was made, and does not hold here: ${paintDiffers}`});
     // With its heights (c.heights, the placeholder's profile): the summary's height is the root's own (auto) height. A
     // parent that gives the tag another one (a stretched grid or flex item, a fixed height) lays the child out at a
     // height its summary was not made for: Unknown there, on the block axis.
@@ -566,6 +679,14 @@ export function checkChildren(report, children) {
         via: [{...identity(s), ...(f.reason ?? {code: 'U_SUMMARY_ANALYZED', box: 'host'}), host: f.host}],
         message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and it ${what}`});
     }
+    // The accessibility findings that change with the width (the summary's accessibility column), at the width the
+    // parent gives: on the child's tag, with the child's reason.
+    for (const f of judge(usable, s, 'accessibility')) {
+      if (mirrorsHost(f, s)) continue;
+      const {code, severity, contextual} = placedFinding(f, !paintDiffers);
+      diagnostics.push({code, severity, ...base, range: f.range, witness: f.witness, via: [{...identity(s), ...f.reason, host: f.host}],
+        message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and its accessibility check ${contextual ? 'fails where it was checked on its own, which may not hold where it is placed' : f.severity === 'error' ? 'fails' : 'is Unknown'} at that width (${where(s, f.reason)})`});
+    }
     if (!c.content) continue;
     // (A summary with no slot was made without the children rendered: where they go is not known.)
     if (!s.slots?.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', 'its summary has no slot for the children passed (it was made without them)')(row.r); continue; }
@@ -574,14 +695,24 @@ export function checkChildren(report, children) {
       const passedUnder = inheritedDifferences(c.content.root?.inherits, slot.inherits ? {values: slot.inherits} : null);
       if (passedUnder.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the children passed were analysed under other inherited values than its ${slot.name} gives (${passedUnder.join('; ')})`)(row.r); continue; }
       if (slot.sizedByContent) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the width of its ${slot.name} depends on what is passed`)(row.r); continue; }
+      // The children's contrast against what lies behind the slot: known where the child's own paint holds here as its
+      // summary assumed it, or the child paints an opaque background behind the slot itself.
+      let contentPaintHolds = true;
+      if (report.accessibility && s.root.paint !== undefined) {
+        const known = !paintDiffers && s.root.paint && (!s.root.paint.independent || slot.paint?.backdrop.opaque) ? slot.paint : null;
+        const why = known ? paintDifference(c.content.root?.paint, known) : 'what lies behind its children here is not known';
+        contentPaintHolds = !why;
+        if (why) diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: `<${c.name}> ${slot.name}`, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {}), via: [{...identity(s), code: 'U_A11Y_CHILD', box: slot.name}],
+          message: `the ${slot.name} passed to <${c.name}>: their text's contrast was judged on its own, and does not hold there: ${why}`});
+      }
       const widths = usable.flatMap(row => slot.inline.flatMap(piece => {
         const hit = preimage(row.a, range(piece), row.r);
         return hit ? [{r: hit, a: compose(affine(piece.size), row.a)}] : [];
       }));
       const slotAt = {...identity(s), name: slot.name, path: slot.path};
-      for (const f of judge(widths, c.content)) {
+      for (const f of [...judge(widths, c.content), ...judge(widths, c.content, 'accessibility').filter(f => !mirrorsHost(f, c.content)).map(f => ({...f, placed: placedFinding(f, contentPaintHolds)}))]) {
         const reason = f.reason ?? {code: 'U_LAYOUT_CHILD_HOST', box: `<${c.name}> ${slot.name}`};
-        diagnostics.push({code: reason.code, severity: f.severity, box: reason.box, child: c.name, ...(Number.isInteger(reason.line) ? {line: reason.line} : Number.isInteger(c.line) ? {line: c.line} : {}),
+        diagnostics.push({code: f.placed?.code ?? reason.code, severity: f.placed?.severity ?? f.severity, box: reason.box, child: c.name, ...(Number.isInteger(reason.line) ? {line: reason.line} : Number.isInteger(c.line) ? {line: c.line} : {}),
           range: f.range, witness: f.witness, via: [{...reason, host: f.host, slot: slotAt}],
           message: `the ${slot.name} passed to <${c.name}> get ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and ${f.severity === 'error' ? `overflow there (${where(c.content, reason)})` : f.reason ? `are Unknown there (${reason.code})` : 'were not analysed at that width'}`});
       }
@@ -651,6 +782,15 @@ export function checkSlots(report, slots) {
   for (const d of report.diagnostics ?? []) {
     const x = within(d.path) ?? placed.find(y => d.needs?.some(n => n.path === y.path));
     if (!x) { diagnostics.push(d); continue; }
+    // An accessibility finding on the box that stands for the children is about the placeholder's text: its colours are
+    // the children's own check's; anything else (the component covers or clips them) is Unknown, as for a child's tag.
+    if (a11yCode(d.code) && within(d.path)) {
+      if (placeholderOnly(d) || (d.severity !== 'unknown' && d.severity !== 'error')) continue;
+      diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: '{children}', path: x.path, slot: 'children', ...(d.range ? {range: d.range} : {}), ...(Number.isInteger(x.line) ? {line: x.line} : {}),
+        via: [{code: d.code, box: d.box, ...(d.path ? {path: d.path} : {})}],
+        message: `{children}: the layout affects the accessibility of the children passed here (${d.code}: ${d.message}), and the box that stands for them does not have their text or controls`});
+      continue;
+    }
     if (d.severity !== 'unknown') continue;
     diagnostics.push({...d, code: 'U_LAYOUT_SLOT_SIZE', slot: 'children', ...(/height/i.test(d.message) ? {axis: 'block'} : {}), ...(Number.isInteger(x.line) ? {line: x.line} : {}), message: `{children}: the layout here depends on the size of the children passed (${d.message})`});
   }
@@ -680,7 +820,7 @@ export function checkSlots(report, slots) {
 export function unknownSummary({component = 'Component', file = '', reason, max = 0, options, dependencies = []} = {}) {
   const analyzed = {min: 0, max, minInclusive: true, maxInclusive: true, minExact: '0', maxExact: String(max)};
   const why = {code: reason?.code ?? 'U_SUMMARY_STATE', box: reason?.box ?? 'component', ...(reason?.message ? {message: reason.message} : {}), ...(Number.isInteger(reason?.line) ? {line: reason.line} : {})};
-  const body = {host: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, root: {display: 'none', fills: false, inherits: null, block: null, intrinsic: null}, slots: [], assumptions: [], dependencies: [...dependencies]};
+  const body = {host: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, accessibility: {analyzed, verified: [], violated: [], unknown: [{...analyzed, reason: why}]}, root: {display: 'none', fills: false, inherits: null, block: null, intrinsic: null, paint: null}, slots: [], assumptions: [], dependencies: [...dependencies]};
   const fingerprint = sha256(canonical({version: 1, component, file, options: options ?? null, ...body}));
   return {version: 1, kind: 'summary', component, file, fingerprint, ...body};
 }
