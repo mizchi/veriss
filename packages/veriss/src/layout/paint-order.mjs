@@ -42,9 +42,21 @@ export function paintOrder(everything) {
   const rowAt = path => byPath.get(path);
   // The nearest positioned ancestor-or-self (its path), or null.
   const layer = row => { for (let p = row.path; p; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') return p; } return null; };
-  const contexts = row => { const out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsContext(r)) out.unshift(r); } return out; };
+  // Each row's stacking contexts, kept: the judges ask for them once per compared pair, and the rows do not change.
+  // (Read only by the callers below.)
+  const contextsOf = new Map(), creates = new Map();
+  const createsOnce = r => { let c = creates.get(r); if (c === undefined) creates.set(r, c = createsContext(r)); return c; };
+  const contexts = row => { let out = contextsOf.get(row); if (out) return out; out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsOnce(r)) out.unshift(r); } contextsOf.set(row, out); return out; };
   // The nearest positioned ancestor-or-self strictly inside `within` (a context path, or '' for the root).
-  const layerIn = (row, within) => { for (let p = row.path; p && p !== within; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') return p; } return null; };
+  const layersIn = new Map();
+  const layerIn = (row, within) => {
+    const key = `${row.path}\u0000${within}`;
+    if (layersIn.has(key)) return layersIn.get(key);
+    let found = null;
+    for (let p = row.path; p && p !== within; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') { found = p; break; } }
+    layersIn.set(key, found);
+    return found;
+  };
   const keyIn = (row, representative, within) => {
     if (representative) { const z = representative.zIndex ?? 0; return { tier: z < 0 ? 1 : z > 0 ? 4 : 3, z, path: representative.path, context: true }; }
     const l = layerIn(row, within);
