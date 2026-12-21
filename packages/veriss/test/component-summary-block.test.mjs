@@ -46,3 +46,32 @@ test('blockProfile: the heights as a box contract of the child\'s placeholder, o
   assert.equal(blockProfile(summarize([['<div class="w"><i class="a"></i></div>']], '.a{display:block;height:20vh}')), null);
   assert.equal(blockProfile(inferSummary([analyse(two, wrap, widths)], {component: 'Card', css: page + wrap})), null);
 });
+
+test('an Unknown summary (a module error, a cycle) says it has no heights and no intrinsic widths', async () => {
+  const {unknownSummary} = await import('../src/component-summary.mjs');
+  const s = unknownSummary({component: 'Card', max: 1200});
+  assert.equal(s.root.block, null);
+  assert.equal(s.root.intrinsic, null);
+});
+
+test('contentWidths: a fractional width is given exactly; one with no finite decimal is none', async () => {
+  const {contentWidths} = await import('../src/component-summary.mjs');
+  assert.deepEqual(contentWidths({root: {intrinsic: {min: '41/2', max: '81/2'}}}), {min: 20.5, max: 40.5});
+  assert.equal(contentWidths({root: {intrinsic: {min: '1/3', max: null}}}), null);
+});
+
+const piece = (min, max, extra) => ({minExact: String(min), maxExact: String(max), min, max, minInclusive: true, maxInclusive: true, ...extra});
+test('blockProfile: a fractional height is given exactly', () => {
+  assert.deepEqual(blockProfile({root: {block: [piece(0, 1200, {size: {coefficient: '0', constant: '41/2'}})]}}), [{atLeastInlineSize: 0, blockSize: 20.5}]);
+});
+
+test('blockProfile: children passed whose heights cover fewer widths than the child\'s give no profile (none past them is known)', () => {
+  // A frame 10px taller than its children at every width; its slot is as wide as it. The children's height is known
+  // only up to 300px.
+  const frame = {root: {block: [piece(0, 1200, {childrenHeight: piece(0, 100000), size: {coefficient: '0', constant: '10', children: '1'}})]},
+    slots: [{inline: [piece(0, 1200, {size: {coefficient: '1', constant: '0'}})]}]};
+  const content = whole => ({root: {block: [piece(0, whole ? 1200 : 300, {size: {coefficient: '0', constant: '20'}})]}});
+  // Control: children known at every width give the frame's height everywhere.
+  assert.deepEqual(blockProfile(frame, {content: content(true)}), [{atLeastInlineSize: 0, blockSize: 30}]);
+  assert.equal(blockProfile(frame, {content: content(false)}), null);
+});
