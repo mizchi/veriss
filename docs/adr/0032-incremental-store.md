@@ -1,6 +1,6 @@
 # ADR-0032: 差分だけを計算し直す store を adapter の共通の層に置く
 
-状態: 提案(段階 2: Vue の adapter と CLI)
+状態: 提案(段階 2: Vue の adapter と CLI、段階 4: tsrx の adapter と isle の vite plugin)
 
 ## 背景
 
@@ -66,11 +66,35 @@ CSS、css)、子の要約の内容」である。子が等しい要約に作り�
 
 制約: font のファイルは入力ではない。一つの store は一組の font のファイルのためのもので、font を変えるなら store を作り直す。
 
+## 段階 4 の結果
+
+要約を store に置く部分(`storedSummary`)を `summarizeGraph` から切り出し、自分で graph を作る tsrx の adapter
+(`summarizeModules`)も同じ派生 `summary` を使う。キーには adapter の種類(`kind`)が入り、作り方の違う要約が同じキーにならない。
+`analyzeTsrx` は `resolve` の代わりに `store` を受け取る。
+
+isle では `createVerissCheck()`(`isle/check`)が store を一つ持つ検査を返す。vite plugin は描画のたびに検査を呼び、
+そのたびに Vite が持つ module の text で store を refresh する。`examples/modules` を dev server で描画し、ファイルを直して
+描画し直したときの実測(検査の CPU 時間)。結果は store なしの検査と一致した。
+
+| 描画 | 検査の CPU | 作り直した要約 |
+|---|---|---|
+| 最初 | 0.9 秒 | 4(Card、Badge、Counter、Panel) |
+| 何も変えずに読み込み直す | 0.03 秒 | 0 |
+| Counter.tsrx の rule を直す | 0.3 秒 | 1 |
+| Card.tsrx の rule を直す | 0.4 秒 | 3(Card、Badge、Badge を描く Panel) |
+
+store なしでは、どの描画も 0.7〜1.4 秒かかる(同じ入力で測った値。マシンの負荷でぶれる)。2000px の見出しを Card に足すと、
+store を使った検査が `E_LAYOUT_CHILD_HOST` を報告して描画を止める。
+
+要約は module の text 全体を読み、fingerprint もそれを名乗る。そのため、同じ module の別のコンポーネントを直しても、
+その module の要約はすべて作り直す(上の Card.tsrx の行の Badge)。コンポーネント単位に狭めるには、fingerprint と要約が読む
+範囲を、そのコンポーネントの関数と style に絞る必要がある。
+
 ## 段階
 
 1. 純粋な層とその検査(この ADR)。
 2. `summarizeGraph` が store を受け取り、要約を `file#name` と option ごとの派生にする。adapter は source を store の入力として
    読む(`nodeOf` と `analyze` に `read` を渡す)。CLI はファイルをまたいで一つの store を使う。
 3. React、Solid、Svelte の adapter を同じ形にする(`readFile` と `store`)。
-4. isle の vite plugin と watch で、実行をまたいで store を保つ。
+4. isle の vite plugin と watch で、実行をまたいで store を保つ(tsrx の adapter と `createVerissCheck`)。
 5. 一つの要約の 4 回の解析で、下準備の解析を共有する。
