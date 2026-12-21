@@ -50,7 +50,10 @@ function compared(report,low,mark,widths,keys) {
 }
 function intrinsicChecked(root,options,profile,budget,inputDiagnostics) {
   const report=analyzeBoxTree(structuredClone(root),options,profile,budget,[],inputDiagnostics);
-  if(!report.$intrinsicDepends) return report;
+  // reportTextFonts asks for a styling pass: its callers (adapter-core, critical.mjs) read only each text's computed font,
+  // which the analysis below does not change. Its geometry is not checked at the texts' corners, which took most of a
+  // composed component's time (each pass re-laid the page out once per corner).
+  if(!report.$intrinsicDepends || options.reportTextFonts) return report;
   // The same analysis at the least sizes, its own re-layouts (states, frames, slides) included, at every corner of the
   // ranges: each set of the texts it took at their least, the others at their most. A share of free space (auto grid
   // tracks, table columns, flex items) moves one item by the others' sizes in either direction, so the least of all can
