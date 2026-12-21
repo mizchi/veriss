@@ -599,7 +599,10 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       unknown('U_STYLED_GLOBAL', `<${tag}> (createGlobalStyle) styles the whole page; its CSS is not applied in this analysis`);
       return [{ html: '', choices: {} }];
     }
-    else if (summarizedNames.has(tag) && !node.openingElement.attributes.some(a => a.type === 'JSXSpreadAttribute' || ['className', 'class', 'classList', 'style', 'children'].includes(a.name?.name))) {
+    // (Markup passed in another prop, a render prop or a named slot, is rendered where the child places it, which its
+    // summary did not see: the tag stays Unknown below.)
+    else if (summarizedNames.has(tag) && !node.openingElement.attributes.some(a => a.type === 'JSXSpreadAttribute' || ['className', 'class', 'classList', 'style', 'children'].includes(a.name?.name)
+      || [...nodesOf(a.value)].some(n => n.type === 'JSXElement' || n.type === 'JSXFragment'))) {
       // A child with a summary is its tag; the children passed follow it between markers, rendered here in this
       // component's states, and are checked at the width of the child's slot. (A class, a style or a spread given on
       // the tag may land on the child's root, which its summary was made without: the tag is Unknown below.)

@@ -450,6 +450,9 @@ children があれば Unknown。
   場所で照合する。`className`、`class`、`classList`、`style`、spread、`children` の属性を渡すタグは
   `U_REACT_COMPONENT` のままにする。React には子を展開する経路がなく、渡した class や style は子の根に当たる(親の規則が
   子の根に当たる形)ので、展開に戻せない。Unknown にした。
+- children 以外の prop で markup を渡すタグ(render prop、名前つきの slot にあたる `header={<X/>}`)も `U_REACT_COMPONENT`
+  のままにする。子の要約は、その prop を文字の placeholder として解析していて、渡した markup を見ていない。React の
+  名前つきの slot は prop の名前で、子のどこに描かれるかは子の式で決まるので、場所として読まなかった。
 - CLI(`veriss-solid`、`veriss-linaria`)は、ファイルから相対 import を読む resolver を渡す。
 
 ## 段階

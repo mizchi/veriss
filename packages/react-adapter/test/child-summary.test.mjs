@@ -101,3 +101,18 @@ export default function Page() {
   }
   assert.equal(compared, 8);
 });
+
+test('markup passed in another prop than children (a render prop, a named slot) keeps the tag Unknown', () => {
+  for (const value of ['{<div className="wide">x</div>}', '{<>x</>}', '{() => <div className="wide">x</div>}']) {
+    const files = {'Frame.jsx': `export function Frame({ header }) {
+  return <section className="f">{typeof header === 'function' ? header() : header}</section>;
+}`, 'page.css': '.wide { width: 900px; }', 'Page.jsx': `import './page.css';
+import { Frame } from './Frame';
+export default function Page() {
+  return <main><Frame header=${value} /></main>;
+}`};
+    const r = run(files, 'Page.jsx');
+    assert.ok(codes(r).includes('U_REACT_COMPONENT'), `${value}: ${codes(r)}`);
+    assert.notEqual(r.status, 'verified', value);
+  }
+});
