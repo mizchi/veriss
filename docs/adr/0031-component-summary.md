@@ -463,6 +463,31 @@ null)。
   名前つきの slot は prop の名前で、子のどこに描かれるかは子の式で決まるので、場所として読まなかった。
 - CLI(`veriss-solid`、`veriss-linaria`)は、ファイルから相対 import を読む resolver を渡す。
 
+#### Vue
+
+- `analyzeVue` に `file` を渡すと(CLI は渡す)、`<script setup>` が相対 path で import する `.vue` をグラフにする。
+  `summaries: false` で切れる。`compose: true`(`--compose`)は、これまでどおりすべての子を展開する。
+- 要約が既定で、展開(ADR-0022)は `--compose` で選ぶ予備にした。要約で照合しないのは次の 2 つで、どちらも Unknown。
+  - タグから子の根に何かが渡る形(Vue の fallthrough)。`class`、`style`、props でない属性、`v-show`、`v-bind="obj"`、
+    ほかの directive、`data-veriss`。子の props や `inheritAttrs` が読めないときも。親の class は子の根に付き、親の
+    scoped な規則もそこに当たるが、要約はそれなしで作った。`U_VUE_COMPONENT` に理由を書き、`--compose` を勧める。
+    `defineModel()` は prop `modelValue`(名前を渡せばその名前)を宣言するものとして読み、`v-model` は渡る属性にしない。
+  - 親の layout が子の大きさを問う形(`U_LAYOUT_CHILD_SIZE`)。
+  tsrx は、問われた同じ module の子を自動で展開する。Vue でも自動で展開する形を試した(問われた子を展開して解き直し、
+  また問われたらすべてを展開する)。`examples/vue-app` の `App.vue` では、子が次々に問われてすべて展開になり、
+  検査が 1 秒未満から 190 秒になった(`--compose` と同じ遅さ、同じ結果)。展開の状態の数は子の状態の積なので、既定には
+  しなかった。
+- 子の `<slot>` は、名前が書かれていて fallback の中身がなければ、その名前の場所にする(既定の slot は `children`)。
+  fallback がある、名前を bind する、展開した子の中にある `<slot>` は、これまでどおり `U_VUE_SLOT`。fallback は
+  親が何も渡さないときに描かれるが、要約は場所を空の箱として作るので見ていない。
+- 親は、タグの中の `<template #name>` を名前つきの slot に、残りを既定の slot に渡す。名前を式で決める `#[x]` は展開に
+  戻す。
+- グラフの component の、scoped でも module でもない `<style>` は、ページの CSS にする(Vite はすべてを注入する)。子の
+  global な規則が親の要素や渡した markup に当たる形を、親の解析で見る。
+- 親の scoped な規則で子の要素に当たりうるものは、段階 5 の届く範囲の検査で `U_SUMMARY_SCOPE` にする。主語の compound
+  だけで判定し、scope の属性は見ないので、実際には子の根にしか当たらない scoped な規則も Unknown になる(精度を落とす
+  が健全)。
+
 ## 段階
 
 1. veriss: 単独の解析から要約を推論する API(`inferSummary`)と型、ブラウザーとの照合。

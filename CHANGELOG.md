@@ -103,6 +103,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   summary was made (one the child was not analysed with, or one that matches by ancestors or siblings), and a rule that
   may reach the children passed through the child's markup or from the child's own CSS, is `U_SUMMARY_SCOPE`
   (Unknown). `summarizeGraph` builds the summaries of a component graph for any adapter.
+- `veriss-vue`: given the file, the `.vue` children a component imports are checked by their summaries (ADR-0031), with
+  the default and the named slots (`<template #name>`) at their own widths. A tag that something falls through on (a
+  class, a style, an attribute that is not a prop) stays `U_VUE_COMPONENT`; `--compose` still expands every child.
+  `defineModel()` is read as declaring its prop. The plain `<style>` blocks of the imported components are read as the
+  page's CSS.
 - `veriss/component-summary`, `veriss-adapter-core`: named slots. A slot boundary with a name other than `children`
   becomes a slot of that name in the summary (`slots[].name`), and the markup a parent passes to it
   (`<!--isle-children:K slot=NAME-->`) is checked at that slot's width. Markup passed to a name the child has no slot of
@@ -123,6 +128,14 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
   decide it.
 
+### Migration notes
+
+- `veriss-vue`: a child imported from a `.vue` file was `U_VUE_COMPONENT` without `--compose`; it is now checked by
+  its summary, so a parent's check can find errors in it (`E_LAYOUT_CHILD_HOST`), and the Unknowns of a parent change
+  (`U_LAYOUT_CHILD_*`, `U_A11Y_CHILD`, `U_SUMMARY_SCOPE` where the child was `U_VUE_COMPONENT`). A component's own `<slot>` with no fallback content is no longer
+  `U_VUE_SLOT`: it is a slot (an `OBLIGATION` on its own, or `U_LAYOUT_SLOT_SIZE` where its width depends on what is
+  passed). Pass `summaries: false` to keep the previous behaviour.
+
 ## 0.3.1 — 2026-12-20
 
 Every attribute an author writes for veriss is now a declaration in `data-veriss`. The attributes veriss read before
@@ -133,6 +146,7 @@ ranges take it, and the error names each rewrite.
 [Compare with 0.3.0](https://github.com/mizchi/veriss/compare/v0.3.0...v0.3.1).
 
 ### Migration notes
+
 
 - **Peer ranges.** The checkers' peer ranges are `^0.3.1`. Install `veriss`, `veriss-adapter-core` and the checker you
   use at 0.3.1 together.

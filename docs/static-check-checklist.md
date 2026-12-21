@@ -1313,6 +1313,14 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   しない(`main p` のように親の規則が子の要素に当たる形は、展開で violated、要約で `U_SUMMARY_SCOPE`)。`className`、
   `style`、spread を渡すタグは Unknown のまま。`packages/adapter-core/test/child-scope.test.mjs` で、当たる規則と当たらない
   規則(`main span`、combinator のない `p`)を対照として測った。
+- [x] **L10. Vue の子の要約と名前つきの slot**(新しい code はない、ADR-0031「段階 5 で決めたこと」の Vue):
+  `.vue` の子を要約で照合し、既定と名前つきの slot に渡した markup を、それぞれの場所の幅で照合する。fallthrough の
+  あるタグは Unknown(`--compose` で展開)。新しい幾何の判定は足していないので e2e はない。単体テスト
+  `packages/vue-adapter/test/child-summary.test.mjs` で展開(`compose: true`)と比べた: header の場所に渡した 300px は
+  316px 未満で、既定の場所に渡したものは 400px 未満で violated(子の padding 8px と 50px)、展開でも violated。8 通りの
+  子と親で、展開で violated か Unknown のものを要約で verified にしない。親の `.p section` は `U_SUMMARY_SCOPE`、子の
+  plain な `<style>` が親の要素を広げる形は violated。core の名前つきの slot は
+  `packages/adapter-core/test/named-slots.test.mjs`。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 
