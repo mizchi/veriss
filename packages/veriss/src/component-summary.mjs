@@ -1,7 +1,7 @@
 // ADR-0031 stage 1: a component's summary, inferred from its analysis on its own. host is judged over the inline width a
 // parent allocates to the root (h); the analysis is over the viewport's width (v), and h = v + c where the width the root
 // is placed in is v + c in every state. Ends are exact rationals, as the analysis gives them.
-import {q, add, sub, mul, div, cmp, exact, contains, cells, midpoint, serializeRange, intersect, integerIn} from './layout/linear.mjs';
+import {q, add, sub, mul, div, cmp, exact, decimal as exactDecimal, contains, cells, midpoint, serializeRange, intersect, integerIn} from './layout/linear.mjs';
 import {reportStatus} from './layout/engine.mjs';
 import {parseColor, opaqueValue} from './color/index.mjs';
 
@@ -372,7 +372,8 @@ function blockSizes(input, css) {
       items.push({range: r, reason: reasonOf(d, choices)});
     }
     if (target === undefined) { pieces.push(unknownAll({code: 'U_SUMMARY_ROOT', box: 'component'})); continue; }
-    if (root === null) { items.push({range: null, srange: null, size: {a: zero, b: zero, k: zero}}); pieces.push(items); continue; }
+    // (In slot mode, the state renders nothing at every height of the children analysed.)
+    if (root === null) { items.push({range: null, srange: slotMode ? H : null, size: {a: zero, b: zero, k: zero}}); pieces.push(items); continue; }
     const page = (report.sizes ?? []).filter(x => x.path === target.split('/')[0]);
     for (const row of (report.sizes ?? []).filter(x => x.path === target)) {
       const r = shift(range(row.range), c);
@@ -445,7 +446,7 @@ export function contentWidths(summary, {content} = {}) {
 }
 
 // A decimal the analysis can take back exactly (a box contract is in numbers), or null.
-const decimal = r => { const text = exact(r); return /^-?\d+(?:\.\d+)?$/.test(text) && String(Number(text)) === text ? Number(text) : null; };
+const decimal = r => { const text = exactDecimal(r); return text !== null && String(Number(text)) === text ? Number(text) : null; };
 /**
  * The child's heights as the intrinsicBlockSize profile of its placeholder (its text is as wide as the host): one entry
  * per height, from h = 0. With a slot, the children passed (content: their summary, at the slot's width) give the
@@ -495,6 +496,9 @@ export function blockProfile(summary, {content} = {}) {
     }
     last = x;
   }
+  // (A profile's last height holds at every width past it: the heights must reach the child's last width.)
+  const end = block.at(-1);
+  if (!last || cmp(last.r.max, rational(end.maxExact)) !== 0 || last.r.maxInclusive !== end.maxInclusive) return null;
   return profile.length ? profile : null;
 }
 

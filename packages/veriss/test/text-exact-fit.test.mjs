@@ -276,10 +276,10 @@ test('a share of free space between ranged texts is Unknown when some of them at
 // Contracts by hand (min-content 30px, a range down to 27px or 20px, one line from a given width) in auto columns, which
 // share the free space equally: a column's width moves up with its own min-content and down with the others'.
 const ranged = (step, low) => ({wrap: 'normal', minInlineSize: 30, maxInlineSize: 200, ...(low ? {intrinsicLow: {minInlineSize: low, maxInlineSize: 200}} : {}), intrinsicBlockSize: [{atLeastInlineSize: 0, blockSize: 48}, {atLeastInlineSize: step, blockSize: 24}]});
-const columns = (n, boxes) => analyzeHTML(`<html lang="en"><body><div class="g">${['a', 'b', 'c'].slice(0, n).map(k => `<p class="${k}">${k}</p>`).join('')}</div><p class="z">z</p></body></html>`, {
+const columns = (n, boxes, more = {}) => analyzeHTML(`<html lang="en"><body><div class="g">${['a', 'b', 'c'].slice(0, n).map(k => `<p class="${k}">${k}</p>`).join('')}</div><p class="z">z</p></body></html>`, {
   name: 'P', viewport: {min: 500, max: 500, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
   css: `*{margin:0;padding:0;box-sizing:border-box}body{font-size:16px;line-height:24px}.g{display:grid;grid-template-columns:${'auto '.repeat(n)};width:150px}`,
-  boxes: {...boxes, '.z': {wrap: 'normal', minInlineSize: 1, maxInlineSize: 1, intrinsicBlockSize: 24}}});
+  boxes: {...boxes, '.z': {wrap: 'normal', minInlineSize: 1, maxInlineSize: 1, intrinsicBlockSize: 24}}, ...more});
 test('a pair of texts at their least, the third at its most, is laid out too', () => {
   // .a is 50px wide at every corner tested one text at a time (48, 51, 51, 50 at all least), 52px with .b and .c at
   // their least alone: one line from 51.5px, so the row and .z move up 24px there.
@@ -414,4 +414,10 @@ test('a finding on a box that differs between the corners is Unknown, not decide
   // A hover shift by AT&T id's min-content (38.171875px in Chromium, 38.484375px at the most) is Unknown.
   const hover = sized('.c{display:grid;grid-template-columns:100%;width:62.109375px}.c:hover{grid-template-columns:min-content 1fr}#t{font-size:22px}', '<div class="c"><div id="a">AT&amp;T id</div><div id="t">cd cd</div></div>', {'#a': ['AT&T id'], '#t': ['cd cd', 22]});
   assert.ok(!hover.diagnostics.some(d => d.code === 'E_LAYOUT_HOVER_SHIFT') && hover.status === 'unknown', JSON.stringify(hover.diagnostics.map(d => d.code)));
+});
+test('a report that also gives the texts\' fonts (reportTextFonts) keeps every check of the intrinsic sizes', () => {
+  const r = columns(2, {'.a': ranged(77), '.b': ranged(72, 20)}, {reportTextFonts: true});
+  assert.ok(r.textFonts);
+  assert.equal(r.sizes.find(s => s.box === '.z' && s.rect), undefined);
+  assert.notEqual(r.status, 'verified');
 });

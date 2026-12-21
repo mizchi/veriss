@@ -912,6 +912,17 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     entries.push({inherited, style: Object.freeze(style), spent});
     return style;
   }
+  // A style made from another by a change that reads only that style (the memo's styles are shared): one copy per kind of
+  // change, frozen like the style it came from. Copying a style of a few hundred values at every call cost more than
+  // computing most of them, and each fresh copy missed the memos keyed by the style object.
+  const derivedStyles = new WeakMap();
+  const derived = (style, kind, make) => {
+    let byKind = derivedStyles.get(style);
+    if (!byKind) derivedStyles.set(style, byKind = new Map());
+    let made = byKind.get(kind);
+    if (!made) byKind.set(kind, made = Object.freeze(make(style)));
+    return made;
+  };
   function styles(box, ...rest) { const out = cascadeStyles(box, ...rest); return box.$collapsed ? out.map(s => ({ ...s, style: { ...s.style, ...box.$collapsed } })) : out; }
   function cascadeStyles(box, region, ancestors, inherited, emit, gridItem = true, state) {
     // What the input could not model on this box (an element with no size adapter, an attribute that renders here,
@@ -964,7 +975,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (regions.length > 512) throw new Error('Conditional region limit exceeded');
     }
     return regions.map(r => {
-      const p = sample(r), activeContext = compiled => compiled.groups.some(group => group.every(atom => compare(cmp(evaluate(atom.slack, p), zero), atom.relation)));
+      // (Each condition once per region: the rules that share one ask it again.)
+      const p = sample(r), activeOf = new Map();
+      const activeContext = compiled => { let on = activeOf.get(compiled); if (on === undefined) activeOf.set(compiled, on = compiled.groups.some(group => group.every(atom => compare(cmp(evaluate(atom.slack, p), zero), atom.relation)))); return on; };
       const active = rule => rule.contexts.every(condition => activeContext(contexts.get(condition)));
       let style;
       try {style=memoStyle(relevant,box,active,inherited,state);}
@@ -1007,13 +1020,13 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // (An inline-level box in block flow, where block flow is laid out as a grid: its contents are laid out as its
       // block-level display's, inline-flex as flex and inline-grid as grid. Where it sits on its line is decided by
       // the block's layout: alone on the line it is admitted (loneInlineLevel), otherwise Unknown.)
-      if (gridItem && inherited && ['inline', 'inline-block', 'inline-flex', 'inline-grid'].includes(style.display)) style = { ...style, display: { 'inline-flex': 'flex', 'inline-grid': 'grid' }[style.display] ?? 'block', $inlineLevel: true, $inlineDisplay: style.display };
+      if (gridItem && inherited && ['inline', 'inline-block', 'inline-flex', 'inline-grid'].includes(style.display)) style = derived(style, 'inlineLevel', style => ({ ...style, display: { 'inline-flex': 'flex', 'inline-grid': 'grid' }[style.display] ?? 'block', $inlineLevel: true, $inlineDisplay: style.display }));
       // A button (or input type=button/submit/reset) that is not a flex or grid container lays its content out in an
       // anonymous box centred vertically in its content box, at the top where the content overflows (HTML rendering,
       // "button layout"; measured in Chromium, Firefox and WebKit for block, inline-block, flow-root, table and list-item,
       // sized by height, min-height, grid and flex stretch, with padding and borders; e2e/layout-button-centre.spec.mjs).
       // Its own align-content does nothing there (start, end, unsafe center: measured). $buttonCentre marks it.
-      if (!box.pseudo && buttonLikeBox(box) && !['flex', 'grid', 'inline-flex', 'inline-grid', 'none', 'contents'].includes(String(style.display))) style = { ...style, 'align-content': 'normal', $buttonCentre: true };
+      if (!box.pseudo && buttonLikeBox(box) && !['flex', 'grid', 'inline-flex', 'inline-grid', 'none', 'contents'].includes(String(style.display))) style = derived(style, 'buttonCentre', style => ({ ...style, 'align-content': 'normal', $buttonCentre: true }));
       // (Its own margins kept for lineBox, which derives the placing margins from them again in every pass.)
       // (A link around the image on that line, lineWrapper, is laid out as a block over the line: its overrides too.)
       if (style.$inlineLevel && lineBoxes.has(box.path)) { const placed = lineBoxes.get(box.path); style = { ...style, ...placed, $own: Object.fromEntries(Object.keys(placed).filter(key => !key.startsWith('$')).map(key => [key, style[key]])) }; }
@@ -1034,7 +1047,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       if (style.resize && style.resize !== 'none' && ['overflow-x', 'overflow-y'].some(key => !['visible', 'clip'].includes(String(style[key])))) throw Object.assign(new Error(`${box.label} is resize: ${style.resize}: the user can drag its size, which is not modeled`), { code: 'U_LAYOUT_CSS', box });
       if (style.display === 'list-item') {
         if (style['list-style-position'] === 'inside' && style['list-style-type'] !== 'none') throw Object.assign(new Error(`${box.label} has an inside list marker, which takes part in its first line; that is not modeled`), { code: 'U_LAYOUT_CSS', box });
-        style = { ...style, display: 'block', $listItem: true };
+        style = derived(style, 'listItem', style => ({ ...style, display: 'block', $listItem: true }));
       }
       // position: sticky with every inset auto never sticks (a sticky box is offset only by its inset properties):
       // it is laid out like position: relative, and the author probably forgot top: 0.
@@ -1141,7 +1154,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // A line-clamped text leaf (-webkit-box, vertical, -webkit-line-clamp: N): a block whose height is at most N lines.
       if (style.display === '-webkit-box' && !box.pseudo) {
         if (style['box-orient'] !== 'vertical' || !/^\d+$/.test(style['line-clamp']) || !box.text || (box.children ?? []).length || !/^\d+(?:\.\d+)?px$/.test(style['line-height'])) throw Object.assign(new Error(`${box.label}: display: -webkit-box is modeled as a line clamp of a text leaf (-webkit-box-orient: vertical, -webkit-line-clamp: N, a px line-height)`), { code: 'U_LAYOUT_CSS' });
-        style = { ...style, display: 'block', $lineClamp: Number(style['line-clamp']) };
+        style = derived(style, 'lineClamp', style => ({ ...style, display: 'block', $lineClamp: Number(style['line-clamp']) }));
       }
       // An img's width/height attributes are presentational hints (below every author rule) for its width and height,
       // and set its aspect-ratio to auto w / h (HTML rendering §15.4.3; measured).

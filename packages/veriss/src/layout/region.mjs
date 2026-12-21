@@ -105,7 +105,16 @@ export function partition(region, slack, relation) {
   const equal = clip(region, slack);
   return { yes: [equal && clip(equal, negative)].filter(Boolean), no: [clip(region, slack, true), clip(region, negative, true)].filter(Boolean) };
 }
+// A region is not changed once made (clip and partition make new ones), so its projections are kept.
+const projections = { x: new WeakMap(), y: new WeakMap() };
 export function projection(region, axis) {
+  const kept = projections[axis].get(region);
+  if (kept) return kept;
+  const result = Object.freeze(project(region, axis));
+  projections[axis].set(region, result);
+  return result;
+}
+function project(region, axis) {
   const values = region.vertices.map(p => p[axis]).sort(cmp), min = values[0], max = values.at(-1);
   const variable = axis === 'x' ? width : height;
   const includes = value => { const one = clip(region, diff(variable, scalar(value))); return Boolean(one && clip(one, diff(scalar(value), variable))); };

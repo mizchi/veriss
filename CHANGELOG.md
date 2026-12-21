@@ -12,6 +12,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Added
 
+- `veriss-tsrx --component Name` checks one of the components a module exports (the `component` option); without it a
+  module that exports several stays `U_TSRX_COMPONENT`.
 - `veriss-tsrx`: in the value dialect (`react`, `isle`), a component defined in the same module is expanded where it is
   used: its props are the values the caller passes, the choices it makes on a value the caller passed are the caller's,
   its own (an isle `track`) are per use, and its scoped `<style>` applies to its elements. An imported component,
