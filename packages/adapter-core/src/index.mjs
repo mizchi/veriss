@@ -484,7 +484,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       // (A pass can stop at the first text it cannot size, before the next is styled: passes repeat while they find
       // new texts to measure.)
       for (let pass = 0; pass < 6; pass++) try {
-        const first = analyzeHTML(wrap(html, { rootClass }), { name, ...options, ...knownFonts, boxes, css: allCSS, reportTextFonts: true, expandedMarkup: true });
+        const first = analyzeHTML(wrap(html, { rootClass }), { name, ...options, ...knownFonts, boxes, css: allCSS, reportTextFonts: true, $textFontsOnly: true, expandedMarkup: true });
         // The markers that became text boxes (a marked inline run laid out as a grid or flex container is not one).
         // Dynamic text ('…', the adapters' rendering of {expression}) kept on one line (nowrap or lines: 1) with no
         // length bound (max-length) and no truncation (ellipsis): a long value runs past its box.
