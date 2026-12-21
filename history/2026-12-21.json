@@ -1,0 +1,6326 @@
+{
+ "version": 1,
+ "date": "2026-12-21",
+ "commit": "507e7dbfaefe6735818363481e49025a27d8f044",
+ "runUrl": "https://github.com/mizchi/veriss/actions/runs/50867900869",
+ "ok": false,
+ "totals": {
+  "chromium": {
+   "cases": 15000,
+   "planned": 15000,
+   "verified": 4811,
+   "violated": 7900,
+   "unknown": 2289,
+   "mismatches": 25,
+   "missingChunks": 0,
+   "failedChunks": 20,
+   "problems": 0,
+   "decided": 0.8474
+  },
+  "firefox": {
+   "cases": 15000,
+   "planned": 15000,
+   "verified": 4729,
+   "violated": 7979,
+   "unknown": 2292,
+   "mismatches": 25,
+   "missingChunks": 0,
+   "failedChunks": 20,
+   "problems": 0,
+   "decided": 0.8472
+  },
+  "webkit": {
+   "cases": 15000,
+   "planned": 15000,
+   "verified": 4760,
+   "violated": 7949,
+   "unknown": 2291,
+   "mismatches": 25,
+   "missingChunks": 0,
+   "failedChunks": 20,
+   "problems": 0,
+   "decided": 0.8472666666666666
+  }
+ },
+ "runs": [
+  {
+   "browser": "chromium",
+   "seed": 1,
+   "planned": 5000,
+   "cases": 5000,
+   "verified": 1591,
+   "violated": 2613,
+   "unknown": 796,
+   "chunks": 10,
+   "missingChunks": [],
+   "failedChunks": [
+    {
+     "first": 0,
+     "cases": 500
+    },
+    {
+     "first": 500,
+     "cases": 500
+    },
+    {
+     "first": 1500,
+     "cases": 500
+    },
+    {
+     "first": 2000,
+     "cases": 500
+    },
+    {
+     "first": 2500,
+     "cases": 500
+    },
+    {
+     "first": 3000,
+     "cases": 500
+    },
+    {
+     "first": 4000,
+     "cases": 500
+    },
+    {
+     "first": 4500,
+     "cases": 500
+    }
+   ],
+   "mismatches": [
+    {
+     "index": 98,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex"
+       },
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "height": "40px"
+         },
+         "kids": [],
+         "parentKind": "block",
+         "depth": 2
+        },
+        {
+         "id": 3,
+         "decl": {
+          "flex": "2",
+          "display": "grid"
+         },
+         "kids": [
+          {
+           "id": 7,
+           "decl": {
+            "display": "grid",
+            "grid-template-columns": "minmax(0,3fr)",
+            "align-items": "center"
+           },
+           "kids": [
+            {
+             "id": 12,
+             "decl": {},
+             "kids": [
+              {
+               "id": 13,
+               "decl": {},
+               "kids": [],
+               "parentKind": "block",
+               "depth": 4
+              },
+              {
+               "id": 14,
+               "decl": {
+                "width": "75%",
+                "max-width": "100%",
+                "margin": "0 auto",
+                "white-space": "nowrap",
+                "line-height": "24px"
+               },
+               "kids": [],
+               "parentKind": "block",
+               "depth": 4,
+               "text": "OK"
+              }
+             ],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex}#n2{height:40px}#n3{flex:2;display:grid}#n7{display:grid;grid-template-columns:minmax(0,3fr);align-items:center}#n12{}#n13{}#n14{width:75%;max-width:100%;margin:0 auto;white-space:nowrap;line-height:24px}",
+     "body": "<div id=\"n0\"><div id=\"n2\"></div><div id=\"n3\"><div id=\"n7\"><div id=\"n12\"><div id=\"n13\"></div><div id=\"n14\">OK</div></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n13",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        8,
+        400,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=98 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=98 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 987,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 768,
+      "height": 900,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "height": "30px"
+       },
+       "kids": [
+        {
+         "id": 9,
+         "decl": {
+          "width": "10px",
+          "align-self": "end"
+         },
+         "kids": [
+          {
+           "id": 10,
+           "decl": {
+            "white-space": "nowrap",
+            "line-height": "20px"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 3,
+           "text": "OK"
+          },
+          {
+           "id": 13,
+           "decl": {
+            "width": "100px",
+            "max-width": "100%",
+            "margin": "0 auto"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 4
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;height:30px}#n9{width:10px;align-self:end}#n10{white-space:nowrap;line-height:20px}#n13{width:100px;max-width:100%;margin:0 auto}",
+     "body": "<div id=\"n0\"><div id=\"n9\"><div id=\"n10\">OK</div><div id=\"n13\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n10",
+       "model": [
+        0,
+        0,
+        10,
+        20
+       ],
+       "browser": [
+        0,
+        10,
+        10,
+        20
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=987 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=987 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1577,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 7,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "start"
+         },
+         "kids": [
+          {
+           "id": 8,
+           "decl": {},
+           "kids": [
+            {
+             "id": 9,
+             "decl": {},
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n7{display:grid;grid-template-rows:10px;justify-items:start}#n8{}#n9{}",
+     "body": "<div id=\"n0\"><div id=\"n7\"><div id=\"n8\"><div id=\"n9\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n9",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=1577 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=1577 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1586,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "center"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:center}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        200,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=1586 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=1586 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2423,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "end"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:end}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        400,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=2423 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=2423 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2860,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-columns": "minmax(0,1fr) minmax(0,3fr)",
+        "grid-template-rows": "10px",
+        "justify-items": "start"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "display": "flex"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {
+            "width": "170px"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);grid-template-rows:10px;justify-items:start}#n1{display:flex}#n3{width:170px}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n3\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        100,
+        10
+       ],
+       "browser": [
+        0,
+        0,
+        170,
+        10
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=2860 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=2860 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 3425,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 4,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "center"
+         },
+         "kids": [
+          {
+           "id": 10,
+           "decl": {},
+           "kids": [
+            {
+             "id": 11,
+             "decl": {},
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "block",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n4{display:grid;grid-template-rows:10px;justify-items:center}#n10{}#n11{}",
+     "body": "<div id=\"n0\"><div id=\"n4\"><div id=\"n10\"><div id=\"n11\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n11",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        200,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=3425 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=3425 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4459,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 1024,
+      "height": 800,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "align-items": "flex-end"
+       },
+       "kids": [
+        {
+         "id": 14,
+         "decl": {},
+         "kids": [
+          {
+           "id": 15,
+           "decl": {
+            "height": "2rem"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 18,
+           "decl": {
+            "flex-direction": "column",
+            "height": "150px"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 25,
+         "decl": {
+          "flex": "1",
+          "min-width": "0",
+          "display": "grid",
+          "grid-template-columns": "70px minmax(0,3fr)",
+          "grid-template-rows": "80px 70px",
+          "column-gap": "4px",
+          "row-gap": "4px"
+         },
+         "kids": [
+          {
+           "id": 26,
+           "decl": {
+            "width": "130px",
+            "justify-self": "center",
+            "max-width": "120px",
+            "padding": "8px 4px",
+            "white-space": "nowrap",
+            "line-height": "16px"
+           },
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2,
+           "text": "Settings"
+          },
+          {
+           "id": 27,
+           "decl": {
+            "display": "flex",
+            "gap": "0",
+            "justify-content": "flex-end",
+            "align-items": "flex-start"
+           },
+           "kids": [
+            {
+             "id": 33,
+             "decl": {
+              "flex": "0 0 auto",
+              "width": "120px",
+              "display": "flex",
+              "flex-direction": "column",
+              "justify-content": "flex-start",
+              "align-items": "flex-end"
+             },
+             "kids": [
+              {
+               "id": 34,
+               "decl": {
+                "width": "130px",
+                "flex-grow": "1",
+                "flex-shrink": "1",
+                "white-space": "nowrap",
+                "line-height": "16px"
+               },
+               "kids": [],
+               "parentKind": "flex",
+               "depth": 4,
+               "text": "Settings"
+              }
+             ],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;align-items:flex-end}#n14{}#n15{height:2rem}#n18{flex-direction:column;height:150px}#n25{flex:1;min-width:0;display:grid;grid-template-columns:70px minmax(0,3fr);grid-template-rows:80px 70px;column-gap:4px;row-gap:4px}#n26{width:130px;justify-self:center;max-width:120px;padding:8px 4px;white-space:nowrap;line-height:16px}#n27{display:flex;gap:0;justify-content:flex-end;align-items:flex-start}#n33{flex:0 0 auto;width:120px;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-end}#n34{width:130px;flex-grow:1;flex-shrink:1;white-space:nowrap;line-height:16px}",
+     "body": "<div id=\"n0\"><div id=\"n14\"><div id=\"n15\"></div><div id=\"n18\"></div></div><div id=\"n25\"><div id=\"n26\">Settings</div><div id=\"n27\"><div id=\"n33\"><div id=\"n34\">Settings</div></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n26",
+       "model": [
+        -25,
+        0,
+        120,
+        80
+       ],
+       "browser": [
+        -25,
+        28,
+        120,
+        80
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=4459 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=4459 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4460,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 600,
+      "height": 800,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 11,
+         "decl": {
+          "display": "flex",
+          "align-items": "center"
+         },
+         "kids": [
+          {
+           "id": 13,
+           "decl": {
+            "flex": "0",
+            "min-width": "0"
+           },
+           "kids": [
+            {
+             "id": 14,
+             "decl": {},
+             "kids": [],
+             "parentKind": "block",
+             "depth": 4
+            },
+            {
+             "id": 15,
+             "decl": {
+              "width": "10px",
+              "max-width": "100%",
+              "margin": "auto",
+              "white-space": "nowrap",
+              "line-height": "20px"
+             },
+             "kids": [],
+             "parentKind": "block",
+             "depth": 4,
+             "text": "Download"
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 3
+          },
+          {
+           "id": 23,
+           "decl": {
+            "height": "50px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 4
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n11{display:flex;align-items:center}#n13{flex:0;min-width:0}#n14{}#n15{width:10px;max-width:100%;margin:auto;white-space:nowrap;line-height:20px}#n23{height:50px}",
+     "body": "<div id=\"n0\"><div id=\"n11\"><div id=\"n13\"><div id=\"n14\"></div><div id=\"n15\">Download</div></div><div id=\"n23\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n14",
+       "model": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "browser": [
+        0,
+        15,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=4460 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=4460 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4773,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 320,
+      "height": 640,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "height": "10px"
+       },
+       "kids": [
+        {
+         "id": 15,
+         "decl": {
+          "align-self": "flex-end"
+         },
+         "kids": [
+          {
+           "id": 16,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 3
+          },
+          {
+           "id": 17,
+           "decl": {
+            "width": "10px"
+           },
+           "kids": [
+            {
+             "id": 20,
+             "decl": {
+              "width": "30px",
+              "max-width": "100%",
+              "margin": "0 auto 0 0",
+              "white-space": "nowrap",
+              "line-height": "24px"
+             },
+             "kids": [],
+             "parentKind": "block",
+             "depth": 4,
+             "text": "OK"
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 3
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;height:10px}#n15{align-self:flex-end}#n16{}#n17{width:10px}#n20{width:30px;max-width:100%;margin:0 auto 0 0;white-space:nowrap;line-height:24px}",
+     "body": "<div id=\"n0\"><div id=\"n15\"><div id=\"n16\"></div><div id=\"n17\"><div id=\"n20\">OK</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n16",
+       "model": [
+        0,
+        0,
+        10,
+        0
+       ],
+       "browser": [
+        0,
+        -14,
+        10,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=4773 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=1 -f first=4773 -f cases=1 -f chunk=1"
+     }
+    }
+   ],
+   "decided": 0.8408,
+   "boxesDecided": 0.7055734208102387,
+   "problems": []
+  },
+  {
+   "browser": "chromium",
+   "seed": 2,
+   "planned": 5000,
+   "cases": 5000,
+   "verified": 1571,
+   "violated": 2671,
+   "unknown": 758,
+   "chunks": 10,
+   "missingChunks": [],
+   "failedChunks": [
+    {
+     "first": 500,
+     "cases": 500
+    },
+    {
+     "first": 1000,
+     "cases": 500
+    },
+    {
+     "first": 1500,
+     "cases": 500
+    },
+    {
+     "first": 2500,
+     "cases": 500
+    },
+    {
+     "first": 3500,
+     "cases": 500
+    },
+    {
+     "first": 4000,
+     "cases": 500
+    },
+    {
+     "first": 4500,
+     "cases": 500
+    }
+   ],
+   "mismatches": [
+    {
+     "index": 870,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 5,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "end"
+         },
+         "kids": [
+          {
+           "id": 6,
+           "decl": {},
+           "kids": [
+            {
+             "id": 7,
+             "decl": {},
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n5{display:grid;grid-template-rows:10px;justify-items:end}#n6{}#n7{}",
+     "body": "<div id=\"n0\"><div id=\"n5\"><div id=\"n6\"><div id=\"n7\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n7",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        400,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=870 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=870 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1353,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 375,
+      "height": 700,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "flex-basis": "10px",
+          "min-width": "0",
+          "align-self": "flex-end"
+         },
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 4,
+           "decl": {
+            "width": "150px",
+            "max-width": "100%",
+            "margin": "0 auto 0 0",
+            "white-space": "nowrap",
+            "line-height": "20px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3,
+           "text": "Pricing"
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 12,
+         "decl": {
+          "height": "4rem"
+         },
+         "kids": [],
+         "parentKind": "block",
+         "depth": 3
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex}#n1{flex-basis:10px;min-width:0;align-self:flex-end}#n2{}#n4{width:150px;max-width:100%;margin:0 auto 0 0;white-space:nowrap;line-height:20px}#n12{height:4rem}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div><div id=\"n4\">Pricing</div></div><div id=\"n12\"></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        10,
+        0
+       ],
+       "browser": [
+        0,
+        44,
+        10,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=1353 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=1353 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1452,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 375,
+      "height": 700,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex"
+       },
+       "kids": [
+        {
+         "id": 3,
+         "decl": {},
+         "kids": [
+          {
+           "id": 4,
+           "decl": {
+            "height": "50px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          },
+          {
+           "id": 5,
+           "decl": {
+            "padding": "8px"
+           },
+           "kids": [
+            {
+             "id": 8,
+             "decl": {
+              "height": "60px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 4
+            }
+           ],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 26,
+         "decl": {
+          "flex": "1",
+          "align-self": "flex-end",
+          "padding": "16px",
+          "box-sizing": "content-box",
+          "display": "grid",
+          "grid-template-columns": "140px minmax(0,1fr) minmax(0,2fr) minmax(0,3fr)",
+          "grid-template-rows": "80px"
+         },
+         "kids": [
+          {
+           "id": 27,
+           "decl": {
+            "padding": "12px 12px",
+            "box-sizing": "content-box",
+            "display": "grid",
+            "grid-template-columns": "minmax(0,2fr)",
+            "column-gap": "0"
+           },
+           "kids": [
+            {
+             "id": 28,
+             "decl": {
+              "grid-column": "2",
+              "white-space": "nowrap",
+              "line-height": "24px"
+             },
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3,
+             "text": "Documentation"
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          },
+          {
+           "id": 30,
+           "decl": {
+            "grid-row": "1",
+            "max-width": "180px",
+            "height": "40px"
+           },
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex}#n3{}#n4{height:50px}#n5{padding:8px}#n8{height:60px}#n26{flex:1;align-self:flex-end;padding:16px;box-sizing:content-box;display:grid;grid-template-columns:140px minmax(0,1fr) minmax(0,2fr) minmax(0,3fr);grid-template-rows:80px}#n27{padding:12px 12px;box-sizing:content-box;display:grid;grid-template-columns:minmax(0,2fr);column-gap:0}#n28{grid-column:2;white-space:nowrap;line-height:24px}#n30{grid-row:1;max-width:180px;height:40px}",
+     "body": "<div id=\"n0\"><div id=\"n3\"><div id=\"n4\"></div><div id=\"n5\"><div id=\"n8\"></div></div></div><div id=\"n26\"><div id=\"n27\"><div id=\"n28\">Documentation</div></div><div id=\"n30\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n30",
+       "model": [
+        32,
+        16,
+        140,
+        40
+       ],
+       "browser": [
+        32,
+        30,
+        140,
+        40
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=1452 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=1452 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1754,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "align-items": "center"
+       },
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "width": "10px"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {
+            "white-space": "nowrap",
+            "line-height": "24px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3,
+           "text": "Settings"
+          },
+          {
+           "id": 5,
+           "decl": {
+            "width": "10px",
+            "max-width": "100%",
+            "margin": "0 0 0 auto",
+            "white-space": "nowrap",
+            "line-height": "16px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 4,
+           "text": "Pricing"
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;align-items:center}#n2{width:10px}#n3{white-space:nowrap;line-height:24px}#n5{width:10px;max-width:100%;margin:0 0 0 auto;white-space:nowrap;line-height:16px}",
+     "body": "<div id=\"n0\"><div id=\"n2\"><div id=\"n3\">Settings</div><div id=\"n5\">Pricing</div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        10,
+        24
+       ],
+       "browser": [
+        0,
+        -15,
+        10,
+        24
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=1754 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=1754 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2588,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "align-items": "end"
+       },
+       "kids": [
+        {
+         "id": 5,
+         "decl": {
+          "display": "flex",
+          "flex-direction": "column"
+         },
+         "kids": [
+          {
+           "id": 6,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 7,
+           "decl": {
+            "display": "flex",
+            "height": "20px"
+           },
+           "kids": [
+            {
+             "id": 8,
+             "decl": {
+              "width": "10px",
+              "flex": "1",
+              "white-space": "nowrap",
+              "line-height": "20px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3,
+             "text": "OK"
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;align-items:end}#n5{display:flex;flex-direction:column}#n6{}#n7{display:flex;height:20px}#n8{width:10px;flex:1;white-space:nowrap;line-height:20px}",
+     "body": "<div id=\"n0\"><div id=\"n5\"><div id=\"n6\"></div><div id=\"n7\"><div id=\"n8\">OK</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n6",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        -10,
+        400,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=2588 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=2588 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2711,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "align-items": "end"
+       },
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "width": "10px"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {
+            "white-space": "nowrap",
+            "line-height": "24px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3,
+           "text": "Home"
+          },
+          {
+           "id": 4,
+           "decl": {
+            "width": "10px",
+            "max-width": "100%",
+            "margin": "0 0 0 auto"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3
+          }
+         ],
+         "parentKind": "block",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;align-items:end}#n2{width:10px}#n3{white-space:nowrap;line-height:24px}#n4{width:10px;max-width:100%;margin:0 0 0 auto}",
+     "body": "<div id=\"n0\"><div id=\"n2\"><div id=\"n3\">Home</div><div id=\"n4\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        10,
+        24
+       ],
+       "browser": [
+        0,
+        -14,
+        10,
+        24
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=2711 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=2711 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2834,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 768,
+      "height": 900,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "align-items": "flex-end"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "padding": "12px"
+         },
+         "kids": [
+          {
+           "id": 2,
+           "decl": {
+            "height": "50px"
+           },
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 6,
+         "decl": {},
+         "kids": [
+          {
+           "id": 7,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 10,
+           "decl": {
+            "display": "grid",
+            "grid-template-rows": "30px 30px",
+            "justify-items": "end"
+           },
+           "kids": [
+            {
+             "id": 11,
+             "decl": {},
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;align-items:flex-end}#n1{padding:12px}#n2{height:50px}#n6{}#n7{}#n10{display:grid;grid-template-rows:30px 30px;justify-items:end}#n11{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div><div id=\"n6\"><div id=\"n7\"></div><div id=\"n10\"><div id=\"n11\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n7",
+       "model": [
+        24,
+        0,
+        0,
+        0
+       ],
+       "browser": [
+        24,
+        14,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=2834 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=2834 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 3994,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "center"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:center}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        200,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=3994 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=3994 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4313,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "end"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:end}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        400,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=4313 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=4313 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4983,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "end"
+         },
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [
+            {
+             "id": 3,
+             "decl": {
+              "white-space": "nowrap",
+              "line-height": "24px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3,
+             "text": "Home"
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n1{display:grid;grid-template-rows:10px;justify-items:end}#n2{}#n3{white-space:nowrap;line-height:24px}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"><div id=\"n3\">Home</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        400,
+        24
+       ],
+       "browser": [
+        360.890625,
+        0,
+        39.109375,
+        24
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=4983 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=2 -f first=4983 -f cases=1 -f chunk=1"
+     }
+    }
+   ],
+   "decided": 0.8484,
+   "boxesDecided": 0.7155087985341042,
+   "problems": []
+  },
+  {
+   "browser": "chromium",
+   "seed": 3,
+   "planned": 5000,
+   "cases": 5000,
+   "verified": 1649,
+   "violated": 2616,
+   "unknown": 735,
+   "chunks": 10,
+   "missingChunks": [],
+   "failedChunks": [
+    {
+     "first": 1500,
+     "cases": 500
+    },
+    {
+     "first": 2500,
+     "cases": 500
+    },
+    {
+     "first": 3500,
+     "cases": 500
+    },
+    {
+     "first": 4000,
+     "cases": 500
+    },
+    {
+     "first": 4500,
+     "cases": 500
+    }
+   ],
+   "mismatches": [
+    {
+     "index": 1707,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-columns": "minmax(0,3fr) minmax(0,2fr)",
+        "align-items": "end"
+       },
+       "kids": [
+        {
+         "id": 5,
+         "decl": {
+          "height": "20px"
+         },
+         "kids": [],
+         "parentKind": "flex",
+         "depth": 4
+        },
+        {
+         "id": 11,
+         "decl": {
+          "display": "grid",
+          "grid-template-columns": "140px 200px",
+          "grid-template-rows": "10px"
+         },
+         "kids": [
+          {
+           "id": 12,
+           "decl": {},
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2
+          },
+          {
+           "id": 14,
+           "decl": {
+            "align-self": "center",
+            "display": "flex",
+            "flex-direction": "column"
+           },
+           "kids": [
+            {
+             "id": 15,
+             "decl": {
+              "flex-grow": "2"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:end}#n5{height:20px}#n11{display:grid;grid-template-columns:140px 200px;grid-template-rows:10px}#n12{}#n14{align-self:center;display:flex;flex-direction:column}#n15{flex-grow:2}",
+     "body": "<div id=\"n0\"><div id=\"n5\"></div><div id=\"n11\"><div id=\"n12\"></div><div id=\"n14\"><div id=\"n15\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n12",
+       "model": [
+        240,
+        0,
+        140,
+        10
+       ],
+       "browser": [
+        240,
+        10,
+        140,
+        10
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=1707 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=3 -f first=1707 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2870,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-columns": "minmax(0,3fr)",
+        "grid-template-rows": "10px"
+       },
+       "kids": [
+        {
+         "id": 4,
+         "decl": {
+          "align-self": "center"
+         },
+         "kids": [
+          {
+           "id": 5,
+           "decl": {},
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          },
+          {
+           "id": 9,
+           "decl": {
+            "width": "10px",
+            "max-width": "100%",
+            "margin": "0 0 0 auto"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-columns:minmax(0,3fr);grid-template-rows:10px}#n4{align-self:center}#n5{}#n9{width:10px;max-width:100%;margin:0 0 0 auto}",
+     "body": "<div id=\"n0\"><div id=\"n4\"><div id=\"n5\"></div><div id=\"n9\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n5",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        5,
+        400,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=2870 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=3 -f first=2870 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 3977,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "center"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {},
+           "kids": [
+            {
+             "id": 4,
+             "decl": {
+              "white-space": "nowrap",
+              "line-height": "16px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 4,
+             "text": "Sign in"
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 3
+          }
+         ],
+         "parentKind": "block",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n2{display:grid;grid-template-rows:10px;justify-items:center}#n3{}#n4{white-space:nowrap;line-height:16px}",
+     "body": "<div id=\"n0\"><div id=\"n2\"><div id=\"n3\"><div id=\"n4\">Sign in</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n4",
+       "model": [
+        0,
+        0,
+        400,
+        16
+       ],
+       "browser": [
+        177.09375,
+        0,
+        45.796875,
+        16
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=3977 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=3 -f first=3977 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4398,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "start"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:start}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=4398 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=3 -f first=4398 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4854,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 10,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "start"
+         },
+         "kids": [
+          {
+           "id": 11,
+           "decl": {},
+           "kids": [
+            {
+             "id": 12,
+             "decl": {},
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n10{display:grid;grid-template-rows:10px;justify-items:start}#n11{}#n12{}",
+     "body": "<div id=\"n0\"><div id=\"n10\"><div id=\"n11\"><div id=\"n12\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n12",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=4854 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project chromium -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=chromium -f seeds=3 -f first=4854 -f cases=1 -f chunk=1"
+     }
+    }
+   ],
+   "decided": 0.853,
+   "boxesDecided": 0.7131050576091008,
+   "problems": []
+  },
+  {
+   "browser": "firefox",
+   "seed": 1,
+   "planned": 5000,
+   "cases": 5000,
+   "verified": 1560,
+   "violated": 2644,
+   "unknown": 796,
+   "chunks": 10,
+   "missingChunks": [],
+   "failedChunks": [
+    {
+     "first": 0,
+     "cases": 500
+    },
+    {
+     "first": 500,
+     "cases": 500
+    },
+    {
+     "first": 1500,
+     "cases": 500
+    },
+    {
+     "first": 2000,
+     "cases": 500
+    },
+    {
+     "first": 2500,
+     "cases": 500
+    },
+    {
+     "first": 3000,
+     "cases": 500
+    },
+    {
+     "first": 4000,
+     "cases": 500
+    },
+    {
+     "first": 4500,
+     "cases": 500
+    }
+   ],
+   "mismatches": [
+    {
+     "index": 98,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex"
+       },
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "height": "40px"
+         },
+         "kids": [],
+         "parentKind": "block",
+         "depth": 2
+        },
+        {
+         "id": 3,
+         "decl": {
+          "flex": "2",
+          "display": "grid"
+         },
+         "kids": [
+          {
+           "id": 7,
+           "decl": {
+            "display": "grid",
+            "grid-template-columns": "minmax(0,3fr)",
+            "align-items": "center"
+           },
+           "kids": [
+            {
+             "id": 12,
+             "decl": {},
+             "kids": [
+              {
+               "id": 13,
+               "decl": {},
+               "kids": [],
+               "parentKind": "block",
+               "depth": 4
+              },
+              {
+               "id": 14,
+               "decl": {
+                "width": "75%",
+                "max-width": "100%",
+                "margin": "0 auto",
+                "white-space": "nowrap",
+                "line-height": "24px"
+               },
+               "kids": [],
+               "parentKind": "block",
+               "depth": 4,
+               "text": "OK"
+              }
+             ],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex}#n2{height:40px}#n3{flex:2;display:grid}#n7{display:grid;grid-template-columns:minmax(0,3fr);align-items:center}#n12{}#n13{}#n14{width:75%;max-width:100%;margin:0 auto;white-space:nowrap;line-height:24px}",
+     "body": "<div id=\"n0\"><div id=\"n2\"></div><div id=\"n3\"><div id=\"n7\"><div id=\"n12\"><div id=\"n13\"></div><div id=\"n14\">OK</div></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n13",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        8,
+        400,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=98 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=98 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 987,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 768,
+      "height": 900,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "height": "30px"
+       },
+       "kids": [
+        {
+         "id": 9,
+         "decl": {
+          "width": "10px",
+          "align-self": "end"
+         },
+         "kids": [
+          {
+           "id": 10,
+           "decl": {
+            "white-space": "nowrap",
+            "line-height": "20px"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 3,
+           "text": "OK"
+          },
+          {
+           "id": 13,
+           "decl": {
+            "width": "100px",
+            "max-width": "100%",
+            "margin": "0 auto"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 4
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;height:30px}#n9{width:10px;align-self:end}#n10{white-space:nowrap;line-height:20px}#n13{width:100px;max-width:100%;margin:0 auto}",
+     "body": "<div id=\"n0\"><div id=\"n9\"><div id=\"n10\">OK</div><div id=\"n13\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n10",
+       "model": [
+        0,
+        0,
+        10,
+        20
+       ],
+       "browser": [
+        0,
+        10,
+        10,
+        20
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=987 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=987 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1577,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 7,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "start"
+         },
+         "kids": [
+          {
+           "id": 8,
+           "decl": {},
+           "kids": [
+            {
+             "id": 9,
+             "decl": {},
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n7{display:grid;grid-template-rows:10px;justify-items:start}#n8{}#n9{}",
+     "body": "<div id=\"n0\"><div id=\"n7\"><div id=\"n8\"><div id=\"n9\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n9",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=1577 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=1577 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1586,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "center"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:center}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        200,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=1586 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=1586 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2423,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "end"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:end}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        400,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=2423 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=2423 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2860,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-columns": "minmax(0,1fr) minmax(0,3fr)",
+        "grid-template-rows": "10px",
+        "justify-items": "start"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "display": "flex"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {
+            "width": "170px"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);grid-template-rows:10px;justify-items:start}#n1{display:flex}#n3{width:170px}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n3\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        100,
+        10
+       ],
+       "browser": [
+        0,
+        0,
+        170,
+        10
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=2860 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=2860 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 3425,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 4,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "center"
+         },
+         "kids": [
+          {
+           "id": 10,
+           "decl": {},
+           "kids": [
+            {
+             "id": 11,
+             "decl": {},
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "block",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n4{display:grid;grid-template-rows:10px;justify-items:center}#n10{}#n11{}",
+     "body": "<div id=\"n0\"><div id=\"n4\"><div id=\"n10\"><div id=\"n11\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n11",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        200,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=3425 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=3425 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4459,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 1024,
+      "height": 800,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "align-items": "flex-end"
+       },
+       "kids": [
+        {
+         "id": 14,
+         "decl": {},
+         "kids": [
+          {
+           "id": 15,
+           "decl": {
+            "height": "2rem"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 18,
+           "decl": {
+            "flex-direction": "column",
+            "height": "150px"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 25,
+         "decl": {
+          "flex": "1",
+          "min-width": "0",
+          "display": "grid",
+          "grid-template-columns": "70px minmax(0,3fr)",
+          "grid-template-rows": "80px 70px",
+          "column-gap": "4px",
+          "row-gap": "4px"
+         },
+         "kids": [
+          {
+           "id": 26,
+           "decl": {
+            "width": "130px",
+            "justify-self": "center",
+            "max-width": "120px",
+            "padding": "8px 4px",
+            "white-space": "nowrap",
+            "line-height": "16px"
+           },
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2,
+           "text": "Settings"
+          },
+          {
+           "id": 27,
+           "decl": {
+            "display": "flex",
+            "gap": "0",
+            "justify-content": "flex-end",
+            "align-items": "flex-start"
+           },
+           "kids": [
+            {
+             "id": 33,
+             "decl": {
+              "flex": "0 0 auto",
+              "width": "120px",
+              "display": "flex",
+              "flex-direction": "column",
+              "justify-content": "flex-start",
+              "align-items": "flex-end"
+             },
+             "kids": [
+              {
+               "id": 34,
+               "decl": {
+                "width": "130px",
+                "flex-grow": "1",
+                "flex-shrink": "1",
+                "white-space": "nowrap",
+                "line-height": "16px"
+               },
+               "kids": [],
+               "parentKind": "flex",
+               "depth": 4,
+               "text": "Settings"
+              }
+             ],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;align-items:flex-end}#n14{}#n15{height:2rem}#n18{flex-direction:column;height:150px}#n25{flex:1;min-width:0;display:grid;grid-template-columns:70px minmax(0,3fr);grid-template-rows:80px 70px;column-gap:4px;row-gap:4px}#n26{width:130px;justify-self:center;max-width:120px;padding:8px 4px;white-space:nowrap;line-height:16px}#n27{display:flex;gap:0;justify-content:flex-end;align-items:flex-start}#n33{flex:0 0 auto;width:120px;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-end}#n34{width:130px;flex-grow:1;flex-shrink:1;white-space:nowrap;line-height:16px}",
+     "body": "<div id=\"n0\"><div id=\"n14\"><div id=\"n15\"></div><div id=\"n18\"></div></div><div id=\"n25\"><div id=\"n26\">Settings</div><div id=\"n27\"><div id=\"n33\"><div id=\"n34\">Settings</div></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n26",
+       "model": [
+        -25,
+        0,
+        120,
+        80
+       ],
+       "browser": [
+        -25,
+        28,
+        120,
+        80
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=4459 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=4459 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4460,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 600,
+      "height": 800,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 11,
+         "decl": {
+          "display": "flex",
+          "align-items": "center"
+         },
+         "kids": [
+          {
+           "id": 13,
+           "decl": {
+            "flex": "0",
+            "min-width": "0"
+           },
+           "kids": [
+            {
+             "id": 14,
+             "decl": {},
+             "kids": [],
+             "parentKind": "block",
+             "depth": 4
+            },
+            {
+             "id": 15,
+             "decl": {
+              "width": "10px",
+              "max-width": "100%",
+              "margin": "auto",
+              "white-space": "nowrap",
+              "line-height": "20px"
+             },
+             "kids": [],
+             "parentKind": "block",
+             "depth": 4,
+             "text": "Download"
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 3
+          },
+          {
+           "id": 23,
+           "decl": {
+            "height": "50px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 4
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n11{display:flex;align-items:center}#n13{flex:0;min-width:0}#n14{}#n15{width:10px;max-width:100%;margin:auto;white-space:nowrap;line-height:20px}#n23{height:50px}",
+     "body": "<div id=\"n0\"><div id=\"n11\"><div id=\"n13\"><div id=\"n14\"></div><div id=\"n15\">Download</div></div><div id=\"n23\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n14",
+       "model": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "browser": [
+        0,
+        15,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=4460 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=4460 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4773,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 320,
+      "height": 640,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "height": "10px"
+       },
+       "kids": [
+        {
+         "id": 15,
+         "decl": {
+          "align-self": "flex-end"
+         },
+         "kids": [
+          {
+           "id": 16,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 3
+          },
+          {
+           "id": 17,
+           "decl": {
+            "width": "10px"
+           },
+           "kids": [
+            {
+             "id": 20,
+             "decl": {
+              "width": "30px",
+              "max-width": "100%",
+              "margin": "0 auto 0 0",
+              "white-space": "nowrap",
+              "line-height": "24px"
+             },
+             "kids": [],
+             "parentKind": "block",
+             "depth": 4,
+             "text": "OK"
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 3
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;height:10px}#n15{align-self:flex-end}#n16{}#n17{width:10px}#n20{width:30px;max-width:100%;margin:0 auto 0 0;white-space:nowrap;line-height:24px}",
+     "body": "<div id=\"n0\"><div id=\"n15\"><div id=\"n16\"></div><div id=\"n17\"><div id=\"n20\">OK</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n16",
+       "model": [
+        0,
+        0,
+        10,
+        0
+       ],
+       "browser": [
+        0,
+        -14,
+        10,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=4773 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=1 -f first=4773 -f cases=1 -f chunk=1"
+     }
+    }
+   ],
+   "decided": 0.8408,
+   "boxesDecided": 0.7055734208102387,
+   "problems": []
+  },
+  {
+   "browser": "firefox",
+   "seed": 2,
+   "planned": 5000,
+   "cases": 5000,
+   "verified": 1540,
+   "violated": 2703,
+   "unknown": 757,
+   "chunks": 10,
+   "missingChunks": [],
+   "failedChunks": [
+    {
+     "first": 500,
+     "cases": 500
+    },
+    {
+     "first": 1000,
+     "cases": 500
+    },
+    {
+     "first": 1500,
+     "cases": 500
+    },
+    {
+     "first": 2500,
+     "cases": 500
+    },
+    {
+     "first": 3500,
+     "cases": 500
+    },
+    {
+     "first": 4000,
+     "cases": 500
+    },
+    {
+     "first": 4500,
+     "cases": 500
+    }
+   ],
+   "mismatches": [
+    {
+     "index": 870,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 5,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "end"
+         },
+         "kids": [
+          {
+           "id": 6,
+           "decl": {},
+           "kids": [
+            {
+             "id": 7,
+             "decl": {},
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n5{display:grid;grid-template-rows:10px;justify-items:end}#n6{}#n7{}",
+     "body": "<div id=\"n0\"><div id=\"n5\"><div id=\"n6\"><div id=\"n7\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n7",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        400,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=870 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=870 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1353,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 375,
+      "height": 700,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "flex-basis": "10px",
+          "min-width": "0",
+          "align-self": "flex-end"
+         },
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 4,
+           "decl": {
+            "width": "150px",
+            "max-width": "100%",
+            "margin": "0 auto 0 0",
+            "white-space": "nowrap",
+            "line-height": "20px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3,
+           "text": "Pricing"
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 12,
+         "decl": {
+          "height": "4rem"
+         },
+         "kids": [],
+         "parentKind": "block",
+         "depth": 3
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex}#n1{flex-basis:10px;min-width:0;align-self:flex-end}#n2{}#n4{width:150px;max-width:100%;margin:0 auto 0 0;white-space:nowrap;line-height:20px}#n12{height:4rem}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div><div id=\"n4\">Pricing</div></div><div id=\"n12\"></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        10,
+        0
+       ],
+       "browser": [
+        0,
+        44,
+        10,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=1353 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=1353 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1452,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 375,
+      "height": 700,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex"
+       },
+       "kids": [
+        {
+         "id": 3,
+         "decl": {},
+         "kids": [
+          {
+           "id": 4,
+           "decl": {
+            "height": "50px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          },
+          {
+           "id": 5,
+           "decl": {
+            "padding": "8px"
+           },
+           "kids": [
+            {
+             "id": 8,
+             "decl": {
+              "height": "60px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 4
+            }
+           ],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 26,
+         "decl": {
+          "flex": "1",
+          "align-self": "flex-end",
+          "padding": "16px",
+          "box-sizing": "content-box",
+          "display": "grid",
+          "grid-template-columns": "140px minmax(0,1fr) minmax(0,2fr) minmax(0,3fr)",
+          "grid-template-rows": "80px"
+         },
+         "kids": [
+          {
+           "id": 27,
+           "decl": {
+            "padding": "12px 12px",
+            "box-sizing": "content-box",
+            "display": "grid",
+            "grid-template-columns": "minmax(0,2fr)",
+            "column-gap": "0"
+           },
+           "kids": [
+            {
+             "id": 28,
+             "decl": {
+              "grid-column": "2",
+              "white-space": "nowrap",
+              "line-height": "24px"
+             },
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3,
+             "text": "Documentation"
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          },
+          {
+           "id": 30,
+           "decl": {
+            "grid-row": "1",
+            "max-width": "180px",
+            "height": "40px"
+           },
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex}#n3{}#n4{height:50px}#n5{padding:8px}#n8{height:60px}#n26{flex:1;align-self:flex-end;padding:16px;box-sizing:content-box;display:grid;grid-template-columns:140px minmax(0,1fr) minmax(0,2fr) minmax(0,3fr);grid-template-rows:80px}#n27{padding:12px 12px;box-sizing:content-box;display:grid;grid-template-columns:minmax(0,2fr);column-gap:0}#n28{grid-column:2;white-space:nowrap;line-height:24px}#n30{grid-row:1;max-width:180px;height:40px}",
+     "body": "<div id=\"n0\"><div id=\"n3\"><div id=\"n4\"></div><div id=\"n5\"><div id=\"n8\"></div></div></div><div id=\"n26\"><div id=\"n27\"><div id=\"n28\">Documentation</div></div><div id=\"n30\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n30",
+       "model": [
+        32,
+        16,
+        140,
+        40
+       ],
+       "browser": [
+        32,
+        30,
+        140,
+        40
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=1452 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=1452 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1754,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "align-items": "center"
+       },
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "width": "10px"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {
+            "white-space": "nowrap",
+            "line-height": "24px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3,
+           "text": "Settings"
+          },
+          {
+           "id": 5,
+           "decl": {
+            "width": "10px",
+            "max-width": "100%",
+            "margin": "0 0 0 auto",
+            "white-space": "nowrap",
+            "line-height": "16px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 4,
+           "text": "Pricing"
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;align-items:center}#n2{width:10px}#n3{white-space:nowrap;line-height:24px}#n5{width:10px;max-width:100%;margin:0 0 0 auto;white-space:nowrap;line-height:16px}",
+     "body": "<div id=\"n0\"><div id=\"n2\"><div id=\"n3\">Settings</div><div id=\"n5\">Pricing</div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        10,
+        24
+       ],
+       "browser": [
+        0,
+        -15,
+        10,
+        24
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=1754 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=1754 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2588,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "align-items": "end"
+       },
+       "kids": [
+        {
+         "id": 5,
+         "decl": {
+          "display": "flex",
+          "flex-direction": "column"
+         },
+         "kids": [
+          {
+           "id": 6,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 7,
+           "decl": {
+            "display": "flex",
+            "height": "20px"
+           },
+           "kids": [
+            {
+             "id": 8,
+             "decl": {
+              "width": "10px",
+              "flex": "1",
+              "white-space": "nowrap",
+              "line-height": "20px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3,
+             "text": "OK"
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;align-items:end}#n5{display:flex;flex-direction:column}#n6{}#n7{display:flex;height:20px}#n8{width:10px;flex:1;white-space:nowrap;line-height:20px}",
+     "body": "<div id=\"n0\"><div id=\"n5\"><div id=\"n6\"></div><div id=\"n7\"><div id=\"n8\">OK</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n6",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        -10,
+        400,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=2588 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=2588 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2711,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "align-items": "end"
+       },
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "width": "10px"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {
+            "white-space": "nowrap",
+            "line-height": "24px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3,
+           "text": "Home"
+          },
+          {
+           "id": 4,
+           "decl": {
+            "width": "10px",
+            "max-width": "100%",
+            "margin": "0 0 0 auto"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3
+          }
+         ],
+         "parentKind": "block",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;align-items:end}#n2{width:10px}#n3{white-space:nowrap;line-height:24px}#n4{width:10px;max-width:100%;margin:0 0 0 auto}",
+     "body": "<div id=\"n0\"><div id=\"n2\"><div id=\"n3\">Home</div><div id=\"n4\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        10,
+        24
+       ],
+       "browser": [
+        0,
+        -14,
+        10,
+        24
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=2711 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=2711 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2834,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 768,
+      "height": 900,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "align-items": "flex-end"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "padding": "12px"
+         },
+         "kids": [
+          {
+           "id": 2,
+           "decl": {
+            "height": "50px"
+           },
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 6,
+         "decl": {},
+         "kids": [
+          {
+           "id": 7,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 10,
+           "decl": {
+            "display": "grid",
+            "grid-template-rows": "30px 30px",
+            "justify-items": "end"
+           },
+           "kids": [
+            {
+             "id": 11,
+             "decl": {},
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;align-items:flex-end}#n1{padding:12px}#n2{height:50px}#n6{}#n7{}#n10{display:grid;grid-template-rows:30px 30px;justify-items:end}#n11{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div><div id=\"n6\"><div id=\"n7\"></div><div id=\"n10\"><div id=\"n11\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n7",
+       "model": [
+        24,
+        0,
+        0,
+        0
+       ],
+       "browser": [
+        24,
+        14,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=2834 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=2834 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 3994,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "center"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:center}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        200,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=3994 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=3994 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4313,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "end"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:end}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        400,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=4313 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=4313 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4983,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "end"
+         },
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [
+            {
+             "id": 3,
+             "decl": {
+              "white-space": "nowrap",
+              "line-height": "24px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3,
+             "text": "Home"
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n1{display:grid;grid-template-rows:10px;justify-items:end}#n2{}#n3{white-space:nowrap;line-height:24px}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"><div id=\"n3\">Home</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        400,
+        24
+       ],
+       "browser": [
+        351.7833251953125,
+        0,
+        48.21665954589844,
+        24
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=4983 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=2 -f first=4983 -f cases=1 -f chunk=1"
+     }
+    }
+   ],
+   "decided": 0.8486,
+   "boxesDecided": 0.7155087985341042,
+   "problems": []
+  },
+  {
+   "browser": "firefox",
+   "seed": 3,
+   "planned": 5000,
+   "cases": 5000,
+   "verified": 1629,
+   "violated": 2632,
+   "unknown": 739,
+   "chunks": 10,
+   "missingChunks": [],
+   "failedChunks": [
+    {
+     "first": 1500,
+     "cases": 500
+    },
+    {
+     "first": 2500,
+     "cases": 500
+    },
+    {
+     "first": 3500,
+     "cases": 500
+    },
+    {
+     "first": 4000,
+     "cases": 500
+    },
+    {
+     "first": 4500,
+     "cases": 500
+    }
+   ],
+   "mismatches": [
+    {
+     "index": 1707,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-columns": "minmax(0,3fr) minmax(0,2fr)",
+        "align-items": "end"
+       },
+       "kids": [
+        {
+         "id": 5,
+         "decl": {
+          "height": "20px"
+         },
+         "kids": [],
+         "parentKind": "flex",
+         "depth": 4
+        },
+        {
+         "id": 11,
+         "decl": {
+          "display": "grid",
+          "grid-template-columns": "140px 200px",
+          "grid-template-rows": "10px"
+         },
+         "kids": [
+          {
+           "id": 12,
+           "decl": {},
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2
+          },
+          {
+           "id": 14,
+           "decl": {
+            "align-self": "center",
+            "display": "flex",
+            "flex-direction": "column"
+           },
+           "kids": [
+            {
+             "id": 15,
+             "decl": {
+              "flex-grow": "2"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:end}#n5{height:20px}#n11{display:grid;grid-template-columns:140px 200px;grid-template-rows:10px}#n12{}#n14{align-self:center;display:flex;flex-direction:column}#n15{flex-grow:2}",
+     "body": "<div id=\"n0\"><div id=\"n5\"></div><div id=\"n11\"><div id=\"n12\"></div><div id=\"n14\"><div id=\"n15\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n12",
+       "model": [
+        240,
+        0,
+        140,
+        10
+       ],
+       "browser": [
+        240,
+        10,
+        140,
+        10
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=1707 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=3 -f first=1707 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2870,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-columns": "minmax(0,3fr)",
+        "grid-template-rows": "10px"
+       },
+       "kids": [
+        {
+         "id": 4,
+         "decl": {
+          "align-self": "center"
+         },
+         "kids": [
+          {
+           "id": 5,
+           "decl": {},
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          },
+          {
+           "id": 9,
+           "decl": {
+            "width": "10px",
+            "max-width": "100%",
+            "margin": "0 0 0 auto"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-columns:minmax(0,3fr);grid-template-rows:10px}#n4{align-self:center}#n5{}#n9{width:10px;max-width:100%;margin:0 0 0 auto}",
+     "body": "<div id=\"n0\"><div id=\"n4\"><div id=\"n5\"></div><div id=\"n9\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n5",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        5,
+        400,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=2870 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=3 -f first=2870 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 3977,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "center"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {},
+           "kids": [
+            {
+             "id": 4,
+             "decl": {
+              "white-space": "nowrap",
+              "line-height": "16px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 4,
+             "text": "Sign in"
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 3
+          }
+         ],
+         "parentKind": "block",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n2{display:grid;grid-template-rows:10px;justify-items:center}#n3{}#n4{white-space:nowrap;line-height:16px}",
+     "body": "<div id=\"n0\"><div id=\"n2\"><div id=\"n3\"><div id=\"n4\">Sign in</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n4",
+       "model": [
+        0,
+        0,
+        400,
+        16
+       ],
+       "browser": [
+        171.43333435058594,
+        0,
+        57.133331298828125,
+        16
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=3977 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=3 -f first=3977 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4398,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "start"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:start}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=4398 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=3 -f first=4398 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4854,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 10,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "start"
+         },
+         "kids": [
+          {
+           "id": 11,
+           "decl": {},
+           "kids": [
+            {
+             "id": 12,
+             "decl": {},
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n10{display:grid;grid-template-rows:10px;justify-items:start}#n11{}#n12{}",
+     "body": "<div id=\"n0\"><div id=\"n10\"><div id=\"n11\"><div id=\"n12\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n12",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=4854 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project firefox -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=firefox -f seeds=3 -f first=4854 -f cases=1 -f chunk=1"
+     }
+    }
+   ],
+   "decided": 0.8522,
+   "boxesDecided": 0.7128781863261436,
+   "problems": []
+  },
+  {
+   "browser": "webkit",
+   "seed": 1,
+   "planned": 5000,
+   "cases": 5000,
+   "verified": 1571,
+   "violated": 2632,
+   "unknown": 797,
+   "chunks": 10,
+   "missingChunks": [],
+   "failedChunks": [
+    {
+     "first": 0,
+     "cases": 500
+    },
+    {
+     "first": 500,
+     "cases": 500
+    },
+    {
+     "first": 1500,
+     "cases": 500
+    },
+    {
+     "first": 2000,
+     "cases": 500
+    },
+    {
+     "first": 2500,
+     "cases": 500
+    },
+    {
+     "first": 3000,
+     "cases": 500
+    },
+    {
+     "first": 4000,
+     "cases": 500
+    },
+    {
+     "first": 4500,
+     "cases": 500
+    }
+   ],
+   "mismatches": [
+    {
+     "index": 98,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex"
+       },
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "height": "40px"
+         },
+         "kids": [],
+         "parentKind": "block",
+         "depth": 2
+        },
+        {
+         "id": 3,
+         "decl": {
+          "flex": "2",
+          "display": "grid"
+         },
+         "kids": [
+          {
+           "id": 7,
+           "decl": {
+            "display": "grid",
+            "grid-template-columns": "minmax(0,3fr)",
+            "align-items": "center"
+           },
+           "kids": [
+            {
+             "id": 12,
+             "decl": {},
+             "kids": [
+              {
+               "id": 13,
+               "decl": {},
+               "kids": [],
+               "parentKind": "block",
+               "depth": 4
+              },
+              {
+               "id": 14,
+               "decl": {
+                "width": "75%",
+                "max-width": "100%",
+                "margin": "0 auto",
+                "white-space": "nowrap",
+                "line-height": "24px"
+               },
+               "kids": [],
+               "parentKind": "block",
+               "depth": 4,
+               "text": "OK"
+              }
+             ],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex}#n2{height:40px}#n3{flex:2;display:grid}#n7{display:grid;grid-template-columns:minmax(0,3fr);align-items:center}#n12{}#n13{}#n14{width:75%;max-width:100%;margin:0 auto;white-space:nowrap;line-height:24px}",
+     "body": "<div id=\"n0\"><div id=\"n2\"></div><div id=\"n3\"><div id=\"n7\"><div id=\"n12\"><div id=\"n13\"></div><div id=\"n14\">OK</div></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n13",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        8,
+        400,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=98 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=98 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 987,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 768,
+      "height": 900,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "height": "30px"
+       },
+       "kids": [
+        {
+         "id": 9,
+         "decl": {
+          "width": "10px",
+          "align-self": "end"
+         },
+         "kids": [
+          {
+           "id": 10,
+           "decl": {
+            "white-space": "nowrap",
+            "line-height": "20px"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 3,
+           "text": "OK"
+          },
+          {
+           "id": 13,
+           "decl": {
+            "width": "100px",
+            "max-width": "100%",
+            "margin": "0 auto"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 4
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;height:30px}#n9{width:10px;align-self:end}#n10{white-space:nowrap;line-height:20px}#n13{width:100px;max-width:100%;margin:0 auto}",
+     "body": "<div id=\"n0\"><div id=\"n9\"><div id=\"n10\">OK</div><div id=\"n13\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n10",
+       "model": [
+        0,
+        0,
+        10,
+        20
+       ],
+       "browser": [
+        0,
+        10,
+        10,
+        20
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=987 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=987 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1577,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 7,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "start"
+         },
+         "kids": [
+          {
+           "id": 8,
+           "decl": {},
+           "kids": [
+            {
+             "id": 9,
+             "decl": {},
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n7{display:grid;grid-template-rows:10px;justify-items:start}#n8{}#n9{}",
+     "body": "<div id=\"n0\"><div id=\"n7\"><div id=\"n8\"><div id=\"n9\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n9",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=1577 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=1577 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1586,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "center"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:center}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        200,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=1586 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=1586 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2423,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "end"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:end}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        400,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=2423 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=2423 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2860,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-columns": "minmax(0,1fr) minmax(0,3fr)",
+        "grid-template-rows": "10px",
+        "justify-items": "start"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "display": "flex"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {
+            "width": "170px"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);grid-template-rows:10px;justify-items:start}#n1{display:flex}#n3{width:170px}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n3\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        100,
+        10
+       ],
+       "browser": [
+        0,
+        0,
+        170,
+        10
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=2860 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=2860 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 3425,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 4,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "center"
+         },
+         "kids": [
+          {
+           "id": 10,
+           "decl": {},
+           "kids": [
+            {
+             "id": 11,
+             "decl": {},
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "block",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n4{display:grid;grid-template-rows:10px;justify-items:center}#n10{}#n11{}",
+     "body": "<div id=\"n0\"><div id=\"n4\"><div id=\"n10\"><div id=\"n11\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n11",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        200,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=3425 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=3425 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4459,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 1024,
+      "height": 800,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "align-items": "flex-end"
+       },
+       "kids": [
+        {
+         "id": 14,
+         "decl": {},
+         "kids": [
+          {
+           "id": 15,
+           "decl": {
+            "height": "2rem"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 18,
+           "decl": {
+            "flex-direction": "column",
+            "height": "150px"
+           },
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 25,
+         "decl": {
+          "flex": "1",
+          "min-width": "0",
+          "display": "grid",
+          "grid-template-columns": "70px minmax(0,3fr)",
+          "grid-template-rows": "80px 70px",
+          "column-gap": "4px",
+          "row-gap": "4px"
+         },
+         "kids": [
+          {
+           "id": 26,
+           "decl": {
+            "width": "130px",
+            "justify-self": "center",
+            "max-width": "120px",
+            "padding": "8px 4px",
+            "white-space": "nowrap",
+            "line-height": "16px"
+           },
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2,
+           "text": "Settings"
+          },
+          {
+           "id": 27,
+           "decl": {
+            "display": "flex",
+            "gap": "0",
+            "justify-content": "flex-end",
+            "align-items": "flex-start"
+           },
+           "kids": [
+            {
+             "id": 33,
+             "decl": {
+              "flex": "0 0 auto",
+              "width": "120px",
+              "display": "flex",
+              "flex-direction": "column",
+              "justify-content": "flex-start",
+              "align-items": "flex-end"
+             },
+             "kids": [
+              {
+               "id": 34,
+               "decl": {
+                "width": "130px",
+                "flex-grow": "1",
+                "flex-shrink": "1",
+                "white-space": "nowrap",
+                "line-height": "16px"
+               },
+               "kids": [],
+               "parentKind": "flex",
+               "depth": 4,
+               "text": "Settings"
+              }
+             ],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;align-items:flex-end}#n14{}#n15{height:2rem}#n18{flex-direction:column;height:150px}#n25{flex:1;min-width:0;display:grid;grid-template-columns:70px minmax(0,3fr);grid-template-rows:80px 70px;column-gap:4px;row-gap:4px}#n26{width:130px;justify-self:center;max-width:120px;padding:8px 4px;white-space:nowrap;line-height:16px}#n27{display:flex;gap:0;justify-content:flex-end;align-items:flex-start}#n33{flex:0 0 auto;width:120px;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-end}#n34{width:130px;flex-grow:1;flex-shrink:1;white-space:nowrap;line-height:16px}",
+     "body": "<div id=\"n0\"><div id=\"n14\"><div id=\"n15\"></div><div id=\"n18\"></div></div><div id=\"n25\"><div id=\"n26\">Settings</div><div id=\"n27\"><div id=\"n33\"><div id=\"n34\">Settings</div></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n26",
+       "model": [
+        -25,
+        0,
+        120,
+        80
+       ],
+       "browser": [
+        -25,
+        28,
+        120,
+        80
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=4459 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=4459 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4460,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 600,
+      "height": 800,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 11,
+         "decl": {
+          "display": "flex",
+          "align-items": "center"
+         },
+         "kids": [
+          {
+           "id": 13,
+           "decl": {
+            "flex": "0",
+            "min-width": "0"
+           },
+           "kids": [
+            {
+             "id": 14,
+             "decl": {},
+             "kids": [],
+             "parentKind": "block",
+             "depth": 4
+            },
+            {
+             "id": 15,
+             "decl": {
+              "width": "10px",
+              "max-width": "100%",
+              "margin": "auto",
+              "white-space": "nowrap",
+              "line-height": "20px"
+             },
+             "kids": [],
+             "parentKind": "block",
+             "depth": 4,
+             "text": "Download"
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 3
+          },
+          {
+           "id": 23,
+           "decl": {
+            "height": "50px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 4
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n11{display:flex;align-items:center}#n13{flex:0;min-width:0}#n14{}#n15{width:10px;max-width:100%;margin:auto;white-space:nowrap;line-height:20px}#n23{height:50px}",
+     "body": "<div id=\"n0\"><div id=\"n11\"><div id=\"n13\"><div id=\"n14\"></div><div id=\"n15\">Download</div></div><div id=\"n23\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n14",
+       "model": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "browser": [
+        0,
+        15,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=4460 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=4460 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4773,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 320,
+      "height": 640,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "height": "10px"
+       },
+       "kids": [
+        {
+         "id": 15,
+         "decl": {
+          "align-self": "flex-end"
+         },
+         "kids": [
+          {
+           "id": 16,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 3
+          },
+          {
+           "id": 17,
+           "decl": {
+            "width": "10px"
+           },
+           "kids": [
+            {
+             "id": 20,
+             "decl": {
+              "width": "30px",
+              "max-width": "100%",
+              "margin": "0 auto 0 0",
+              "white-space": "nowrap",
+              "line-height": "24px"
+             },
+             "kids": [],
+             "parentKind": "block",
+             "depth": 4,
+             "text": "OK"
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 3
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;height:10px}#n15{align-self:flex-end}#n16{}#n17{width:10px}#n20{width:30px;max-width:100%;margin:0 auto 0 0;white-space:nowrap;line-height:24px}",
+     "body": "<div id=\"n0\"><div id=\"n15\"><div id=\"n16\"></div><div id=\"n17\"><div id=\"n20\">OK</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n16",
+       "model": [
+        0,
+        0,
+        10,
+        0
+       ],
+       "browser": [
+        0,
+        -14,
+        10,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=1 FUZZ_FIRST=4773 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=1 -f first=4773 -f cases=1 -f chunk=1"
+     }
+    }
+   ],
+   "decided": 0.8406,
+   "boxesDecided": 0.7055734208102387,
+   "problems": []
+  },
+  {
+   "browser": "webkit",
+   "seed": 2,
+   "planned": 5000,
+   "cases": 5000,
+   "verified": 1554,
+   "violated": 2689,
+   "unknown": 757,
+   "chunks": 10,
+   "missingChunks": [],
+   "failedChunks": [
+    {
+     "first": 500,
+     "cases": 500
+    },
+    {
+     "first": 1000,
+     "cases": 500
+    },
+    {
+     "first": 1500,
+     "cases": 500
+    },
+    {
+     "first": 2500,
+     "cases": 500
+    },
+    {
+     "first": 3500,
+     "cases": 500
+    },
+    {
+     "first": 4000,
+     "cases": 500
+    },
+    {
+     "first": 4500,
+     "cases": 500
+    }
+   ],
+   "mismatches": [
+    {
+     "index": 870,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 5,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "end"
+         },
+         "kids": [
+          {
+           "id": 6,
+           "decl": {},
+           "kids": [
+            {
+             "id": 7,
+             "decl": {},
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n5{display:grid;grid-template-rows:10px;justify-items:end}#n6{}#n7{}",
+     "body": "<div id=\"n0\"><div id=\"n5\"><div id=\"n6\"><div id=\"n7\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n7",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        400,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=870 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=870 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1353,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 375,
+      "height": 700,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "flex-basis": "10px",
+          "min-width": "0",
+          "align-self": "flex-end"
+         },
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 4,
+           "decl": {
+            "width": "150px",
+            "max-width": "100%",
+            "margin": "0 auto 0 0",
+            "white-space": "nowrap",
+            "line-height": "20px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3,
+           "text": "Pricing"
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 12,
+         "decl": {
+          "height": "4rem"
+         },
+         "kids": [],
+         "parentKind": "block",
+         "depth": 3
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex}#n1{flex-basis:10px;min-width:0;align-self:flex-end}#n2{}#n4{width:150px;max-width:100%;margin:0 auto 0 0;white-space:nowrap;line-height:20px}#n12{height:4rem}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div><div id=\"n4\">Pricing</div></div><div id=\"n12\"></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        10,
+        0
+       ],
+       "browser": [
+        0,
+        44,
+        10,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=1353 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=1353 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1452,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 375,
+      "height": 700,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex"
+       },
+       "kids": [
+        {
+         "id": 3,
+         "decl": {},
+         "kids": [
+          {
+           "id": 4,
+           "decl": {
+            "height": "50px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          },
+          {
+           "id": 5,
+           "decl": {
+            "padding": "8px"
+           },
+           "kids": [
+            {
+             "id": 8,
+             "decl": {
+              "height": "60px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 4
+            }
+           ],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 26,
+         "decl": {
+          "flex": "1",
+          "align-self": "flex-end",
+          "padding": "16px",
+          "box-sizing": "content-box",
+          "display": "grid",
+          "grid-template-columns": "140px minmax(0,1fr) minmax(0,2fr) minmax(0,3fr)",
+          "grid-template-rows": "80px"
+         },
+         "kids": [
+          {
+           "id": 27,
+           "decl": {
+            "padding": "12px 12px",
+            "box-sizing": "content-box",
+            "display": "grid",
+            "grid-template-columns": "minmax(0,2fr)",
+            "column-gap": "0"
+           },
+           "kids": [
+            {
+             "id": 28,
+             "decl": {
+              "grid-column": "2",
+              "white-space": "nowrap",
+              "line-height": "24px"
+             },
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3,
+             "text": "Documentation"
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          },
+          {
+           "id": 30,
+           "decl": {
+            "grid-row": "1",
+            "max-width": "180px",
+            "height": "40px"
+           },
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex}#n3{}#n4{height:50px}#n5{padding:8px}#n8{height:60px}#n26{flex:1;align-self:flex-end;padding:16px;box-sizing:content-box;display:grid;grid-template-columns:140px minmax(0,1fr) minmax(0,2fr) minmax(0,3fr);grid-template-rows:80px}#n27{padding:12px 12px;box-sizing:content-box;display:grid;grid-template-columns:minmax(0,2fr);column-gap:0}#n28{grid-column:2;white-space:nowrap;line-height:24px}#n30{grid-row:1;max-width:180px;height:40px}",
+     "body": "<div id=\"n0\"><div id=\"n3\"><div id=\"n4\"></div><div id=\"n5\"><div id=\"n8\"></div></div></div><div id=\"n26\"><div id=\"n27\"><div id=\"n28\">Documentation</div></div><div id=\"n30\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n30",
+       "model": [
+        32,
+        16,
+        140,
+        40
+       ],
+       "browser": [
+        32,
+        30,
+        140,
+        40
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=1452 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=1452 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 1754,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "align-items": "center"
+       },
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "width": "10px"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {
+            "white-space": "nowrap",
+            "line-height": "24px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3,
+           "text": "Settings"
+          },
+          {
+           "id": 5,
+           "decl": {
+            "width": "10px",
+            "max-width": "100%",
+            "margin": "0 0 0 auto",
+            "white-space": "nowrap",
+            "line-height": "16px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 4,
+           "text": "Pricing"
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;align-items:center}#n2{width:10px}#n3{white-space:nowrap;line-height:24px}#n5{width:10px;max-width:100%;margin:0 0 0 auto;white-space:nowrap;line-height:16px}",
+     "body": "<div id=\"n0\"><div id=\"n2\"><div id=\"n3\">Settings</div><div id=\"n5\">Pricing</div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        10,
+        24
+       ],
+       "browser": [
+        0,
+        -15,
+        10,
+        24
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=1754 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=1754 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2588,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "align-items": "end"
+       },
+       "kids": [
+        {
+         "id": 5,
+         "decl": {
+          "display": "flex",
+          "flex-direction": "column"
+         },
+         "kids": [
+          {
+           "id": 6,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 7,
+           "decl": {
+            "display": "flex",
+            "height": "20px"
+           },
+           "kids": [
+            {
+             "id": 8,
+             "decl": {
+              "width": "10px",
+              "flex": "1",
+              "white-space": "nowrap",
+              "line-height": "20px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3,
+             "text": "OK"
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;align-items:end}#n5{display:flex;flex-direction:column}#n6{}#n7{display:flex;height:20px}#n8{width:10px;flex:1;white-space:nowrap;line-height:20px}",
+     "body": "<div id=\"n0\"><div id=\"n5\"><div id=\"n6\"></div><div id=\"n7\"><div id=\"n8\">OK</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n6",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        -10,
+        400,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=2588 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=2588 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2711,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "align-items": "end"
+       },
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "width": "10px"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {
+            "white-space": "nowrap",
+            "line-height": "24px"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3,
+           "text": "Home"
+          },
+          {
+           "id": 4,
+           "decl": {
+            "width": "10px",
+            "max-width": "100%",
+            "margin": "0 0 0 auto"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 3
+          }
+         ],
+         "parentKind": "block",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;align-items:end}#n2{width:10px}#n3{white-space:nowrap;line-height:24px}#n4{width:10px;max-width:100%;margin:0 0 0 auto}",
+     "body": "<div id=\"n0\"><div id=\"n2\"><div id=\"n3\">Home</div><div id=\"n4\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        10,
+        24
+       ],
+       "browser": [
+        0,
+        -14,
+        10,
+        24
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=2711 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=2711 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2834,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 768,
+      "height": 900,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "flex",
+        "align-items": "flex-end"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "padding": "12px"
+         },
+         "kids": [
+          {
+           "id": 2,
+           "decl": {
+            "height": "50px"
+           },
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        },
+        {
+         "id": 6,
+         "decl": {},
+         "kids": [
+          {
+           "id": 7,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          },
+          {
+           "id": 10,
+           "decl": {
+            "display": "grid",
+            "grid-template-rows": "30px 30px",
+            "justify-items": "end"
+           },
+           "kids": [
+            {
+             "id": 11,
+             "decl": {},
+             "kids": [],
+             "parentKind": "grid",
+             "depth": 3
+            }
+           ],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:flex;align-items:flex-end}#n1{padding:12px}#n2{height:50px}#n6{}#n7{}#n10{display:grid;grid-template-rows:30px 30px;justify-items:end}#n11{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div><div id=\"n6\"><div id=\"n7\"></div><div id=\"n10\"><div id=\"n11\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n7",
+       "model": [
+        24,
+        0,
+        0,
+        0
+       ],
+       "browser": [
+        24,
+        14,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=2834 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=2834 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 3994,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "center"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:center}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        200,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=3994 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=3994 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4313,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "end"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "flex",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:end}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        400,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=4313 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=4313 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4983,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 1,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "end"
+         },
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [
+            {
+             "id": 3,
+             "decl": {
+              "white-space": "nowrap",
+              "line-height": "24px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3,
+             "text": "Home"
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n1{display:grid;grid-template-rows:10px;justify-items:end}#n2{}#n3{white-space:nowrap;line-height:24px}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"><div id=\"n3\">Home</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n3",
+       "model": [
+        0,
+        0,
+        400,
+        24
+       ],
+       "browser": [
+        355.171875,
+        0,
+        44.828125,
+        24
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=2 FUZZ_FIRST=4983 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=2 -f first=4983 -f cases=1 -f chunk=1"
+     }
+    }
+   ],
+   "decided": 0.8486,
+   "boxesDecided": 0.7155087985341042,
+   "problems": []
+  },
+  {
+   "browser": "webkit",
+   "seed": 3,
+   "planned": 5000,
+   "cases": 5000,
+   "verified": 1635,
+   "violated": 2628,
+   "unknown": 737,
+   "chunks": 10,
+   "missingChunks": [],
+   "failedChunks": [
+    {
+     "first": 1500,
+     "cases": 500
+    },
+    {
+     "first": 2500,
+     "cases": 500
+    },
+    {
+     "first": 3500,
+     "cases": 500
+    },
+    {
+     "first": 4000,
+     "cases": 500
+    },
+    {
+     "first": 4500,
+     "cases": 500
+    }
+   ],
+   "mismatches": [
+    {
+     "index": 1707,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-columns": "minmax(0,3fr) minmax(0,2fr)",
+        "align-items": "end"
+       },
+       "kids": [
+        {
+         "id": 5,
+         "decl": {
+          "height": "20px"
+         },
+         "kids": [],
+         "parentKind": "flex",
+         "depth": 4
+        },
+        {
+         "id": 11,
+         "decl": {
+          "display": "grid",
+          "grid-template-columns": "140px 200px",
+          "grid-template-rows": "10px"
+         },
+         "kids": [
+          {
+           "id": 12,
+           "decl": {},
+           "kids": [],
+           "parentKind": "grid",
+           "depth": 2
+          },
+          {
+           "id": 14,
+           "decl": {
+            "align-self": "center",
+            "display": "flex",
+            "flex-direction": "column"
+           },
+           "kids": [
+            {
+             "id": 15,
+             "decl": {
+              "flex-grow": "2"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:end}#n5{height:20px}#n11{display:grid;grid-template-columns:140px 200px;grid-template-rows:10px}#n12{}#n14{align-self:center;display:flex;flex-direction:column}#n15{flex-grow:2}",
+     "body": "<div id=\"n0\"><div id=\"n5\"></div><div id=\"n11\"><div id=\"n12\"></div><div id=\"n14\"><div id=\"n15\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n12",
+       "model": [
+        240,
+        0,
+        140,
+        10
+       ],
+       "browser": [
+        240,
+        10,
+        140,
+        10
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=1707 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=3 -f first=1707 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 2870,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-columns": "minmax(0,3fr)",
+        "grid-template-rows": "10px"
+       },
+       "kids": [
+        {
+         "id": 4,
+         "decl": {
+          "align-self": "center"
+         },
+         "kids": [
+          {
+           "id": 5,
+           "decl": {},
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          },
+          {
+           "id": 9,
+           "decl": {
+            "width": "10px",
+            "max-width": "100%",
+            "margin": "0 0 0 auto"
+           },
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-columns:minmax(0,3fr);grid-template-rows:10px}#n4{align-self:center}#n5{}#n9{width:10px;max-width:100%;margin:0 0 0 auto}",
+     "body": "<div id=\"n0\"><div id=\"n4\"><div id=\"n5\"></div><div id=\"n9\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n5",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        5,
+        400,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=2870 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=3 -f first=2870 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 3977,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 2,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "center"
+         },
+         "kids": [
+          {
+           "id": 3,
+           "decl": {},
+           "kids": [
+            {
+             "id": 4,
+             "decl": {
+              "white-space": "nowrap",
+              "line-height": "16px"
+             },
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 4,
+             "text": "Sign in"
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 3
+          }
+         ],
+         "parentKind": "block",
+         "depth": 2
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n2{display:grid;grid-template-rows:10px;justify-items:center}#n3{}#n4{white-space:nowrap;line-height:16px}",
+     "body": "<div id=\"n0\"><div id=\"n2\"><div id=\"n3\"><div id=\"n4\">Sign in</div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n4",
+       "model": [
+        0,
+        0,
+        400,
+        16
+       ],
+       "browser": [
+        174.375,
+        0,
+        51.234375,
+        16
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=3977 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=3 -f first=3977 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4398,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {
+        "display": "grid",
+        "grid-template-rows": "10px",
+        "justify-items": "start"
+       },
+       "kids": [
+        {
+         "id": 1,
+         "decl": {},
+         "kids": [
+          {
+           "id": 2,
+           "decl": {},
+           "kids": [],
+           "parentKind": "block",
+           "depth": 2
+          }
+         ],
+         "parentKind": "grid",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{display:grid;grid-template-rows:10px;justify-items:start}#n1{}#n2{}",
+     "body": "<div id=\"n0\"><div id=\"n1\"><div id=\"n2\"></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n2",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=4398 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=3 -f first=4398 -f cases=1 -f chunk=1"
+     }
+    },
+    {
+     "index": 4854,
+     "kind": "geometry ",
+     "shrunk": {
+      "width": 400,
+      "height": 600,
+      "fixed": [],
+      "root": {
+       "id": 0,
+       "decl": {},
+       "kids": [
+        {
+         "id": 10,
+         "decl": {
+          "display": "grid",
+          "grid-template-rows": "10px",
+          "justify-items": "start"
+         },
+         "kids": [
+          {
+           "id": 11,
+           "decl": {},
+           "kids": [
+            {
+             "id": 12,
+             "decl": {},
+             "kids": [],
+             "parentKind": "flex",
+             "depth": 3
+            }
+           ],
+           "parentKind": "grid",
+           "depth": 2
+          }
+         ],
+         "parentKind": "flex",
+         "depth": 1
+        }
+       ]
+      }
+     },
+     "css": "*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}#n0{}#n10{display:grid;grid-template-rows:10px;justify-items:start}#n11{}#n12{}",
+     "body": "<div id=\"n0\"><div id=\"n10\"><div id=\"n11\"><div id=\"n12\"></div></div></div></div>",
+     "mismatches": [
+      {
+       "kind": "geometry",
+       "box": "#n12",
+       "model": [
+        0,
+        0,
+        400,
+        0
+       ],
+       "browser": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "repro": {
+      "local": "FUZZ_CASES=1 FUZZ_SEED=3 FUZZ_FIRST=4854 npx playwright test -c playwright.layout.config.mjs e2e/layout-fuzz-safe-subset.spec.mjs --project webkit -g 'seeded pages'",
+      "ci": "gh workflow run fuzz.yml -f browsers=webkit -f seeds=3 -f first=4854 -f cases=1 -f chunk=1"
+     }
+    }
+   ],
+   "decided": 0.8526,
+   "boxesDecided": 0.7128781863261436,
+   "problems": []
+  }
+ ]
+}
