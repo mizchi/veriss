@@ -50,13 +50,15 @@ export function paintOrder(everything) {
   const createsOnce = r => { let c = creates.get(r); if (c === undefined) creates.set(r, c = createsContext(r)); return c; };
   const contexts = row => { let out = contextsOf.get(row); if (out) return out; out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsOnce(r)) out.unshift(r); } contextsOf.set(row, out); return out; };
   // The nearest positioned ancestor-or-self strictly inside `within` (a context path, or '' for the root).
+  // (By row, then by context: a key joining the two paths in one string could make two pairs one.)
   const layersIn = new Map();
   const layerIn = (row, within) => {
-    const key = `${row.path}\u0000${within}`;
-    if (layersIn.has(key)) return layersIn.get(key);
+    let of = layersIn.get(row);
+    if (!of) layersIn.set(row, of = new Map());
+    if (of.has(within)) return of.get(within);
     let found = null;
     for (let p = row.path; p && p !== within; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') { found = p; break; } }
-    layersIn.set(key, found);
+    of.set(within, found);
     return found;
   };
   const keyIn = (row, representative, within) => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { q, negativeRange, contains } from '../src/layout/linear.mjs';
+import { q, negativeRange, contains, add, sub, exact } from '../src/layout/linear.mjs';
 
 test('exact interval solving agrees with an independent bounded arithmetic oracle', () => {
   for (const [minInclusive, maxInclusive] of [[true, true], [true, false], [false, true], [false, false]]) {
@@ -24,4 +24,11 @@ test('decimal: the exact decimal text of a rational, or null', async () => {
   assert.equal(decimal(div(q(1), q(1024))), '0.0009765625');
   assert.equal(decimal(div(q(100), q(3))), null);
   assert.equal(decimal(div(q(1), q(1073741824))), null); // 2^-30: 30 decimals, more than q() reads
+});
+
+test('a rational read from contract text is in lowest terms, so a sum with zero is too', async () => {
+  const {rational} = await import('../src/layout/smt.mjs');
+  assert.equal(exact(rational('2/4')), '1/2');
+  assert.equal(exact(add(rational('2/4'), q(0))), '1/2');
+  assert.equal(exact(sub(rational('-6/4'), q(0))), '-3/2');
 });
