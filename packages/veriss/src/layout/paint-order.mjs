@@ -2,7 +2,9 @@
 // other: the accessibility rules (occlusion, obscured text) and the integrity rules (text collision).
 import { parseColor, opaqueValue } from '../color/index.mjs';
 
-const segments = path => path.split('/');
+// (Each path split once: tree order compares the same paths for every pair a judge asks about. Read only.)
+const segmented = new Map();
+const segments = path => { let parts = segmented.get(path); if (!parts) { if (segmented.size > 100_000) segmented.clear(); segmented.set(path, parts = Object.freeze(path.split('/'))); } return parts; };
 export const isAncestor = (a, b) => b.startsWith(a + '/');
 export const related = (a, b) => a === b || isAncestor(a, b) || isAncestor(b, a);
 export const parentPath = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
