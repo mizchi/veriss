@@ -5,6 +5,7 @@
 import { parseModule } from '@tsrx/core';
 import { posix } from 'node:path';
 import { inferSummary, unknownSummary } from 'veriss/component-summary';
+import { storedSummary } from 'veriss-adapter-core';
 
 // (Filled in by index.mjs: analyzeTsrx, and the helpers that find a component in a module.)
 export const host = {};
@@ -33,14 +34,17 @@ function summaryOptions(options, max) {
 /**
  * Summarize the components a module renders, from the leaves of the graph of components.
  * @param {string} entry the entry module's file (as the resolver knows it)
- * @param {object} options analyzeTsrx's options, with resolve(file) -> source | undefined, and component (the entry's)
+ * @param {object} options analyzeTsrx's options, with resolve(file) -> source | undefined, and component (the entry's);
+ *   or with store (veriss-adapter-core's createSourceStore, ADR-0032) in place of resolve: the modules are its inputs,
+ *   and each summary is made once for what it is made from
  * @returns {{summaries: Map<string, object>, tags: Map<string, Map<string, string>>, cycles: string[][]}} summaries by
  *   `${file}#${component}`; tags: for each component, the summary each tag it renders (directly, or through a child of
  *   its module that may be expanded) is checked by
  */
-export function summarizeModules(entry, options = {}) {
-  const { resolve, component } = options;
-  if (typeof resolve !== 'function') throw new TypeError('summarizeModules needs resolve(file) -> source');
+export function summarizeModules(entry, { store, ...options } = {}) {
+  const { component } = options;
+  const resolve = store ? file => store.read(file) ?? undefined : options.resolve;
+  if (typeof resolve !== 'function') throw new TypeError('summarizeModules needs resolve(file) -> source, or a store');
   const max = Math.ceil(Number(options.viewport?.max ?? 0));
   const modules = new Map();
   const load = file => {
@@ -172,20 +176,29 @@ export function summarizeModules(entry, options = {}) {
         reason: { code: 'U_SUMMARY_CYCLE', box: 'component', message: `${n.name} (${n.file}) renders itself through ${cycles.find(c => c.includes(key)).join(' -> ')}` } }));
       continue;
     }
-    const mod = load(n.file), children = Object.fromEntries([...tagsOf.get(key)].filter(([, child]) => summaries.has(child)).map(([tag, child]) => [tag, summaries.get(child)]));
-    const { resolve: _resolve, summarizeEntry: _entry, ...rest } = widthsOnly(options);
-    const result = host.analyzeTsrx(mod.source, { ...rest, component: n.name, file: n.file, viewport: { ...rest.viewport, min: 0, max }, host: { min: 0, max }, summaries: { ...children, ...(options.summaries ?? {}) } });
-    const heights = options.viewport?.height;
-    // A component that renders its children is analysed with the slot as tall as the viewport, over a range of heights
-    // from 0, which stands for the children's height (slotHeights): its height is read as a function of theirs.
-    const slotted = result.states.some(st => /<!--isle-boundary:slot /.test(st.html ?? ''));
-    const blocks = heights ? host.analyzeTsrx(mod.source, { ...rest, component: n.name, file: n.file, host: { min: 0, max }, summaries: { ...children, ...(options.summaries ?? {}) },
-      ...(slotted ? { viewport: { ...rest.viewport, min: 0, max, height: slotRange }, slotHeights: true, scrollbars: rest.scrollbars ?? [{ name: 'overlay', inlineSize: 0, blockSize: 0 }] } : { viewport: { ...rest.viewport, min: 0, max, height: heights } }) }) : null;
-    // Its min-content and max-content widths: the root in a grid column of that size, its slots empty.
-    const at = size => host.analyzeTsrx(mod.source, { ...rest, component: n.name, file: n.file, viewport: { ...rest.viewport, min: 0, max }, host: { min: 0, max }, summaries: { ...children, ...(options.summaries ?? {}) }, intrinsic: size });
-    const intrinsic = { min: at('min-content'), max: at('max-content') };
-    // (The module's text stands for its CSS where the summary reads whether a height may follow the viewport's.)
-    summaries.set(key, inferSummary(result, { component: n.name, file: n.file, source: mod.source, options: fingerprintOptions, dependencies: [...new Map([...(result.dependencies ?? []), ...(blocks?.dependencies ?? [])].map(d => [d.fingerprint, d])).values()], intrinsic, ...(blocks ? { blocks, css: mod.source } : {}) }));
+    const children = Object.fromEntries([...tagsOf.get(key)].filter(([, child]) => summaries.has(child)).map(([tag, child]) => [tag, summaries.get(child)]));
+    const childSummaries = { ...children, ...(options.summaries ?? {}) };
+    summaries.set(key, store
+      ? storedSummary(store, { kind: 'tsrx', file: n.file, name: n.name, named: n.file, options, given: childSummaries, fingerprintOptions,
+        make: ({ file, name, source, given, options }) => summarize({ file, name, source, given, options, max, fingerprintOptions }) })
+      : summarize({ file: n.file, name: n.name, source: load(n.file).source, given: childSummaries, options, max, fingerprintOptions }));
   }
   return { summaries, tags: tagsOf, entry: root.key, cycles };
+}
+
+// One component's summary from its children's (given): its widths, its heights, its min-content and max-content widths.
+function summarize({ file, name, source, given, options, max, fingerprintOptions }) {
+  const { resolve: _resolve, summarizeEntry: _entry, ...rest } = widthsOnly(options);
+  const result = host.analyzeTsrx(source, { ...rest, component: name, file, viewport: { ...rest.viewport, min: 0, max }, host: { min: 0, max }, summaries: given });
+  const heights = options.viewport?.height;
+  // A component that renders its children is analysed with the slot as tall as the viewport, over a range of heights
+  // from 0, which stands for the children's height (slotHeights): its height is read as a function of theirs.
+  const slotted = result.states.some(st => /<!--isle-boundary:slot /.test(st.html ?? ''));
+  const blocks = heights ? host.analyzeTsrx(source, { ...rest, component: name, file, host: { min: 0, max }, summaries: given,
+    ...(slotted ? { viewport: { ...rest.viewport, min: 0, max, height: slotRange }, slotHeights: true, scrollbars: rest.scrollbars ?? [{ name: 'overlay', inlineSize: 0, blockSize: 0 }] } : { viewport: { ...rest.viewport, min: 0, max, height: heights } }) }) : null;
+  // Its min-content and max-content widths: the root in a grid column of that size, its slots empty.
+  const at = size => host.analyzeTsrx(source, { ...rest, component: name, file, viewport: { ...rest.viewport, min: 0, max }, host: { min: 0, max }, summaries: given, intrinsic: size });
+  const intrinsic = { min: at('min-content'), max: at('max-content') };
+  // (The module's text stands for its CSS where the summary reads whether a height may follow the viewport's.)
+  return inferSummary(result, { component: name, file, source, options: fingerprintOptions, dependencies: [...new Map([...(result.dependencies ?? []), ...(blocks?.dependencies ?? [])].map(d => [d.fingerprint, d])).values()], intrinsic, ...(blocks ? { blocks, css: source } : {}) });
 }

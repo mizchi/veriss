@@ -12,6 +12,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Added
 
+- `veriss-adapter-core`: an incremental store (ADR-0032). `createSourceStore()` holds the source files as inputs and
+  the component summaries as values derived from them, keyed by content; after `store.refresh()` only the summaries
+  whose files changed, and those of the components that render them, are made again. `storedSummary` makes a summary
+  in a store for any adapter. `veriss-vue` (`analyzeVue`) and `veriss-tsrx` (`analyzeTsrx`) take `store`, and
+  `analyzeVue` reads files through `readFile`. The results are those of a check without a store.
 - `veriss-tsrx --component Name` checks one of the components a module exports (the `component` option); without it a
   module that exports several stays `U_TSRX_COMPONENT`.
 - `veriss-tsrx`: in the value dialect (`react`, `isle`), a component defined in the same module is expanded where it is

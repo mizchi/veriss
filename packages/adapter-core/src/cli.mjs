@@ -42,8 +42,10 @@ import {lint, formatText} from './lint.mjs';
 
 /**
  * Runs the linter on argv and returns the exit status (0, 1 on any error finding, 2 on a usage error).
- * @param {{argv: string[], adapters: Record<string, () => Promise<Function>>, name?: string}} options
+ * @param {{argv: string[], adapters: Record<string, () => Promise<Function>>, name?: string, store?: object}} options
  *   adapters: file extension ('.svelte') → a loader of the analyze function for that file type
+ *   store: an incremental store (createSourceStore, ADR-0032) given to every analysis of the run, for an adapter that
+ *   takes one: each child's summary is then made once for all the files checked
  */
 // The options runLint knows: those that take a value, and the flags. Anything else starting with -- is a usage error,
 // never an option that takes the next argument (--image images.json would otherwise eat the file list's first entry).
@@ -56,7 +58,7 @@ const distance = (a, b) => {
 };
 const nearest = option => [...valueOptions, ...flagOptions].map(known => ({known, d: distance(option, known)})).sort((x, y) => x.d - y.d)[0];
 
-export async function runLint({argv, adapters, name = 'css-lint'}) {
+export async function runLint({argv, adapters, name = 'css-lint', store}) {
   const args = argv, files = [], opt = {viewport: '320-1280', height: '480-900', profile: 'recommended', format: 'text', assumeText: true, defaultFontSize: '16', defaultColors: 'light'};
   const usage = message => { console.error(`${name}: ${message}`); return 2; };
   for (let i = 0; i < args.length; i++) {
@@ -111,6 +113,7 @@ export async function runLint({argv, adapters, name = 'css-lint'}) {
   const options = {...(opt.defaultFontSize !== 'none' ? {defaultFontSize: Number(opt.defaultFontSize)} : {}), ...(opt.defaultColors !== 'none' ? {defaultColors: true} : {}), scrollIntent: 'css', ...(opt.ua ? (String(opt.ua).includes(',') ? {uas: String(opt.ua).split(',')} : {ua: opt.ua}) : {}), sourceLines: true, eachCounts: (opt.eachCounts ?? '0,2').split(',').map(Number), pageCSS, viewport: {...range(opt.viewport), height: range(opt.height)}, accessibility: true, integrity: true, selectors: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], ...(opt.assumeText ? {assumeText: true} : {}), ...(opt.images ? {images: JSON.parse(readFileSync(opt.images, 'utf8'))} : {}), ...(opt.trustImageAttributes ? {trustImageAttributes: true} : {}), ...(opt.compose ? {compose: true} : {})};
 
   // --font Family=file.ttf: the component's texts in that family are measured from the font file (widths, line breaks).
+  if (store) options.store = store;
   if (opt.fonts) { const {loadTextMetrics} = await import('veriss/text/node'); options.textMetrics = await loadTextMetrics({fonts: opt.fonts}); options.fonts = opt.fonts; if (opt.textResize !== 'off') options.textResize = true; }
 
   if (matrix) return lintMatrix({files, adapters, options, opt, matrix});

@@ -4,6 +4,30 @@
 // makes them (stage 4): the widths without block sizing, the heights with it (a component that renders its children
 // over a range of their heights), and its min-content and max-content widths.
 import { inferSummary, unknownSummary } from 'veriss/component-summary';
+import { createIncremental } from './incremental.mjs';
+
+const fsRead = file => { const fs = globalThis.process?.getBuiltinModule?.('node:fs'); if (!fs || !file) return null; try { return fs.readFileSync(file, 'utf8'); } catch { return null; } };
+
+/**
+ * The files of a component graph as the inputs of an incremental store (ADR-0032): read on first use (load, a file's
+ * text or null), each summary made once for its component, options and children's summaries. refresh() reads every
+ * file again: one that changed (or was created, or removed) is a change, and only what read it is made again.
+ * (The font files are not inputs: a store is for one set of them.)
+ */
+export function createSourceStore({ load = fsRead } = {}) {
+  const inc = createIncremental({ load });
+  return { inc, read: file => inc.read(file), set: (file, text) => inc.set(file, text), refresh: () => { for (const key of inc.keys()) inc.set(key, load(key)); } };
+}
+
+// A value as text, for a key made of it: equal text, equal value. Bigints, Maps and Sets by their content; a function has
+// none to compare, so a value holding one cannot be a key.
+export const contentKey = value => JSON.stringify(value, (key, v) => {
+  if (typeof v === 'bigint') return { $bigint: String(v) };
+  if (v instanceof Map) return { $map: [...v] };
+  if (v instanceof Set) return { $set: [...v] };
+  if (typeof v === 'function') throw new TypeError(`contentKey: ${key} is a function`);
+  return v;
+});
 
 // A summary's widths are judged without the viewport's height and block sizing (its heights come from a second
 // analysis with them).
@@ -33,7 +57,7 @@ export function summaryOptions(options, max) {
  * @param {(file: string) => string} [label] the file as a summary names it (in its messages and fingerprint)
  * @returns {{summaries: Map<string, object>, tags: Map<string, Map<string, string>>, entry: string, cycles: string[][]}}
  */
-export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file }) {
+export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file, store }) {
   const max = Math.ceil(Number(options.viewport?.max ?? 0));
   const keyOf = ({ file, name }) => `${file}#${name}`;
   const nodes = new Map();
@@ -46,6 +70,8 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
     try { read = nodeOf(ref.file, ref.name); }
     catch (error) { read = { tags: new Map(), error: { code: 'U_SUMMARY_MODULE', box: 'component', message: String(error?.message ?? error) } }; }
     if (read.error) n.error = read.error;
+    // (The source is in the summary's fingerprint, as a store's summary reads it.)
+    if (typeof read.source === 'string') n.source = read.source;
     for (const [tag, child] of read.tags ?? []) if (child) n.tags.set(tag, node(child).key);
     return n;
   };
@@ -82,6 +108,13 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
       continue;
     }
     const given = Object.fromEntries([...n.tags].filter(([, child]) => summaries.has(child)).map(([tag, child]) => [tag, summaries.get(child)]));
+    summaries.set(key, store ? summaryIn(store, { n, given, options, max, label, analyze, fingerprintOptions }) : summarize({ n, given, options, max, label, analyze, fingerprintOptions }));
+  }
+  return { summaries, tags, entry: root.key, cycles };
+}
+
+// One component's summary from its children's (the analyses at its widths, its heights and its intrinsic widths).
+function summarize({ n, given, options, max, label, analyze, fingerprintOptions }) {
     // (The descendants' elements are the child's too: a rule of a parent may reach them.)
     const descendants = Object.values(given).flatMap(s => s.markup?.elements ?? []);
     const rest = widthsOnly(options), at = more => analyze(n.file, n.name, { ...rest, summaries: given, host: { min: 0, max }, ...more });
@@ -92,9 +125,39 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
     const slotted = (result.states ?? []).some(st => /<!--isle-boundary:slot /.test(st.html ?? ''));
     const blocks = heights ? at(slotted ? { viewport: { ...rest.viewport, min: 0, max, height: slotRange }, slotHeights: true, scrollbars: rest.scrollbars ?? overlay } : { viewport: { ...rest.viewport, min: 0, max, height: heights } }) : null;
     const intrinsic = { min: at({ viewport: { ...rest.viewport, min: 0, max }, intrinsic: 'min-content' }), max: at({ viewport: { ...rest.viewport, min: 0, max }, intrinsic: 'max-content' }) };
-    summaries.set(key, inferSummary(result, { component: n.name, file: label(n.file), source: n.source, options: fingerprintOptions, css: result.analyzedCSS,
+    return inferSummary(result, { component: n.name, file: label(n.file), source: n.source, options: fingerprintOptions, css: result.analyzedCSS,
       dependencies: [...new Map([...(result.dependencies ?? []), ...(blocks?.dependencies ?? [])].map(d => [d.fingerprint, d])).values()],
-      intrinsic, markup: { elements: descendants }, ...(blocks ? { blocks } : {}) }));
-  }
-  return { summaries, tags, entry: root.key, cycles };
+      intrinsic, markup: { elements: descendants }, ...(blocks ? { blocks } : {}) });
+}
+
+/**
+ * A component's summary as a derived value of the store, keyed by what it is made from: the component (whose source
+ * it reads through the store), its file as the summary names it, the options (as the fingerprint takes them, with the
+ * page's CSS and the stylesheet given) and its children's summaries by content. A child changed to an equal summary
+ * leaves the key, and so the parent, as it was. kind names the adapter's way of making one (make); the options, make
+ * and the children's summaries a key names are kept beside it (content-addressed: one key, one content), those of the
+ * first summary with that key.
+ * @param {{kind: string, file: string, name: string, named: string, options: object, given: object,
+ *   fingerprintOptions: object, make: (input: {file: string, name: string, named: string, source: string | null,
+ *   given: object, options: object}) => object}} input
+ */
+export function storedSummary(store, { kind, file, name, named, options, given, fingerprintOptions, make }) {
+  // (A function among the options (page, which wraps the markup analysed) has no content to key the summary by: such a
+  // summary is made for this call alone, its source still read through the store.)
+  if (Object.values(options).some(v => typeof v === 'function')) return make({ file, name, named, source: store.read(file), given, options });
+  const kept = store.summaries ??= { given: new Map(), options: new Map() };
+  const optionsKey = contentKey([kind, { options: fingerprintOptions, pageCSS: options.pageCSS ?? null, css: options.css ?? null }]), givenKey = contentKey(given);
+  if (!kept.options.has(optionsKey)) kept.options.set(optionsKey, { options, make });
+  kept.given.set(givenKey, given);
+  store.summary ??= store.inc.derived('summary', (q, key) => {
+    const [file, name, named, oKey, gKey] = JSON.parse(key), { options, make } = kept.options.get(oKey);
+    // (The source is read through the store: the summary depends on it.)
+    return make({ file, name, named, source: store.read(file), given: kept.given.get(gKey), options });
+  });
+  return store.summary(JSON.stringify([file, name, named, optionsKey, givenKey]));
+}
+
+function summaryIn(store, { n, given, options, label, analyze, fingerprintOptions }) {
+  return storedSummary(store, { kind: 'graph', file: n.file, name: n.name, named: label(n.file), options, given, fingerprintOptions,
+    make: ({ file, name, named, source, given, options }) => summarize({ n: { file, name, source }, given, options, max: fingerprintOptions.host.max, label: () => named, analyze, fingerprintOptions }) });
 }

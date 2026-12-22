@@ -60,6 +60,9 @@ export const unscopeVueCSS = css => css.replace(/(^|[{};])([^{};]*:global\([^{};
 // and no further. node:fs and node:path are read only where they exist (Node), so the adapter still loads elsewhere.
 const node = name => globalThis.process?.getBuiltinModule?.(name);
 const MAX_DEPTH = 4;
+// Every file the adapter reads besides the one checked goes through readFile (a file's text, or null where there is
+// none): an incremental store (ADR-0032) gives its own, which records what each result read.
+const fsRead = f => { const fs = node('node:fs'); if (!fs || !f) return null; try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
 const scopeIdOf = file => { let h = 2166136261; for (const c of file) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
 const tagKey = name => name.replace(/-/g, '').toLowerCase();
 // The relative .vue imports of <script setup>, by the tag that names them (PascalCase or kebab-case).
@@ -164,7 +167,7 @@ function cssModuleHooks(descriptor) {
 // name given, and the consts useCssModule() binds) to the key of its exports (null when it is not read), and
 // readCssModules's result. Not read (Unknown): a module that is also scoped (both renamings apply), one in a
 // preprocessor's language, two under one name, and a useCssModule() that cssModuleHooks does not follow.
-function readModules(descriptor, file, composed, unknown) {
+function readModules(descriptor, file, composed, unknown, readFile = fsRead) {
   const bindings = new Map(), imports = [];
   const styles = descriptor.styles.filter(s => s.module);
   const hooks = cssModuleHooks(descriptor);
@@ -179,7 +182,14 @@ function readModules(descriptor, file, composed, unknown) {
     bindings.set(name, undefined);
     imports.push({ specifier: name, importer: file, inline: { file, source: s.content, line: s.loc.start.line, base: name === '$style' ? component : `${component}-${name}` } });
   }
-  const cm = imports.length ? readCssModules(imports) : null;
+  // (A module composed from another file is read through readFile, as every file: a store sees it change.)
+  const resolve = (specifier, importer) => {
+    const path = node('node:path');
+    if (!path || !/^\.\.?\//.test(specifier) || !importer || !path.isAbsolute(importer)) return null;
+    const at = path.resolve(path.dirname(importer), specifier), text = readFile(at);
+    return typeof text === 'string' ? { file: at, source: text } : null;
+  };
+  const cm = imports.length ? readCssModules(imports, resolve) : null;
   for (const u of cm?.unknowns ?? []) unknown(u.code, u.message);
   for (const { specifier } of imports) bindings.set(specifier, cm.files.get(specifier));
   for (const [alias, name] of hooks.aliases) {
@@ -189,7 +199,7 @@ function readModules(descriptor, file, composed, unknown) {
   return { bindings, cm };
 }
 
-export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, file, compose, composeChildren = false, summaries = [], plainInPage = false } = {}) {
+export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, file, compose, composeChildren = false, summaries = [], plainInPage = false, readFile = fsRead } = {}) {
   const { descriptor, errors } = parse(source);
   // plainInPage: the plain <style> blocks are already in the page CSS, at the place the browser loads them (a node of
   // the graph, analysed for its summary): they are not the component's CSS too.
@@ -201,9 +211,9 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   // summaries: the tags checked by their child's summary (ADR-0031), where nothing on the tag falls through to its root.
   const summarizedTags = new Set(summaries.map(tagKey));
   const imports = composeChildren || summarizedTags.size ? vueImports(descriptor.scriptSetup, file) : new Map(), stack = [...(compose?.stack ?? []), file].filter(Boolean);
-  const pathMod = node('node:path'), fsMod = node('node:fs');
+  const pathMod = node('node:path');
   const expands = tag => composeChildren === true || (composeChildren instanceof Set && composeChildren.has(tagKey(tag)));
-  const resolvable = tag => { const target = expands(tag) && imports.get(tagKey(tag)); return target && !stack.includes(target) && stack.length <= MAX_DEPTH && fsMod.existsSync(target) ? target : null; };
+  const resolvable = tag => { const target = expands(tag) && imports.get(tagKey(tag)); return target && !stack.includes(target) && stack.length <= MAX_DEPTH && readFile(target) !== null ? target : null; };
   const findComponents = n => (n.children ?? []).flatMap(c => c.type === ELEMENT ? [...(c.tagType === COMPONENT ? [c] : []), ...findComponents(c)] : []);
   // ADR-0031 stage 5: a tag checked by its child's summary. Not where something on it reaches the child's root (Vue's
   // fallthrough: a class, a style, an attribute that is not a prop, v-show, a spread, a directive; data-veriss), where
@@ -212,7 +222,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   const childFacts = new Map();
   const factsOf = tag => {
     const target = imports.get(tagKey(tag));
-    if (!childFacts.has(target)) { let facts = null; try { facts = attrFacts(parse(fsMod.readFileSync(target, 'utf8')).descriptor); } catch { /* not read */ } childFacts.set(target, facts); }
+    if (!childFacts.has(target)) { let facts = null; try { const text = readFile(target); if (text !== null) facts = attrFacts(parse(text).descriptor); } catch { /* not parsed */ } childFacts.set(target, facts); }
     return childFacts.get(target);
   };
   const summaryUse = n => {
@@ -257,7 +267,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   // <style module> (CSS Modules, as Vite compiles them): its classes are local, renamed cm-<component>-<class> (the module
   // name after the component's for <style module="name">), and the template reads them as $style.x (name.x). Its rules
   // are the component's, reported at their lines in the SFC.
-  const cssModules = readModules(descriptor, file, Boolean(compose || composeChildren), unknown);
+  const cssModules = readModules(descriptor, file, Boolean(compose || composeChildren), unknown, readFile);
   const cm = cssModules.cm, cmReported = new Set();
   // A preprocessor's <style lang="scss|sass|less|stylus"> is read as it is written, as CSS, never compiled: what only the
   // preprocessor understands ($variables, mixins, @use) is not checked.
@@ -512,7 +522,8 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   // child's single root (Vue does not pass it to a fragment: then it is Unknown, as is any other attribute it would get).
   function composeChild(tagNode, target, inherited) {
     let source_;
-    try { source_ = fsMod.readFileSync(target, 'utf8'); } catch { return null; }
+    source_ = readFile(target);
+    if (source_ === null) return null;
     const statics = tagNode.props.filter(p => p.type === ATTRIBUTE);
     const classes = statics.filter(p => p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
     const attrs = statics.filter(p => !['class', 'key'].includes(p.name) && !(p.name === 'data-veriss' && declaresNoshift(p.value?.content))).map(p => [p.name, p.value ? p.value.content : null]);
@@ -526,7 +537,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     const n = instances.get(tagNode), prefix = n > 1 ? `${tagNode.tag}#${n}` : tagNode.tag;
     const root = { classes: [...classes, ...(inherited?.classes ?? [])], attrs: [...attrs, ...(inherited?.attrs ?? [])], bound, directives, scopes: [...(inherited?.scopes ?? []), ...(scopeId ? [scopeId] : [])] };
     // (A child expanded here expands its own children: its summary is not used inside the expansion.)
-    const child = expandVue(source_, { maxStates, eachCounts, sourceLines, file: target, composeChildren: Boolean(composeChildren), compose: { stack, at: compose?.at ?? tagNode.loc.start.line, tag: tagNode.tag, root } });
+    const child = expandVue(source_, { maxStates, eachCounts, sourceLines, file: target, composeChildren: Boolean(composeChildren), readFile, compose: { stack, at: compose?.at ?? tagNode.loc.start.line, tag: tagNode.tag, root } });
     const name = `<${tagNode.tag}> (${pathMod.basename(target)})`;
     if (child.compileErrors.length || !child.states.length || child.unknowns.some(u => u.code === 'U_VUE_STYLE')) return null;
     // noshift on the tag declares a contract on the child's element: the child's to declare (E_SCOPE_CONTRACT).
@@ -570,15 +581,15 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
 }
 
 /** Analyse every template state of a Vue SFC (options: veriss options, pageCSS, page, maxStates, eachCounts). */
-export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, compose = false, summaries, plainInPage, ...options } = {}) {
+export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, compose = false, summaries, plainInPage, readFile = fsRead, store, ...options } = {}) {
   // ADR-0031 stage 5: with the file (and node:fs), the .vue components it imports are summarized from the leaves and
   // each tag is checked by its child's summary. A tag the summary does not stand for (something on it falls through to
   // the child's root), and one whose size the parent's layout asks for (U_LAYOUT_CHILD_SIZE), is expanded instead
   // (ADR-0022). compose: true expands every child, as before; summaries: false turns the summaries off.
-  if (file && summaries === undefined && !compose && node('node:fs')) return analyzeVueGraph(source, { maxStates, eachCounts, sourceLines, file, ...options });
+  if (file && summaries === undefined && !compose && node('node:fs')) return analyzeVueGraph(source, { maxStates, eachCounts, sourceLines, file, readFile, store, ...options });
   const given = summaries && typeof summaries === 'object' ? summaries : {};
   const composeChildren = compose === true ? true : compose instanceof Set ? compose : false;
-  const { compileErrors, childCSS, singleRoot, childKeys, styleMap, styleCSS, cssModuleNames, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines, file, composeChildren, summaries: Object.keys(given), plainInPage });
+  const { compileErrors, childCSS, singleRoot, childKeys, styleMap, styleCSS, cssModuleNames, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines, file, composeChildren, summaries: Object.keys(given), plainInPage, readFile });
   // The children's CSS is loaded before the parent's (Vite injects a module's styles as it is imported): it is CSS of the
   // page around this component, not the component's own (its selectors are the children's to check).
   const pageCSS = childCSS.length ? `${options.pageCSS ?? ''}\n${childCSS.join('\n')}` : options.pageCSS ?? '';
@@ -603,10 +614,13 @@ export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, c
 // The plain (not scoped, not module) <style> blocks of every component in the graph are CSS of the page (Vite injects
 // them all), after the page CSS given, in the order the modules are evaluated: a module's imports (in their order)
 // before itself, each once. Every node is analysed in that one cascade.
-function analyzeVueGraph(source, { file, ...options }) {
-  const fs = node('node:fs'), path = node('node:path');
+function analyzeVueGraph(source, { file, readFile, store, ...options }) {
+  const path = node('node:path');
+  // With a store (ADR-0032), the files are its inputs and the file checked is the source given; without one, each file is
+  // read once for this check.
+  if (store) store.set(file, source);
   const sources = new Map([[file, source]]);
-  const read = f => { if (!sources.has(f)) { let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch { /* not read */ } sources.set(f, text); } return sources.get(f); };
+  const read = store ? f => store.read(f) : f => { if (!sources.has(f)) sources.set(f, readFile(f)); return sources.get(f); };
   const descriptors = new Map();
   const descriptorOf = f => { if (!descriptors.has(f)) { let d = null; try { const out = parse(read(f) ?? ''); d = out.errors.length ? null : out.descriptor; } catch { /* not parsed */ } descriptors.set(f, d); } return descriptors.get(f); };
   const components = n => (n.children ?? []).flatMap(c => c.type === ELEMENT ? [...(c.tagType === COMPONENT ? [c.tag] : []), ...components(c)] : []);
@@ -629,10 +643,13 @@ function analyzeVueGraph(source, { file, ...options }) {
   walk(file);
   const cascade = except => [options.pageCSS ?? '', ...globals.filter(g => g.file !== except).map(g => g.css)].filter(Boolean).join('\n');
   const shared = { ...options, pageCSS: cascade(file) };
-  const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: shared, label: f => path.relative(path.dirname(file), f),
-    analyze: (f, _name, more) => analyzeVue(read(f), { ...shared, ...more, pageCSS: cascade(null), plainInPage: true, file: f }) });
+  // (The summaries are made in the whole cascade, the entry's sheets with the rest: so are their options, which key them
+  // in a store.)
+  const nodes = { ...shared, pageCSS: cascade(null) };
+  const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: nodes, label: f => path.relative(path.dirname(file), f), store,
+    analyze: (f, _name, more) => analyzeVue(read(f), { ...nodes, ...more, plainInPage: true, file: f, readFile: read }) });
   const given = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));
   // (Not expanded where the summary does not stand for the tag, or the layout asks for the child's size: those stay
   // Unknown. Expanding is compose's: on examples/vue-app it took App.vue from under a second to minutes.)
-  return analyzeVue(source, { ...shared, file, summaries: given });
+  return analyzeVue(source, { ...shared, file, summaries: given, readFile: read });
 }
