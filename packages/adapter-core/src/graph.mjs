@@ -55,9 +55,12 @@ export function summaryOptions(options, max) {
  * @param {(file: string, name: string, options: object) => object} analyze a component's analysis (analyzeStates' result)
  * @param {object} options the analysis options of the component checked (viewport, heights, the layout options)
  * @param {(file: string) => string} [label] the file as a summary names it (in its messages and fingerprint)
+ * @param {object} [store] an incremental store (createSourceStore): each summary is made once for what it is made from
+ * @param {*} [variant] what else analyze makes a summary with (the adapter's options it holds apart from options), by
+ *   content: a stored summary is keyed by it too
  * @returns {{summaries: Map<string, object>, tags: Map<string, Map<string, string>>, entry: string, cycles: string[][]}}
  */
-export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file, store }) {
+export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file, store, variant }) {
   const max = Math.ceil(Number(options.viewport?.max ?? 0));
   const keyOf = ({ file, name }) => `${file}#${name}`;
   const nodes = new Map();
@@ -108,7 +111,7 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
       continue;
     }
     const given = Object.fromEntries([...n.tags].filter(([, child]) => summaries.has(child)).map(([tag, child]) => [tag, summaries.get(child)]));
-    summaries.set(key, store ? summaryIn(store, { n, given, options, max, label, analyze, fingerprintOptions }) : summarize({ n, given, options, max, label, analyze, fingerprintOptions }));
+    summaries.set(key, store ? summaryIn(store, { n, given, options, max, label, analyze, fingerprintOptions, variant }) : summarize({ n, given, options, max, label, analyze, fingerprintOptions }));
   }
   return { summaries, tags, entry: root.key, cycles };
 }
@@ -137,16 +140,19 @@ function summarize({ n, given, options, max, label, analyze, fingerprintOptions 
  * leaves the key, and so the parent, as it was. kind names the adapter's way of making one (make); the options, make
  * and the children's summaries a key names are kept beside it (content-addressed: one key, one content), those of the
  * first summary with that key.
- * @param {{kind: string, file: string, name: string, named: string, options: object, given: object,
+ * @param {{kind: string | Array, file: string, name: string, named: string, options: object, given: object,
  *   fingerprintOptions: object, make: (input: {file: string, name: string, named: string, source: string | null,
  *   given: object, options: object}) => object}} input
  */
 export function storedSummary(store, { kind, file, name, named, options, given, fingerprintOptions, make }) {
-  // (A function among the options (page, which wraps the markup analysed) has no content to key the summary by: such a
-  // summary is made for this call alone, its source still read through the store.)
-  if (Object.values(options).some(v => typeof v === 'function')) return make({ file, name, named, source: store.read(file), given, options });
+  // (A function among the options (page, which wraps the markup analysed) or in kind has no content to key the summary
+  // by: such a summary is made for this call alone, its source still read through the store.)
+  const alone = () => make({ file, name, named, source: store.read(file), given, options });
+  if (Object.values(options).some(v => typeof v === 'function')) return alone();
+  let optionsKey, givenKey;
+  try { optionsKey = contentKey([kind, { options: fingerprintOptions, pageCSS: options.pageCSS ?? null, css: options.css ?? null }]); givenKey = contentKey(given); }
+  catch (error) { if (error instanceof TypeError) return alone(); throw error; }
   const kept = store.summaries ??= { given: new Map(), options: new Map() };
-  const optionsKey = contentKey([kind, { options: fingerprintOptions, pageCSS: options.pageCSS ?? null, css: options.css ?? null }]), givenKey = contentKey(given);
   if (!kept.options.has(optionsKey)) kept.options.set(optionsKey, { options, make });
   kept.given.set(givenKey, given);
   store.summary ??= store.inc.derived('summary', (q, key) => {
@@ -157,7 +163,7 @@ export function storedSummary(store, { kind, file, name, named, options, given, 
   return store.summary(JSON.stringify([file, name, named, optionsKey, givenKey]));
 }
 
-function summaryIn(store, { n, given, options, label, analyze, fingerprintOptions }) {
-  return storedSummary(store, { kind: 'graph', file: n.file, name: n.name, named: label(n.file), options, given, fingerprintOptions,
+function summaryIn(store, { n, given, options, label, analyze, fingerprintOptions, variant }) {
+  return storedSummary(store, { kind: variant === undefined ? 'graph' : ['graph', variant], file: n.file, name: n.name, named: label(n.file), options, given, fingerprintOptions,
     make: ({ file, name, named, source, given, options }) => summarize({ n: { file, name, source }, given, options, max: fingerprintOptions.host.max, label: () => named, analyze, fingerprintOptions }) });
 }

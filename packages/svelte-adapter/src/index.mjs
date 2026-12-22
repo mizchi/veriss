@@ -250,10 +250,10 @@ export const unscopeCSS = css => css.replace(/:global\(([^()]*)\)/g, '$1');
  *   pageCSS — CSS for the page around the component (html, body); page(html) — the document around it;
  *   maxStates, eachCounts — the enumeration bounds.
  */
-export function analyzeSvelte(source, { maxStates, eachCounts, sourceLines, file, summaries, ...options } = {}) {
+export function analyzeSvelte(source, { maxStates, eachCounts, sourceLines, file, summaries, store, ...options } = {}) {
   // ADR-0031 stage 5: with the file (and node:fs), the .svelte components it imports are summarized from the leaves and
   // each tag is checked by its child's summary. summaries: false turns it off.
-  if (file && summaries === undefined && nodeBuiltin('node:fs')) return analyzeSvelteGraph(source, { maxStates, eachCounts, sourceLines, file, ...options });
+  if (file && summaries === undefined && nodeBuiltin('node:fs')) return analyzeSvelteGraph(source, { maxStates, eachCounts, sourceLines, file, store, ...options });
   const given = summaries && typeof summaries === 'object' ? summaries : {};
   let expanded;
   // A component the Svelte compiler rejects (<p><div></div></p>: element_invalid_closing_tag_autoclosed) does not
@@ -302,10 +302,13 @@ export function globalCSS(source) {
 
 // The graph of .svelte components (ADR-0031 stage 5): each component's tags and the relative .svelte import each is.
 // The rules of the graph's components that style any element of the page (:global(…) alone) are the page's CSS.
-function analyzeSvelteGraph(source, { file, ...options }) {
+function analyzeSvelteGraph(source, { file, store, ...options }) {
   const fs = nodeBuiltin('node:fs'), path = nodeBuiltin('node:path');
+  // With a store (ADR-0032), the files are its inputs and the file checked is the source given; without one, each file is
+  // read once for this check.
+  if (store) store.set(file, source);
   const sources = new Map([[file, source]]);
-  const read = f => { if (!sources.has(f)) { let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch { /* not read */ } sources.set(f, text); } return sources.get(f); };
+  const read = store ? f => store.read(f) : f => { if (!sources.has(f)) { let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch { /* not read */ } sources.set(f, text); } return sources.get(f); };
   const asts = new Map();
   const astOf = f => { if (!asts.has(f)) { let a = null; try { a = parse(read(f) ?? '', { modern: true }); } catch { /* not parsed */ } asts.set(f, a); } return asts.get(f); };
   const tagsOf = n => { const out = []; const walk = x => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(walk); return; } if (x.type === 'Component') out.push(x.name); for (const [k, v] of Object.entries(x)) if (k !== 'parent' && v && typeof v === 'object') walk(v); }; walk(n); return out; };
@@ -323,7 +326,7 @@ function analyzeSvelteGraph(source, { file, ...options }) {
   walk(file);
   const pageCSS = [options.pageCSS ?? '', ...globals].filter(Boolean).join('\n');
   const shared = { ...options, pageCSS };
-  const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: shared, label: f => path.relative(path.dirname(file), f),
+  const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: shared, label: f => path.relative(path.dirname(file), f), store,
     analyze: (f, _name, more) => analyzeSvelte(read(f), { ...shared, ...more, file: f }) });
   const given = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));
   return analyzeSvelte(source, { ...shared, file, summaries: given });
