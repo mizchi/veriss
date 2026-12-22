@@ -490,6 +490,11 @@ null)。
   戻す。
 - グラフの component の、scoped でも module でもない `<style>` は、ページの CSS にする(Vite はすべてを注入する)。子の
   global な規則が親の要素や渡した markup に当たる形を、親の解析で見る。
+- 子の要約は、その子の CSS が読み込まれる位置で作る。Vite の build で測ると、CSS は module の評価順(import 先が先)に、
+  各 module の中は `<style>` を書いた順に並ぶ(子の plain、子の scoped、親の plain、親の scoped)。子より前に読み込まれる
+  module の plain な `<style>` は子の CSS の前(`pageCSS`)に、後に読み込まれるもの(親など)は後(`laterCSS`)に置く
+  (`summarizeGraph` の `nodeOptions`。store の key にも入る)。以前はグラフのすべての plain な `<style>` を子の CSS の前に
+  置いていたので、親の plain な規則と子の scoped な規則が同じ詳細度のとき、実際とは逆に子が勝っていた。
 - 親の scoped な規則で子の要素に当たりうるものは、段階 5 の届く範囲の検査で `U_SUMMARY_SCOPE` にする。主語の compound
   だけで判定し、scope の属性は見ないので、実際には子の根にしか当たらない scoped な規則も Unknown になる(精度を落とす
   が健全)。

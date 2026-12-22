@@ -278,7 +278,7 @@ Svelte、Vue、Linaria、styled-components のコンポーネントでは、セ�
 
 Svelte はセレクタのすべての compound をスコープするので、コンポーネントの外の祖先は当たらない(未使用のセレクタで、Svelte のコンパイラと `W_CSS_SELECTOR_*` が報告する)。`E_SCOPE_OUTSIDE` にはしない。Vue の scoped はスタイルを当てる要素だけをスコープするので、祖先はコンポーネントの外の要素にも当たる。StyleX はセレクタを持たない。外部のスタイルシート(`--css`)はページの CSS として扱い、検査の対象にしない。
 
-adapter は、子のコンポーネントなどの境界を、状態のマークアップに `<!--isle-boundary:component Item-->` のようなコメントとして残す。veriss の `scope` オプション(`{mode: 'scoped' | 'global', ancestors?: 'scoped', owned?: [...], firstLine?}`)が、これと解析した木を照合する。
+adapter は、子のコンポーネントなどの境界を、状態のマークアップに `<!--isle-boundary:component Item-->` のようなコメントとして残す。veriss の `scope` オプション(`{mode: 'scoped' | 'global', ancestors?: 'scoped', owned?: [...], firstLine?, lastLine?}`)が、これと解析した木を照合する。
 
 ## レイアウトシフトの契約(`noshift`)
 

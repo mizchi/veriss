@@ -174,3 +174,24 @@ test('a child\'s summary is made with the page\'s cascade: its own plain <style>
   const fits = {...files, 'B.vue': leaf('b', '.x { width: 100px; }', 'y')};
   assert.equal(run(fits).status, 'verified', JSON.stringify(codes(run(fits))));
 });
+
+// A child's summary is made where its CSS loads (measured on a Vite build: the child's plain and scoped sheets, then
+// the parent's): a parent's plain rule of the same weight as the child's scoped rule comes after it and wins, one of
+// less weight loses (.box in <style scoped> is .box[data-v-…], 0,2,0). The summary agrees with expanding the child.
+test('a child\'s summary is made in the cascade as the browser loads it: the parent\'s plain sheets after the child\'s', () => {
+  const files = (parentRule, childRule) => ({
+    'Child.vue': `<template><div class="box">x</div></template>\n<style scoped>\n${childRule}\n</style>\n`,
+    'Page.vue': `<script setup>\nimport Child from './Child.vue';\n</script>\n<template><main class="app"><Child /></main></template>\n<style>\n.app { display: block; width: 150px; }\n${parentRule}\n</style>\n`,
+  });
+  const tooWide = r => r.findings.some(f => ['E_LAYOUT_CHILD_HOST', 'E_LAYOUT_ITEM_SIZE'].includes(f.code));
+  for (const [parentRule, childRule, wide] of [
+    ['div.box { width: 120px; }', '.box { width: 2000px; }', true], // the child's rule weighs more
+    ['div.box { width: 2000px; }', '.box { width: 120px; }', false],
+    ['.box.box { width: 2000px; }', '.box { width: 120px; }', true], // the same weight: the parent's, loaded after, wins
+    ['.box.box { width: 120px; }', '.box { width: 2000px; }', false],
+  ]) {
+    const summary = run(files(parentRule, childRule)), composed = run(files(parentRule, childRule), {compose: true});
+    assert.equal(tooWide(summary), wide, `${parentRule} / ${childRule}: ${summary.findings.map(f => f.code)}`);
+    assert.equal(tooWide(composed), wide, `composed: ${parentRule} / ${childRule}: ${composed.findings.map(f => f.code)}`);
+  }
+});
