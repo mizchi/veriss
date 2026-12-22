@@ -165,6 +165,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss`: the target-size check (`accessibility`) no longer fails the analysis on a target whose height is not known
   (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
   decide it.
+- `veriss-tsrx` (value dialect): a contract written on a child component's tag is reported, as in the other
+  adapters: `data-veriss="noshift: …"` there is `E_SCOPE_CONTRACT`, and an attribute veriss no longer reads is
+  `E_CONTRACT_SYNTAX`, whether the child is checked by its summary, left Unknown or expanded in place. Both were
+  ignored before.
 
 ### Migration notes
 
