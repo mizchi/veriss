@@ -42,8 +42,9 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
   // Props typed as literal unions (let { status }: { status: 'Active' | 'Pending' } = $props()): their text is each value.
   const script = ast.instance?.content.body ?? [];
   const propsDecl = script.flatMap(stmt => stmt.type === 'VariableDeclaration' ? stmt.declarations : []).find(d => d.init?.type === 'CallExpression' && d.init.callee.name === '$props' && d.id.type === 'ObjectPattern');
-  // The props a snippet may come in by ({@render header()}: header is a slot of that name; children the default one).
-  const propNames = new Set((propsDecl?.id.properties ?? []).filter(p => p.type === 'Property' && p.key.type === 'Identifier').map(p => p.key.name));
+  // The props a snippet may come in by, local binding → prop name ({@render header()}: header is a slot of that name;
+  // children the default one). A prop with a default is left out: when the caller passes none, the default renders.
+  const snippetProps = new Map((propsDecl?.id.properties ?? []).filter(p => p.type === 'Property' && p.key.type === 'Identifier' && p.value.type === 'Identifier').map(p => [p.value.name, p.key.name]));
   const propsObject = script.flatMap(stmt => stmt.type === 'VariableDeclaration' ? stmt.declarations : []).find(d => d.init?.type === 'CallExpression' && d.init.callee.name === '$props' && d.id.type === 'Identifier')?.id.name;
   const lineOf = n => source.slice(0, n.start).split('\n').length;
   let passedIds = 0;
@@ -202,7 +203,7 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
         // this component, or one read another way, is not known here.
         let call = node.expression;
         if (call.type === 'ChainExpression') call = call.expression;
-        const callee = call?.callee, name = callee?.type === 'Identifier' && propNames.has(callee.name) ? callee.name
+        const callee = call?.callee, name = callee?.type === 'Identifier' && snippetProps.has(callee.name) ? snippetProps.get(callee.name)
           : callee?.type === 'MemberExpression' && !callee.computed && callee.object.type === 'Identifier' && callee.object.name === propsObject ? callee.property.name : null;
         if (name) return [{ html: boundary('slot', name, undefined, [], [], lineOf(node)), choices: {} }];
         unknown('U_SVELTE_RENDER', '{@render …} inserts a snippet from the caller; its markup is not known here'); return [{ html: boundary('children'), choices: {} }];
