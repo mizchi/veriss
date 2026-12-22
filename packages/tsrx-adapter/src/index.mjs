@@ -12,7 +12,7 @@
 // dialect. Reading the compiler's output, not the .tsrx syntax, keeps the states and the scope classes the ones the
 // target renders. Positions are mapped back to the .tsrx source through the compiler's source map.
 import { compile } from '@tsrx/solid';
-import { parseModule } from '@tsrx/core';
+import { parseModule, getStyleElementStylesheet } from '@tsrx/core';
 import { decode } from '@jridgewell/sourcemap-codec';
 import { parse } from '@babel/parser';
 import { basename } from 'node:path';
@@ -205,34 +205,67 @@ function atStyleLines(result, source, blocks) {
 }
 
 // The selectors the compiler removed, as matching no element in the scope of their <style> (the elements inside the one
-// holding it): it writes each as a comment, /* (unused) selector { … } */ or, in a list, /* (unused) selector */.
+// holding it). It writes each as a comment: a rule as /* (unused) selector { … } */, one selector of a list as
+// /* (unused) selector */, and a rule with nothing left in it (its nested rules all removed) as /* (empty) rule */.
 // The browser never applies them, and the analysis never sees them, so each is reported here, at its line in a block the
-// check reads. (A selector also written in another block, where the compiler kept some of its rules, is not reported:
-// which of them it removed is not known.)
+// check reads, with its whole selector (a nested rule's, its parents' with it). The rules are read from the blocks as
+// the compiler parses them. A selector, or an emptied rule, written as well where the compiler kept it is not reported:
+// which of them it removed is not known. In an emptied rule only the rules with declarations are reported: the
+// compiler removes such a rule only for matching nothing, while an empty rule (.tag {}) is emptied whatever it matches.
 function prunedSelectors(css, source, read, all) {
   const spaced = text => text.replace(/\s+/g, ' ').trim();
-  const removed = new Map();
-  for (const [, text] of css.matchAll(/\/\* \(unused\) ([\s\S]*?)\*\//g)) {
+  const counted = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
+  const removed = new Map(), emptied = new Map();
+  for (const [, kind, text] of css.matchAll(/\/\* \((unused|empty)\) ([\s\S]*?)\*\//g)) {
+    if (kind === 'empty') { counted(emptied, text.replace(/\*\\\//g, '*/')); continue; }
     const head = text.split('{')[0];
     let depth = 0, from = 0;
-    const parts = [];
     for (let i = 0; i <= head.length; i++) {
       const c = head[i];
       if (c === '(' || c === '[') depth++;
       else if (c === ')' || c === ']') depth--;
-      else if ((c === ',' && depth === 0) || i === head.length) { parts.push(spaced(head.slice(from, i))); from = i + 1; }
+      else if ((c === ',' && depth === 0) || i === head.length) { const part = spaced(head.slice(from, i)); if (part) counted(removed, part); from = i + 1; }
     }
-    for (const selector of parts.filter(Boolean)) removed.set(selector, (removed.get(selector) ?? 0) + 1);
   }
+  if (!removed.size && !emptied.size) return [];
+  // Each rule of the blocks: its selectors as written, each with its whole selector and offset in the module.
+  const rules = [];
+  const visit = (nodes, block, base, text, parent) => {
+    for (const node of nodes ?? []) {
+      if (node.type === 'Atrule') { visit(node.block?.children, block, base, text, parent); continue; }
+      if (node.type !== 'Rule') continue;
+      const parts = node.prelude.children.map(sel => {
+        const written = spaced(text.slice(sel.start, sel.end));
+        const whole = parent ? parent.parts.flatMap(p => p.whole.map(w => written.includes('&') ? written.replaceAll('&', w) : `${w} ${written}`)) : [written];
+        return { written, whole, offset: base + sel.start };
+      });
+      const rule = { block, parts, text: text.slice(node.start, node.end), node, children: [] };
+      rules.push(rule);
+      parent?.children.push(rule);
+      visit(node.block?.children, block, base, text, rule);
+    }
+  };
+  for (const block of all) { const sheet = getStyleElementStylesheet(block); if (sheet) visit(sheet.children, block, sheet.sourceStart, sheet.source); }
   const lineAt = offset => source.slice(0, offset).split('\n').length;
   const reading = new Set(read.map(b => b.start));
   const warnings = [];
-  for (const [selector, count] of removed) {
-    const pattern = new RegExp(`(^|[\\s{};,])(${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')})\\s*[{,]`, 'g');
-    const at = all.flatMap(b => [...source.slice(b.openingElement.end, b.closingElement.start).matchAll(pattern)].map(m => ({ block: b, offset: b.openingElement.end + m.index + m[1].length })));
+  const report = (block, part) => {
+    if (!reading.has(block.start)) return;
+    const selector = part.whole.join(', ');
+    warnings.push({ code: 'W_CSS_SELECTOR_UNMATCHED', selector, sourceLine: lineAt(part.offset), message: `${selector} matches no element inside the element holding its <style>, so the tsrx compiler removes the rule (that element and its ancestors are outside the <style>'s scope)` });
+  };
+  const declares = rule => rule.node.block?.children?.some(n => n.type === 'Declaration');
+  const within = rule => [rule, ...rule.children.flatMap(within)];
+  // (An emptied rule is written whole in its comment: neither it nor a rule in it is one an /* (unused) */ names.)
+  const inEmptied = new Set();
+  for (const [text, count] of emptied) {
+    const at = rules.filter(r => r.text === text);
     if (at.length !== count) continue;
-    for (const { block, offset } of at) if (reading.has(block.start))
-      warnings.push({ code: 'W_CSS_SELECTOR_UNMATCHED', selector, sourceLine: lineAt(offset), message: `${selector} matches no element inside the element holding its <style>, so the tsrx compiler removes the rule (that element and its ancestors are outside the <style>'s scope)` });
+    for (const r of at) for (const inner of within(r)) { inEmptied.add(inner); if (declares(inner)) for (const part of inner.parts) report(inner.block, part); }
+  }
+  for (const [written, count] of removed) {
+    const at = rules.filter(r => !inEmptied.has(r)).flatMap(r => r.parts.filter(p => p.written === written).map(part => ({ block: r.block, part })));
+    if (at.length === count) for (const { block, part } of at) report(block, part);
   }
   return warnings;
 }

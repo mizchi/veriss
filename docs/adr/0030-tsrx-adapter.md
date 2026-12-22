@@ -151,9 +151,10 @@ isle の例(`Nested.tsrx`)のように、TSRX では 1 つの module に親と�
 - **selector の警告は、その規則を書いた `<style>` の行に出す。** 警告の selector から scope の class を除いたものを、
   読む `<style>` の中から探す(selector が名指す hash の `<style>` を先に探す)。今までは source の中で最初に現れた
   文字列の行に出していたので、別の component に同じ class があるとその行になっていた。
-- compiler は、静的に何にも当たらないと分かる規則を `/* (unused) … */` の comment にして出力する。veriss はその
-  規則を見ないので、その `W_CSS_SELECTOR_UNMATCHED` は出ない。class が動的なときなど compiler が残した規則は、
-  今までどおり検査する。
+- compiler は、静的に何にも当たらないと分かる規則を `/* (unused) … */` の comment にして出力する。中の規則がすべて
+  消えて何も残らない規則は、丸ごと `/* (empty) … */` にする。解析はこれらの規則を見ないので、veriss-tsrx はその
+  comment から、消えた規則を `W_CSS_SELECTOR_UNMATCHED` として報告する(static-check-checklist の K3)。class が
+  動的なときなど compiler が残した規則は、今までどおり検査する。
 
 次は今までどおり `U_TSRX_CHILD_COMPONENT` にし、子の markup は子自身の検査に任せる: import した component(別の
 module)と `<UI.Card>` の形、children を渡す形と children を読む子(`{props.children}` など。渡した要素の展開は

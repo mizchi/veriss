@@ -1233,7 +1233,11 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   要素)のどれにも当たらないルールを `/* (unused) … */` のコメントにして出力から消す。解析にはこのルールが届かないので、
   綴りの間違い(`.tga`)も、`<style>` を持つ要素自身や祖先を書いたセレクタ(`.wrap .tag`)も、これまで報告されなかった。
   veriss-tsrx はそのコメントのセレクタを `W_CSS_SELECTOR_UNMATCHED` として、検査する component の `<style>` の行で報告する。
-  同じセレクタが別の `<style>` にもあり、どれが消されたか決まらないときは報告しない。ブラウザーの挙動ではなく compiler の出力の
+  同じセレクタが別の `<style>` にもあり、どれが消されたか決まらないときは報告しない。ネストしたルールは親を含めたセレクタ
+  (`.tag { .wrap {…} }` なら `.tag .wrap`)で報告する。中のルールがすべて消えて何も残らないルールを、compiler は丸ごと
+  `/* (empty) … */` にする。その中で宣言を持つルールを、それぞれ親を含めたセレクタで報告する。宣言を持たないルール
+  (`.tag {}`)は、何に当たるかにかかわらず空になるので報告しない。ルールの入れ子と位置は compiler の parser
+  (`getStyleElementStylesheet`)で読む。ブラウザーの挙動ではなく compiler の出力の
   事実なので、ブラウザーでは測っていない。`@tsrx/solid` の出力と isle の compiler の出力で、`<style>` を持つ要素に scope の
   クラスが付かず、ルールが当たらないことを確かめた。単体テストは `packages/tsrx-adapter/test/styles.test.mjs`。
 

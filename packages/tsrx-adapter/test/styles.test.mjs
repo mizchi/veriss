@@ -111,3 +111,43 @@ for (const target of ['isle', 'solid']) {
     assert.ok(!found.some(f => f.message.includes('.missing')));
   });
 }
+
+// A nested rule is removed under its whole selector (its parents' with it). One whose parent keeps declarations is
+// written /* (unused) … */ inside the parent; when nothing of a rule is left, the compiler writes the whole rule as
+// /* (empty) … */. Each removed rule that has declarations is reported at its line, with its whole selector; a rule
+// that had no declarations of its own is not (an empty rule the author wrote matches what it matches).
+const nested = `export function Tag() @{
+  <div class="wrap">
+    <div class="tag">new</div>
+    <style>
+      .tag {
+        color: blue;
+        .wrap { color: red; }
+      }
+      .tga {
+        /* the comment ends */
+        .tag { color: red; }
+      }
+      .wrap {
+        & > .x, .y { margin: 0; }
+        @media (min-width: 600px) { &:hover .z { color: red; } }
+      }
+      .tag {}
+    </style>
+  </div>
+}
+`;
+const nestedLine = needle => nested.split('\n').findIndex(l => l.includes(needle)) + 1;
+for (const target of ['isle', 'solid']) {
+  test(`${target}: a nested rule the compiler removes is reported at its line with its whole selector`, () => {
+    const found = lint(analyzeTsrx(nested, {file: 'Tag.tsrx', component: 'Tag', target, viewport, pageCSS, sourceLines: true, selectors: true}), {file: 'Tag.tsrx', source: nested})
+      .filter(f => f.code === 'W_CSS_SELECTOR_UNMATCHED');
+    assert.deepEqual(found.map(f => [f.line, f.message.split(' matches')[0]]).sort((a, b) => a[0] - b[0]), [
+      [nestedLine('.wrap { color: red'), '.tag .wrap'],
+      [nestedLine('.tag { color: red'), '.tga .tag'],
+      [nestedLine('& > .x'), '.wrap > .x'],
+      [nestedLine('& > .x'), '.wrap .y'],
+      [nestedLine('&:hover .z'), '.wrap:hover .z'],
+    ], JSON.stringify(found));
+  });
+}
