@@ -34,3 +34,11 @@ test('markup passed to a slot the child does not render by that name is Unknown'
   assert.notEqual(r.status, 'verified');
   assert.ok(r.states.flatMap(s => s.report.diagnostics).some(d => d.code === 'U_LAYOUT_SLOT_SIZE'), JSON.stringify(r.states.flatMap(s => s.report.diagnostics.map(d => d.code))));
 });
+
+test('a finding on a named slot in the component\'s own report names that slot', () => {
+  // The header slot in a flex container: each child passed would be an item of its own (U_LAYOUT_SLOT_SIZE).
+  const r = analyzeStates({states: [{html: frameHTML, choices: {}}], css: `${frameCSS}.h{display:flex}`}, {pageCSS, viewport: {min: 0, max: 1200}});
+  const rows = r.states.flatMap(s => s.report.diagnostics).filter(d => d.code === 'U_LAYOUT_SLOT_SIZE');
+  assert.ok(rows.length > 0);
+  assert.deepEqual([...new Set(rows.map(d => d.slot))], ['header'], JSON.stringify(rows));
+});

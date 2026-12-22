@@ -838,7 +838,7 @@ export function slotPlaceholder(index, line, {height = false, name = 'children'}
   return {
     html: `<veriss-slot class="${cls}${named}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}${height ? ' style="block-size:100vh"' : ''}>children</veriss-slot>`,
     boxes: {[`.${cls}`]: {overflow: 'visible', ...(height ? {intrinsicBlockSize: 0} : {})}},
-    find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, ...(Number.isInteger(line) ? {line} : {})}),
+    find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, name, ...(Number.isInteger(line) ? {line} : {})}),
   };
 }
 const blockContainers = new Set(['block', 'flow-root', 'list-item']);
