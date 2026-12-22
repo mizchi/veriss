@@ -94,3 +94,12 @@ test('a snippet prop with a default, or a local snippet named as a renamed prop,
   assert.ok(!codes(renamed).includes('U_SVELTE_RENDER'), JSON.stringify(codes(renamed)));
   assert.deepEqual(errorMax(renamed), ['250', '400']);
 });
+
+test('a spread on a tag may pass any slot\'s snippet: Unknown (U_SVELTE_COMPONENT)', () => {
+  const child = '<script>\nlet { children } = $props();\n</script>\n<section class="frame"><div class="b">{@render children?.()}</div></section>\n<style>.b { padding: 0 50px }</style>';
+  const spread = run({'Frame.svelte': child, 'Page.svelte': page('<Frame {...rest} />').replace("import Frame from './Frame.svelte';", "import Frame from './Frame.svelte';\nconst rest = {};")});
+  assert.ok(codes(spread).includes('U_SVELTE_COMPONENT'), JSON.stringify(codes(spread)));
+  assert.notEqual(spread.status, 'verified');
+  const nested = run({'Frame.svelte': child, 'Page.svelte': page('<Frame><p>x</p></Frame>')});
+  assert.ok(!codes(nested).includes('U_SVELTE_COMPONENT'), JSON.stringify(codes(nested)));
+});

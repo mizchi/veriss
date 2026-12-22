@@ -131,11 +131,11 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
 
   // ADR-0031 stage 5: the markup a tag passes to each slot of a child checked by its summary: [name, nodes]. Svelte
   // passes nothing to the child's root (a class is a prop like any other), but a --custom property on the tag sets it on
-  // a wrapper around the child, and a snippet passed as an attribute named as one of its slots is not read: null.
+  // a wrapper around the child, and a snippet passed as an attribute named as one of its slots, or by a spread, is not read: null.
   function summaryUse(node, slots) {
     for (const a of node.attributes ?? []) {
       if (a.type === 'Attribute' && (a.name.startsWith('--') || (slots.includes(a.name) && a.name !== 'children') || a.name === 'children')) return null;
-      if (a.type === 'SpreadAttribute' && slots.some(n => n !== 'children')) return null;
+      if (a.type === 'SpreadAttribute' && slots.length) return null;
     }
     const content = (node.fragment?.nodes ?? []).filter(n => !(n.type === 'Text' && !n.data.trim()) && n.type !== 'Comment');
     const blocks = new Map();
