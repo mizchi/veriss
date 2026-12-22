@@ -112,7 +112,7 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   `defineModel()` is read as declaring its prop. The plain `<style>` blocks of the imported components are read as the
   page's CSS.
 - `veriss-svelte`: given the file, the `.svelte` children a component imports are checked by their summaries
-  (ADR-0031). `{@render name()}` of a prop and `<slot>` without fallback are slots by name; the tag's content,
+  (ADR-0031). `{@render name()}` of a prop without a default and `<slot>` without fallback are slots by name; the tag's content,
   `{#snippet name()}` blocks and `slot="name"` elements are checked at their slot's width. Only `:global(…)` rules
   count as reaching a child's elements (`scope.reach` in `veriss-adapter-core`), and those that are `:global(…)` alone
   in the imported components are read as the page's CSS.
