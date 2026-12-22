@@ -471,7 +471,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       const boundary = /<!--isle-boundary:component (\S+)([^>]*)-->(?=<!--isle-children:)/g, opening = /<!--isle-children:(\w+)(?: slot=([\w.$-]+))?-->/y;
       let out = '', from = 0;
       for (let m; (m = boundary.exec(html));) {
-        if (!summarized(m[1]) || / root-class=/.test(m[2])) continue;
+        if (!summarized(m[1]) || / (?:root-class=|unsummarized\b)/.test(m[2])) continue;
         const found = [];
         let at = boundary.lastIndex;
         for (;;) {

@@ -55,3 +55,9 @@ test('markup passed to a child inside the markup passed to another is checked at
   assert.ok(expected.includes('700'), JSON.stringify(expected));
   assert.deepEqual([...new Set(overflowBelow(r))].sort(), expected, JSON.stringify(r.states.flatMap(s => s.report.diagnostics.map(d => [d.code, d.severity, d.range?.maxExact]))));
 });
+
+test('the markup after a tag the adapter keeps out of the summary check stays in the parent\'s layout', () => {
+  const html = `<main>${boundary('component', 'Frame', undefined, [], [], 2, {unsummarized: true})}<!--isle-children:0--><div class="w"></div><!--/isle-children:0--></main>`;
+  const r = analyzeStates({states: [{html, choices: {}}], css: '.w{width:300px}'}, {pageCSS, viewport: {min: 100, max: 1200}, summaries: {Frame: summary}});
+  assert.ok(r.states[0].report.elements.some(e => e.classes?.includes('w')), JSON.stringify(r.states[0].report.elements.map(e => e.classes)));
+});
