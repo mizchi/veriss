@@ -463,20 +463,31 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     let html = state.html, boxes = options.boxes, rootClass = null, texts = {};
     const passed = new Map(), slots = [];
     // (A child may be given markup for several slots, one block each, by name: <!--isle-children:K slot=NAME-->.)
-    html = html.replace(/(<!--isle-boundary:component (\S+)([^>]*)-->)((?:<!--isle-children:\w+(?: slot=[\w.$-]+)?-->[\s\S]*?<!--\/isle-children:\w+-->)+)/g, (whole, mark, child, rest, blocks) => {
-      if (!summarized(child) || / root-class=/.test(rest)) return whole;
-      const ids = [];
-      for (let at = 0; at < blocks.length;) {
-        const open = /^<!--isle-children:(\w+)(?: slot=([\w.$-]+))?-->/.exec(blocks.slice(at));
-        if (!open) return whole;
-        const close = `<!--/isle-children:${open[1]}-->`, end = blocks.indexOf(close, at + open[0].length);
-        if (end < 0) return whole;
-        passed.set(open[1], { name: open[2] ?? 'children', content: blocks.slice(at + open[0].length, end) });
-        ids.push(open[1]);
-        at = end + close.length;
+    // (Each block ends at the closing marker of its own id: a block may hold another child's blocks, whose markers come
+    // first. The content keeps them; it is analysed as markup of its own.)
+    {
+      const boundary = /<!--isle-boundary:component (\S+)([^>]*)-->(?=<!--isle-children:)/g, opening = /<!--isle-children:(\w+)(?: slot=([\w.$-]+))?-->/y;
+      let out = '', from = 0;
+      for (let m; (m = boundary.exec(html));) {
+        if (!summarized(m[1]) || / root-class=/.test(m[2])) continue;
+        const found = [];
+        let at = boundary.lastIndex;
+        for (;;) {
+          opening.lastIndex = at;
+          const open = opening.exec(html);
+          if (!open) break;
+          const close = `<!--/isle-children:${open[1]}-->`, end = html.indexOf(close, opening.lastIndex);
+          if (end < 0) { found.length = 0; break; }
+          found.push([open[1], { name: open[2] ?? 'children', content: html.slice(opening.lastIndex, end) }]);
+          at = end + close.length;
+        }
+        if (!found.length) continue;
+        for (const [id, block] of found) passed.set(id, block);
+        out += `${html.slice(from, m.index)}${m[0]}<!--isle-passed:${found.map(([id]) => id).join(',')}-->`;
+        from = boundary.lastIndex = at;
       }
-      return `${mark}<!--isle-passed:${ids.join(',')}-->`;
-    });
+      html = out + html.slice(from);
+    }
     // {children} (ADR-0031 stage 3): a box with no size, as a child's placeholder; checkSlots reads it.
     // (A named slot, as Vue's <slot name> and Svelte's snippets: its name is the summary's slots[].name.)
     html = html.replace(/<!--isle-boundary:slot ([\w.$-]+)([^>]*)-->/g, (whole, name, rest) => {

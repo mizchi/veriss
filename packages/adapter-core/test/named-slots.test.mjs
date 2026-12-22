@@ -42,3 +42,16 @@ test('a finding on a named slot in the component\'s own report names that slot',
   assert.ok(rows.length > 0);
   assert.deepEqual([...new Set(rows.map(d => d.slot))], ['header'], JSON.stringify(rows));
 });
+
+test('markup passed to a child inside the markup passed to another is checked at the inner slot\'s width', () => {
+  // Pad: its children get the width less 100px a side. Pad in Pad: 400px less; a 300px box overflows below 700px.
+  const padHTML = `<section class="pad">${boundary('slot', 'children', undefined, [], [], 1)}</section>`;
+  const pad = inferSummary(analyzeStates({states: [{html: padHTML, choices: {}}], css: '.pad{padding:0 100px}'}, {pageCSS, viewport: {min: 0, max: 1200}, host: {min: 0, max: 1200}}), {component: 'Pad', file: 'Pad.vue'});
+  const html = `<main>${boundary('component', 'Pad', undefined, [], [], 2)}<!--isle-children:0-->${boundary('component', 'Pad', undefined, [], [], 3)}<!--isle-children:1--><div class="w" data-veriss-src-line="4"></div><!--/isle-children:1--><!--/isle-children:0--></main>`;
+  const r = analyzeStates({states: [{html, choices: {}}], css: '.w{width:300px}'}, {pageCSS, viewport: {min: 320, max: 1200}, summaries: {Pad: pad}});
+  const expanded = analyzeStates({states: [{html: '<main><section class="pad"><section class="pad"><div class="w"></div></section></section></main>', choices: {}}], css: '.pad{padding:0 100px}.w{width:300px}'}, {pageCSS, viewport: {min: 320, max: 1200}});
+  const overflowBelow = report => report.states.flatMap(s => s.report.diagnostics.filter(d => d.severity === 'error').map(d => d.range.maxExact));
+  const expected = [...new Set(overflowBelow(expanded))].sort();
+  assert.ok(expected.includes('700'), JSON.stringify(expected));
+  assert.deepEqual([...new Set(overflowBelow(r))].sort(), expected, JSON.stringify(r.states.flatMap(s => s.report.diagnostics.map(d => [d.code, d.severity, d.range?.maxExact]))));
+});
