@@ -98,8 +98,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss-react`, `veriss-solid`, `veriss-linaria`: given the component's `file`, the components it renders (functions
   of its module, and relative imports read through `resolveModule`) are summarized from the leaves, and each tag is
   checked by its child's summary (ADR-0031) where it was `U_REACT_COMPONENT`. A tag given `className`, `style` or a
-  spread stays `U_REACT_COMPONENT`. The plain stylesheets the graph imports (`import './x.css'`) are now read as the
-  page's CSS; one that does not resolve is `U_REACT_STYLESHEET` (Unknown). The `veriss-solid` and `veriss-linaria`
+  spread stays `U_REACT_COMPONENT`. The plain stylesheets the graph imports or re-exports (`import './x.css'`, through
+  `export … from` too; not through `import type`) are now read as the page's CSS; one that does not resolve, or one
+  only an import of type specifiers brings (kept under `verbatimModuleSyntax`), is `U_REACT_STYLESHEET` (Unknown). The `veriss-solid` and `veriss-linaria`
   CLIs read relative imports from the file system. Pass `summaries: false` to keep the previous behaviour.
 - `veriss/component-summary`, `veriss-adapter-core`: a summary records the elements the child renders and the rules
   it was analysed with (`markup`). A rule of the parent that may style the child's elements otherwise than where its

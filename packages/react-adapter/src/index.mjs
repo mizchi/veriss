@@ -1102,7 +1102,7 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
   // stylesheets the graph imports are the page's, before the stylesheet given (css). summaries (given, or false) skips
   // the graph.
   if (file && summaries === undefined) {
-    const graph = reactModules(resolveModule ?? (() => null)), { sheets, missing } = graph.stylesheets(file, source);
+    const graph = reactModules(resolveModule ?? (() => null)), { sheets, missing, uncertain } = graph.stylesheets(file, source);
     const pageSheets = sheets.map(s => s.source).join('\n'), allCSS = pageSheets ? `${pageSheets}\n${css}` : css;
     const shared = { maxStates, eachCounts, sourceLines, theme, resolveModule, dynamicValues, jsx, ...options };
     const entry = { file, name: component ?? 'default' };
@@ -1113,6 +1113,10 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
     const out = analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css: allCSS, summaries: given, ...options });
     if (missing.length) {
       out.unknowns = [...(out.unknowns ?? []), { code: 'U_REACT_STYLESHEET', message: `the stylesheets ${missing.join(', ')} are imported but not found: their rules are not applied` }];
+      out.status = out.status === 'violated' ? out.status : 'unknown';
+    }
+    if (uncertain.length) {
+      out.unknowns = [...(out.unknowns ?? []), { code: 'U_REACT_STYLESHEET', message: `the imports of type specifiers only from ${uncertain.join(', ')} bring stylesheets where the compiler keeps them (verbatimModuleSyntax) and none where it drops them: their rules are not applied` }];
       out.status = out.status === 'violated' ? out.status : 'unknown';
     }
     return out;

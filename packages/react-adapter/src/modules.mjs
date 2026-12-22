@@ -105,24 +105,36 @@ export function reactModules(resolveModule) {
     }
     return { tags, source: mod.source };
   };
-  /** The plain stylesheets the module imports and those its imports do, in import order: [{file, source}] or {missing}. */
+  /** The plain stylesheets the module imports and those its imports and re-exports do, in import order: {sheets:
+   * [{file, source}], missing, uncertain}. uncertain: the imports of type specifiers only whose module would bring
+   * other stylesheets; TypeScript drops such an import, but keeps it under verbatimModuleSyntax. */
   const stylesheets = (file, source) => {
-    const out = [], missing = [], seen = new Set();
-    const visit = mod => {
-      if (!mod || mod.error || seen.has(mod.file)) return;
-      seen.add(mod.file);
-      for (const st of mod.ast.program.body) {
-        if (st.type !== 'ImportDeclaration' || !/^\.{1,2}\//.test(st.source.value)) continue;
-        if (plainStylesheet(st.source.value)) {
-          // (a vanilla-extract module, './x.css' resolved to x.css.ts, is read by the adapter, not as a stylesheet)
-          const r = resolveModule(st.source.value, mod.file);
-          if (!r || typeof r.source !== 'string') missing.push(st.source.value);
-          else if (/\.css$/i.test(r.file) && !out.some(s => s.file === r.file)) out.push({ file: r.file, source: r.source });
-        } else visit(resolved(st.source.value, mod.file));
-      }
+    const collect = (root, into = { sheets: [], missing: [], typeOnly: [], seen: new Set() }) => {
+      const visit = mod => {
+        if (!mod || mod.error || into.seen.has(mod.file)) return;
+        into.seen.add(mod.file);
+        for (const st of mod.ast.program.body) {
+          const edge = st.type === 'ImportDeclaration' || ((st.type === 'ExportNamedDeclaration' || st.type === 'ExportAllDeclaration') && st.source);
+          if (!edge || !/^\.{1,2}\//.test(st.source.value)) continue;
+          // (import type and export type are erased)
+          if (st.importKind === 'type' || st.exportKind === 'type') continue;
+          if (st.specifiers?.length && st.specifiers.every(sp => sp.importKind === 'type' || sp.exportKind === 'type')) { into.typeOnly.push({ spec: st.source.value, mod: resolved(st.source.value, mod.file) }); continue; }
+          if (plainStylesheet(st.source.value)) {
+            // (a vanilla-extract module, './x.css' resolved to x.css.ts, is read by the adapter, not as a stylesheet)
+            const r = resolveModule(st.source.value, mod.file);
+            if (!r || typeof r.source !== 'string') into.missing.push(st.source.value);
+            else if (/\.css$/i.test(r.file) && !into.sheets.some(s => s.file === r.file)) into.sheets.push({ file: r.file, source: r.source });
+          } else visit(resolved(st.source.value, mod.file));
+        }
+      };
+      visit(root);
+      return into;
     };
-    visit(moduleAt(file, source));
-    return { sheets: out, missing };
+    const { sheets, missing, typeOnly } = collect(moduleAt(file, source));
+    // (a module the rest of the graph imports anyway brings its stylesheets whether the type import is kept or not)
+    const has = new Set(sheets.map(s => s.file));
+    const uncertain = [...new Set(typeOnly.filter(u => { const c = u.mod && collect(u.mod); return c && (c.missing.length || c.sheets.some(s => !has.has(s.file))); }).map(u => u.spec))];
+    return { sheets, missing, uncertain };
   };
   return { nodeOf, stylesheets, sourceOf: file => sources.get(file)?.source };
 }

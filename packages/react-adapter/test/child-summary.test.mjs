@@ -187,3 +187,38 @@ export default function Page() {
   const plain = run(files('<Card />'), 'Page.jsx');
   assert.ok(!codes(plain).some(c => ['E_SCOPE_CONTRACT', 'E_CONTRACT_SYNTAX'].includes(c)), JSON.stringify(codes(plain)));
 });
+
+test('the stylesheets of a child imported through a barrel (export … from) are the page\'s', () => {
+  const files = {'Card.jsx': card, 'card.css': cardCSS, 'index.js': `export { Card } from './Card';`, 'Page.jsx': `import { Card } from './index';
+export default function Page() {
+  return <main className="p"><Card /></main>;
+}`};
+  const barrel = analyzeReact(files['Page.jsx'], {file: 'Page.jsx', pageCSS, viewport, assumeText: true, resolveModule: (spec) => {
+    const path = spec.replace(/^\.\//, '');
+    for (const name of [path, `${path}.jsx`, `${path}.js`]) if (Object.hasOwn(files, name)) return {file: name, source: files[name]};
+    return null;
+  }});
+  assert.ok(barrel.states[0].report.diagnostics.some(d => d.code === 'E_LAYOUT_CHILD_HOST'), JSON.stringify(codes(barrel)));
+});
+
+test('an import type is erased: the stylesheets its module imports are not the page\'s; one of type specifiers only is Unknown', () => {
+  const files = {'types.ts': `import './types.css';\nexport type Props = { a: string };`, 'types.css': '.p { min-width: 900px; }'};
+  const page = imports => `${imports}
+export default function Page() {
+  return <main className="p">x</main>;
+}`;
+  const resolve = spec => { const path = spec.replace(/^\.\//, ''); for (const name of [path, `${path}.ts`]) if (Object.hasOwn(files, name)) return {file: name, source: files[name]}; return null; };
+  const run_ = imports => analyzeReact(page(imports), {file: 'Page.jsx', pageCSS, viewport, assumeText: true, resolveModule: resolve});
+  const erased = run_("import type { Props } from './types';\nexport type { Props as P } from './types';");
+  assert.equal(erased.status, 'verified', JSON.stringify(codes(erased)));
+  // (a TypeScript compiler drops an import of type specifiers only, but keeps it under verbatimModuleSyntax)
+  const inline = run_("import { type Props } from './types';");
+  assert.ok(codes(inline).includes('U_REACT_STYLESHEET'), JSON.stringify(codes(inline)));
+  assert.equal(inline.status, 'unknown');
+  // (the control: a runtime import of the same module brings its stylesheet)
+  for (const imports of ["import './types';", "import { type Props } from './types';\nimport './types';"]) {
+    const runtime = run_(imports);
+    assert.equal(runtime.status, 'violated', `${imports}: ${codes(runtime)}`);
+    assert.ok(!codes(runtime).includes('U_REACT_STYLESHEET'), imports);
+  }
+});
