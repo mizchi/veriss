@@ -116,3 +116,39 @@ export default function Page() {
     assert.notEqual(r.status, 'verified', value);
   }
 });
+
+test('a tag whose name the component binds itself (a prop, a callback parameter) is not the module\'s child: Unknown, not its summary', () => {
+  const page = body => `function Card() {
+  return <article className="card"><p className="t">Hi</p></article>;
+}
+${body}`;
+  const css = {css: '.card { min-width: 100px; }'};
+  for (const body of ['export default function Page({ Card }) {\n  return <main className="p"><Card /></main>;\n}',
+    'export default function Page({ items }) {\n  return <main className="p">{items.map(Card => <Card />)}</main>;\n}']) {
+    const r = run({'Page.jsx': page(body), 'card.css': cardCSS}, 'Page.jsx', css);
+    assert.ok(codes(r).includes('U_REACT_COMPONENT'), `${body}: ${codes(r)}`);
+    assert.notEqual(r.status, 'verified', body);
+  }
+  // (the control: the module's Card itself is checked by its summary)
+  const own = run({'Page.jsx': page('export default function Page() {\n  return <main className="p"><Card /></main>;\n}'), 'card.css': cardCSS}, 'Page.jsx', css);
+  assert.equal(own.status, 'verified', JSON.stringify(codes(own)));
+});
+
+test('a tag the summary path rejects is not checked by the summary in core either: a style that may undo the child\'s min-width stays Unknown', () => {
+  const files = tag => ({'Card.jsx': `import './card.css';
+export function Card(props) {
+  return <article className="card" {...props}><p className="t">Hi</p></article>;
+}`, 'card.css': cardCSS, 'Page.jsx': `import { Card } from './Card';
+export default function Page() {
+  return <main className="p">${tag}</main>;
+}`});
+  const host = {pageCSS: `${pageCSS} .p { width: 200px; }`};
+  const r = run(files('<Card style={{minWidth: 0}} />'), 'Page.jsx', host);
+  assert.ok(codes(r).includes('U_REACT_COMPONENT'), JSON.stringify(codes(r)));
+  assert.ok(!codes(r).includes('E_LAYOUT_CHILD_HOST'), JSON.stringify(codes(r)));
+  assert.equal(r.status, 'unknown');
+  // (the control: a sibling use given nothing is still checked by the summary, too wide for the 200px host)
+  const both = run(files('<Card style={{minWidth: 0}} /><Card />'), 'Page.jsx', host);
+  assert.ok(codes(both).includes('E_LAYOUT_CHILD_HOST'), JSON.stringify(codes(both)));
+  assert.equal(both.states[0].report.diagnostics.filter(d => d.code === 'E_LAYOUT_CHILD_HOST').length, 1);
+});

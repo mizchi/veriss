@@ -72,7 +72,9 @@ const encodeClass = c => String(c).replace(/[^\w-]/gu, ch => [...new TextEncoder
 // retired: attributes veriss no longer reads, written on the tag the boundary replaces (reported as E_CONTRACT_SYNTAX:
 // the markup that reaches veriss no longer has the tag).
 // line: the source line of the tag, where a finding about the child (its summary checked here, ADR-0031) is reported.
-export const boundary = (kind, name, contract, rootClasses = [], retired = [], line) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}${retired.length ? ` retired=${retired.join(',')}` : ''}${Number.isInteger(line) ? ` line=${line}` : ''}-->`;
+// unsummarized: this use of the child is not one its summary holds for (the adapter keeps it Unknown), though another
+// use of the same child may be.
+export const boundary = (kind, name, contract, rootClasses = [], retired = [], line, { unsummarized = false } = {}) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}${unsummarized ? ' unsummarized' : ''}${retired.length ? ` retired=${retired.join(',')}` : ''}${Number.isInteger(line) ? ` line=${line}` : ''}-->`;
 
 // Props typed as a union of string or number literals ('Active' | 'Pending review'; Babel and ESTree literal nodes):
 // name → values, from a props type's members (a type literal, or a local alias / interface). Optional props are left
@@ -509,7 +511,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     for (const slot of slots) boxes = { ...(boxes ?? {}), ...slot.boxes };
     const children = [];
     html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->(?:<!--isle-passed:([\w,]+)-->)?/g, (whole, child, rest, ids) => {
-      if (!summarized(child) || / root-class=/.test(rest)) return whole;
+      if (!summarized(child) || / (?:root-class=|unsummarized\b)/.test(rest)) return whole;
       // given: the markup passed to each slot by its name. (The heights take one content: blockProfile is null for a
       // child with more than one slot.)
       const given = ids ? Object.fromEntries(ids.split(',').map(id => [passed.get(id).name, passed.get(id).content])) : null, first = given && Object.entries(given)[0];

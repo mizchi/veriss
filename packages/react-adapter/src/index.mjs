@@ -601,7 +601,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     }
     // (Markup passed in another prop, a render prop or a named slot, is rendered where the child places it, which its
     // summary did not see: the tag stays Unknown below.)
-    else if (summarizedNames.has(tag) && !node.openingElement.attributes.some(a => a.type === 'JSXSpreadAttribute' || ['className', 'class', 'classList', 'style', 'children'].includes(a.name?.name)
+    else if (summarizedNames.has(tag) && !shadowed(tag) && !node.openingElement.attributes.some(a => a.type === 'JSXSpreadAttribute' || ['className', 'class', 'classList', 'style', 'children'].includes(a.name?.name)
       || [...nodesOf(a.value)].some(n => n.type === 'JSXElement' || n.type === 'JSXFragment'))) {
       // A child with a summary is its tag; the children passed follow it between markers, rendered here in this
       // component's states, and are checked at the width of the child's slot. (A class, a style or a spread given on
@@ -611,7 +611,7 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       const id = passedIds++;
       return product([mark, [{ html: `<!--isle-children:${id}-->`, choices: {} }], children(node.children), [{ html: `<!--/isle-children:${id}-->`, choices: {} }]], limit);
     }
-    else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-veriss' && declaresNoshift(a.value?.type === 'StringLiteral' ? a.value.value : a.value?.expression?.type === 'StringLiteral' ? a.value.expression.value : undefined)) ? 'noshift' : undefined, [], retiredOn(node.openingElement.attributes.map(a => a.name?.name))), choices: {} }]; }
+    else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-veriss' && declaresNoshift(a.value?.type === 'StringLiteral' ? a.value.value : a.value?.expression?.type === 'StringLiteral' ? a.value.expression.value : undefined)) ? 'noshift' : undefined, [], retiredOn(node.openingElement.attributes.map(a => a.name?.name)), undefined, { unsummarized: true }), choices: {} }]; }
     let classLists = [{ classes: [], choices: {} }], refLists = null;
     // Solid 2.0 writes class for any class value but a literal false, empty when no class is on (class="")
     let classWritten = false;
