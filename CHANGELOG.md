@@ -161,6 +161,12 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   and color (`root.paint`, `slots[].paint`, from the engine's new `paintContext`); a parent where they differ is
   `U_A11Y_CHILD`, unless the child paints an opaque background and sets its color itself. The same for the children
   passed, against what lies behind the slot.
+- `veriss-vue`: a component checked alone read its `<style scoped>` without the scope attribute, so `.box` weighed
+  0,1,0 instead of Vue's `.box[data-v-…]` (0,2,0), and lost to a page rule such as `div.box`: a box that overflows in
+  the browser was verified. It is scoped as Vue compiles it (what is reported still names the selectors and markup as
+  written). A child's summary is made where its CSS loads: the plain `<style>` of the modules loaded after it (its
+  parents) come after its CSS (`laterCSS`, a new `analyzeStates` option, and `summarizeGraph`'s `nodeOptions`), so a
+  parent's plain rule of the same weight wins, as in the browser.
 - `veriss/component-summary`: a grandchild's contrast Unknown in its parent (an unranged `U_A11Y_CHILD`) was left out
   of the parent's summary, and a page with that parent was verified; findings without a range are in the
   `accessibility` column at every width.

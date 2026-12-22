@@ -376,7 +376,7 @@ function analyzeOneProfileOnce(component, allOptions = {}) {
 // The options of a reading without block sizing: the viewport keeps its widths only.
 const inlineOnly = ({ viewport: { height, ...viewport }, block, hostBlockInset, ...options }) => ({ ...options, viewport });
 function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope, childChoices = {} }, allOptions = {}) {
-  let { pageCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, slotHeights = false, intrinsic, ...options } = allOptions;
+  let { pageCSS = '', laterCSS = '', page: wrap = page, name = 'Component', assumeText, textMetrics, fonts = {}, textResize, file: _file, compose: _compose, host: _host, summaries = {}, slotHeights = false, intrinsic, ...options } = allOptions;
   // intrinsic: the markup in a min-content (or max-content) column of an inline grid, with no children passed, for its
   // summary's widths. (A block-level body is as wide as the viewport; an inline-grid one is as wide as its column.)
   if (intrinsic) pageCSS = `${pageCSS}\nhtml>body{display:inline-grid!important;grid-template-columns:${intrinsic === 'max-content' ? 'max-content' : 'min-content'}!important}`;
@@ -393,14 +393,18 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
   // The component's own CSS starts on its own line after the page CSS, so the scope check and the selector usage can
   // tell the component's selectors from the page's.
   // (Without a scope the component's CSS goes on the page CSS's last line, as it always has: the lines callers relocate.)
-  const allCSS = scope ? `${pageCSS}\n${css}` : pageCSS + css;
-  const pageLines = pageCSS.split('\n');
+  // laterCSS: CSS of the page loaded after the component's (a module evaluated after this one), on lines after it: what
+  // it decides against the component's rules, it decides as the browser does, by its place. (Only with a scope, which
+  // tells the component's lines from the page's.)
+  const later = scope && laterCSS ? `\n${laterCSS}` : '';
+  const allCSS = (scope ? `${pageCSS}\n${css}` : pageCSS + css) + later;
+  const pageLines = pageCSS.split('\n'), lastLine = later ? pageLines.length + css.split('\n').length : null;
   // The page's CSS is not the component's: its selectors that match nothing in the component (button, input, select,
   // textarea { font: inherit }, for the controls this component does not have) are not the component's unused selectors.
   // A rule on the line the two share (no scope, a page CSS with no final newline) is the page's when only its text has it.
-  const inPage = w => w.line < pageLines.length || (w.line === pageLines.length && (scope || (pageLines.at(-1).includes(w.selector) && !css.split('\n')[0].includes(w.selector))));
+  const inPage = w => (lastLine !== null && w.line > lastLine) || w.line < pageLines.length || (w.line === pageLines.length && (scope || (pageLines.at(-1).includes(w.selector) && !css.split('\n')[0].includes(w.selector))));
   const ownSelectors = selectors => ({ ...selectors, warnings: (selectors.warnings ?? []).filter(w => !(/^W_CSS_SELECTOR_/.test(w.code) && (w.file ?? '<css>') === '<css>' && inPage(w))) });
-  const scopeOption = scope ? { mode: scope.mode, ...(scope.ancestors ? { ancestors: scope.ancestors } : {}), ...(scope.owned ? { owned: scope.owned } : {}), ...(scope.escapes?.some(e => e.unscoped) ? { reaching: scope.escapes.flatMap(e => e.unscoped ? [e.unscoped] : []) } : {}), firstLine: pageCSS.split('\n').length + 1, ...(scope.sheets ? { sheets: scope.sheets.map(s => ({ mode: s.mode, from: s.from + pageCSS.split('\n').length, to: s.to + pageCSS.split('\n').length })) } : {}) } : null;
+  const scopeOption = scope ? { mode: scope.mode, ...(scope.ancestors ? { ancestors: scope.ancestors } : {}), ...(scope.owned ? { owned: scope.owned } : {}), ...(scope.escapes?.some(e => e.unscoped) ? { reaching: scope.escapes.flatMap(e => e.unscoped ? [e.unscoped] : []) } : {}), firstLine: pageCSS.split('\n').length + 1, ...(lastLine !== null ? { lastLine } : {}), ...(scope.sheets ? { sheets: scope.sheets.map(s => ({ mode: s.mode, from: s.from + pageCSS.split('\n').length, to: s.to + pageCSS.split('\n').length })) } : {}) } : null;
   // The markup each state was analysed as (text runs wrapped, markers added): box paths are counted in it.
   const analyzed = new Map();
   // A child component with a summary (ADR-0031): its tag stands as a box the parent gives a width, checked against the

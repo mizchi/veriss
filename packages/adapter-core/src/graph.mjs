@@ -64,9 +64,11 @@ export function summaryOptions(options, max) {
  *   content: a stored summary is keyed by it too
  * @param {(text: string, name: string) => string} [slice] the part of a module a child's summary is made from (see
  *   storedSummary); analyze is given it as its fourth argument, the source
+ * @param {(file: string) => object} [nodeOptions] the options of one node's summary, over options (the CSS of the page
+ *   around it, where it differs from one component to another)
  * @returns {{summaries: Map<string, object>, tags: Map<string, Map<string, string>>, entry: string, cycles: string[][]}}
  */
-export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file, store, variant, slice }) {
+export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file, store, variant, slice, nodeOptions }) {
   const max = Math.ceil(Number(options.viewport?.max ?? 0));
   const keyOf = ({ file, name }) => `${file}#${name}`;
   const nodes = new Map();
@@ -105,11 +107,12 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
   visit(root.key);
   const inCycle = new Set(cycles.flat());
   const summaries = new Map(), tags = new Map();
-  const fingerprintOptions = summaryOptions(options, max);
   for (const key of order) {
     const n = nodes.get(key);
     tags.set(key, n.tags);
     if (key === root.key) continue;
+    // (A node's own options (nodeOptions) are its summary's: in its fingerprint and its key in a store.)
+    const own = nodeOptions ? { ...options, ...nodeOptions(n.file) } : options, fingerprintOptions = summaryOptions(own, max);
     if (n.error) { summaries.set(key, unknownSummary({ component: n.name, file: label(n.file), reason: n.error, max, options: fingerprintOptions })); continue; }
     if (inCycle.has(key)) {
       summaries.set(key, unknownSummary({ component: n.name, file: label(n.file), max, options: fingerprintOptions,
@@ -119,7 +122,7 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
     const given = Object.fromEntries([...n.tags].filter(([, child]) => summaries.has(child)).map(([tag, child]) => [tag, summaries.get(child)]));
     // (Without a store the summary is made from the same slice: the results do not depend on the store.)
     const sliced = slice && typeof n.source === 'string' ? { ...n, source: slice(n.source, n.name) } : n;
-    summaries.set(key, store ? summaryIn(store, { n, given, options, max, label, analyze, fingerprintOptions, variant, slice }) : summarize({ n: sliced, given, options, max, label, analyze, fingerprintOptions }));
+    summaries.set(key, store ? summaryIn(store, { n, given, options: own, max, label, analyze, fingerprintOptions, variant, slice }) : summarize({ n: sliced, given, options: own, max, label, analyze, fingerprintOptions }));
   }
   return { summaries, tags, entry: root.key, cycles };
 }

@@ -119,3 +119,17 @@ $gap: 4px;
   assert.ok(out.some(m => m.code === 'U_VUE_STYLE_LANG' && /lang="scss"/.test(m.message)), JSON.stringify(out));
   assert.ok(!out.some(m => /is not iterable/.test(m.message)), JSON.stringify(out.map(m => m.message)));
 });
+
+// Vue scopes a rule by adding [data-v-<id>] to it, so .box in <style scoped> is .box[data-v-…] (0,2,0): it outranks a
+// page rule div.box (0,1,1) wherever either is in the cascade. A component checked alone keeps that weight.
+test('a scoped rule weighs as Vue compiles it, with its attribute, against the page\'s rules', () => {
+  const alone = (pageRule, scopedRule) => analyzeVue(`<template><div class="box">x</div></template>\n<style scoped>\n${scopedRule}\n</style>\n`,
+    {pageCSS: `${pageCSS}\n${pageRule}`, viewport: {min: 320, max: 800}, assumeText: true});
+  const fits = alone('div.box { width: 2000px; }', '.box { width: 100px; }');
+  assert.equal(fits.status, 'verified', JSON.stringify(fits.findings.map(f => f.code)));
+  const wide = alone('div.box { width: 100px; }', '.box { width: 2000px; }');
+  assert.ok(wide.findings.some(f => f.code === 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(wide.findings.map(f => f.code)));
+  // (the control: a page rule that outranks it, .box.box.box (0,3,0), wins)
+  const page = alone('.box.box.box { width: 2000px; }', '.box { width: 100px; }');
+  assert.ok(page.findings.some(f => f.code === 'E_LAYOUT_ITEM_SIZE'), JSON.stringify(page.findings.map(f => f.code)));
+});

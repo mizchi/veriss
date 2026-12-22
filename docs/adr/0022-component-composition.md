@@ -26,7 +26,9 @@
 - **scope**: 合成するときは、Vue のコンパイラ(`compileStyle`、`trim: false` で行を保つ)で各コンポーネントの scoped な CSS を
   `[data-v-<id>]` 付きに変え、各コンポーネントのテンプレートの要素にその属性を付ける。子の root には親の id も付ける(Vue が
   そうする)。こうすると、親の scoped な規則は子のタグの class を通して子の root に当たり、子の中の要素には当たらない。単独で
-  検査するときは、これまでどおり scope を外した CSS で検査する(結果を変えない)。
+  検査するときも、scoped な `<style>` があれば同じように scope する。`[data-v-<id>]` は規則の詳細度に入るので(`.box` は
+  `.box[data-v-…]` で 0,2,0)、scope を外すとページの CSS や plain な `<style>` との勝ち負けが変わる(ページの `div.box` に
+  負け、実際にははみ出す箱を verified にしていた)。報告では属性を外し、書いたとおりの selector と markup を示す。
 - **属性の引き継ぎ**: 子のタグの静的な `class` と属性(`id` など)は、子の root が 1 つのときその root に付く。子の root が別の子なら、
   さらにその子の root へ、上の scope の id と一緒に渡す(`<template v-if>` の中の root も同じ)。次のときは付けない。
   - root が複数(Vue は付けない)。属性があれば `U_VUE_FALLTHROUGH`。

@@ -14,7 +14,8 @@ const compoundMatches = (selector, box) => { try { return exactMatches(selector,
 //                     children: the rule can style elements another component renders
 // scope = { mode: 'scoped' | 'global', ancestors?: 'scoped' (every compound is scoped, as in Svelte: an ancestor no
 // element matches is an unused selector, not a dependency on the page), owned?: string[] (classes the component's stylesheet generates), firstLine?: the
-// first line of the component's CSS (the page CSS before it is not the component's), sheets?: [{ mode, from, to }] (lines of
+// first line of the component's CSS (the page CSS before it is not the component's), lastLine?: its last (the page CSS
+// after it, loaded later, is not either), sheets?: [{ mode, from, to }] (lines of
 // the CSS, inclusive, whose mode differs from scope.mode: a scoped and a plain <style> in one component) }. The page around the component
 // (its html and body wrapper) is not the component's.
 const boundaryText = b => b.kind === 'component' ? `<${b.name ?? 'component'}>` : b.kind === 'slot' ? '<slot> content' : b.kind === 'children' ? '{children}' : 'raw HTML';
@@ -26,7 +27,7 @@ export function selectorScope(rules, boxes, scope) {
   const elements = boxes.filter(box => !box.anonymous && !box.pseudo && !page(box) && !isPlaceholder(box));
   const owned = new Set(scope.owned ?? []);
   const warnings = [], seen = new Set();
-  for (const rule of rules.filter(rule => !rule.attached && !(scope.firstLine && rule.line < scope.firstLine))) for (const selector of rule.selectors) {
+  for (const rule of rules.filter(rule => !rule.attached && !(scope.firstLine && rule.line < scope.firstLine) && !(scope.lastLine && rule.line > scope.lastLine))) for (const selector of rule.selectors) {
     const key = `${selector.source}\u0000${rule.file}\u0000${rule.line}`;
     if (seen.has(key)) continue; seen.add(key);
     const at = { selector: selector.source, file: rule.file, line: rule.line };

@@ -199,7 +199,7 @@ function readModules(descriptor, file, composed, unknown, readFile = fsRead) {
   return { bindings, cm };
 }
 
-export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, file, compose, composeChildren = false, summaries = [], plainInPage = false, readFile = fsRead } = {}) {
+export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, file, compose, composeChildren = false, summaries = [], plainInPage = false, scopeAlone = false, readFile = fsRead } = {}) {
   const { descriptor, errors } = parse(source);
   // plainInPage: the plain <style> blocks are already in the page CSS, at the place the browser loads them (a node of
   // the graph, analysed for its summary): they are not the component's CSS too.
@@ -254,8 +254,12 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     if (rest.length) { if (blocks.some(([name]) => name === 'children')) return null; blocks.push(['children', rest]); }
     return blocks;
   };
-  // Scoped for real when this component is inside another or holds one that is expanded; alone, as before.
-  const scopeId = compose || (descriptor.template && findComponents(descriptor.template.ast).some(c => resolvable(c.tag) && !summaryUse(c))) ? scopeIdOf(file) : null;
+  // composed: this component is inside another or holds one that is expanded; its scoped CSS is scoped as Vue compiles it
+  // (data-v-<id> on its elements). scopeAlone (analyzeVue's): alone too, when it has a scoped sheet, since the attribute
+  // is part of the rule's specificity (.box is .box[data-v-…], 0,2,0), which decides it against the page's rules and the
+  // plain sheets. (Without it, alone, the markup and CSS are unscoped, as expandVue has always given them.)
+  const composed = Boolean(compose || (descriptor.template && findComponents(descriptor.template.ast).some(c => resolvable(c.tag) && !summaryUse(c))));
+  const scopeId = composed || (scopeAlone && sheets.some(s => s.scoped)) ? scopeIdOf(file ?? 'component') : null;
   let passedIds = 0;
   const childCSS = [], childKeys = new Map(), instances = new Map(), childNames = new Map();
   const here = line => compose ? ` data-veriss-src-line="${compose.at}" data-veriss-src-in="${escapeAttr(`${pathMod.basename(file)}:${line}`)}"` : sourceLines ? ` data-veriss-src-line="${line}"` : '';
@@ -576,8 +580,8 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   // (Each kept state lists the choices of the states it stands for, alike: noshift pairs states by them.)
   const byHtml = new Map();
   for (const st of states) { const kept = byHtml.get(st.html); if (kept) kept.alike.push(st.choices); else byHtml.set(st.html, { ...st, alike: [] }); }
-  const out = scopeId ? [...byHtml.values()].map(({ alike, ...st }) => alike.length ? { ...st, alike } : st) : states;
-  return { states: out, css: moduleCSS ? (css ? `${css}\n${moduleCSS}` : moduleCSS) : css, unknowns, assumptions: [...assumptions], scope, compileErrors, templateErrors, childCSS, singleRoot, childKeys, ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}), ...(names.size ? { cssModuleNames: names } : {}) };
+  const out = composed ? [...byHtml.values()].map(({ alike, ...st }) => alike.length ? { ...st, alike } : st) : states;
+  return { states: out, css: moduleCSS ? (css ? `${css}\n${moduleCSS}` : moduleCSS) : css, unknowns, assumptions: [...assumptions], scope, compileErrors, ...(scopeId && !composed ? { aloneScope: scopeId } : {}), templateErrors, childCSS, singleRoot, childKeys, ...(lowered ? { styleMap: lowered.map, styleCSS: lowered.css } : {}), ...(names.size ? { cssModuleNames: names } : {}) };
 }
 
 /** Analyse every template state of a Vue SFC (options: veriss options, pageCSS, page, maxStates, eachCounts). */
@@ -589,7 +593,7 @@ export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, c
   if (file && summaries === undefined && !compose && node('node:fs')) return analyzeVueGraph(source, { maxStates, eachCounts, sourceLines, file, readFile, store, ...options });
   const given = summaries && typeof summaries === 'object' ? summaries : {};
   const composeChildren = compose === true ? true : compose instanceof Set ? compose : false;
-  const { compileErrors, childCSS, singleRoot, childKeys, styleMap, styleCSS, cssModuleNames, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines, file, composeChildren, summaries: Object.keys(given), plainInPage, readFile });
+  const { compileErrors, childCSS, singleRoot, childKeys, styleMap, styleCSS, cssModuleNames, aloneScope, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines, file, composeChildren, summaries: Object.keys(given), plainInPage, scopeAlone: true, readFile });
   // The children's CSS is loaded before the parent's (Vite injects a module's styles as it is imported): it is CSS of the
   // page around this component, not the component's own (its selectors are the children's to check).
   const pageCSS = childCSS.length ? `${options.pageCSS ?? ''}\n${childCSS.join('\n')}` : options.pageCSS ?? '';
@@ -607,7 +611,20 @@ export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, c
     result.findings = result.findings.map(f => ({ ...f, message: plain(f.message) }));
     if (result.selectors) result.selectors = { ...result.selectors, warnings: result.selectors.warnings.map(w => ({ ...w, message: plain(w.message) })) };
   }
+  // (Scoped alone for the cascade only: what is reported names the markup and the selectors as written.)
+  if (aloneScope) unscopeResult(result, aloneScope);
   return compileErrors.length ? { ...result, status: 'violated', compileErrors } : result;
+}
+
+// The attribute a component checked alone was scoped with, out of its result: its states' markup, the selectors of its
+// warnings and of its findings, and the messages that quote them.
+function unscopeResult(result, id) {
+  const attribute = new RegExp(` data-v-${id}=""`, 'g'), selector = new RegExp(`\\[data-v-${id}\\]`, 'g');
+  const plain = text => typeof text === 'string' ? text.replace(selector, '') : text;
+  for (const st of result.states ?? []) if (typeof st.html === 'string') st.html = st.html.replace(attribute, '');
+  if (result.selectors?.warnings) result.selectors = { ...result.selectors, warnings: result.selectors.warnings.map(w => ({ ...w, selector: plain(w.selector), message: plain(w.message) })) };
+  result.findings = (result.findings ?? []).map(f => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, k === 'html' && typeof v === 'string' ? v.replace(attribute, '') : plain(v)])));
+  result.unknowns = (result.unknowns ?? []).map(u => ({ ...u, message: plain(u.message) }));
 }
 
 // The graph of .vue components (ADR-0031 stage 5): each SFC's component tags and the .vue file each imports it from.
@@ -632,21 +649,32 @@ function analyzeVueGraph(source, { file, readFile, store, ...options }) {
     return { tags, source: read(f) };
   };
   // The global sheets of the graph, by the file that declares them: a post-order walk of the .vue imports from this file
-  // (an import not rendered is loaded too). (The entry comes last: its own sheets stay its CSS, the same cascade.)
-  const globals = [], seen = new Set();
+  // (an import not rendered is loaded too), each module's sheets in its order, as Vite loads them (measured on a build:
+  // the child's plain and scoped sheets, then the parent's). (The entry comes last: its own sheets stay its CSS.)
+  // late: a plain sheet written after a scoped one of its file, which loads after that component's scoped CSS.
+  const globals = [], order = [], seen = new Set();
   const walk = f => {
     if (seen.has(f)) return; seen.add(f);
     const d = descriptorOf(f); if (!d) return;
     for (const target of vueImports(d.scriptSetup, f).values()) if (read(target) !== null) walk(target);
-    for (const st of d.styles) if (!st.scoped && !st.module) globals.push({ file: f, css: st.content });
+    order.push(f);
+    let scopedBefore = false;
+    for (const st of d.styles) { if (st.scoped) scopedBefore = true; else if (!st.module) globals.push({ file: f, css: st.content, late: scopedBefore }); }
   };
   walk(file);
-  const cascade = except => [options.pageCSS ?? '', ...globals.filter(g => g.file !== except).map(g => g.css)].filter(Boolean).join('\n');
+  const join = sheets => [...sheets.map(g => g.css)].filter(Boolean).join('\n');
+  const cascade = except => [options.pageCSS ?? '', join(globals.filter(g => g.file !== except))].filter(Boolean).join('\n');
   const shared = { ...options, pageCSS: cascade(file) };
-  // (The summaries are made in the whole cascade, the entry's sheets with the rest: so are their options, which key them
-  // in a store.)
+  // A node's summary is made where its CSS loads: the sheets of the modules loaded before it are the page's before its
+  // CSS, those loaded after it (its parents') the page's after (laterCSS), so a parent's plain rule of the same weight
+  // wins over the child's as in the browser. (These are each node's options, which key its summary in a store.)
+  const at = f => order.indexOf(f);
+  const nodeOptions = f => ({
+    pageCSS: [options.pageCSS ?? '', join(globals.filter(g => at(g.file) < at(f) || (g.file === f && !g.late)))].filter(Boolean).join('\n'),
+    laterCSS: join(globals.filter(g => at(g.file) > at(f) || (g.file === f && g.late))),
+  });
   const nodes = { ...shared, pageCSS: cascade(null) };
-  const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: nodes, label: f => path.relative(path.dirname(file), f), store,
+  const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: nodes, nodeOptions, label: f => path.relative(path.dirname(file), f), store,
     analyze: (f, _name, more) => analyzeVue(read(f), { ...nodes, ...more, plainInPage: true, file: f, readFile: read }) });
   const given = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));
   // (Not expanded where the summary does not stand for the tag, or the layout asks for the child's size: those stay
