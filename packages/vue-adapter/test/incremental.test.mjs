@@ -56,3 +56,20 @@ test('the adapter reads files only through readFile', () => {
   const direct = source.split('\n').map((line, i) => [i + 1, line]).filter(([, line]) => /\b(?:readFileSync|existsSync|statSync|readdirSync)\b/.test(line) && !/^const fsRead = /.test(line));
   assert.deepEqual(direct, []);
 });
+
+// A child's summary is made with the entry's plain <style> in its cascade (the page's CSS): an edit of it alone is a
+// change of every summary made with it.
+test('after the entry\'s plain <style> changes, the summaries made with it are made again', () => {
+  const dir = setup(), store = createSourceStore();
+  const app = files['App.vue'] + '<style>.other{padding:0}</style>\n';
+  writeFileSync(path.join(dir, 'App.vue'), app);
+  assert.equal(outcome(check(dir, 'App.vue', store)), outcome(check(dir, 'App.vue')));
+  assert.equal(summaries(store), 3);
+  writeFileSync(path.join(dir, 'App.vue'), app.replace('.other{padding:0}', '.other{padding:0 900px}'));
+  store.refresh();
+  const fresh = check(dir, 'App.vue');
+  assert.notEqual(fresh.status, 'verified');
+  assert.equal(outcome(check(dir, 'App.vue', store)), outcome(fresh));
+  // Leaf, Mid and Other again.
+  assert.equal(summaries(store), 6);
+});

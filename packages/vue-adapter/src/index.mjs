@@ -636,8 +636,11 @@ function analyzeVueGraph(source, { file, readFile, store, ...options }) {
   walk(file);
   const cascade = except => [options.pageCSS ?? '', ...globals.filter(g => g.file !== except).map(g => g.css)].filter(Boolean).join('\n');
   const shared = { ...options, pageCSS: cascade(file) };
-  const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: shared, label: f => path.relative(path.dirname(file), f), store,
-    analyze: (f, _name, more) => analyzeVue(read(f), { ...shared, ...more, pageCSS: cascade(null), plainInPage: true, file: f, readFile: read }) });
+  // (The summaries are made in the whole cascade, the entry's sheets with the rest: so are their options, which key them
+  // in a store.)
+  const nodes = { ...shared, pageCSS: cascade(null) };
+  const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: nodes, label: f => path.relative(path.dirname(file), f), store,
+    analyze: (f, _name, more) => analyzeVue(read(f), { ...nodes, ...more, plainInPage: true, file: f, readFile: read }) });
   const given = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));
   // (Not expanded where the summary does not stand for the tag, or the layout asks for the child's size: those stay
   // Unknown. Expanding is compose's: on examples/vue-app it took App.vue from under a second to minutes.)
