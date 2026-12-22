@@ -224,8 +224,7 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
       case 'Component': {
         const use = node.type === 'Component' && Object.hasOwn(summaries, node.name) ? summaryUse(node, summaries[node.name]) : null;
         if (use) {
-          // No line= beside retired=: the shared checker reads retired= only as the comment's last field.
-          const retired = tagRetired(node), mark = [{ html: boundary('component', node.name, tagContract(node), [], retired, retired.length ? undefined : lineOf(node)), choices: {} }];
+          const mark = [{ html: boundary('component', node.name, tagContract(node), [], tagRetired(node), lineOf(node)), choices: {} }];
           const parts = use.flatMap(([name, nodes]) => { const id = passedIds++; return [[{ html: `<!--isle-children:${id}${name === 'children' ? '' : ` slot=${name}`}-->`, choices: {} }], renderNodes(nodes, context), [{ html: `<!--/isle-children:${id}-->`, choices: {} }]]; });
           return parts.length ? product([mark, ...parts]) : mark;
         }
