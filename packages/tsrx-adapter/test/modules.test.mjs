@@ -209,3 +209,12 @@ test('an imported child in a grid\'s implicit column is checked by its min-conte
   const badge = summarizeModules('panel.tsrx', options({resolve: resolver(files), assumeText: true, viewport: {min: 320, max: 1200}})).summaries.get('badge.tsrx#Badge');
   assert.deepEqual(badge.root.intrinsic, {min: '0', max: null, children: false});
 });
+
+test('with a viewport height, a child that renders its children in one state and nothing in another is summarized, its height Unknown', () => {
+  const files = {
+    'frame.tsrx': `export function Frame({ open, children }: { open: boolean, children: any }) @{\n  @if (open) { <section class="f"><div class="body">{children}</div></section> }\n}`,
+    'page.tsrx': page(`import { Frame } from './frame.tsrx';`, '<Frame open={true}><div class="x" /></Frame>'),
+  };
+  const s = summarizeModules('page.tsrx', options({resolve: resolver(files), viewport: {...viewport, height: {min: 480, max: 900}}})).summaries.get('frame.tsrx#Frame');
+  assert.ok(Array.isArray(s.root.block) && s.root.block.every(p => !p.size), JSON.stringify(s.root.block));
+});

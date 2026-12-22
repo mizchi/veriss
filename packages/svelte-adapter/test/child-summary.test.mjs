@@ -78,3 +78,38 @@ test('the parent\'s scoped rules do not reach the child\'s elements; its :global
   assert.ok(codes(global).includes('U_SUMMARY_SCOPE'), JSON.stringify(codes(global)));
   assert.notEqual(global.status, 'verified');
 });
+
+test('a snippet prop with a default, or a local snippet named as a renamed prop, stays Unknown (U_SVELTE_RENDER)', () => {
+  const big = '<style>.big { width: 5000px }</style>';
+  for (const child of [
+    `<script>\nlet { children = fb } = $props();\n</script>\n{#snippet fb()}<div class="big">x</div>{/snippet}<section>{@render children()}</section>\n${big}`,
+    `<script>\nlet { header: other } = $props();\n</script>\n{#snippet header()}<div class="big">x</div>{/snippet}<section>{@render header()}</section>\n${big}`,
+  ]) {
+    const r = run({'Frame.svelte': child, 'Page.svelte': page('<Frame />')});
+    assert.notEqual(r.status, 'verified', child);
+    assert.ok(codes(analyzeSvelte(child, {pageCSS, viewport, assumeText: true})).includes('U_SVELTE_RENDER'), child);
+  }
+  // A renamed prop is still a slot by the prop's name.
+  const renamed = run({'Frame.svelte': `<script>\nlet { header: h } = $props();\n</script>\n<section class="frame"><div class="b">{@render h?.()}</div></section>\n<style>${css}</style>`, 'Page.svelte': page('<Frame>{#snippet header()}<div class="w">h</div>{/snippet}</Frame>')});
+  assert.ok(!codes(renamed).includes('U_SVELTE_RENDER'), JSON.stringify(codes(renamed)));
+  assert.deepEqual(errorMax(renamed), ['250', '400']);
+});
+
+test('a spread on a tag may pass any slot\'s snippet: Unknown (U_SVELTE_COMPONENT)', () => {
+  const child = '<script>\nlet { children } = $props();\n</script>\n<section class="frame"><div class="b">{@render children?.()}</div></section>\n<style>.b { padding: 0 50px }</style>';
+  const spread = run({'Frame.svelte': child, 'Page.svelte': page('<Frame {...rest} />').replace("import Frame from './Frame.svelte';", "import Frame from './Frame.svelte';\nconst rest = {};")});
+  assert.ok(codes(spread).includes('U_SVELTE_COMPONENT'), JSON.stringify(codes(spread)));
+  assert.notEqual(spread.status, 'verified');
+  const nested = run({'Frame.svelte': child, 'Page.svelte': page('<Frame><p>x</p></Frame>')});
+  assert.ok(!codes(nested).includes('U_SVELTE_COMPONENT'), JSON.stringify(codes(nested)));
+});
+
+test('a contract on a summarized tag is still an error (E_SCOPE_CONTRACT, E_CONTRACT_SYNTAX)', () => {
+  for (const [attr, code] of [['data-veriss="noshift: frame"', 'E_SCOPE_CONTRACT'], ['data-noshift="frame"', 'E_CONTRACT_SYNTAX']]) {
+    const r = run({'Frame.svelte': frame(css), 'Page.svelte': page(`<Frame ${attr} />`)});
+    assert.ok(!codes(r).includes('U_SVELTE_COMPONENT'), JSON.stringify(codes(r)));
+    assert.ok(r.findings.some(f => f.code === code), JSON.stringify(r.findings.map(f => f.code)));
+    assert.equal(r.status, 'violated');
+  }
+  assert.equal(run({'Frame.svelte': frame(css), 'Page.svelte': page('<Frame data-veriss="items: 1..2" />')}).findings.some(f => /CONTRACT/.test(f.code)), false);
+});

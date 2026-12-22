@@ -568,6 +568,19 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     return { html };
   }
 
+  // An attribute value that is no markup: none, a string, or an expression whose values are all strings, numbers or booleans.
+  const noMarkup = value => {
+    if (!value || value.type === 'StringLiteral') return true;
+    if (value.type !== 'JSXExpressionContainer') return false;
+    const e = value.expression;
+    if (e.type === 'JSXEmptyExpression' || e.type === 'TemplateLiteral' || e.type === 'NullLiteral') return true;
+    const values = componentValue(e);
+    return Boolean(values?.length) && values.every(r => r.v === null || ['string', 'number', 'boolean'].includes(typeof r.v));
+  };
+  // The contract written on a child component's tag (noshift in data-veriss), and the retired attributes on it: the
+  // boundary carries them, for E_SCOPE_CONTRACT and E_CONTRACT_SYNTAX.
+  const tagContract = node => node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-veriss' && declaresNoshift(a.value?.type === 'StringLiteral' ? a.value.value : a.value?.expression?.type === 'StringLiteral' ? a.value.expression.value : undefined)) ? 'noshift' : undefined;
+  const tagRetired = node => retiredOn(node.openingElement.attributes.map(a => a.name?.name));
   function element(node) {
     const name = node.openingElement.name;
     // items: <min>..<max> in its data-veriss attribute bounds the .map() that is its whole content.
@@ -600,18 +613,19 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       return [{ html: '', choices: {} }];
     }
     // (Markup passed in another prop, a render prop or a named slot, is rendered where the child places it, which its
-    // summary did not see: the tag stays Unknown below.)
-    else if (summarizedNames.has(tag) && !node.openingElement.attributes.some(a => a.type === 'JSXSpreadAttribute' || ['className', 'class', 'classList', 'style', 'children'].includes(a.name?.name)
-      || [...nodesOf(a.value)].some(n => n.type === 'JSXElement' || n.type === 'JSXFragment'))) {
+    // summary did not see: the tag stays Unknown below. So is a prop whose value may be markup: one that reads a prop, a
+    // variable holding an element or a function, as the analysis cannot show it is a string or a number.)
+    else if (summarizedNames.has(tag) && !shadowed(tag) && !node.openingElement.attributes.some(a => a.type === 'JSXSpreadAttribute' || ['className', 'class', 'classList', 'style', 'children'].includes(a.name?.name)
+      || (a.name?.name !== 'key' && !noMarkup(a.value)))) {
       // A child with a summary is its tag; the children passed follow it between markers, rendered here in this
       // component's states, and are checked at the width of the child's slot. (A class, a style or a spread given on
       // the tag may land on the child's root, which its summary was made without: the tag is Unknown below.)
-      const mark = [{ html: boundary('component', tag, undefined, [], [], node.loc ? pos(node.loc).line : undefined), choices: {} }];
+      const mark = [{ html: boundary('component', tag, tagContract(node), [], tagRetired(node), node.loc ? pos(node.loc).line : undefined), choices: {} }];
       if (!node.children.some(c => c.type !== 'JSXText' || c.value.trim())) return mark;
       const id = passedIds++;
       return product([mark, [{ html: `<!--isle-children:${id}-->`, choices: {} }], children(node.children), [{ html: `<!--/isle-children:${id}-->`, choices: {} }]], limit);
     }
-    else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-veriss' && declaresNoshift(a.value?.type === 'StringLiteral' ? a.value.value : a.value?.expression?.type === 'StringLiteral' ? a.value.expression.value : undefined)) ? 'noshift' : undefined, [], retiredOn(node.openingElement.attributes.map(a => a.name?.name))), choices: {} }]; }
+    else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, tagContract(node), [], tagRetired(node), undefined, { unsummarized: true }), choices: {} }]; }
     let classLists = [{ classes: [], choices: {} }], refLists = null;
     // Solid 2.0 writes class for any class value but a literal false, empty when no class is on (class="")
     let classWritten = false;
@@ -1088,7 +1102,7 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
   // stylesheets the graph imports are the page's, before the stylesheet given (css). summaries (given, or false) skips
   // the graph.
   if (file && summaries === undefined) {
-    const graph = reactModules(resolveModule ?? (() => null)), { sheets, missing } = graph.stylesheets(file, source);
+    const graph = reactModules(resolveModule ?? (() => null)), { sheets, missing, uncertain } = graph.stylesheets(file, source);
     const pageSheets = sheets.map(s => s.source).join('\n'), allCSS = pageSheets ? `${pageSheets}\n${css}` : css;
     const shared = { maxStates, eachCounts, sourceLines, theme, resolveModule, dynamicValues, jsx, ...options };
     const entry = { file, name: component ?? 'default' };
@@ -1099,6 +1113,10 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
     const out = analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css: allCSS, summaries: given, ...options });
     if (missing.length) {
       out.unknowns = [...(out.unknowns ?? []), { code: 'U_REACT_STYLESHEET', message: `the stylesheets ${missing.join(', ')} are imported but not found: their rules are not applied` }];
+      out.status = out.status === 'violated' ? out.status : 'unknown';
+    }
+    if (uncertain.length) {
+      out.unknowns = [...(out.unknowns ?? []), { code: 'U_REACT_STYLESHEET', message: `the imports of type specifiers only from ${uncertain.join(', ')} bring stylesheets where the compiler keeps them (verbatimModuleSyntax) and none where it drops them: their rules are not applied` }];
       out.status = out.status === 'violated' ? out.status : 'unknown';
     }
     return out;

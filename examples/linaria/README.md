@@ -24,8 +24,9 @@ pnpm run check          # exits 0: no error, no warning
 
 The checker reads the source: it needs neither `@linaria/core` nor a build, so this example does not install them. A
 component is checked on its own file; a child component imported from another file is checked by its summary (its
-sizes and its verdicts at each width, ADR-0031), not by its markup, so lint the child's file too. Where the summary
-does not hold (`.lx-List a` styles the child's `<a>`: `U_SUMMARY_SCOPE`) it is an `info` line. `info` lines are never a pass.
+sizes and its verdicts at each width, ADR-0031), not by its markup, so lint the child's file too. A tag the summary
+may not hold for is an `info` line: `<MenuLink label={label}>` passes a value that may be markup, so the tag stays
+`U_REACT_COMPONENT`. `info` lines are never a pass.
 
 ## The pairs
 

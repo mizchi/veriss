@@ -34,3 +34,30 @@ test('markup passed to a slot the child does not render by that name is Unknown'
   assert.notEqual(r.status, 'verified');
   assert.ok(r.states.flatMap(s => s.report.diagnostics).some(d => d.code === 'U_LAYOUT_SLOT_SIZE'), JSON.stringify(r.states.flatMap(s => s.report.diagnostics.map(d => d.code))));
 });
+
+test('a finding on a named slot in the component\'s own report names that slot', () => {
+  // The header slot in a flex container: each child passed would be an item of its own (U_LAYOUT_SLOT_SIZE).
+  const r = analyzeStates({states: [{html: frameHTML, choices: {}}], css: `${frameCSS}.h{display:flex}`}, {pageCSS, viewport: {min: 0, max: 1200}});
+  const rows = r.states.flatMap(s => s.report.diagnostics).filter(d => d.code === 'U_LAYOUT_SLOT_SIZE');
+  assert.ok(rows.length > 0);
+  assert.deepEqual([...new Set(rows.map(d => d.slot))], ['header'], JSON.stringify(rows));
+});
+
+test('markup passed to a child inside the markup passed to another is checked at the inner slot\'s width', () => {
+  // Pad: its children get the width less 100px a side. Pad in Pad: 400px less; a 300px box overflows below 700px.
+  const padHTML = `<section class="pad">${boundary('slot', 'children', undefined, [], [], 1)}</section>`;
+  const pad = inferSummary(analyzeStates({states: [{html: padHTML, choices: {}}], css: '.pad{padding:0 100px}'}, {pageCSS, viewport: {min: 0, max: 1200}, host: {min: 0, max: 1200}}), {component: 'Pad', file: 'Pad.vue'});
+  const html = `<main>${boundary('component', 'Pad', undefined, [], [], 2)}<!--isle-children:0-->${boundary('component', 'Pad', undefined, [], [], 3)}<!--isle-children:1--><div class="w" data-veriss-src-line="4"></div><!--/isle-children:1--><!--/isle-children:0--></main>`;
+  const r = analyzeStates({states: [{html, choices: {}}], css: '.w{width:300px}'}, {pageCSS, viewport: {min: 320, max: 1200}, summaries: {Pad: pad}});
+  const expanded = analyzeStates({states: [{html: '<main><section class="pad"><section class="pad"><div class="w"></div></section></section></main>', choices: {}}], css: '.pad{padding:0 100px}.w{width:300px}'}, {pageCSS, viewport: {min: 320, max: 1200}});
+  const overflowBelow = report => report.states.flatMap(s => s.report.diagnostics.filter(d => d.severity === 'error').map(d => d.range.maxExact));
+  const expected = [...new Set(overflowBelow(expanded))].sort();
+  assert.ok(expected.includes('700'), JSON.stringify(expected));
+  assert.deepEqual([...new Set(overflowBelow(r))].sort(), expected, JSON.stringify(r.states.flatMap(s => s.report.diagnostics.map(d => [d.code, d.severity, d.range?.maxExact]))));
+});
+
+test('the markup after a tag the adapter keeps out of the summary check stays in the parent\'s layout', () => {
+  const html = `<main>${boundary('component', 'Frame', undefined, [], [], 2, {unsummarized: true})}<!--isle-children:0--><div class="w"></div><!--/isle-children:0--></main>`;
+  const r = analyzeStates({states: [{html, choices: {}}], css: '.w{width:300px}'}, {pageCSS, viewport: {min: 100, max: 1200}, summaries: {Frame: summary}});
+  assert.ok(r.states[0].report.elements.some(e => e.classes?.includes('w')), JSON.stringify(r.states[0].report.elements.map(e => e.classes)));
+});

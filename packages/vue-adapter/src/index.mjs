@@ -81,9 +81,9 @@ function vueImports(script, file) {
 }
 // A component's CSS: unscoped when it is checked alone, scoped as Vue compiles it (lines kept) when composed. A scoped
 // sheet the compiler rejects (an unclosed block) gives no code: its errors are returned, and the sheet is read unscoped.
-function componentCSS(descriptor, id) {
+function componentCSS(sheets, id) {
   const errors = [];
-  const css = descriptor.styles.filter(s => !s.module).map(s => {
+  const css = sheets.map(s => {
     if (!id) return unscopeVueCSS(s.content);
     if (!s.scoped) return s.content;
     const out = compileStyle({ source: s.content, filename: 'component.vue', id: `data-v-${id}`, scoped: true, trim: false });
@@ -192,8 +192,11 @@ function readModules(descriptor, file, composed, unknown) {
   return { bindings, cm };
 }
 
-export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, file, compose, composeChildren = false, summaries = [], readFile = fsRead } = {}) {
+export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, file, compose, composeChildren = false, summaries = [], plainInPage = false, readFile = fsRead } = {}) {
   const { descriptor, errors } = parse(source);
+  // plainInPage: the plain <style> blocks are already in the page CSS, at the place the browser loads them (a node of
+  // the graph, analysed for its summary): they are not the component's CSS too.
+  const sheets = descriptor.styles.filter(s => !s.module && (s.scoped || !plainInPage));
   // compose: {stack (the files above), at (the top component's line of the tag), root: {classes, scope}} when this
   // component is expanded inside another.
   // Opt-in (composeChildren): a composed page multiplies the states, and each takes as long as the larger page does.
@@ -207,8 +210,8 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   const findComponents = n => (n.children ?? []).flatMap(c => c.type === ELEMENT ? [...(c.tagType === COMPONENT ? [c] : []), ...findComponents(c)] : []);
   // ADR-0031 stage 5: a tag checked by its child's summary. Not where something on it reaches the child's root (Vue's
   // fallthrough: a class, a style, an attribute that is not a prop, v-show, a spread, a directive; data-veriss), where
-  // the child's props are not read, or a slot is named by an expression: such a tag is expanded where it can be
-  // (composeChildren), else Unknown. Returns the slots passed: [name, nodes] ('children' for the default one).
+  // the child's props are not read, a slot is named by an expression, or slot content is chosen by v-if / v-for:
+  // such a tag is expanded where it can be (composeChildren), else Unknown. Returns the slots passed: [name, nodes] ('children' for the default one).
   const childFacts = new Map();
   const factsOf = tag => {
     const target = imports.get(tagKey(tag));
@@ -230,8 +233,16 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
     const content = (n.children ?? []).filter(c => !(c.type === TEXT && !c.content.trim()) && c.type !== COMMENT);
     const named = content.filter(c => c.type === ELEMENT && c.tagType === TEMPLATE && c.props.some(p => p.type === DIRECTIVE && p.name === 'slot'));
     const slotOf = c => c.props.find(p => p.type === DIRECTIVE && p.name === 'slot');
+    const slotName = d => d.arg?.content && d.arg.content !== 'default' ? d.arg.content : 'children';
+    // v-slot on the tag itself names the slot all of its content goes to.
+    const onTag = slotOf(n);
+    if (onTag) return named.length || (onTag.arg && !onTag.arg.isStatic) ? null : [[slotName(onTag), content]];
     if (named.some(c => slotOf(c).arg && !slotOf(c).arg.isStatic)) return null;
-    const blocks = named.map(c => [slotOf(c).arg?.content && slotOf(c).arg.content !== 'default' ? slotOf(c).arg.content : 'children', c.children]);
+    // A slot template under v-if / v-for is a choice of slot content, which the blocks below do not keep (each state
+    // would hold every branch, and one name would stand for all of them): Unknown.
+    if (named.some(c => c.props.some(p => p.type === DIRECTIVE && p.name !== 'slot'))) return null;
+    const blocks = named.map(c => [slotName(slotOf(c)), c.children]);
+    if (new Set(blocks.map(([name]) => name)).size < blocks.length) return null;
     const rest = content.filter(c => !named.includes(c));
     if (rest.length) { if (blocks.some(([name]) => name === 'children')) return null; blocks.push(['children', rest]); }
     return blocks;
@@ -254,7 +265,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   // A preprocessor's <style lang="scss|sass|less|stylus"> is read as it is written, as CSS, never compiled: what only the
   // preprocessor understands ($variables, mixins, @use) is not checked.
   for (const style of descriptor.styles) if (style.lang && !['css', 'postcss'].includes(style.lang)) unknown('U_VUE_STYLE_LANG', `<style lang="${style.lang}"> is read as plain CSS, not compiled: its ${style.lang} syntax ($variables, mixins, @use, nesting rules of its own) is not checked`);
-  const { css, errors: styleErrors } = componentCSS(descriptor, scopeId);
+  const { css, errors: styleErrors } = componentCSS(sheets, scopeId);
   if (styleErrors.length) unknown('U_VUE_STYLE', `a scoped <style> does not compile (${styleErrors[0]}): it is read unscoped`);
   // On the root (a single root element; Vue passes nothing to a fragment), what the tag above passes down: its classes
   // and attributes where this component inherits them and does not take them as props, and the scope ids above.
@@ -396,7 +407,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
       return parts.length ? product([mark, ...parts], limit) : mark;
     }
     if (node.tagType === COMPONENT && resolvable(node.tag)) { const child = composeChild(node, resolvable(node.tag), isRoot && singleRoot ? passed : null); if (child) return child; }
-    if (node.tagType === COMPONENT) { unknown('U_VUE_COMPONENT', summarizedTags.has(tagKey(node.tag)) ? `child component <${node.tag}>: something on its tag reaches its root (a class, a style, an attribute that is not a prop, a directive), which its summary was made without; check it with compose` : imports.has(tagKey(node.tag)) && !resolvable(node.tag) && file && stack.includes(imports.get(tagKey(node.tag))) ? `child component <${node.tag}> imports itself (directly or through others): it is not expanded in itself` : `child component <${node.tag}>: its markup is analysed with that component, not here`); let rootClasses = node.props.filter(p => p.type === ATTRIBUTE && p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
+    if (node.tagType === COMPONENT) { unknown('U_VUE_COMPONENT', summarizedTags.has(tagKey(node.tag)) ? `child component <${node.tag}>: something on its tag reaches its root (a class, a style, an attribute that is not a prop, a directive), which its summary was made without, or the slot content passed is not read (a slot named by an expression, a slot template under v-if or v-for); check it with compose` : imports.has(tagKey(node.tag)) && !resolvable(node.tag) && file && stack.includes(imports.get(tagKey(node.tag))) ? `child component <${node.tag}> imports itself (directly or through others): it is not expanded in itself` : `child component <${node.tag}>: its markup is analysed with that component, not here`); let rootClasses = node.props.filter(p => p.type === ATTRIBUTE && p.name === 'class').flatMap(p => (p.value?.content ?? '').split(/\s+/).filter(Boolean));
       // A boundary holds at most 64 classes of at most 256 characters (veriss's tree limits): past that, none is kept
       // and the classes on the child's root are not checked (a truncated list would change which selectors match).
       if (rootClasses.length > 64 || rootClasses.some(c => c.length > 256)) { unknown('U_VUE_ROOT_CLASSES', `<${node.tag}> has ${rootClasses.length > 64 ? `${rootClasses.length} classes` : 'a class longer than 256 characters'} on its tag, more than a boundary holds: whether this component's selectors style the child's root is not checked`); rootClasses = []; }
@@ -542,7 +553,6 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   if (!descriptor.template) unknown('U_VUE_TEMPLATE', 'the SFC has no <template>');
   // <style scoped> hashes the styled element of each selector, not its ancestors; :deep, :slotted and :global reach past
   // the component (E_SCOPE_ESCAPE). A plain <style> is global CSS: its selectors are not pinned to this component.
-  const sheets = descriptor.styles.filter(s => !s.module);
   // A component may have a scoped and a plain <style>: each sheet is judged by its own mode (lines of the joined CSS).
   let line = 1;
   const ranges = sheets.map(s => { const lines = unscopeVueCSS(s.content).split('\n').length, range = { mode: s.scoped ? 'scoped' : 'global', from: line, to: line + lines - 1 }; line += lines; return range; });
@@ -564,7 +574,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
 }
 
 /** Analyse every template state of a Vue SFC (options: veriss options, pageCSS, page, maxStates, eachCounts). */
-export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, compose = false, summaries, readFile = fsRead, store, ...options } = {}) {
+export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, compose = false, summaries, plainInPage, readFile = fsRead, store, ...options } = {}) {
   // ADR-0031 stage 5: with the file (and node:fs), the .vue components it imports are summarized from the leaves and
   // each tag is checked by its child's summary. A tag the summary does not stand for (something on it falls through to
   // the child's root), and one whose size the parent's layout asks for (U_LAYOUT_CHILD_SIZE), is expanded instead
@@ -572,7 +582,7 @@ export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, c
   if (file && summaries === undefined && !compose && node('node:fs')) return analyzeVueGraph(source, { maxStates, eachCounts, sourceLines, file, readFile, store, ...options });
   const given = summaries && typeof summaries === 'object' ? summaries : {};
   const composeChildren = compose === true ? true : compose instanceof Set ? compose : false;
-  const { compileErrors, childCSS, singleRoot, childKeys, styleMap, styleCSS, cssModuleNames, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines, file, composeChildren, summaries: Object.keys(given), readFile });
+  const { compileErrors, childCSS, singleRoot, childKeys, styleMap, styleCSS, cssModuleNames, ...expanded } = expandVue(source, { maxStates, eachCounts, sourceLines, file, composeChildren, summaries: Object.keys(given), plainInPage, readFile });
   // The children's CSS is loaded before the parent's (Vite injects a module's styles as it is imported): it is CSS of the
   // page around this component, not the component's own (its selectors are the children's to check).
   const pageCSS = childCSS.length ? `${options.pageCSS ?? ''}\n${childCSS.join('\n')}` : options.pageCSS ?? '';
@@ -595,7 +605,8 @@ export function analyzeVue(source, { maxStates, eachCounts, sourceLines, file, c
 
 // The graph of .vue components (ADR-0031 stage 5): each SFC's component tags and the .vue file each imports it from.
 // The plain (not scoped, not module) <style> blocks of every component in the graph are CSS of the page (Vite injects
-// them all), before the page CSS given.
+// them all), after the page CSS given, in the order the modules are evaluated: a module's imports (in their order)
+// before itself, each once. Every node is analysed in that one cascade.
 function analyzeVueGraph(source, { file, readFile, store, ...options }) {
   const path = node('node:path');
   // With a store (ADR-0032), the files are its inputs and the file checked is the source given; without one, each file is
@@ -613,14 +624,20 @@ function analyzeVueGraph(source, { file, readFile, store, ...options }) {
     for (const tag of d.template ? components(d.template.ast) : []) { const target = imports.get(tagKey(tag)); tags.set(tag, target && read(target) !== null ? { file: target, name: 'default' } : null); }
     return { tags, source: read(f) };
   };
-  // The global sheets of the graph: found by a walk of it from this file.
+  // The global sheets of the graph, by the file that declares them: a post-order walk of the .vue imports from this file
+  // (an import not rendered is loaded too). (The entry comes last: its own sheets stay its CSS, the same cascade.)
   const globals = [], seen = new Set();
-  const walk = f => { if (seen.has(f)) return; seen.add(f); const d = descriptorOf(f); if (!d) return; for (const st of d.styles) if (!st.scoped && !st.module) globals.push(st.content); for (const t of nodeOf(f).tags.values()) if (t) walk(t.file); };
+  const walk = f => {
+    if (seen.has(f)) return; seen.add(f);
+    const d = descriptorOf(f); if (!d) return;
+    for (const target of vueImports(d.scriptSetup, f).values()) if (read(target) !== null) walk(target);
+    for (const st of d.styles) if (!st.scoped && !st.module) globals.push({ file: f, css: st.content });
+  };
   walk(file);
-  const pageCSS = [options.pageCSS ?? '', ...globals.slice(descriptorOf(file)?.styles.filter(st => !st.scoped && !st.module).length ?? 0)].filter(Boolean).join('\n');
-  const shared = { ...options, pageCSS };
+  const cascade = except => [options.pageCSS ?? '', ...globals.filter(g => g.file !== except).map(g => g.css)].filter(Boolean).join('\n');
+  const shared = { ...options, pageCSS: cascade(file) };
   const graph = summarizeGraph({ entry: { file, name: 'default' }, nodeOf, options: shared, label: f => path.relative(path.dirname(file), f), store,
-    analyze: (f, _name, more) => analyzeVue(read(f), { ...shared, ...more, file: f, readFile: read }) });
+    analyze: (f, _name, more) => analyzeVue(read(f), { ...shared, ...more, pageCSS: cascade(null), plainInPage: true, file: f, readFile: read }) });
   const given = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));
   // (Not expanded where the summary does not stand for the tag, or the layout asks for the child's size: those stay
   // Unknown. Expanding is compose's: on examples/vue-app it took App.vue from under a second to minutes.)

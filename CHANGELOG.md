@@ -12,6 +12,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Added
 
+- `veriss-tsrx --component Name` checks one of the components a module exports (the `component` option); without it a
+  module that exports several stays `U_TSRX_COMPONENT`.
 - `veriss-tsrx`: in the value dialect (`react`, `isle`), a component defined in the same module is expanded where it is
   used: its props are the values the caller passes, the choices it makes on a value the caller passed are the caller's,
   its own (an isle `track`) are per use, and its scoped `<style>` applies to its elements. An imported component,
@@ -87,16 +89,19 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   track, a grid's implicit column, a flex item, shrink-to-fit) is checked with them (`contentWidths`). Where the parent
   passes children that change them, they stay Unknown. Checked against Chromium, Firefox and WebKit
   (`e2e/layout-component-summary-intrinsic.spec.mjs`).
-- `veriss/component-summary`: a summary's host verdicts are the layout's alone; the accessibility findings that change
-  with the width (target size, a focus off screen) are in a column of their own (`accessibility`), which a parent
-  checks at the width it gives the child and at the width of the slot for the children passed. An accessibility Unknown
-  of the child no longer makes its widths Unknown.
+- `veriss/component-summary`: a summary's host verdicts are the layout's alone; the child's accessibility findings are
+  in a column of their own (`accessibility`), which a parent checks at the width it gives the child and at the width of
+  the slot for the children passed. A contrast or target-size violation is reported with the child's code; any other
+  (a list item outside a list, a label elsewhere) may depend on where the child is placed, and is `U_A11Y_CHILD`
+  (Unknown). An accessibility Unknown of the child no longer makes its widths Unknown.
 
 - `veriss-react`, `veriss-solid`, `veriss-linaria`: given the component's `file`, the components it renders (functions
   of its module, and relative imports read through `resolveModule`) are summarized from the leaves, and each tag is
-  checked by its child's summary (ADR-0031) where it was `U_REACT_COMPONENT`. A tag given `className`, `style` or a
-  spread stays `U_REACT_COMPONENT`. The plain stylesheets the graph imports (`import './x.css'`) are now read as the
-  page's CSS; one that does not resolve is `U_REACT_STYLESHEET` (Unknown). The `veriss-solid` and `veriss-linaria`
+  checked by its child's summary (ADR-0031) where it was `U_REACT_COMPONENT`. A tag given `className`, `style`, a
+  spread or a prop that may be markup (anything but a string, a number or a boolean the analysis can show), and a tag
+  whose name the component binds itself (a prop, a parameter), stays `U_REACT_COMPONENT`. The plain stylesheets the graph imports or re-exports (`import './x.css'`, through
+  `export … from` too; not through `import type`) are now read as the page's CSS; one that does not resolve, or one
+  only an import of type specifiers brings (kept under `verbatimModuleSyntax`), is `U_REACT_STYLESHEET` (Unknown). The `veriss-solid` and `veriss-linaria`
   CLIs read relative imports from the file system. Pass `summaries: false` to keep the previous behaviour.
 - `veriss/component-summary`, `veriss-adapter-core`: a summary records the elements the child renders and the rules
   it was analysed with (`markup`). A rule of the parent that may style the child's elements otherwise than where its
@@ -104,12 +109,13 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   may reach the children passed through the child's markup or from the child's own CSS, is `U_SUMMARY_SCOPE`
   (Unknown). `summarizeGraph` builds the summaries of a component graph for any adapter.
 - `veriss-vue`: given the file, the `.vue` children a component imports are checked by their summaries (ADR-0031), with
-  the default and the named slots (`<template #name>`) at their own widths. A tag that something falls through on (a
-  class, a style, an attribute that is not a prop) stays `U_VUE_COMPONENT`; `--compose` still expands every child.
-  `defineModel()` is read as declaring its prop. The plain `<style>` blocks of the imported components are read as the
-  page's CSS.
+  the default and the named slots (`<template #name>`, or `v-slot` on the tag) at their own widths. A tag that
+  something falls through on (a class, a style, an attribute that is not a prop), or whose slot templates are under
+  `v-if` / `v-for`, stays `U_VUE_COMPONENT`; `--compose` still expands every child. `defineModel()` is read as
+  declaring its prop. The plain `<style>` blocks of the imported components are read as the page's CSS, in the order
+  the modules load (a module's imports before it), each once, for the parent and for every child's summary.
 - `veriss-svelte`: given the file, the `.svelte` children a component imports are checked by their summaries
-  (ADR-0031). `{@render name()}` of a prop and `<slot>` without fallback are slots by name; the tag's content,
+  (ADR-0031). `{@render name()}` of a prop without a default and `<slot>` without fallback are slots by name; the tag's content,
   `{#snippet name()}` blocks and `slot="name"` elements are checked at their slot's width. Only `:global(…)` rules
   count as reaching a child's elements (`scope.reach` in `veriss-adapter-core`), and those that are `:global(…)` alone
   in the imported components are read as the page's CSS.
@@ -129,6 +135,12 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   and color (`root.paint`, `slots[].paint`, from the engine's new `paintContext`); a parent where they differ is
   `U_A11Y_CHILD`, unless the child paints an opaque background and sets its color itself. The same for the children
   passed, against what lies behind the slot.
+- `veriss/component-summary`: a grandchild's contrast Unknown in its parent (an unranged `U_A11Y_CHILD`) was left out
+  of the parent's summary, and a page with that parent was verified; findings without a range are in the
+  `accessibility` column at every width.
+- `veriss`: a list, a definition list or a role that requires its children (role="list") counted the box that stands for
+  a child component or the children passed as a stray child, and a list item component in a `ul` was violated; it is
+  `U_A11Y_CHILD` (Unknown) over such a box, and role="list" no longer looks through it.
 - `veriss`: the target-size check (`accessibility`) no longer fails the analysis on a target whose height is not known
   (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
   decide it.

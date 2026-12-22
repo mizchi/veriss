@@ -87,3 +87,11 @@ test('an attribute veriss no longer reads is an error that names its data-veriss
   // Control: the same element without the old attribute passes.
   assert.equal(card(textMetrics, {attrs: `data-veriss="max-length: 8; chars: '${letters}'; lines: 1"`}).status, 'verified');
 });
+
+test('an old contract attribute on a component\'s tag is an error with or without its source line', async () => {
+  const {boundary} = await import('../src/index.mjs');
+  for (const line of [undefined, 3]) {
+    const r = analyzeStates({states: [{html: `<main>${boundary('component', 'Card', undefined, [], ['data-noshift'], line)}</main>`, choices: {}}], css: ''}, {viewport: {min: 320, max: 1200}});
+    assert.ok(r.findings.some(f => f.code === 'E_CONTRACT_SYNTAX'), `line ${line}: ${r.findings.map(f => f.code).join()}`);
+  }
+});

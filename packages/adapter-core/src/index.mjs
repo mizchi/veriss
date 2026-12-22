@@ -72,7 +72,9 @@ const encodeClass = c => String(c).replace(/[^\w-]/gu, ch => [...new TextEncoder
 // retired: attributes veriss no longer reads, written on the tag the boundary replaces (reported as E_CONTRACT_SYNTAX:
 // the markup that reaches veriss no longer has the tag).
 // line: the source line of the tag, where a finding about the child (its summary checked here, ADR-0031) is reported.
-export const boundary = (kind, name, contract, rootClasses = [], retired = [], line) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}${retired.length ? ` retired=${retired.join(',')}` : ''}${Number.isInteger(line) ? ` line=${line}` : ''}-->`;
+// unsummarized: this use of the child is not one its summary holds for (the adapter keeps it Unknown), though another
+// use of the same child may be.
+export const boundary = (kind, name, contract, rootClasses = [], retired = [], line, { unsummarized = false } = {}) => `<!--isle-boundary:${kind}${name ? ` ${String(name).replace(/[^\w.$-]/g, '')}` : ''}${contract ? ` contract=${contract}` : ''}${rootClasses.length ? ` root-class=${rootClasses.filter(c => String(c)).map(encodeClass).join('.')}` : ''}${unsummarized ? ' unsummarized' : ''}${retired.length ? ` retired=${retired.join(',')}` : ''}${Number.isInteger(line) ? ` line=${line}` : ''}-->`;
 
 // Props typed as a union of string or number literals ('Active' | 'Pending review'; Babel and ESTree literal nodes):
 // name → values, from a props type's members (a type literal, or a local alias / interface). Optional props are left
@@ -463,20 +465,31 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     let html = state.html, boxes = options.boxes, rootClass = null, texts = {};
     const passed = new Map(), slots = [];
     // (A child may be given markup for several slots, one block each, by name: <!--isle-children:K slot=NAME-->.)
-    html = html.replace(/(<!--isle-boundary:component (\S+)([^>]*)-->)((?:<!--isle-children:\w+(?: slot=[\w.$-]+)?-->[\s\S]*?<!--\/isle-children:\w+-->)+)/g, (whole, mark, child, rest, blocks) => {
-      if (!summarized(child) || / root-class=/.test(rest)) return whole;
-      const ids = [];
-      for (let at = 0; at < blocks.length;) {
-        const open = /^<!--isle-children:(\w+)(?: slot=([\w.$-]+))?-->/.exec(blocks.slice(at));
-        if (!open) return whole;
-        const close = `<!--/isle-children:${open[1]}-->`, end = blocks.indexOf(close, at + open[0].length);
-        if (end < 0) return whole;
-        passed.set(open[1], { name: open[2] ?? 'children', content: blocks.slice(at + open[0].length, end) });
-        ids.push(open[1]);
-        at = end + close.length;
+    // (Each block ends at the closing marker of its own id: a block may hold another child's blocks, whose markers come
+    // first. The content keeps them; it is analysed as markup of its own.)
+    {
+      const boundary = /<!--isle-boundary:component (\S+)([^>]*)-->(?=<!--isle-children:)/g, opening = /<!--isle-children:(\w+)(?: slot=([\w.$-]+))?-->/y;
+      let out = '', from = 0;
+      for (let m; (m = boundary.exec(html));) {
+        if (!summarized(m[1]) || / (?:root-class=|unsummarized\b)/.test(m[2])) continue;
+        const found = [];
+        let at = boundary.lastIndex;
+        for (;;) {
+          opening.lastIndex = at;
+          const open = opening.exec(html);
+          if (!open) break;
+          const close = `<!--/isle-children:${open[1]}-->`, end = html.indexOf(close, opening.lastIndex);
+          if (end < 0) { found.length = 0; break; }
+          found.push([open[1], { name: open[2] ?? 'children', content: html.slice(opening.lastIndex, end) }]);
+          at = end + close.length;
+        }
+        if (!found.length) continue;
+        for (const [id, block] of found) passed.set(id, block);
+        out += `${html.slice(from, m.index)}${m[0]}<!--isle-passed:${found.map(([id]) => id).join(',')}-->`;
+        from = boundary.lastIndex = at;
       }
-      return `${mark}<!--isle-passed:${ids.join(',')}-->`;
-    });
+      html = out + html.slice(from);
+    }
     // {children} (ADR-0031 stage 3): a box with no size, as a child's placeholder; checkSlots reads it.
     // (A named slot, as Vue's <slot name> and Svelte's snippets: its name is the summary's slots[].name.)
     html = html.replace(/<!--isle-boundary:slot ([\w.$-]+)([^>]*)-->/g, (whole, name, rest) => {
@@ -498,7 +511,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     for (const slot of slots) boxes = { ...(boxes ?? {}), ...slot.boxes };
     const children = [];
     html = html.replace(/<!--isle-boundary:component (\S+)([^>]*)-->(?:<!--isle-passed:([\w,]+)-->)?/g, (whole, child, rest, ids) => {
-      if (!summarized(child) || / root-class=/.test(rest)) return whole;
+      if (!summarized(child) || / (?:root-class=|unsummarized\b)/.test(rest)) return whole;
       // given: the markup passed to each slot by its name. (The heights take one content: blockProfile is null for a
       // child with more than one slot.)
       const given = ids ? Object.fromEntries(ids.split(',').map(id => [passed.get(id).name, passed.get(id).content])) : null, first = given && Object.entries(given)[0];
@@ -517,7 +530,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       // (A pass can stop at the first text it cannot size, before the next is styled: passes repeat while they find
       // new texts to measure.)
       for (let pass = 0; pass < 6; pass++) try {
-        const first = analyzeHTML(wrap(html, { rootClass }), { name, ...options, ...knownFonts, boxes, css: allCSS, reportTextFonts: true, expandedMarkup: true });
+        const first = analyzeHTML(wrap(html, { rootClass }), { name, ...options, ...knownFonts, boxes, css: allCSS, reportTextFonts: true, $textFontsOnly: true, expandedMarkup: true });
         // The markers that became text boxes (a marked inline run laid out as a grid or flex container is not one).
         // Dynamic text ('…', the adapters' rendering of {expression}) kept on one line (nowrap or lines: 1) with no
         // length bound (max-length) and no truncation (ellipsis): a long value runs past its box.
@@ -571,11 +584,20 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       if (slots.length && report.sizes) report = checkSlots(report, slots.map(slot => slot.find(report)));
       if (children.length && report.sizes) {
         const max = Number(report.scope?.viewport?.maxExact);
-        report = checkChildren(report, children.map(c => {
+        const checked = children.map(c => {
           const contents = c.contents ? Object.fromEntries(Object.entries(c.contents).map(([name, html]) => [name, contentSummary(c.name, html, Number.isFinite(max) ? Math.ceil(max) : 0, name)])) : null;
           return { name: c.name, summary: c.summary, ...(c.heights ? { heights: c.heights } : {}), ...c.slot.find(report), reach: reach(c.summary),
             ...(contents ? { contents, contentReach: [...new Set(Object.values(contents).flatMap(content => contentReach(c.summary, content)))] } : {}) };
+        });
+        // (The children's elements and those of the markup passed to them are not in this layout, which has their
+        // placeholders: a summary made from it lists them too, as a rule of an ancestor may reach them.)
+        // (Each keeps the rules it was analysed with, analysedWith: such a rule reaches it again only by its ancestors.)
+        const analysedWith = summary => (summary.markup?.rules ?? []).map(r => r.key);
+        const childElements = checked.flatMap(c => [c.summary, ...Object.values(c.contents ?? {})].flatMap(s => {
+          const keys = analysedWith(s);
+          return (s.markup?.elements ?? []).map(e => ({ ...e, analysedWith: [...new Set([...(e.analysedWith ?? []), ...keys])].sort() }));
         }));
+        report = { ...checkChildren(report, checked), childElements };
       }
       return report;
     };
@@ -687,7 +709,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     allUnknowns = [...unknowns, ...shift.unknowns];
   }
   // An attribute veriss no longer reads, on a child component's tag the boundary replaced: an error, as on an element.
-  for (const r of results) for (const m of r.html.matchAll(/<!--isle-boundary:component (\S+)[^>]*? retired=([\w,-]+)-->/g)) for (const attribute of m[2].split(',')) {
+  for (const r of results) for (const m of r.html.matchAll(/<!--isle-boundary:component (\S+)[^>]*? retired=([\w,-]+)(?: [^>]*)?-->/g)) for (const attribute of m[2].split(',')) {
     const key = `E_CONTRACT_SYNTAX\u0000<${m[1]}> ${attribute}`;
     if (grouped.has(key)) continue;
     grouped.set(key, { code: 'E_CONTRACT_SYNTAX', severity: 'error', box: `<${m[1]}>`, rule: 'authored-contract', states: results.map(x => x.choices), message: `<${m[1]}>: ${retiredMessage(attribute)}` });

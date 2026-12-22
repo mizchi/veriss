@@ -111,3 +111,66 @@ import Tabs from './Tabs.vue';
   assert.ok(!codes(r).includes('U_VUE_COMPONENT'), JSON.stringify(codes(r)));
   assert.deepEqual(errorMax(r), ['300']);
 });
+
+test('named slot templates under v-if are not checked by the summary (Unknown); one unconditional #header still is', () => {
+  const widths = {viewport: {min: 200, max: 1200}};
+  const css = '.h { padding: 0 8px }';
+  const tpl = cond => `<template ${cond}#header><div class="${cond.includes('else') ? 'small' : 'big'}">h</div></template>`;
+  const body = `<Frame>${tpl('v-if="big" ')}${tpl('v-else ')}</Frame>`;
+  const files = {'Frame.vue': frame(css), 'Page.vue': page(body).replace('<style>\n.w { width: 300px; }', '<style scoped>\n.big { width: 900px; } .small { width: 10px; }')};
+  const r = run(files, widths);
+  assert.ok(codes(r).includes('U_VUE_COMPONENT'), JSON.stringify(codes(r)));
+  assert.notEqual(r.status, 'verified');
+  // (control) the 900px header alone, unconditional: checked by the summary, and violated.
+  const one = run({...files, 'Page.vue': files['Page.vue'].replace(body, `<Frame>${tpl('')}</Frame>`)}, widths);
+  assert.ok(!codes(one).includes('U_VUE_COMPONENT'), JSON.stringify(codes(one)));
+  assert.deepEqual(errorMax(one), ['916']);
+});
+
+test('v-slot on the component\'s tag passes its content to the slot it names', () => {
+  const widths = {viewport: {min: 200, max: 1200}};
+  const css = '.h { padding: 0 50px }';
+  const onTag = run({'Frame.vue': frame(css), 'Page.vue': page('<Frame #header><div class="w">h</div></Frame>')}, widths);
+  assert.ok(!codes(onTag).includes('U_VUE_COMPONENT'), JSON.stringify(codes(onTag)));
+  // (control) the same content in <template #header>
+  const inTemplate = run({'Frame.vue': frame(css), 'Page.vue': page('<Frame><template #header><div class="w">h</div></template></Frame>')}, widths);
+  assert.deepEqual(errorMax(inTemplate), ['400']);
+  assert.deepEqual(errorMax(onTag), ['400']);
+  // A slot named by an expression on the tag is not read: Unknown.
+  const dynamic = run({'Frame.vue': frame(css), 'Page.vue': page('<Frame #[name]><div class="w">h</div></Frame>')}, widths);
+  assert.ok(codes(dynamic).includes('U_VUE_COMPONENT'), JSON.stringify(codes(dynamic)));
+});
+
+const leaf = (cls, css, inner = 'x') => `<template>
+  <div class="${cls}"><p class="${inner}">x</p></div>
+</template>
+<style>
+${css}
+</style>`;
+const user = (imports, body, css = '') => `<script setup>
+${imports.map(n => `import ${n} from './${n}.vue';`).join('\n')}
+</script>
+<template>
+  ${body}
+</template>${css ? `\n<style>\n${css}\n</style>` : ''}`;
+
+test('the global sheets of the graph are in loading order: a dependency\'s before its importer\'s', () => {
+  // Page renders .p; Child (imported by Page) says 900px, Grandchild (imported by Child, loaded first) says 100px.
+  const files = {'Page.vue': user(['Child'], '<main class="p"><Child /></main>'), 'Child.vue': user(['Grandchild'], '<div class="c"><Grandchild /></div>', '.p { width: 900px; }'),
+    'Grandchild.vue': leaf('g', '.p { width: 100px; }')};
+  assert.equal(run(files).status, 'violated', JSON.stringify(codes(run(files))));
+  assert.equal(run(files, {compose: true}).status, 'violated');
+  // (control) the other way round: 100px is the last, and the page fits.
+  const swapped = {...files, 'Child.vue': files['Child.vue'].replace('900px', '100px'), 'Grandchild.vue': leaf('g', '.p { width: 900px; }').replace('900px', '100px')};
+  assert.notEqual(run(swapped).status, 'violated', JSON.stringify(codes(run(swapped))));
+});
+
+test('a child\'s summary is made with the page\'s cascade: its own plain <style> once, where it is loaded', () => {
+  // A then B are imported; A's .x is 100px in A's sheet, and B's sheet (loaded after) makes it 900px. B has no .x.
+  const files = {'Page.vue': user(['A', 'B'], '<main class="p"><A /><B /></main>'), 'A.vue': leaf('a', '.x { width: 100px; }'), 'B.vue': leaf('b', '.x { width: 900px; }', 'y')};
+  assert.equal(run(files, {compose: true}).status, 'violated');
+  assert.notEqual(run(files).status, 'verified', JSON.stringify(codes(run(files))));
+  // (control) B's sheet says 100px too: everything fits.
+  const fits = {...files, 'B.vue': leaf('b', '.x { width: 100px; }', 'y')};
+  assert.equal(run(fits).status, 'verified', JSON.stringify(codes(run(fits))));
+});
