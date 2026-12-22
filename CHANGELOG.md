@@ -130,6 +130,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   is `U_LAYOUT_SLOT_SIZE`.
 
 ### Fixed
+
+- `veriss-tsrx` (with `selectors`): a rule the tsrx compiler removes, as matching no element inside the element
+  that holds its `<style>`, is reported as `W_CSS_SELECTOR_UNMATCHED` at its line. Such a rule (a misspelled class, or a
+  selector naming the element that holds the `<style>` or one of its ancestors) never applies in the browser, and was not
+  reported before.
 - `veriss/component-summary`: a child whose analysis sized no box (an inline root) gave an accessibility Unknown (a
   contrast) as the reason of its host column; the reason is the layout's (`U_SUMMARY_ROOT`).
 - `veriss/component-summary`: a parent that covers, clips or hides a child's tag (a fixed header over it) was verified,

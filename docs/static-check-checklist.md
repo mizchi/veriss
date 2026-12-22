@@ -1229,6 +1229,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - [x] **K2. モジュールのセレクタと親子関係**: 新しい警告ではない。モジュールのルールを解析に入れ、既存の `W_CSS_SELECTOR_UNMATCHED` /
   `W_CSS_SELECTOR_RELATION` と `E_SCOPE_GLOBAL` / `E_SCOPE_ESCAPE` を、モジュールのファイルと行で報告する。Vue の `<style module>`
   では SFC の行で報告する。
+- [x] **K3. tsrx の compiler が消したルール**: 新しい警告ではない。tsrx の compiler は、`<style>` の範囲(それを持つ要素の中の
+  要素)のどれにも当たらないルールを `/* (unused) … */` のコメントにして出力から消す。解析にはこのルールが届かないので、
+  綴りの間違い(`.tga`)も、`<style>` を持つ要素自身や祖先を書いたセレクタ(`.wrap .tag`)も、これまで報告されなかった。
+  veriss-tsrx はそのコメントのセレクタを `W_CSS_SELECTOR_UNMATCHED` として、検査する component の `<style>` の行で報告する。
+  同じセレクタが別の `<style>` にもあり、どれが消されたか決まらないときは報告しない。ブラウザーの挙動ではなく compiler の出力の
+  事実なので、ブラウザーでは測っていない。`@tsrx/solid` の出力と isle の compiler の出力で、`<style>` を持つ要素に scope の
+  クラスが付かず、ルールが当たらないことを確かめた。単体テストは `packages/tsrx-adapter/test/styles.test.mjs`。
 
 ## L. コンポーネントの要約(ADR 0031)
 

@@ -19,7 +19,7 @@ src/broken/PlanGrid.tsrx  info     ASSUMPTION  {expression} text is placeholder 
 src/broken/PlanGrid.tsrx  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
 src/broken/PlanGrid.tsrx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/PlanGrid.tsrx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
-src/broken/Price.tsrx:3  error    E_CONTRACT_SYNTAX  .amount.tsrx-c4630e22: data-text-max-length is no longer read: write data-veriss="max-length: 12" in its place
+src/broken/Price.tsrx:4  error    E_CONTRACT_SYNTAX  .amount.tsrx-24232d37: data-text-max-length is no longer read: write data-veriss="max-length: 12" in its place
     fix: write a known constraint (max-length, chars, lines, noshift, …) with a value it takes, in data-veriss (or @veriss for the text names, outside @media and without states)
 src/broken/Price.tsrx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
 src/broken/Price.tsrx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
