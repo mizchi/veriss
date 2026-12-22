@@ -419,6 +419,98 @@ host の幅ごとの判定と理由として持つ。範囲を持たないもの
   の子は li、dl の子は dt と dd、role が子の role を決めるもの)は、それらの箱を違反に数えず、ほかに外れた子がなければ
   `U_A11Y_CHILD`(Unknown)にする。以前は、li を根に持つ子を ul に置くと違反にしていた。
 
+### 段階 5 で決めたこと
+
+段階 4 のグラフを、ほかの adapter でも作る。共通の部分は adapter-core の `summarizeGraph` に置いた。adapter は、
+component が描くタグとそれが指す component(`nodeOf`)と、1 つの component の解析(`analyze`)を渡す。要約の作り方
+(幅だけの解析、block sizing をした解析、min-content と max-content の解析)と、循環(`U_SUMMARY_CYCLE`)は tsrx と同じ。
+
+#### 規則の届く範囲
+
+要約は、子を解析したときの CSS で作る。親の CSS に、子の要素に当たる規則で、そこで当たっていなかったもの、または祖先や
+兄弟で当たり方が変わるものがあれば、要約は親では成り立たない。そこで要約に `markup` を持たせる。
+
+- `markup.elements`: 子とその子孫の component が描く要素のタグと class。
+- `markup.rules`: 子を解析した CSS の規則(complex selector ごと)。規則は、囲む at-rule、selector、宣言で名前(`key`)を
+  付け、2 つの stylesheet で同じ規則は同じ名前になる。
+
+親は、自分の CSS の規則で、主語(最後の compound)が子の要素に当たりうるものを探す。当たりうるかは、主語のタグと class
+だけで決め、id、属性、擬似 class は当たるものとして扱う。子の要約にない規則は、どれでも当たりうるものにする。要約にある規則
+は、combinator か構造の擬似 class(`:has`、`:nth-*`、`:first-child`、`:root`、`:is`、`:where`、`:not` など)を持つ
+ものだけを当たりうるものにする。あれば子のタグを `U_SUMMARY_SCOPE`(Unknown)にする。
+
+渡した children は、親の CSS で解析する。子の markup を通って children に当たる規則(親の CSS の、祖先で当たり方が変わる
+規則)と、子の規則で親にないものが children の要素に当たりうるなら、`U_SUMMARY_SCOPE` にする。これで段階 3 で残した、
+子の global な CSS が渡した children に当たる穴を塞ぐ。要約に `markup.rules` がない(CSS を渡さずに作った)ときは、
+children があれば Unknown。
+
+#### 名前つきの slot
+
+slot の境界は名前を持つ(`<!--isle-boundary:slot NAME-->`、既定の slot は `children`)。要約は slot を名前ごとに持ち
+(`slots[].name`)、親が名前ごとに渡した markup(`<!--isle-children:K slot=NAME-->`)を、同じ名前の slot の幅で照合する。子に
+その名前の slot がなければ `U_LAYOUT_SLOT_SIZE`。何も渡さない slot は照合しない(箱は幅も高さも持たない)。高さの profile は
+渡した markup を 1 つしか取らないので、slot が 2 つ以上ある子に markup を渡すと、高さは Unknown になる(`blockProfile` が
+null)。
+
+#### React と Solid
+
+- `analyzeReact` に `file` を渡すと、同じ module の関数と、`resolveModule` で読める相対 import の component をグラフにする
+  (名前つき、default、別名、re-export、`export *`、`forwardRef` と `memo`)。package の import、読めない import、styled の
+  component、`X.Y` の形のタグは、これまでどおり `U_REACT_COMPONENT`。
+- グラフの module が import する普通の stylesheet(`import './x.css'`、`.module.css` は除く)は、すべてページの CSS にする。
+  bundle はそれらをまとめて配るので、どの component の解析でも当たる。読めない stylesheet は `U_REACT_STYLESHEET`(Unknown)。
+  vanilla-extract の `./x.css`(`x.css.ts` に解決される)は stylesheet ではない。
+- 要約のある子のタグは箱に置き換え、JSX の children(と `{children}`、`{props.children}` で描く場所)は段階 3 と同じく
+  場所で照合する。`className`、`class`、`classList`、`style`、spread、`children` の属性を渡すタグは
+  `U_REACT_COMPONENT` のままにする。React には子を展開する経路がなく、渡した class や style は子の根に当たる(親の規則が
+  子の根に当たる形)ので、展開に戻せない。Unknown にした。
+- children 以外の prop で markup を渡すタグ(render prop、名前つきの slot にあたる `header={<X/>}`)も `U_REACT_COMPONENT`
+  のままにする。子の要約は、その prop を文字の placeholder として解析していて、渡した markup を見ていない。React の
+  名前つきの slot は prop の名前で、子のどこに描かれるかは子の式で決まるので、場所として読まなかった。
+- CLI(`veriss-solid`、`veriss-linaria`)は、ファイルから相対 import を読む resolver を渡す。
+
+#### Vue
+
+- `analyzeVue` に `file` を渡すと(CLI は渡す)、`<script setup>` が相対 path で import する `.vue` をグラフにする。
+  `summaries: false` で切れる。`compose: true`(`--compose`)は、これまでどおりすべての子を展開する。
+- 要約が既定で、展開(ADR-0022)は `--compose` で選ぶ予備にした。要約で照合しないのは次の 2 つで、どちらも Unknown。
+  - タグから子の根に何かが渡る形(Vue の fallthrough)。`class`、`style`、props でない属性、`v-show`、`v-bind="obj"`、
+    ほかの directive、`data-veriss`。子の props や `inheritAttrs` が読めないときも。親の class は子の根に付き、親の
+    scoped な規則もそこに当たるが、要約はそれなしで作った。`U_VUE_COMPONENT` に理由を書き、`--compose` を勧める。
+    `defineModel()` は prop `modelValue`(名前を渡せばその名前)を宣言するものとして読み、`v-model` は渡る属性にしない。
+  - 親の layout が子の大きさを問う形(`U_LAYOUT_CHILD_SIZE`)。
+  tsrx は、問われた同じ module の子を自動で展開する。Vue でも自動で展開する形を試した(問われた子を展開して解き直し、
+  また問われたらすべてを展開する)。`examples/vue-app` の `App.vue` では、子が次々に問われてすべて展開になり、
+  検査が 1 秒未満から 190 秒になった(`--compose` と同じ遅さ、同じ結果)。展開の状態の数は子の状態の積なので、既定には
+  しなかった。
+- 子の `<slot>` は、名前が書かれていて fallback の中身がなければ、その名前の場所にする(既定の slot は `children`)。
+  fallback がある、名前を bind する、展開した子の中にある `<slot>` は、これまでどおり `U_VUE_SLOT`。fallback は
+  親が何も渡さないときに描かれるが、要約は場所を空の箱として作るので見ていない。
+- 親は、タグの中の `<template #name>` を名前つきの slot に、残りを既定の slot に渡す。名前を式で決める `#[x]` は展開に
+  戻す。
+- グラフの component の、scoped でも module でもない `<style>` は、ページの CSS にする(Vite はすべてを注入する)。子の
+  global な規則が親の要素や渡した markup に当たる形を、親の解析で見る。
+- 親の scoped な規則で子の要素に当たりうるものは、段階 5 の届く範囲の検査で `U_SUMMARY_SCOPE` にする。主語の compound
+  だけで判定し、scope の属性は見ないので、実際には子の根にしか当たらない scoped な規則も Unknown になる(精度を落とす
+  が健全)。
+
+#### Svelte
+
+- `analyzeSvelte` に `file` を渡すと(CLI は渡す)、相対 path で import する `.svelte` をグラフにする。`summaries: false`
+  で切れる。
+- 子の `{@render name()}`(`name?.()`、`props.name()` も)で、`name` が `$props()` の prop のものを、その名前の場所にする
+  (`children` が既定)。この component の `{#snippet}` を描くものなど、ほかの `{@render}` は `U_SVELTE_RENDER` のまま。
+  `<slot />` と `<slot name="x" />` も、fallback の中身がなければ場所にする。
+- 親は、タグの中の `{#snippet header()}` と `slot="header"` の要素を名前つきの場所に、残りを `children` に渡す。snippet を
+  属性で渡す形(`header={h}`)は、どの snippet かを読まないので、子の場所の名前と同じ属性があれば Unknown(`U_SVELTE_COMPONENT`)。
+  名前つきの場所がある子に spread を渡すときも同じ。
+- Svelte は子の根に何も渡さない(`class` もほかの prop と同じ)ので、fallthrough はない。ただし `--custom` の属性は子を包む
+  要素に custom property を置き、子の中に受け継がれるので Unknown にした。
+- scope: Svelte の CSS は component の要素にしか当たらない。`:global(…)` を含む規則だけが外に届く。analyzeStates に
+  `scope.reach`(外に届く規則)を渡し、届く範囲の検査はページの CSS とそれだけを見る。要約も、外に届く規則の key
+  (`markup.reaching`)を持ち、渡した children に当たりうる子の規則はそこから探す。`:global(…)` だけの規則は、グラフの
+  ほかの component のものもページの CSS にする。
+
 ## 段階
 
 1. veriss: 単独の解析から要約を推論する API(`inferSummary`)と型、ブラウザーとの照合。

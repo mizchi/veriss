@@ -61,7 +61,20 @@ taking the same choices); the report's `coverage.assumptions` says so. `{{ expre
   function, a name that is not a string literal, `setup()` in a plain `<script>`), a name no `<style module>` has,
   `<style module scoped>` and a module in a preprocessor's language are `U_VUE_CSS_MODULE`.
 
-## Child components (`--compose`)
+## Child components
+
+Given the file (the CLI gives it), a child imported from a relative `.vue` file in `<script setup>` is checked by its
+summary (ADR-0031): the children it imports are summarized from the leaves, and the parent checks each tag against
+the width it gives (`E_LAYOUT_CHILD_HOST`). The markup passed to the default slot and to each named slot
+(`<template #header>`) is checked at the width of the child's slot of that name. A `<slot>` with a written name and
+no fallback content is such a slot; one with fallback content or a bound name stays `U_VUE_SLOT`. A tag that something
+falls through on (a `class`, a `style`, an attribute that is not a prop, `v-show`, `v-bind="obj"`, a directive) stays
+`U_VUE_COMPONENT`, and a tag whose size the parent's layout asks for is `U_LAYOUT_CHILD_SIZE`: `--compose` expands them.
+A rule of the parent that may style the child's elements is `U_SUMMARY_SCOPE` (read from the selector's last compound
+only: a scoped rule that reaches only the child's root is Unknown too). The plain (not scoped, not module) `<style>`
+of every component in the graph is the page's CSS. `summaries: false` in the API turns the summaries off.
+
+### `--compose`
 
 With `--compose` (`compose: true` and `file` in the API), a child imported from a relative `.vue` file in
 `<script setup>` is expanded in place of its tag, with every state of its own, and the CSS is scoped as Vue's compiler
@@ -78,7 +91,7 @@ directives (`v-show`) on the tag are `U_VUE_FALLTHROUGH`. Two tags of one child 
 
 ## Unknown
 
-Child components (`U_VUE_COMPONENT`: check the child's file too, or compose it), `<slot>`, `v-html`, `<component :is>`, a dynamic
+Child components that are not resolved (`U_VUE_COMPONENT`: check the child's file too), a `<slot>` with fallback content or a bound name, `v-html`, `<component :is>`, a dynamic
 `:class` that is not a literal string, object, array or conditional, a dynamic `:style`, `useCssModule()` other than as a top-level const in `<script setup>`, a `<style module>` that is scoped or in a preprocessor's language, other
 directives (`v-custom`), and more states than `maxStates` (default 64).
 

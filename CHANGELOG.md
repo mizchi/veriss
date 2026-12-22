@@ -95,7 +95,38 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   (a list item outside a list, a label elsewhere) may depend on where the child is placed, and is `U_A11Y_CHILD`
   (Unknown). An accessibility Unknown of the child no longer makes its widths Unknown.
 
+- `veriss-react`, `veriss-solid`, `veriss-linaria`: given the component's `file`, the components it renders (functions
+  of its module, and relative imports read through `resolveModule`) are summarized from the leaves, and each tag is
+  checked by its child's summary (ADR-0031) where it was `U_REACT_COMPONENT`. A tag given `className`, `style`, a
+  spread or a prop that may be markup (anything but a string, a number or a boolean the analysis can show), and a tag
+  whose name the component binds itself (a prop, a parameter), stays `U_REACT_COMPONENT`. The plain stylesheets the graph imports or re-exports (`import './x.css'`, through
+  `export … from` too; not through `import type`) are now read as the page's CSS; one that does not resolve, or one
+  only an import of type specifiers brings (kept under `verbatimModuleSyntax`), is `U_REACT_STYLESHEET` (Unknown). The `veriss-solid` and `veriss-linaria`
+  CLIs read relative imports from the file system. Pass `summaries: false` to keep the previous behaviour.
+- `veriss/component-summary`, `veriss-adapter-core`: a summary records the elements the child renders and the rules
+  it was analysed with (`markup`). A rule of the parent that may style the child's elements otherwise than where its
+  summary was made (one the child was not analysed with, or one that matches by ancestors or siblings), and a rule that
+  may reach the children passed through the child's markup or from the child's own CSS, is `U_SUMMARY_SCOPE`
+  (Unknown). `summarizeGraph` builds the summaries of a component graph for any adapter.
+- `veriss-vue`: given the file, the `.vue` children a component imports are checked by their summaries (ADR-0031), with
+  the default and the named slots (`<template #name>`, or `v-slot` on the tag) at their own widths. A tag that
+  something falls through on (a class, a style, an attribute that is not a prop), or whose slot templates are under
+  `v-if` / `v-for`, stays `U_VUE_COMPONENT`; `--compose` still expands every child. `defineModel()` is read as
+  declaring its prop. The plain `<style>` blocks of the imported components are read as the page's CSS, in the order
+  the modules load (a module's imports before it), each once, for the parent and for every child's summary.
+- `veriss-svelte`: given the file, the `.svelte` children a component imports are checked by their summaries
+  (ADR-0031). `{@render name()}` of a prop without a default and `<slot>` without fallback are slots by name; the tag's content,
+  `{#snippet name()}` blocks and `slot="name"` elements are checked at their slot's width. Only `:global(…)` rules
+  count as reaching a child's elements (`scope.reach` in `veriss-adapter-core`), and those that are `:global(…)` alone
+  in the imported components are read as the page's CSS.
+- `veriss/component-summary`, `veriss-adapter-core`: named slots. A slot boundary with a name other than `children`
+  becomes a slot of that name in the summary (`slots[].name`), and the markup a parent passes to it
+  (`<!--isle-children:K slot=NAME-->`) is checked at that slot's width. Markup passed to a name the child has no slot of
+  is `U_LAYOUT_SLOT_SIZE`.
+
 ### Fixed
+- `veriss/component-summary`: a child whose analysis sized no box (an inline root) gave an accessibility Unknown (a
+  contrast) as the reason of its host column; the reason is the layout's (`U_SUMMARY_ROOT`).
 - `veriss/component-summary`: a parent that covers, clips or hides a child's tag (a fixed header over it) was verified,
   as the findings on the tag were dropped; it is `U_A11Y_CHILD` (Unknown), as the tag does not have the child's text or
   controls. The same for the box that stands for the children passed.
@@ -114,6 +145,17 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
   decide it.
 
+### Migration notes
+
+- `veriss-vue`: a child imported from a `.vue` file was `U_VUE_COMPONENT` without `--compose`; it is now checked by
+  its summary, so a parent's check can find errors in it (`E_LAYOUT_CHILD_HOST`), and the Unknowns of a parent change
+  (`U_LAYOUT_CHILD_*`, `U_A11Y_CHILD`, `U_SUMMARY_SCOPE` where the child was `U_VUE_COMPONENT`). A component's own `<slot>` with no fallback content is no longer
+  `U_VUE_SLOT`: it is a slot (an `OBLIGATION` on its own, or `U_LAYOUT_SLOT_SIZE` where its width depends on what is
+  passed). Pass `summaries: false` to keep the previous behaviour.
+- `veriss-svelte`: a child imported from a `.svelte` file is checked by its summary where it was `U_SVELTE_COMPONENT`,
+  and `{@render children()}` / `<slot />` are slots where they were `U_SVELTE_RENDER` / `U_SVELTE_SLOT`. Checking a
+  parent now analyses its children too: `examples/svelte-app`'s `App.svelte` went from 0.1s to about 11s.
+
 ## 0.3.1 — 2026-12-20
 
 Every attribute an author writes for veriss is now a declaration in `data-veriss`. The attributes veriss read before
@@ -124,6 +166,7 @@ ranges take it, and the error names each rewrite.
 [Compare with 0.3.0](https://github.com/mizchi/veriss/compare/v0.3.0...v0.3.1).
 
 ### Migration notes
+
 
 - **Peer ranges.** The checkers' peer ranges are `^0.3.1`. Install `veriss`, `veriss-adapter-core` and the checker you
   use at 0.3.1 together.

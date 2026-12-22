@@ -1310,6 +1310,29 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   中で展開が verified、要約で違反なし(以前は `E_A11Y_LIST`)。div の中では展開が violated、要約で Unknown。ul、dl、
   role="list" が子のタグの箱だけを持てば `U_A11Y_CHILD`、ほかに p を持てば違反。子自身のコントラストの違反は、ページでも
   `E_A11Y_CONTRAST`。
+- [x] **L9. React と Solid の子の要約**(`U_SUMMARY_SCOPE`、`U_REACT_STYLESHEET`、ADR-0031「段階 5 で決めたこと」):
+  同じ module の関数と相対 import の component を葉から要約し、子のタグを要約で照合する。親の規則が子の要素に、子の規則が
+  渡した children に当たりうる形は `U_SUMMARY_SCOPE`。新しい幾何の判定は足していないので e2e はない。単体テスト
+  `packages/react-adapter/test/child-summary.test.mjs` で、同じ markup を親に書いた source と比べた: 子の `min-width: 300px`
+  は両方で violated、上限 300px が同じ。8 通りの子と親の CSS で、展開で violated か Unknown のものを要約で verified に
+  しない(`main p` のように親の規則が子の要素に当たる形は、展開で violated、要約で `U_SUMMARY_SCOPE`)。`className`、
+  `style`、spread を渡すタグは Unknown のまま。`packages/adapter-core/test/child-scope.test.mjs` で、当たる規則と当たらない
+  規則(`main span`、combinator のない `p`)を対照として測った。
+- [x] **L10. Vue の子の要約と名前つきの slot**(新しい code はない、ADR-0031「段階 5 で決めたこと」の Vue):
+  `.vue` の子を要約で照合し、既定と名前つきの slot に渡した markup を、それぞれの場所の幅で照合する。fallthrough の
+  あるタグは Unknown(`--compose` で展開)。新しい幾何の判定は足していないので e2e はない。単体テスト
+  `packages/vue-adapter/test/child-summary.test.mjs` で展開(`compose: true`)と比べた: header の場所に渡した 300px は
+  316px 未満で、既定の場所に渡したものは 400px 未満で violated(子の padding 8px と 50px)、展開でも violated。8 通りの
+  子と親で、展開で violated か Unknown のものを要約で verified にしない。親の `.p section` は `U_SUMMARY_SCOPE`、子の
+  plain な `<style>` が親の要素を広げる形は violated。core の名前つきの slot は
+  `packages/adapter-core/test/named-slots.test.mjs`。
+- [x] **L11. Svelte の子の要約**(新しい code はない、ADR-0031「段階 5 で決めたこと」の Svelte): `.svelte` の子を要約で
+  照合し、`{@render name()}`、`<slot>` を名前つきの場所として、`{#snippet}` と `slot="x"` で渡した markup をその幅で照合する。
+  新しい幾何の判定は足していないので e2e はない。単体テスト `packages/svelte-adapter/test/child-summary.test.mjs` で同じ
+  markup を親に書いた source と比べた: header の snippet の 300px は 316px 未満、既定の場所は 400px 未満で violated。6 通りの
+  子の CSS と渡し方(`:global` の規則を含む)で、展開で violated か Unknown のものを要約で verified にしない。親の scoped な
+  `section` は子に当たらず(対照)、`.p :global(section)` は `U_SUMMARY_SCOPE`。属性で渡す snippet、`--custom` の属性、fallback
+  のある `<slot>` は Unknown。
 
 ## 済み(このチェックリストを作る前に済んだもの)
 

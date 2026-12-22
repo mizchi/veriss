@@ -32,6 +32,11 @@ export interface ComponentSummary {
   root: { display: string; fills: boolean; inherits: Record<string, string> | null; block: SummaryBlockPiece[] | null; intrinsic: { min: string | null; max: string | null; children: boolean } | null;
     /** What its text's contrast was judged against: null where not known (made without the accessibility checks). */
     paint: SummaryPaint | null };
+  /** The elements it and its children render, and the rules it was analysed with (ADR-0031 stage 5): a parent finds the
+   * rules that may style them otherwise than where the summary was made. rules: null where made without the CSS. */
+  markup: { elements: { tag: string; classes: string[] }[]; rules: CssRule[] | null;
+    /** The keys of the rules that may style other components' elements (a scoped stylesheet's own do not); absent: all. */
+    reaching?: string[] };
   /** Where the component renders children (ADR-0031 stage 3; empty until then). */
   slots: SummarySlot[];
   assumptions: string[];
@@ -46,7 +51,8 @@ export interface SummaryReason {
 export interface SummaryBackdrop { layers: { background: string; image: string; opacity: string; filter: string; position: string; unmodeled?: true }[]; opaque: boolean; hazard: boolean }
 export interface SummaryPaint { independent: boolean; backdrop: SummaryBackdrop; color: string; canvas: 'default' | null }
 export interface SummarySlot {
-  name: 'children'; path: string;
+  /** 'children' for the default slot ({children}, Vue's <slot>), else the slot's name (ADR-0031 stage 5). */
+  name: string; path: string;
   inline: (LayoutRange & { size: LayoutAffine })[];
   sizedByContent: boolean;
   /** The inherited values the children get at the slot (from its ancestors in the component); null where not known. */
@@ -67,6 +73,10 @@ export type SummaryInput = readonly LayoutSummary[] | {
   states: readonly SummaryState[];
   unknowns?: readonly { code?: string; message: string; box?: string }[];
   coverage?: { assumptions?: readonly string[] };
+  /** All the CSS the states were analysed with (analyzeStates gives it): the summary keeps its rules (markup.rules). */
+  analyzedCSS?: string;
+  /** The CSS whose rules may style other components' elements, where a scope says (Svelte's :global rules and the page's). */
+  reachCSS?: string;
   host?: { mode: string; min?: number; max?: number };
 };
 export interface InferSummaryOptions {
@@ -84,12 +94,18 @@ export interface InferSummaryOptions {
   dependencies?: readonly SummaryDependency[];
   /** The same component analysed with block sizing (its heights; ADR-0031 "子の高さ"). */
   blocks?: SummaryInput;
+  /** The elements its children render (their summaries' markup.elements): a rule of a parent may reach them too. */
+  markup?: { elements?: readonly { tag: string; classes: string[] }[] };
   /** The same component analysed with veriss-adapter-core's intrinsic option at min-content and max-content. */
   intrinsic?: { min: SummaryInput; max: SummaryInput };
 }
 export function inferSummary(analysis: SummaryInput, options?: InferSummaryOptions): ComponentSummary;
 /** Whether CSS reads the viewport (@media, viewport units, position: fixed): then a host's width is not the viewport's. */
 export function viewportDependent(css: string): boolean;
+/** A style rule, one per complex selector; key names it with its conditions and declarations. */
+export interface CssRule { selector: string; key: string }
+export function cssRules(css: string): CssRule[];
+export function splitSelectors(list: string): string[];
 
 /** ADR-0031 stage 2: the markup and box contract that stand for a child with a summary at its tag in a parent. */
 /** The intrinsicBlockSize profile of a child's placeholder: the summary's heights, or null where one is Unknown. */
@@ -108,8 +124,14 @@ export interface ChildPlacement {
   name: string; summary: ComponentSummary; path: string | null; line?: number;
   /** The summary of the markup the parent passes as children (its host: the slot's width), checked at slot(a(v)). */
   content?: ComponentSummary;
+  /** The summaries of the markup passed to each slot by its name ('children': the default one); content stands for {children}. */
+  contents?: Record<string, ComponentSummary>;
   /** The heights given to the child's placeholder (blockProfile): a tag given another height is Unknown on the block axis. */
   heights?: { atLeastInlineSize: number; blockSize: number }[];
+  /** The selectors of the parent's rules that may style the child's elements otherwise than in its summary: U_SUMMARY_SCOPE. */
+  reach?: readonly string[];
+  /** The same for the children passed (through the child's markup, or the child's own rules). */
+  contentReach?: readonly string[];
 }
 /** A finding of a parent about a child: E_LAYOUT_CHILD_HOST, U_LAYOUT_CHILD_HOST or U_LAYOUT_CHILD_SIZE. */
 export interface ChildHostDiagnostic extends LayoutDiagnostic {
@@ -129,7 +151,7 @@ export function withBlockAxisUnknown<R extends LayoutSummary>(inline: R, stopped
 export function checkChildren<R extends LayoutSummary>(report: R, children: readonly ChildPlacement[]): R & { dependencies: SummaryDependency[] };
 
 /** ADR-0031 stage 3: the markup and box contract that stand for the children a component renders ({children}). */
-export function slotPlaceholder(index: number, line?: number, options?: { height?: boolean }): ReturnType<typeof childPlaceholder>;
+export function slotPlaceholder(index: number, line?: number, options?: { height?: boolean; name?: string }): ReturnType<typeof childPlaceholder>;
 /** What the children passed must fit: the slot's width on a viewport range. */
 export interface SlotObligation { code: 'OBLIGATION'; severity: 'info'; box: '{children}'; path: string; slot: 'children'; line?: number; range: LayoutRange; size: LayoutAffine; message: string }
 /**

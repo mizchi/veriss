@@ -13,7 +13,8 @@
 // spreads other than stylex.props, and more states than maxStates.
 import { parse } from '@babel/parser';
 import postcss from 'postcss';
-import { product, merge, choose, conditionKey, analyzeStates, notCompiled, scopeEscapes, boundary, literalChoicesAgree, lowerNested, relocateSelectorWarnings, relocateFindings, authoredItems, listItems, itemsMisplaced } from 'veriss-adapter-core';
+import { reactModules } from './modules.mjs';
+import { summarizeGraph, product, merge, choose, conditionKey, analyzeStates, notCompiled, scopeEscapes, boundary, literalChoicesAgree, lowerNested, relocateSelectorWarnings, relocateFindings, authoredItems, listItems, itemsMisplaced } from 'veriss-adapter-core';
 import { loadModule, binding, styledTag, evaluateStyled, evaluateExpression, isUnknownValue, symbolOf, symbolInfo, styledClass, stableClass, TooManyVariants, patternNames } from './styled-components.mjs';
 
 // The AST nodes under a node (its child nodes, recursively), position data skipped.
@@ -102,7 +103,10 @@ function linariaRules(className, text, lines, where) {
 // style objects written as given, and the control flow components of solid-js as branches) or 'solid2' (Solid 2.0's:
 // class as a string, an object or an array of them, no classList or attr:/bool:/use: namespaces, and Loading / Errored /
 // Reveal / Repeat from solid-js and Dynamic / Portal from @solidjs/web).
-export function expandReact(source, { component, maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, theme, file = 'component', resolveModule, dynamicValues, dynamics = [], ignoredDynamics = new Set(), keyframes = new Map(), inject, jsx = 'react', lineMap } = {}) {
+export function expandReact(source, { component, maxStates = 64, eachCounts = [0, 1, 2], sourceLines = false, theme, file = 'component', resolveModule, dynamicValues, dynamics = [], ignoredDynamics = new Set(), keyframes = new Map(), inject, jsx = 'react', lineMap, summaries = [] } = {}) {
+  // summaries: the child components checked by their summaries (ADR-0031): their tags are boxes, not Unknown.
+  const summarizedNames = new Set(summaries);
+  let passedIds = 0;
   // A template position as the author wrote it: lineMap ({line, column} → {line, column}) maps a position in a module
   // another compiler generated (veriss-tsrx) back to its source; without it, the position in this module.
   const pos = loc => loc && (lineMap ? lineMap(loc.start) : loc.start);
@@ -564,6 +568,19 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     return { html };
   }
 
+  // An attribute value that is no markup: none, a string, or an expression whose values are all strings, numbers or booleans.
+  const noMarkup = value => {
+    if (!value || value.type === 'StringLiteral') return true;
+    if (value.type !== 'JSXExpressionContainer') return false;
+    const e = value.expression;
+    if (e.type === 'JSXEmptyExpression' || e.type === 'TemplateLiteral' || e.type === 'NullLiteral') return true;
+    const values = componentValue(e);
+    return Boolean(values?.length) && values.every(r => r.v === null || ['string', 'number', 'boolean'].includes(typeof r.v));
+  };
+  // The contract written on a child component's tag (noshift in data-veriss), and the retired attributes on it: the
+  // boundary carries them, for E_SCOPE_CONTRACT and E_CONTRACT_SYNTAX.
+  const tagContract = node => node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-veriss' && declaresNoshift(a.value?.type === 'StringLiteral' ? a.value.value : a.value?.expression?.type === 'StringLiteral' ? a.value.expression.value : undefined)) ? 'noshift' : undefined;
+  const tagRetired = node => retiredOn(node.openingElement.attributes.map(a => a.name?.name));
   function element(node) {
     const name = node.openingElement.name;
     // items: <min>..<max> in its data-veriss attribute bounds the .map() that is its whole content.
@@ -595,7 +612,20 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       unknown('U_STYLED_GLOBAL', `<${tag}> (createGlobalStyle) styles the whole page; its CSS is not applied in this analysis`);
       return [{ html: '', choices: {} }];
     }
-    else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-veriss' && declaresNoshift(a.value?.type === 'StringLiteral' ? a.value.value : a.value?.expression?.type === 'StringLiteral' ? a.value.expression.value : undefined)) ? 'noshift' : undefined, [], retiredOn(node.openingElement.attributes.map(a => a.name?.name))), choices: {} }]; }
+    // (Markup passed in another prop, a render prop or a named slot, is rendered where the child places it, which its
+    // summary did not see: the tag stays Unknown below. So is a prop whose value may be markup: one that reads a prop, a
+    // variable holding an element or a function, as the analysis cannot show it is a string or a number.)
+    else if (summarizedNames.has(tag) && !shadowed(tag) && !node.openingElement.attributes.some(a => a.type === 'JSXSpreadAttribute' || ['className', 'class', 'classList', 'style', 'children'].includes(a.name?.name)
+      || (a.name?.name !== 'key' && !noMarkup(a.value)))) {
+      // A child with a summary is its tag; the children passed follow it between markers, rendered here in this
+      // component's states, and are checked at the width of the child's slot. (A class, a style or a spread given on
+      // the tag may land on the child's root, which its summary was made without: the tag is Unknown below.)
+      const mark = [{ html: boundary('component', tag, tagContract(node), [], tagRetired(node), node.loc ? pos(node.loc).line : undefined), choices: {} }];
+      if (!node.children.some(c => c.type !== 'JSXText' || c.value.trim())) return mark;
+      const id = passedIds++;
+      return product([mark, [{ html: `<!--isle-children:${id}-->`, choices: {} }], children(node.children), [{ html: `<!--/isle-children:${id}-->`, choices: {} }]], limit);
+    }
+    else if (/^[A-Z]/.test(tag) || tag.includes('.')) { unknown('U_REACT_COMPONENT', `child component <${tag}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', tag, tagContract(node), [], tagRetired(node), undefined, { unsummarized: true }), choices: {} }]; }
     let classLists = [{ classes: [], choices: {} }], refLists = null;
     // Solid 2.0 writes class for any class value but a literal false, empty when no class is on (class="")
     let classWritten = false;
@@ -1058,11 +1088,44 @@ export function importSources(source) {
   catch { return []; }
 }
 
-export function analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css = '', ...options } = {}) {
+// A file named from another's folder ('a/b/X.jsx' from 'a/Page.jsx' is 'b/X.jsx'); itself where they share no folder.
+// (No node:path: the adapter runs in the browser too.)
+const relativeTo = (from, to) => {
+  const a = from.split('/').slice(0, -1), b = to.split('/');
+  let i = 0;
+  while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
+  return i === 0 ? to : [...a.slice(i).map(() => '..'), ...b.slice(i)].join('/');
+};
+export function analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css = '', summaries, ...options } = {}) {
+  // ADR-0031 stage 5: with the file, the components this one renders (its own functions, and its relative imports
+  // through resolveModule) are summarized from the leaves, and each tag is checked by its child's summary. The plain
+  // stylesheets the graph imports are the page's, before the stylesheet given (css). summaries (given, or false) skips
+  // the graph.
+  if (file && summaries === undefined) {
+    const graph = reactModules(resolveModule ?? (() => null)), { sheets, missing, uncertain } = graph.stylesheets(file, source);
+    const pageSheets = sheets.map(s => s.source).join('\n'), allCSS = pageSheets ? `${pageSheets}\n${css}` : css;
+    const shared = { maxStates, eachCounts, sourceLines, theme, resolveModule, dynamicValues, jsx, ...options };
+    const entry = { file, name: component ?? 'default' };
+    // (a child's file is named relative to this one's folder: a message does not hold the absolute path)
+    const g = summarizeGraph({ entry, options: { ...options, css: allCSS }, label: f => relativeTo(file, f), nodeOf: (f, name) => graph.nodeOf(f, name, f === file ? source : undefined),
+      analyze: (f, name, more) => { const { css: _css, ...rest } = more; return analyzeReact(graph.sourceOf(f) ?? source, { ...shared, ...rest, component: name, file: f, css: allCSS }); } });
+    const given = Object.fromEntries([...g.tags.get(g.entry)].filter(([, child]) => g.summaries.has(child)).map(([tag, child]) => [tag, g.summaries.get(child)]));
+    const out = analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css: allCSS, summaries: given, ...options });
+    if (missing.length) {
+      out.unknowns = [...(out.unknowns ?? []), { code: 'U_REACT_STYLESHEET', message: `the stylesheets ${missing.join(', ')} are imported but not found: their rules are not applied` }];
+      out.status = out.status === 'violated' ? out.status : 'unknown';
+    }
+    if (uncertain.length) {
+      out.unknowns = [...(out.unknowns ?? []), { code: 'U_REACT_STYLESHEET', message: `the imports of type specifiers only from ${uncertain.join(', ')} bring stylesheets where the compiler keeps them (verbatimModuleSyntax) and none where it drops them: their rules are not applied` }];
+      out.status = out.status === 'violated' ? out.status : 'unknown';
+    }
+    return out;
+  }
+  const summaryOf = summaries && typeof summaries === 'object' ? summaries : {};
   let expanded;
   // A syntax error (in the component, or in a module it imports: error.module) means it does not build: Babel's error
   // is the result, at 1-based line and column.
-  try { expanded = expandReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap }); }
+  try { expanded = expandReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, summaries: Object.keys(summaryOf) }); }
   catch (error) {
     if (error?.code !== 'BABEL_PARSER_SYNTAX_ERROR' || !error.loc) throw error;
     return notCompiled([{ code: error.reasonCode, message: error.message.replace(/ \(\d+:\d+\)$/, ''), line: error.loc.line, column: error.loc.column + 1, ...(error.module ? { file: error.module } : {}) }]);
@@ -1071,7 +1134,7 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
   const scoped = Boolean(expanded.scope && css);
   const pageCSS = scoped ? `${options.pageCSS ?? ''}\n${css}` : options.pageCSS ?? '';
   const componentCSS = scoped ? expanded.css : css + expanded.css;
-  const report = analyzeStates({ ...expanded, css: componentCSS }, { ...options, pageCSS });
+  const report = analyzeStates({ ...expanded, css: componentCSS }, { ...options, pageCSS, summaries: summaryOf });
   // styled-components selectors are reported at their template lines, with the nesting edge they assume
   if (expanded.styleMap && report.selectors) {
     const all = expanded.scope ? `${pageCSS}\n${componentCSS}` : pageCSS + componentCSS;

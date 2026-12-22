@@ -48,7 +48,8 @@ test('what the template does not say statically is Unknown', () => {
     ['<main class="page"><div v-html="raw"></div></main>', 'U_VUE_HTML'],
     ['<main :class="kind"></main>', 'U_VUE_DYNAMIC_CLASS'],
     ['<main class="page" :style="{width: w}"></main>', 'U_VUE_DYNAMIC_STYLE'],
-    ['<main class="page"><slot /></main>', 'U_VUE_SLOT'],
+    // (a <slot /> with no fallback is where the parent's markup goes: ADR-0031 stage 5; its fallback is not read)
+    ['<main class="page"><slot>fallback</slot></main>', 'U_VUE_SLOT'],
   ]) {
     // (scoped: a plain <style> is page-wide CSS, reported as E_SCOPE_GLOBAL; this test is about the template.)
     const report = analyzeVue(`<template>${template}</template><style scoped>.page{display:grid;grid-template-columns:minmax(0,1fr)}</style>`, {pageCSS, viewport});

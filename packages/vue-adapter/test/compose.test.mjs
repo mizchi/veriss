@@ -49,7 +49,7 @@ test('a component that imports itself is not expanded without end', () => {
   assert.ok(out.some(f => f.code === 'U_VUE_COMPONENT' && /<Loop>/.test(f.message)), JSON.stringify(out));
 });
 
-test('without compose, a child component is left out as before', () => {
+test('without compose, a child given a class is left out as before (its summary does not stand for it)', () => {
   const file = path('List.vue'), source = readFileSync(file, 'utf8');
   assert.ok(analyzeVue(source, {file, pageCSS, viewport, assumeText: true}).unknowns.some(u => u.code === 'U_VUE_COMPONENT'));
 });

@@ -63,15 +63,21 @@ From the first `pnpm run check` to the last (each fixed in the component, nothin
 | `E_A11Y_TEXT_RESIZE` | `AddForm.vue` "Add" in a fixed 96 px column (introduced to dodge `U_LAYOUT_GRID_FR`) at 200% text | `auto` column with `min-width: 96px`. Seen only once text was measured |
 | placeholder text | `BookCard.vue` `{{ book.read ? 'Mark unread' : 'Mark read' }}` | `<template v-if>` / `v-else` literal text: both labels measured |
 
-Last run: `0 error(s), 0 warning(s), 41 not checked or assumed`. The 41:
+Last run: `0 error(s), 0 warning(s), 85 not checked or assumed`. The Unknowns:
 
-- 6 × `U_VUE_COMPONENT`: App's five children and BookList's BookCard. Each child file is checked on its own.
+- Children are checked by their summaries (ADR-0031). 1 × `U_VUE_COMPONENT`: `<BookCard class="card">` in BookList
+  passes a class to the child's root, which its summary was made without. `--compose` expands it (and then finds
+  `W_LAYOUT_SCROLLBAR_SHIFT` in App: the page fits the viewport in some states and not in others).
+- 1 × `U_LAYOUT_CHILD_SIZE` in App: the page asks for `<AppHeader>`'s height, which its summary does not give. As
+  the layout stops there, the noshift contract on the controls is not checked either (1 × `U_LAYOUT_NOSHIFT`).
+- 5 × `U_A11Y_CHILD` in App: the contrast of each child was judged over what lay behind it where its summary was
+  made, which is not known to hold in App.
 - 1 × `U_LAYOUT_FLEX` on `.tag` in BookCard: a chip's text is `{{ tag }}`, bounded with `data-text-max-length="24"`;
   a flex item sized by a length domain is not modeled. The chip is guarded in CSS (`max-width: 100%`, ellipsis).
 - 1 × `U_LAYOUT_INTRINSIC` on `.button` in BookCard: the button shrinks to its label, in weight 600, where the exact
   fit rule does not decide the label's width (an interpolated weight): a browser may set it up to a fraction of a pixel
   narrower than the model's bound, so the button's width is not decided.
-- 33 × `ASSUMPTION`: `v-for` at 0 and 2 items, `{{ }}` as placeholder text, default colours, 16 px default font size,
+- The rest are `ASSUMPTION`s (the children's are repeated in App, by their summaries): `v-for` at 0 and 2 items, `{{ }}` as placeholder text, default colours, 16 px default font size,
   200% text analysed, text measured with the stand-in font. Two text boxes in BookCard (title, author) stay assumed:
   they are clamped or ellipsised, and a multi-line clamp cannot take a length contract.
 
