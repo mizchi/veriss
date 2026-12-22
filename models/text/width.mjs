@@ -51,9 +51,17 @@ export function textWidth(text, font, {platforms = ['linux'], browsers = ['chrom
 }
 
 /** MoonBit metrics of the fonts recorded in this environment (linux-widths.json), for strings outside the corpus. */
+// The record's font files are at their paths on the Ubuntu runner (/usr/share/fonts). On another machine they are under
+// $VERISS_FONT_ROOT, or .cache/fonts, where tools/fetch-fonts.sh puts the same packages.
+const fontRoot = () => {
+  if (process.env.VERISS_FONT_ROOT) return process.env.VERISS_FONT_ROOT;
+  const cache = process.getBuiltinModule('node:url').fileURLToPath(new URL('../../.cache/fonts', import.meta.url));
+  return process.getBuiltinModule('node:fs').existsSync(cache) ? cache : '';
+};
+
 export async function recordedMetrics() {
   const {loadTextMetrics} = await import('../../packages/veriss/src/text-node.mjs');
-  const out = {};
-  for (const [family, file] of Object.entries(linuxWidths.fonts)) if (linuxWidths.moonbit[family]) try { out[family] = await loadTextMetrics({fonts: {[family]: {file}}}); } catch { /* not loadable */ }
+  const out = {}, root = fontRoot();
+  for (const [family, file] of Object.entries(linuxWidths.fonts)) if (linuxWidths.moonbit[family]) try { out[family] = await loadTextMetrics({fonts: {[family]: {file: root + file}}}); } catch { /* not loadable */ }
   return out;
 }

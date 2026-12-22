@@ -228,7 +228,10 @@ https://mizchi.github.io/veriss/fuzz/ (`tools/fuzz-dashboard/build.mjs` が `fuz
 - 手元の Mac でだけ落ちるもの(もう push を止めない。CI の Linux で通ることを確かめた、2026-11-28 PR #83):
   - root の 2 件(MoonBit の文字幅の較正、generic family)は、`models/text/linux-widths.json` を記録したマシンのフォントを
     `/usr/share/fonts` から読む。CI は `tools/ci/install-fonts.sh` でそのフォント(Inter は記録と同じ 4.0)と fontconfig の
-    `sans-serif` / `system-ui` → Inter を入れ、通る。Ubuntu 26.04 の Inter 4.1 では "Pricing" が 0.09px ずれる
+    `sans-serif` / `system-ui` → Inter を入れ、通る。Ubuntu 26.04 の Inter 4.1 では "Pricing" が 0.09px ずれる。
+    手元では `tools/fetch-fonts.sh` が同じ版のパッケージを Ubuntu のアーカイブから取り(SHA-256 を固定)、`.cache/fonts`
+    (git の外、約 100MB)に展開する。テストはそこ(または `$VERISS_FONT_ROOT`)から読み、2 件とも通る。
+    CI の版が変わったら、スクリプトの版と SHA-256 を CI のログ(`Unpacking fonts-…`)に合わせる
   - e2e の F130(スクロールバー)、100vw とクラシックスクロールバー、invalid-fields-and-messages、フォントの差し替えの警告は Linux で通る
   - component-lint の eval の 320〜375px の行の揺れは Linux では出ない。記録は CI で取るので、手元の `--full` で eval が変わっても push は止めない
   - svelte-adapter の `text-max-length` は実時間を測る。CI では上限を 30s にした(runner は 3.5 倍ほど遅い)。gate.sh はこれだけ他と並べずに回す
