@@ -4,6 +4,8 @@ playwright-report
 .vlmkit
 .mooncakes
 _build
+# The recorded Linux fonts on a machine that is not the runner (tools/fetch-fonts.sh).
+.cache/
 # The text-metrics build is committed so that a git dependency on veriss needs no MoonBit toolchain.
 !packages/veriss/text-metrics/_build
 packages/veriss/text-metrics/_build/*
