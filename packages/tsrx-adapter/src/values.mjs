@@ -12,7 +12,14 @@
 // The scope classes of a <style> are not derived here: the element ↦ classes map comes from the compiled output of
 // the TSRX compiler (its scope pre-pass), mapped back to the .tsrx through the source map.
 import { parse } from '@babel/parser';
-import { merge, choose, conditionKey, boundary } from 'veriss-adapter-core';
+import { merge, choose, conditionKey, boundary, declaresNoshift, retiredOn } from 'veriss-adapter-core';
+import { retiredMessage } from 'veriss';
+
+// The contract and the retired attributes written on a child's tag, which the boundary carries for the shared checker
+// (E_SCOPE_CONTRACT: noshift there declares the child's elements; E_CONTRACT_SYNTAX: an attribute no longer read).
+const stringOf = value => typeof value?.value === 'string' && (value.type === 'Literal' || value.type === 'StringLiteral') ? value.value : value?.type === 'JSXExpressionContainer' ? stringOf(value.expression) : undefined;
+const tagContract = node => node.openingElement.attributes.some(a => a.type === 'JSXAttribute' && a.name?.name === 'data-veriss' && declaresNoshift(stringOf(a.value))) ? 'noshift' : undefined;
+const tagRetired = node => retiredOn(node.openingElement.attributes.map(a => a.name?.name));
 
 const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = s => escapeText(s).replace(/"/g, '&quot;');
@@ -122,7 +129,7 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
   let passedIds = 0;
   // the components rendered: the one checked and those expanded in it (whose <style> blocks the check reads)
   const used = new Set();
-  const unknowns = [], assumptions = new Set();
+  const unknowns = [], assumptions = new Set(), templateErrors = new Map();
   // set when a list of variants was cut at maxStates: what was cut is not checked
   let limited = false;
   const capped = list => { if (list.length > maxStates) { limited = true; list.length = maxStates; } return list; };
@@ -459,7 +466,7 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
   function component(node, env, tag) {
     const notHere = why => {
       unknown('U_TSRX_CHILD_COMPONENT', `${at(node)}: <${tag}>${why}: its markup is analysed with that component, not here`);
-      return [{ html: boundary('component', tag), choices: {} }];
+      return [{ html: boundary('component', tag, tagContract(node), [], tagRetired(node)), choices: {} }];
     };
     const fn = locals.get(tag);
     // A child with a summary is its tag; the children passed (ADR-0031 stage 3) follow it between markers, rendered
@@ -468,7 +475,7 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
     const attributeChildren = node.openingElement.attributes.some(a => a.type !== 'JSXAttribute' || a.name.name === 'children');
     if (summaries.includes(tag) && !attributeChildren) {
       summarizedUsed.add(tag);
-      const mark = [{ html: boundary('component', tag, undefined, [], [], node.loc?.start.line), choices: {} }];
+      const mark = [{ html: boundary('component', tag, tagContract(node), [], tagRetired(node), node.loc?.start.line), choices: {} }];
       if (!node.children.some(c => c.type !== 'JSXText' || c.value.trim())) return mark;
       const id = passedIds++;
       return join([mark, [{ html: `<!--isle-children:${id}-->`, choices: {} }], join(node.children.map(c => child(c, env))), [{ html: `<!--/isle-children:${id}-->`, choices: {} }]]);
@@ -491,6 +498,10 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
         : [{ value: unknownValue(text(value)), choices: {} }];
       parts.push(options.map(o => ({ html: '', choices: o.choices, props: { [name]: o.value } })));
     }
+    // (Expanded, the tag leaves no boundary to carry what is written on it: the same errors are the template's.)
+    const line = node.loc?.start.line, tagError = (code, message) => templateErrors.set(`${code}\u0000${tag}\u0000${line}\u0000${message}`, { code, message, ...(line ? { line } : {}) });
+    if (tagContract(node)) tagError('E_SCOPE_CONTRACT', `noshift on <${tag}> declares a contract on another component's element: declare it inside ${tag} (its own states), or wrap <${tag}> in an element of this component and mark that`);
+    for (const attribute of tagRetired(node)) tagError('E_CONTRACT_SYNTAX', `<${tag}>: ${retiredMessage(attribute)}`);
     // each combination of the props' variants whose choices agree (join keeps html; the props ride along)
     let combos = [{ props: {}, choices: {} }];
     for (const part of parts) {
@@ -579,7 +590,7 @@ export function expandValues(ast, fn, { source, scope: scoped = new Map(), eachC
     unknown('U_TSRX_LIMIT', `the component has more than ${maxStates} states; only the first ${maxStates} are checked`);
     if (states.length > maxStates) states.length = maxStates;
   }
-  return { states, unknowns, assumptions: [...assumptions], templateErrors: [], dynamics: [], components: [...used], summarized: [...summarizedUsed].map(name => ({ name, local: locals.has(name) })) };
+  return { states, unknowns, assumptions: [...assumptions], templateErrors: [...templateErrors.values()], dynamics: [], components: [...used], summarized: [...summarizedUsed].map(name => ({ name, local: locals.has(name) })) };
 }
 
 // The components defined in a module, by name: function declarations (exported or not) and consts bound to a function.

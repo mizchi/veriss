@@ -80,3 +80,27 @@ export default function Page() @{
   const r = check(source, {viewport: {min: 356, max: 1200}, summaries: {Row: summaryOf(narrow)}});
   assert.equal(r.status, 'verified', codes(r).join());
 });
+
+// As in the other adapters, a contract written on a child's tag is the parent's mistake: noshift there declares the
+// child's elements, which only the child may (E_SCOPE_CONTRACT); a retired attribute is E_CONTRACT_SYNTAX. A child
+// expanded in place is no different: its tag is still the parent's.
+test('a contract written on a child\'s tag is reported: noshift is E_SCOPE_CONTRACT, a retired attribute E_CONTRACT_SYNTAX', () => {
+  const summary = summaryOf(narrow);
+  const tagged = tag => narrow.replace('<Row />', tag);
+  const imported = tag => `import { Card } from './card.tsrx';\nexport default function Page() @{\n  <div class="p">${tag}</div>\n}`;
+  for (const [label, source, more] of [
+    ['summarized', tagged, {summaries: {Row: summary}}],
+    ['not analysed here', imported, {}],
+    ['expanded', tagged, {}],
+  ]) {
+    const name = label === 'not analysed here' ? 'Card' : 'Row';
+    const noshift = check(source(`<${name} data-veriss="noshift: panel" />`), more);
+    assert.ok(codes(noshift).includes('E_SCOPE_CONTRACT'), `${label}: ${codes(noshift)}`);
+    const retired = check(source(`<${name} data-noshift="panel" />`), more);
+    assert.ok(codes(retired).includes('E_CONTRACT_SYNTAX'), `${label}: ${codes(retired)}`);
+    if (label === 'expanded') assert.deepEqual([noshift, retired].map(r => r.findings.find(f => /^E_(SCOPE_CONTRACT|CONTRACT_SYNTAX)$/.test(f.code)).line), [12, 12]);
+    // (the control: the plain tag carries neither)
+    const plain = check(source(`<${name} />`), more);
+    assert.ok(!codes(plain).some(c => ['E_SCOPE_CONTRACT', 'E_CONTRACT_SYNTAX'].includes(c)), `${label}: ${codes(plain)}`);
+  }
+});
