@@ -1,7 +1,8 @@
 // The shared part of the component adapters (Svelte, Vue, React with StyleX or Linaria). An adapter turns one
 // component into its template states — { html, choices } with the conditions each takes — plus its CSS; this module
 // analyses every state with the generic core and reports what holds per state. The core knows nothing of components.
-import { analyzeHTML, htmlRestructurings, phrasingTags } from 'veriss/html';
+import { htmlRestructurings, phrasingTags } from 'veriss/html';
+import { analyzeHTMLIn } from './analysis-memo.mjs';
 import { linesBoundContract } from './lines-bound.mjs';
 import { parseFragment, serialize } from 'parse5';
 import { noShift } from './noshift.mjs';
@@ -530,7 +531,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       // (A pass can stop at the first text it cannot size, before the next is styled: passes repeat while they find
       // new texts to measure.)
       for (let pass = 0; pass < 6; pass++) try {
-        const first = analyzeHTML(wrap(html, { rootClass }), { name, ...options, ...knownFonts, boxes, css: allCSS, reportTextFonts: true, $textFontsOnly: true, expandedMarkup: true });
+        const first = analyzeHTMLIn(wrap(html, { rootClass }), { name, ...options, ...knownFonts, boxes, css: allCSS, reportTextFonts: true, $textFontsOnly: true, expandedMarkup: true });
         // The markers that became text boxes (a marked inline run laid out as a grid or flex container is not one).
         // Dynamic text ('…', the adapters' rendering of {expression}) kept on one line (nowrap or lines: 1) with no
         // length bound (max-length) and no truncation (ellipsis): a long value runs past its box.
@@ -567,7 +568,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     // One reading of the state's markup: the analysis, its selectors, its slots and its children against their summaries.
     const read = analysis => {
       let report;
-      try { report = analyzeHTML(wrap(html, { rootClass }), { name, ...analysis, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) }); }
+      try { report = analyzeHTMLIn(wrap(html, { rootClass }), { name, ...analysis, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) }); }
       catch (error) { report = { status: 'unknown', diagnostics: [{ code: 'U_ADAPTER_ANALYSIS', severity: 'unknown', message: `the analysis of this state failed: ${error.message}` }], sizes: [] }; }
       // The markup passed to a child with a summary is the parent's (ADR-0031), analysed apart at the child's slot width:
       // the parent's selector checks (unused, relations, scope) read it in place, inside the child's box, with the child's
@@ -576,7 +577,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
         let grafted = html;
         for (const c of children) if (c.contents) grafted = grafted.replace(c.slot.html, c.slot.html.replace(/>[^<]*<\/veriss-child>$/, `>${Object.values(c.contents).join('')}</veriss-child>`));
         try {
-          const seen = analyzeHTML(wrap(grafted, { rootClass }), { name, ...analysis, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) });
+          const seen = analyzeHTMLIn(wrap(grafted, { rootClass }), { name, ...analysis, expandedMarkup: true, ...knownFonts, ...(boxes ? { boxes } : {}), css: allCSS, ...(scopeOption ? { scope: scopeOption } : {}) });
           if (seen.selectors) report = { ...report, selectors: seen.selectors };
         } catch { /* the selector checks of the state stay as they were */ }
       }
@@ -743,3 +744,4 @@ export { lowerNested, relocateSelectorWarnings, relocateFindings } from './neste
 export { readCssModules, isCssModule } from './css-modules.mjs';
 export { reachingRules } from './reach.mjs';
 export { summarizeGraph, createSourceStore, storedSummary } from './graph.mjs';
+export { createAnalysisMemo, pruneAnalysisMemo } from './analysis-memo.mjs';
