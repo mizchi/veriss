@@ -2,7 +2,9 @@
 // parent allocates to the root (h); the analysis is over the viewport's width (v), and h = v + c where the width the root
 // is placed in is v + c in every state. Ends are exact rationals, as the analysis gives them.
 import {q, add, sub, mul, div, cmp, exact, decimal as exactDecimal, contains, cells, midpoint, serializeRange, intersect, integerIn} from './layout/linear.mjs';
+import postcss from 'postcss';
 import {reportStatus} from './layout/engine.mjs';
+import {flattenNesting} from './layout/nesting.mjs';
 import {parseColor, opaqueValue} from './color/index.mjs';
 
 /** Whether CSS reads the viewport (@media, viewport units, position: fixed): then a host's width is not the viewport's. */
@@ -62,25 +64,20 @@ function markupOf(input, given, css, reachCSS) {
  * (the at-rules around it) and its declarations, so that two stylesheets holding the same rule give it the same key.
  */
 export function cssRules(css) {
-  const out = [], text = String(css ?? '').replace(/\/\*[\s\S]*?\*\//g, ''), context = [];
-  let start = 0, quote = null;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
-    if (c === '"' || c === "'") { quote = c; continue; }
-    if (c === '{') {
-      const prelude = text.slice(start, i).split(';').pop().trim();
-      if (prelude.startsWith('@') || /^(?:from|to|\d+(?:\.\d+)?%)(?:\s*,\s*(?:from|to|\d+(?:\.\d+)?%))*$/i.test(prelude)) { context.push(prelude); start = i + 1; continue; }
-      // a style rule: its declarations up to the matching brace (nested rules are read as their own)
-      let depth = 1, j = i + 1, q = null;
-      for (; j < text.length && depth; j++) { const d = text[j]; if (q) { if (d === '\\') j++; else if (d === q) q = null; } else if (d === '"' || d === "'") q = d; else if (d === '{') depth++; else if (d === '}') depth--; }
-      const declarations = text.slice(i + 1, j - 1).replace(/\s+/g, ' ').trim();
-      for (const selector of splitSelectors(prelude)) out.push({selector, key: sha256(JSON.stringify([context, selector, declarations])).slice(0, 16)});
-      i = j - 1; start = j;
-      continue;
-    }
-    if (c === '}') { context.pop(); start = i + 1; }
+  // Read as the engine reads it: nested rules flattened (CSS Nesting), each under the at-rules around it.
+  let root;
+  try { root = flattenNesting(postcss.parse(String(css ?? ''))); } catch {
+    // (CSS the analysis cannot read may style anything: one rule that may reach every element.)
+    return [{selector: '*', key: sha256(JSON.stringify(['unreadable', String(css ?? '')])).slice(0, 16)}];
   }
+  const out = [];
+  root.walkRules(rule => {
+    const context = [];
+    for (let p = rule.parent; p && p.type !== 'root'; p = p.parent) if (p.type === 'atrule') context.unshift(`@${p.name} ${p.params}`.trim());
+    if (context.some(c => /^@(?:-\w+-)?keyframes\b/i.test(c))) return;
+    const declarations = (rule.nodes ?? []).filter(n => n.type === 'decl').map(d => `${d.prop}:${d.value}${d.important ? '!important' : ''}`).join(';');
+    for (const selector of splitSelectors(rule.selector)) out.push({selector, key: sha256(JSON.stringify([context, selector, declarations])).slice(0, 16)});
+  });
   return out;
 }
 // A selector list split at the commas outside parentheses and brackets.

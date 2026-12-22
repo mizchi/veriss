@@ -26,8 +26,30 @@ const compoundsOf = selector => {
 const structural = /:(?:has|nth-child|nth-last-child|nth-of-type|nth-last-of-type|first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|empty|root|scope|host|host-context|global|deep|slotted|is|where|not|matches|-webkit-any|-moz-any)\b/i;
 const unescape = s => s.replace(/\\([0-9a-fA-F]{1,6}\s?|.)/g, (_, x) => /^[0-9a-fA-F]/.test(x) && x.trim().length > 1 ? String.fromCodePoint(parseInt(x, 16)) : x.trim() || x);
 // The tag and classes a compound requires (null for its tag where any may match).
+// A compound without its attribute selectors and its pseudo-classes and pseudo-elements, their arguments whole (nested
+// parentheses balanced): what an argument names is not required of the element (:not(.x), :is(.a, .b)).
+const withoutPseudo = compound => {
+  let out = '', depth = 0, quote = null;
+  for (let i = 0; i < compound.length; i++) {
+    const c = compound[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
+    if (depth) { if (c === '"' || c === "'") quote = c; else if (c === '\\') i++; else if (c === '(') depth++; else if (c === ')') depth--; continue; }
+    if (c === '\\') { out += c + (compound[++i] ?? ''); continue; }
+    if (c === '[') { const close = compound.indexOf(']', i); i = close < 0 ? compound.length : close; continue; }
+    if (c === ':') {
+      let j = i + 1;
+      if (compound[j] === ':') j++;
+      while (j < compound.length && /[\w-]/.test(compound[j])) j++;
+      if (compound[j] === '(') depth = 1;
+      i = j - (compound[j] === '(' ? 0 : 1);
+      continue;
+    }
+    out += c;
+  }
+  return out;
+};
 const required = compound => {
-  const bare = compound.replace(/\[[^\]]*\]/g, '').replace(/::?[\w-]+(?:\([^)]*\))?/g, '');
+  const bare = withoutPseudo(compound);
   const tag = /^(?:[\w-]+\|)?([a-zA-Z][\w-]*)/.exec(bare)?.[1]?.toLowerCase() ?? null;
   const classes = [...bare.matchAll(/\.((?:\\.|[\w-])+)/g)].map(m => unescape(m[1]));
   return { tag, classes };

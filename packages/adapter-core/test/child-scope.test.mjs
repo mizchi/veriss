@@ -22,8 +22,16 @@ test('which rules may reach a set of elements, and which only through their ance
   assert.deepEqual(reachingRules('.page p { color: red } .card { margin: 0 }', elements, {shared: reachingRules.keys('.card { margin: 0 }')}), ['.page p']);
 });
 
+test('a nested rule is read as the rule it flattens to; a functional pseudo-class requires nothing of the subject', () => {
+  const elements = [{tag: 'article', classes: ['card']}, {tag: 'p', classes: ['t']}];
+  assert.deepEqual(reachingRules('.page { p { color: red } span { color: red } & .card { x: y } &.card { x: y } }', elements), ['.page p', '.page .card']);
+  assert.deepEqual(reachingRules('.page p:is(:not(.excluded), .other) { x: y } .page p:is(.other) { x: y } .page p.other { x: y }', elements), ['.page p:is(:not(.excluded), .other)', '.page p:is(.other)']);
+  // CSS that cannot be read may reach anything.
+  assert.equal(reachingRules('.page { p { color: red }', elements).length > 0, true);
+});
+
 test('a page rule that reaches the child\'s elements by their ancestors is Unknown; one that does not is not', () => {
-  for (const [pageCSS, reaches] of [['*{margin:0} main p{padding:0 400px}', true], ['*{margin:0} main span{padding:0 400px}', false], ['*{margin:0} p{padding:0 4px}', false]]) {
+  for (const [pageCSS, reaches] of [['*{margin:0} main p{padding:0 400px}', true], ['*{margin:0} main{ p{padding:0 400px} }', true], ['*{margin:0} main span{padding:0 400px}', false], ['*{margin:0} main{ span{padding:0 400px} }', false], ['*{margin:0} p{padding:0 4px}', false]]) {
     const summary = summarize({states: [{html: card.html, choices: {}}], css: card.css}, pageCSS);
     const r = analyzeStates({states: [{html: `<main class="p">${boundary('component', 'Card', undefined, [], [], 1)}</main>`, choices: {}}], css: ''}, {pageCSS, viewport, assumeText: true, summaries: {Card: summary}});
     const e = analyzeStates({states: [{html: `<main class="p">${card.html}</main>`, choices: {}}], css: card.css}, {pageCSS, viewport, assumeText: true});
