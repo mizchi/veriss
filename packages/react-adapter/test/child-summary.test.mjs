@@ -173,3 +173,17 @@ export default function Page({ label }) {
     assert.ok(!codes(r).includes('U_REACT_COMPONENT'), `${value}: ${codes(r)}`);
   }
 });
+
+test('a contract written on a summarized tag is still reported: noshift is E_SCOPE_CONTRACT, a retired attribute E_CONTRACT_SYNTAX', () => {
+  const files = tag => ({'Card.jsx': card, 'card.css': cardCSS, 'Page.jsx': `import { Card } from './Card';
+export default function Page() {
+  return <main className="p">${tag}</main>;
+}`});
+  const noshift = run(files('<Card data-veriss="noshift: panel" />'), 'Page.jsx');
+  assert.ok(codes(noshift).includes('E_SCOPE_CONTRACT'), JSON.stringify(codes(noshift)));
+  const retired = run(files('<Card data-noshift="panel" />'), 'Page.jsx');
+  assert.ok(codes(retired).includes('E_CONTRACT_SYNTAX'), JSON.stringify(codes(retired)));
+  // (the control: the plain tag carries neither)
+  const plain = run(files('<Card />'), 'Page.jsx');
+  assert.ok(!codes(plain).some(c => ['E_SCOPE_CONTRACT', 'E_CONTRACT_SYNTAX'].includes(c)), JSON.stringify(codes(plain)));
+});
