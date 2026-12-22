@@ -153,7 +153,7 @@ function prepare(source, { target, component, file, ...options }) {
   // the gaps of the component checked; of the whole module when it is not found here (the reader reports that)
   const checked = componentNode(ast, component ?? 'default') ?? ast;
   const gaps = solidTargetGaps(checked);
-  return { compiled, gaps, blocks: styleBlocks(checked), dialect: 'solid', options: { ...options, ...(file ? { file } : {}), ...(component !== undefined && component !== 'default' ? { component } : {}), solid: 2, lineMap: compiled.lineMap } };
+  return { compiled, ast, gaps, blocks: styleBlocks(checked), dialect: 'solid', options: { ...options, ...(file ? { file } : {}), ...(component !== undefined && component !== 'default' ? { component } : {}), solid: 2, lineMap: compiled.lineMap } };
 }
 
 // The <style> blocks of a module that a check reads: those written in the components it renders. The compiler writes
@@ -204,6 +204,44 @@ function atStyleLines(result, source, blocks) {
   return { ...result, selectors: { ...result.selectors, warnings } };
 }
 
+// The selectors the compiler removed, as matching no element in the scope of their <style> (the elements inside the one
+// holding it): it writes each as a comment, /* (unused) selector { … } */ or, in a list, /* (unused) selector */.
+// The browser never applies them, and the analysis never sees them, so each is reported here, at its line in a block the
+// check reads. (A selector also written in another block, where the compiler kept some of its rules, is not reported:
+// which of them it removed is not known.)
+function prunedSelectors(css, source, read, all) {
+  const spaced = text => text.replace(/\s+/g, ' ').trim();
+  const removed = new Map();
+  for (const [, text] of css.matchAll(/\/\* \(unused\) ([\s\S]*?)\*\//g)) {
+    const head = text.split('{')[0];
+    let depth = 0, from = 0;
+    const parts = [];
+    for (let i = 0; i <= head.length; i++) {
+      const c = head[i];
+      if (c === '(' || c === '[') depth++;
+      else if (c === ')' || c === ']') depth--;
+      else if ((c === ',' && depth === 0) || i === head.length) { parts.push(spaced(head.slice(from, i))); from = i + 1; }
+    }
+    for (const selector of parts.filter(Boolean)) removed.set(selector, (removed.get(selector) ?? 0) + 1);
+  }
+  const lineAt = offset => source.slice(0, offset).split('\n').length;
+  const reading = new Set(read.map(b => b.start));
+  const warnings = [];
+  for (const [selector, count] of removed) {
+    const pattern = new RegExp(`(^|[\\s{};,])(${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')})\\s*[{,]`, 'g');
+    const at = all.flatMap(b => [...source.slice(b.openingElement.end, b.closingElement.start).matchAll(pattern)].map(m => ({ block: b, offset: b.openingElement.end + m.index + m[1].length })));
+    if (at.length !== count) continue;
+    for (const { block, offset } of at) if (reading.has(block.start))
+      warnings.push({ code: 'W_CSS_SELECTOR_UNMATCHED', selector, sourceLine: lineAt(offset), message: `${selector} matches no element inside the element holding its <style>, so the tsrx compiler removes the rule (that element and its ancestors are outside the <style>'s scope)` });
+  }
+  return warnings;
+}
+const withPruned = (result, prepared, source, read) => {
+  if (!prepared.options.selectors) return result;
+  const pruned = prunedSelectors(prepared.compiled.css ?? '', source, read, styleBlocks(prepared.ast));
+  return pruned.length ? { ...result, selectors: { ...(result.selectors ?? {}), warnings: [...(result.selectors?.warnings ?? []), ...pruned] } } : result;
+};
+
 // The value dialect's expansion, with what it cannot read of the module's styles.
 function expandValueDialect(source, { compiled, ast, fn, options }) {
   const out = expandValues(ast, fn, { source, scope: scopeClasses(compiled), eachCounts: options.eachCounts, maxStates: options.maxStates, sourceLines: options.sourceLines, summaries: Object.keys(options.summaries ?? {}) });
@@ -246,7 +284,7 @@ export function analyzeTsrx(source, options = {}) {
       const options = { ...prepared.options, summaries };
       const expanded = expandValueDialect(source, { ...prepared, options });
       const { css = '', eachCounts, maxStates, sourceLines, file, ...rest } = options;
-      return { expanded, result: atStyleLines(analyzeStates({ ...expanded, css: `${css}\n${expanded.css}` }, rest), source, styleBlocks(expanded.components)) };
+      return { expanded, result: withPruned(atStyleLines(analyzeStates({ ...expanded, css: `${css}\n${expanded.css}` }, rest), source, styleBlocks(expanded.components)), prepared, source, styleBlocks(expanded.components)) };
     };
     const summaries = prepared.options.summaries ?? {}, first = run(summaries);
     // ADR-0031: a child is checked by its summary; where the parent's layout asks for the child's own size
@@ -259,7 +297,7 @@ export function analyzeTsrx(source, options = {}) {
   }
   // The scoped CSS is the component's, after any stylesheet given for it (options.css).
   // (veriss-solid does not expand a child component: the blocks read are the component's own)
-  const out = atStyleLines(analyzeSolid(compiled.code, { ...solidOptions, css: `${solidOptions.css ?? ''}\n${ownCSS(compiled.css, prepared.blocks)}` }), source, prepared.blocks);
+  const out = withPruned(atStyleLines(analyzeSolid(compiled.code, { ...solidOptions, css: `${solidOptions.css ?? ''}\n${ownCSS(compiled.css, prepared.blocks)}` }), source, prepared.blocks), prepared, source, prepared.blocks);
   const unknowns = [...renamed(out.unknowns), ...gaps];
   return { ...out, status: gaps.length && out.status === 'verified' ? 'unknown' : out.status, unknowns };
 }

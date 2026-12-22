@@ -73,3 +73,41 @@ test('the component\'s own <style> is read whatever the directory of the file is
     assert.ok(states.length, target);
   }
 });
+
+// The compiler removes a rule that matches no element in the scope of its <style> (the elements inside the one holding
+// it), and writes it as a comment, /* (unused) … */: veriss reports each such selector, which the browser never applies.
+const pruned = `export function Tag() @{
+  <div class="wrap">
+    <div class="tag">new</div>
+    <style>
+      .tag { color: red; }
+      .wrap { width: 2000px; }
+      .wrap .tag { color: blue; }
+      .tag, .tga { margin: 0; }
+      @media (min-width: 600px) { .tgb { color: green; } }
+    </style>
+  </div>
+}
+
+export function Other() @{
+  <section>
+    <p class="other">y</p>
+    <style>.missing { color: red; }</style>
+  </section>
+}
+`;
+const prunedLine = needle => pruned.split('\n').findIndex(l => l.includes(needle)) + 1;
+for (const target of ['isle', 'solid']) {
+  test(`${target}: a rule the compiler removes for matching nothing in the scope of its <style> is reported at its line`, () => {
+    const found = lint(analyzeTsrx(pruned, {file: 'Tag.tsrx', component: 'Tag', target, viewport, pageCSS, sourceLines: true, selectors: true}), {file: 'Tag.tsrx', source: pruned})
+      .filter(f => f.code === 'W_CSS_SELECTOR_UNMATCHED');
+    assert.deepEqual(found.map(f => [f.line, f.message.split(' matches')[0]]), [
+      [prunedLine('.wrap { width'), '.wrap'],
+      [prunedLine('.wrap .tag'), '.wrap .tag'],
+      [prunedLine('.tag, .tga'), '.tga'],
+      [prunedLine('.tgb'), '.tgb'],
+    ], JSON.stringify(found));
+    // (the rule of a component not checked is not reported)
+    assert.ok(!found.some(f => f.message.includes('.missing')));
+  });
+}
