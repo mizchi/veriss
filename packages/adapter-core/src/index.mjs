@@ -707,7 +707,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     allUnknowns = [...unknowns, ...shift.unknowns];
   }
   // An attribute veriss no longer reads, on a child component's tag the boundary replaced: an error, as on an element.
-  for (const r of results) for (const m of r.html.matchAll(/<!--isle-boundary:component (\S+)[^>]*? retired=([\w,-]+)-->/g)) for (const attribute of m[2].split(',')) {
+  for (const r of results) for (const m of r.html.matchAll(/<!--isle-boundary:component (\S+)[^>]*? retired=([\w,-]+)(?: [^>]*)?-->/g)) for (const attribute of m[2].split(',')) {
     const key = `E_CONTRACT_SYNTAX\u0000<${m[1]}> ${attribute}`;
     if (grouped.has(key)) continue;
     grouped.set(key, { code: 'E_CONTRACT_SYNTAX', severity: 'error', box: `<${m[1]}>`, rule: 'authored-contract', states: results.map(x => x.choices), message: `<${m[1]}>: ${retiredMessage(attribute)}` });
