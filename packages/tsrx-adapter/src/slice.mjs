@@ -1,0 +1,41 @@
+// ADR-0032: the part of a module a component's summary is made from. The component's declaration, every top-level
+// statement that declares nothing (imports, export lists, expressions), and the declarations these reach by name,
+// transitively; the other declarations are blanked (every character but a line break becomes a space), so each kept
+// one stays at its line and column. A name is reached when it is written anywhere in a kept statement, a property or a
+// shadowing local too: more is kept than is read, never less.
+import { parseModule } from '@tsrx/core';
+
+const walk = function* (node) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { for (const n of node) yield* walk(n); return; }
+  if (typeof node.type === 'string') yield node;
+  for (const [k, v] of Object.entries(node)) if (k !== 'loc' && k !== 'metadata' && k !== 'parent') yield* walk(v);
+};
+const written = node => new Set([...walk(node)].filter(n => n.type === 'Identifier' || n.type === 'JSXIdentifier').map(n => n.name));
+// The names a top-level statement declares (none: it is kept).
+const declared = st => {
+  const d = st.type === 'ExportNamedDeclaration' ? st.declaration : st;
+  if (st.type === 'ExportDefaultDeclaration') return /Declaration$/.test(st.declaration?.type ?? '') ? ['default', ...(st.declaration.id ? [st.declaration.id.name] : [])] : [];
+  if (!d) return [];
+  if (d.type === 'VariableDeclaration') return d.declarations.flatMap(x => [...written(x.id)]);
+  if (/^(FunctionDeclaration|ClassDeclaration|TSTypeAliasDeclaration|TSInterfaceDeclaration|TSEnumDeclaration)$/.test(d.type) && d.id?.name) return [d.id.name];
+  return [];
+};
+
+/** The text of the module with what component name does not reach blanked (the text itself when it does not parse). */
+export function componentSlice(text, name) {
+  let body;
+  try { body = parseModule(text, 'component.tsrx').body; } catch { return text; }
+  const statements = body.map(st => ({ st, names: declared(st) }));
+  if (!statements.some(s => s.names.includes(name))) return text;
+  const kept = new Set(statements.filter(s => !s.names.length || s.names.includes(name)));
+  const reached = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const s of kept) for (const n of written(s.st)) reached.add(n);
+    for (const s of statements) if (!kept.has(s) && s.names.some(n => reached.has(n))) { kept.add(s); grew = true; }
+  }
+  let out = '', at = 0;
+  for (const s of statements) if (!kept.has(s)) { out += text.slice(at, s.st.start) + text.slice(s.st.start, s.st.end).replace(/[^\n]/g, ' '); at = s.st.end; }
+  return out + text.slice(at);
+}

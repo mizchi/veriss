@@ -137,22 +137,30 @@ function summarize({ n, given, options, max, label, analyze, fingerprintOptions 
  * leaves the key, and so the parent, as it was. kind names the adapter's way of making one (make); the options, make
  * and the children's summaries a key names are kept beside it (content-addressed: one key, one content), those of the
  * first summary with that key.
+ * slice (optional): the part of a module's text a component's summary is made from (slice(text, name)), the rest
+ * blanked, its positions kept. The summary is made from it and reads it as a derived value of the store: an edit of the
+ * module that leaves the component's part as it was leaves its summary too. (The adapter's slice must keep what the
+ * analysis of the component reads: the summary is made from nothing else.)
  * @param {{kind: string, file: string, name: string, named: string, options: object, given: object,
  *   fingerprintOptions: object, make: (input: {file: string, name: string, named: string, source: string | null,
- *   given: object, options: object}) => object}} input
+ *   given: object, options: object}) => object, slice?: (text: string, name: string) => string}} input
  */
-export function storedSummary(store, { kind, file, name, named, options, given, fingerprintOptions, make }) {
+export function storedSummary(store, { kind, file, name, named, options, given, fingerprintOptions, make, slice }) {
   // (A function among the options (page, which wraps the markup analysed) has no content to key the summary by: such a
   // summary is made for this call alone, its source still read through the store.)
-  if (Object.values(options).some(v => typeof v === 'function')) return make({ file, name, named, source: store.read(file), given, options });
+  if (Object.values(options).some(v => typeof v === 'function')) { const text = store.read(file); return make({ file, name, named, source: slice && typeof text === 'string' ? slice(text, name) : text, given, options }); }
   const kept = store.summaries ??= { given: new Map(), options: new Map() };
   const optionsKey = contentKey([kind, { options: fingerprintOptions, pageCSS: options.pageCSS ?? null, css: options.css ?? null }]), givenKey = contentKey(given);
-  if (!kept.options.has(optionsKey)) kept.options.set(optionsKey, { options, make });
+  if (!kept.options.has(optionsKey)) kept.options.set(optionsKey, { options, make, slice });
   kept.given.set(givenKey, given);
+  store.slice ??= store.inc.derived('slice', (q, key) => {
+    const [oKey, file, name] = JSON.parse(key), text = store.read(file);
+    return typeof text === 'string' ? kept.options.get(oKey).slice(text, name) : text;
+  });
   store.summary ??= store.inc.derived('summary', (q, key) => {
-    const [file, name, named, oKey, gKey] = JSON.parse(key), { options, make } = kept.options.get(oKey);
-    // (The source is read through the store: the summary depends on it.)
-    return make({ file, name, named, source: store.read(file), given: kept.given.get(gKey), options });
+    const [file, name, named, oKey, gKey] = JSON.parse(key), { options, make, slice } = kept.options.get(oKey);
+    // (The source is read through the store, or its slice: the summary depends on it.)
+    return make({ file, name, named, source: slice ? store.slice(JSON.stringify([oKey, file, name])) : store.read(file), given: kept.given.get(gKey), options });
   });
   return store.summary(JSON.stringify([file, name, named, optionsKey, givenKey]));
 }

@@ -6,6 +6,7 @@ import { parseModule } from '@tsrx/core';
 import { posix } from 'node:path';
 import { inferSummary, unknownSummary } from 'veriss/component-summary';
 import { storedSummary } from 'veriss-adapter-core';
+import { componentSlice } from './slice.mjs';
 
 // (Filled in by index.mjs: analyzeTsrx, and the helpers that find a component in a module.)
 export const host = {};
@@ -179,9 +180,10 @@ export function summarizeModules(entry, { store, ...options } = {}) {
     const children = Object.fromEntries([...tagsOf.get(key)].filter(([, child]) => summaries.has(child)).map(([tag, child]) => [tag, summaries.get(child)]));
     const childSummaries = { ...children, ...(options.summaries ?? {}) };
     summaries.set(key, store
-      ? storedSummary(store, { kind: 'tsrx', file: n.file, name: n.name, named: n.file, options, given: childSummaries, fingerprintOptions,
+      // (Each summary is made from its component's part of the module: an edit of another component leaves it.)
+      ? storedSummary(store, { kind: 'tsrx', file: n.file, name: n.name, named: n.file, options, given: childSummaries, fingerprintOptions, slice: componentSlice,
         make: ({ file, name, source, given, options }) => summarize({ file, name, source, given, options, max, fingerprintOptions }) })
-      : summarize({ file: n.file, name: n.name, source: load(n.file).source, given: childSummaries, options, max, fingerprintOptions }));
+      : summarize({ file: n.file, name: n.name, source: componentSlice(load(n.file).source, n.name), given: childSummaries, options, max, fingerprintOptions }));
   }
   return { summaries, tags: tagsOf, entry: root.key, cycles };
 }

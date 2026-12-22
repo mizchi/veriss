@@ -90,6 +90,20 @@ store を使った検査が `E_LAYOUT_CHILD_HOST` を報告して描画を止め
 その module の要約はすべて作り直す(上の Card.tsrx の行の Badge)。コンポーネント単位に狭めるには、fingerprint と要約が読む
 範囲を、そのコンポーネントの関数と style に絞る必要がある。
 
+tsrx の adapter では、要約を module の text 全体ではなく、コンポーネントの slice(`componentSlice`)から作るようにした。
+slice は、そのコンポーネントの宣言、何も宣言しない top-level の文(import、export の一覧、式)、それらが名前で辿れる宣言を
+残し、ほかの宣言を空白にした text である。改行は残すので、残した部分の行と列は変わらない。名前は、残した文のどこかに
+書かれていれば辿ったことにする(property 名や影になる局所変数も含む)。読む範囲より多く残すことはあっても、少なくはしない。
+
+slice は store の派生(`storedSummary` の `slice`)で、要約はそれを読む。同じ module の別のコンポーネントを直しても、
+slice が変わらなければ要約は作り直さない。行の数が変われば、下にあるコンポーネントの slice も変わる(要約のメッセージが
+行を名乗るので、作り直す)。要約は slice から作るので、結果は slice だけで決まる。slice の作り方が誤っていれば結果が誤るが、
+古い値は返らない。store がないときも slice から作るので、store の有無で結果は変わらない。
+
+veriss の .tsrx の 16 ファイルと isle の .tsrx の 16 ファイル(一つの module に複数のコンポーネントを持つ 5 ファイルを含む)を、
+`isle`、`react`、`solid` の target で検査し、slice から作った場合と module 全体から作った場合の JSON 出力を比べた。時間の欄を
+除いて一致した。React と Solid の adapter は、store の対応(#275)が入った後に同じ形にする。
+
 ## 段階
 
 1. 純粋な層とその検査(この ADR)。
