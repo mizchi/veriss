@@ -112,6 +112,17 @@ import {nodeModuleResolver} from 'veriss-react/resolve-node';
 analyzeReact(source, {pageCSS, viewport, theme, file: '/abs/Card.tsx', resolveModule: nodeModuleResolver(), selectors: true});
 ```
 
+To check many files, or the same files again after edits, give one incremental store (`createSourceStore()` from
+`veriss-adapter-core`, ADR-0032) as `store`, and resolve through it: each child's summary is then made once, and after
+`store.refresh()` only the summaries of the modules that changed (and of the components that render them) are made
+again. The results are those of a check without a store.
+
+```js
+import {createSourceStore} from 'veriss-adapter-core';
+const store = createSourceStore();
+analyzeReact(source, {pageCSS, viewport, file: '/abs/Page.tsx', store, resolveModule: nodeModuleResolver({store})});
+```
+
 Unknown: other components, `dangerouslySetInnerHTML`, dynamic `className`/`style` of other shapes, spreads other
 than `stylex.props`, StyleX values that are not static literals, Linaria interpolations, early returns, more states
 than `maxStates`.

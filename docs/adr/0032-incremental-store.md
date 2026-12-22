@@ -1,6 +1,6 @@
 # ADR-0032: 差分だけを計算し直す store を adapter の共通の層に置く
 
-状態: 提案(段階 2: Vue の adapter と CLI、段階 4: tsrx の adapter と isle の vite plugin)
+状態: 提案(段階 2: Vue の adapter と CLI、段階 3: React、Solid、Svelte の adapter と CLI、段階 4: tsrx の adapter と isle の vite plugin)
 
 ## 背景
 
@@ -65,6 +65,28 @@ CSS、css)、子の要約の内容」である。子が等しい要約に作り�
 一回の CLI の実行の中では、上の理由で要約の再利用は起きず、解析の回数は変わらない(316 回)。
 
 制約: font のファイルは入力ではない。一つの store は一組の font のファイルのためのもので、font を変えるなら store を作り直す。
+
+## 段階 3 の結果
+
+Svelte の adapter は Vue と同じ形にした。graph が読む .svelte のファイルを store の入力にし、`veriss-svelte` は一回の実行で
+一つの store を使う。
+
+React の adapter(と、それを通る Solid の adapter)は、import を `resolveModule` で解決する。`store` を渡すと、
+`resolveModule` が返したファイルの text を store から読み直す。`nodeModuleResolver({store})` は、解決の候補のファイルも
+store から読む。そのため、要約を作る途中で解決する import(子が import する CSS Module など)の先に後からファイルを作っても、
+refresh の後に読む。`resolveModule` がないときは、CSS Module を import 元の隣から store を通して読む。読む範囲は store が
+ないときと同じ。`veriss-solid` は一回の実行で一つの store と `nodeModuleResolver({store})` を使う。React には CLI がない。
+
+store の中の要約を作り直すのは、その要約を最初に作った検査の `analyze` になる。React の adapter はその検査の graph に
+module の text を持つので、作り直しで古い text を読まないように、`analyze` は store から module を読む。
+
+`analyzeReact` は `maxStates`、`eachCounts`、`sourceLines`、`theme`、`dynamicValues`、`jsx` を layout の option とは別に
+受け取る。これらも要約を変えるので、`summarizeGraph` の `variant` として要約のキーに入れる。Solid 1 と 2(`jsx`)の
+要約は別のキーになる。関数を含む値はキーにできないので、その要約は store に置かず、呼ばれるたびに作る。
+
+Solid の fixture と例の 19 ファイル、Svelte の 41 ファイルを CLI で検査し、store を使う場合と使わない場合の JSON 出力を比べた。
+時間の欄を除いて一致した。実行時間は変わらない(Svelte の 41 ファイルで、どちらも 5.4 秒、3 回とも差は 0.05 秒以内)。
+これらのファイルには、複数のファイルが描く子がほとんどない。
 
 ## 段階 4 の結果
 

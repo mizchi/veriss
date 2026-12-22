@@ -1096,19 +1096,38 @@ const relativeTo = (from, to) => {
   while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
   return i === 0 ? to : [...a.slice(i).map(() => '..'), ...b.slice(i)].join('/');
 };
-export function analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css = '', summaries, ...options } = {}) {
+// Without resolveModule, a CSS module is read next to the file that imports it (readCssModules); in a store it is read
+// through the store, the rest is not resolved, as without one.
+const nextToImporter = store => (specifier, importer) => {
+  const path = globalThis.process?.getBuiltinModule?.('node:path');
+  if (!path || !isCssModule(specifier) || !/^\.\.?\//.test(specifier) || !importer || !path.isAbsolute(importer)) return null;
+  const file = path.resolve(path.dirname(importer), specifier), source = store.read(file);
+  return typeof source === 'string' ? { file, source } : null;
+};
+export function analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css = '', summaries, store, ...options } = {}) {
   // ADR-0031 stage 5: with the file, the components this one renders (its own functions, and its relative imports
   // through resolveModule) are summarized from the leaves, and each tag is checked by its child's summary. The plain
   // stylesheets the graph imports are the page's, before the stylesheet given (css). summaries (given, or false) skips
-  // the graph.
+  // the graph. With store (ADR-0032), the modules are its inputs and the file checked is the source given: what a
+  // module resolves to is read through it (resolveModule names the file; nodeModuleResolver({store}) reads the
+  // candidates through it too, so a file created where it looks first is seen).
+  if (file && summaries === undefined && store) {
+    store.set(file, source);
+    const named = resolveModule ?? nextToImporter(store);
+    resolveModule = (spec, from) => { const r = named(spec, from), text = r && store.read(r.file); return typeof text === 'string' ? { ...r, source: text } : r; };
+  }
   if (file && summaries === undefined) {
     const graph = reactModules(resolveModule ?? (() => null)), { sheets, missing, uncertain } = graph.stylesheets(file, source);
     const pageSheets = sheets.map(s => s.source).join('\n'), allCSS = pageSheets ? `${pageSheets}\n${css}` : css;
     const shared = { maxStates, eachCounts, sourceLines, theme, resolveModule, dynamicValues, jsx, ...options };
     const entry = { file, name: component ?? 'default' };
     // (a child's file is named relative to this one's folder: a message does not hold the absolute path)
-    const g = summarizeGraph({ entry, options: { ...options, css: allCSS }, label: f => relativeTo(file, f), nodeOf: (f, name) => graph.nodeOf(f, name, f === file ? source : undefined),
-      analyze: (f, name, more) => { const { css: _css, ...rest } = more; return analyzeReact(graph.sourceOf(f) ?? source, { ...shared, ...rest, component: name, file: f, css: allCSS }); } });
+    // (In a store, a summary is made again by the analyze of the check that first made it: its module is read through
+    // the store, not this check's graph.)
+    const sourceOf = store ? f => store.read(f) : f => graph.sourceOf(f) ?? source;
+    const g = summarizeGraph({ entry, options: { ...options, css: allCSS }, label: f => relativeTo(file, f), nodeOf: (f, name) => graph.nodeOf(f, name, f === file ? source : undefined), store,
+      variant: { maxStates, eachCounts, sourceLines, theme, dynamicValues, jsx },
+      analyze: (f, name, more) => { const { css: _css, ...rest } = more; return analyzeReact(sourceOf(f), { ...shared, ...rest, component: name, file: f, css: allCSS }); } });
     const given = Object.fromEntries([...g.tags.get(g.entry)].filter(([, child]) => g.summaries.has(child)).map(([tag, child]) => [tag, g.summaries.get(child)]));
     const out = analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css: allCSS, summaries: given, ...options });
     if (missing.length) {
