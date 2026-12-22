@@ -12,12 +12,12 @@ const walk = function* (node) {
   yield node;
   for (const [k, v] of Object.entries(node)) if (!['loc', 'start', 'end', 'extra', 'leadingComments', 'trailingComments', 'innerComments'].includes(k)) yield* walk(v);
 };
-const unwrap = node => {
+export const unwrap = node => {
   while (node && ['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'ParenthesizedExpression'].includes(node.type)) node = node.expression;
   if (node?.type === 'CallExpression' && /^(?:React\.)?(?:forwardRef|memo)$/.test(node.callee.type === 'MemberExpression' ? `${node.callee.object.name}.${node.callee.property.name}` : node.callee.name ?? '')) return unwrap(node.arguments[0]);
   return node;
 };
-const isFunction = node => ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'].includes(node?.type);
+export const isFunction = node => ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'].includes(node?.type);
 const nameOf = node => node?.type === 'Identifier' ? node.name : node?.type === 'StringLiteral' ? node.value : undefined;
 export const plainStylesheet = spec => /\.css$/i.test(spec) && !/\.module\.css$/i.test(spec);
 

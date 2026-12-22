@@ -55,17 +55,20 @@ export function summaryOptions(options, max) {
  * @param {{file: string, name: string}} entry the component checked
  * @param {(file: string, name: string) => {tags: Map<string, {file: string, name: string} | null>, error?: object, source?: string}} nodeOf
  *   what a component renders: each tag (as the adapter marks it) and the component it is, or null (not one of the graph)
- * @param {(file: string, name: string, options: object) => object} analyze a component's analysis (analyzeStates' result)
+ * @param {(file: string, name: string, options: object, source?: string) => object} analyze a component's analysis
+ *   (analyzeStates' result) of its module's source (the one given, when the summary is made from a slice or a store)
  * @param {object} options the analysis options of the component checked (viewport, heights, the layout options)
  * @param {(file: string) => string} [label] the file as a summary names it (in its messages and fingerprint)
  * @param {object} [store] an incremental store (createSourceStore): each summary is made once for what it is made from
  * @param {*} [variant] what else analyze makes a summary with (the adapter's options it holds apart from options), by
  *   content: a stored summary is keyed by it too
+ * @param {(text: string, name: string) => string} [slice] the part of a module a child's summary is made from (see
+ *   storedSummary); analyze is given it as its fourth argument, the source
  * @param {(file: string) => object} [nodeOptions] the options of one node's summary, over options (the CSS of the page
  *   around it, where it differs from one component to another)
  * @returns {{summaries: Map<string, object>, tags: Map<string, Map<string, string>>, entry: string, cycles: string[][]}}
  */
-export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file, store, variant, nodeOptions }) {
+export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file, store, variant, slice, nodeOptions }) {
   const max = Math.ceil(Number(options.viewport?.max ?? 0));
   const keyOf = ({ file, name }) => `${file}#${name}`;
   const nodes = new Map();
@@ -117,7 +120,9 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
       continue;
     }
     const given = Object.fromEntries([...n.tags].filter(([, child]) => summaries.has(child)).map(([tag, child]) => [tag, summaries.get(child)]));
-    summaries.set(key, store ? summaryIn(store, { n, given, options: own, max, label, analyze, fingerprintOptions, variant }) : summarize({ n, given, options: own, max, label, analyze, fingerprintOptions }));
+    // (Without a store the summary is made from the same slice: the results do not depend on the store.)
+    const sliced = slice && typeof n.source === 'string' ? { ...n, source: slice(n.source, n.name) } : n;
+    summaries.set(key, store ? summaryIn(store, { n, given, options: own, max, label, analyze, fingerprintOptions, variant, slice }) : summarize({ n: sliced, given, options: own, max, label, analyze, fingerprintOptions }));
   }
   return { summaries, tags, entry: root.key, cycles };
 }
@@ -127,7 +132,7 @@ function summarize({ n, given, options, max, label, analyze, fingerprintOptions,
     // (The descendants' elements are the child's too: a rule of a parent may reach them.)
     const descendants = Object.values(given).flatMap(s => s.markup?.elements ?? []);
     // (Its analyses share a memo: the store's, else its own.)
-    const rest = widthsOnly(options), at = more => analyze(n.file, n.name, { ...rest, summaries: given, host: { min: 0, max }, analysisMemo: memo, ...more });
+    const rest = widthsOnly(options), at = more => analyze(n.file, n.name, { ...rest, summaries: given, host: { min: 0, max }, analysisMemo: memo, ...more }, n.source);
     const result = at({ viewport: { ...rest.viewport, min: 0, max } });
     const heights = options.viewport?.height;
     // A component that renders its children is analysed with the slot as tall as the viewport, over a range of heights
@@ -178,7 +183,7 @@ export function storedSummary(store, { kind, file, name, named, options, given, 
   return store.summary(JSON.stringify([file, name, named, optionsKey, givenKey]));
 }
 
-function summaryIn(store, { n, given, options, label, analyze, fingerprintOptions, variant }) {
-  return storedSummary(store, { kind: variant === undefined ? 'graph' : ['graph', variant], file: n.file, name: n.name, named: label(n.file), options, given, fingerprintOptions,
+function summaryIn(store, { n, given, options, label, analyze, fingerprintOptions, variant, slice }) {
+  return storedSummary(store, { kind: variant === undefined ? 'graph' : ['graph', variant], file: n.file, name: n.name, named: label(n.file), options, given, fingerprintOptions, slice,
     make: ({ file, name, named, source, given, options }) => summarize({ n: { file, name, source }, given, options, max: fingerprintOptions.host.max, label: () => named, analyze, fingerprintOptions, memo: store.analyses }) });
 }

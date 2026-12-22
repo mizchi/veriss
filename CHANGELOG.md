@@ -24,8 +24,12 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   module that exports several stays `U_TSRX_COMPONENT`.
 - `veriss-tsrx`: a child's summary is made from its component's part of the module (`componentSlice`: its
   declaration, the statements that declare nothing, and the declarations these reach by name; the rest blanked at the
-  same positions). In a store (`storedSummary`'s `slice`), an edit of another component of the module that leaves this
+  same lines and columns). In a store (`storedSummary`'s `slice`), an edit of another component of the module that leaves this
   part as it was no longer makes the summary again. The results are those of a summary made from the whole module.
+- `veriss-react`, `veriss-solid`: a child's summary is made from its component's part of the module too (`reactSlice`:
+  only another function the component does not reach, and that reads no CSS Module binding, is blanked). In a store,
+  an edit of such a function no longer makes the summary again. `veriss-adapter-core` exports the slice
+  (`sliceModule`), and `summarizeGraph` takes `slice` and gives `analyze` the source to read as its fourth argument.
 - `veriss-tsrx`: in the value dialect (`react`, `isle`), a component defined in the same module is expanded where it is
   used: its props are the values the caller passes, the choices it makes on a value the caller passed are the caller's,
   its own (an isle `track`) are per use, and its scoped `<style>` applies to its elements. An imported component,
@@ -145,7 +149,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss-tsrx` (with `selectors`): a rule the tsrx compiler removes, as matching no element inside the element
   that holds its `<style>`, is reported as `W_CSS_SELECTOR_UNMATCHED` at its line. Such a rule (a misspelled class, or a
   selector naming the element that holds the `<style>` or one of its ancestors) never applies in the browser, and was not
-  reported before.
+  reported before. A nested rule is reported with its whole selector (`.tag .wrap`, not `.wrap`), and so is each rule
+  with declarations in a rule the compiler empties (writes whole as `/* (empty) … */`).
 - `veriss/component-summary`: a child whose analysis sized no box (an inline root) gave an accessibility Unknown (a
   contrast) as the reason of its host column; the reason is the layout's (`U_SUMMARY_ROOT`).
 - `veriss/component-summary`: a parent that covers, clips or hides a child's tag (a fixed header over it) was verified,
@@ -171,6 +176,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss`: the target-size check (`accessibility`) no longer fails the analysis on a target whose height is not known
   (an analysis without a viewport height, such as a summary's): it is `U_A11Y_TARGET_SIZE` where its width does not
   decide it.
+- `veriss-tsrx` (value dialect): a contract written on a child component's tag is reported, as in the other
+  adapters: `data-veriss="noshift: …"` there is `E_SCOPE_CONTRACT`, and an attribute veriss no longer reads is
+  `E_CONTRACT_SYNTAX`, whether the child is checked by its summary, left Unknown or expanded in place. Both were
+  ignored before.
 
 ### Migration notes
 
