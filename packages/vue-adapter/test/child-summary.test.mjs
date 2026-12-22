@@ -111,3 +111,32 @@ import Tabs from './Tabs.vue';
   assert.ok(!codes(r).includes('U_VUE_COMPONENT'), JSON.stringify(codes(r)));
   assert.deepEqual(errorMax(r), ['300']);
 });
+
+test('named slot templates under v-if are not checked by the summary (Unknown); one unconditional #header still is', () => {
+  const widths = {viewport: {min: 200, max: 1200}};
+  const css = '.h { padding: 0 8px }';
+  const tpl = cond => `<template ${cond}#header><div class="${cond.includes('else') ? 'small' : 'big'}">h</div></template>`;
+  const body = `<Frame>${tpl('v-if="big" ')}${tpl('v-else ')}</Frame>`;
+  const files = {'Frame.vue': frame(css), 'Page.vue': page(body).replace('<style>\n.w { width: 300px; }', '<style scoped>\n.big { width: 900px; } .small { width: 10px; }')};
+  const r = run(files, widths);
+  assert.ok(codes(r).includes('U_VUE_COMPONENT'), JSON.stringify(codes(r)));
+  assert.notEqual(r.status, 'verified');
+  // (control) the 900px header alone, unconditional: checked by the summary, and violated.
+  const one = run({...files, 'Page.vue': files['Page.vue'].replace(body, `<Frame>${tpl('')}</Frame>`)}, widths);
+  assert.ok(!codes(one).includes('U_VUE_COMPONENT'), JSON.stringify(codes(one)));
+  assert.deepEqual(errorMax(one), ['916']);
+});
+
+test('v-slot on the component\'s tag passes its content to the slot it names', () => {
+  const widths = {viewport: {min: 200, max: 1200}};
+  const css = '.h { padding: 0 50px }';
+  const onTag = run({'Frame.vue': frame(css), 'Page.vue': page('<Frame #header><div class="w">h</div></Frame>')}, widths);
+  assert.ok(!codes(onTag).includes('U_VUE_COMPONENT'), JSON.stringify(codes(onTag)));
+  // (control) the same content in <template #header>
+  const inTemplate = run({'Frame.vue': frame(css), 'Page.vue': page('<Frame><template #header><div class="w">h</div></template></Frame>')}, widths);
+  assert.deepEqual(errorMax(inTemplate), ['400']);
+  assert.deepEqual(errorMax(onTag), ['400']);
+  // A slot named by an expression on the tag is not read: Unknown.
+  const dynamic = run({'Frame.vue': frame(css), 'Page.vue': page('<Frame #[name]><div class="w">h</div></Frame>')}, widths);
+  assert.ok(codes(dynamic).includes('U_VUE_COMPONENT'), JSON.stringify(codes(dynamic)));
+});
