@@ -107,10 +107,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   may reach the children passed through the child's markup or from the child's own CSS, is `U_SUMMARY_SCOPE`
   (Unknown). `summarizeGraph` builds the summaries of a component graph for any adapter.
 - `veriss-vue`: given the file, the `.vue` children a component imports are checked by their summaries (ADR-0031), with
-  the default and the named slots (`<template #name>`) at their own widths. A tag that something falls through on (a
-  class, a style, an attribute that is not a prop) stays `U_VUE_COMPONENT`; `--compose` still expands every child.
-  `defineModel()` is read as declaring its prop. The plain `<style>` blocks of the imported components are read as the
-  page's CSS.
+  the default and the named slots (`<template #name>`, or `v-slot` on the tag) at their own widths. A tag that
+  something falls through on (a class, a style, an attribute that is not a prop), or whose slot templates are under
+  `v-if` / `v-for`, stays `U_VUE_COMPONENT`; `--compose` still expands every child. `defineModel()` is read as
+  declaring its prop. The plain `<style>` blocks of the imported components are read as the page's CSS, in the order
+  the modules load (a module's imports before it), each once, for the parent and for every child's summary.
 - `veriss-svelte`: given the file, the `.svelte` children a component imports are checked by their summaries
   (ADR-0031). `{@render name()}` of a prop without a default and `<slot>` without fallback are slots by name; the tag's content,
   `{#snippet name()}` blocks and `slot="name"` elements are checked at their slot's width. Only `:global(…)` rules
