@@ -76,3 +76,42 @@ test('the text given for a file is the store\'s, also where it cannot be read as
   const now = {...fs, 'src/leaf.tsrx': broken};
   assert.equal(outcome(check(fs, 'src/page.tsrx', store)), outcome(check(now, 'src/page.tsrx')));
 });
+
+// A summary reads its component's part of the module (ADR-0032): its function and the declarations it reaches, the
+// rest blanked. Badge and Card share kit.tsrx; Page renders both.
+const kit = (card = '100px', badge = 'red', cardRenders = '') => ({
+  'src/kit.tsrx': `${component('Card', `<div class="card">x${cardRenders}</div>`, `.card { width: ${card}; }`)}\n${component('Badge', '<span class="badge">y</span>', `.badge { color: ${badge}; }`)}\n`,
+  'src/page.tsrx': `import { Card, Badge } from './kit.tsrx';\n${component('Page', '<main class="page"><Card /><Badge /></main>', '.page { display: block; }')}`,
+});
+
+test('after a component of a module changes, the summary of another it does not render is not made again', () => {
+  const fs = kit(), store = storeOf(fs);
+  check(fs, 'src/page.tsrx', store);
+  assert.equal(made(store), 2);
+  fs['src/kit.tsrx'] = kit('900px')['src/kit.tsrx'];
+  store.refresh();
+  const fresh = check(fs, 'src/page.tsrx');
+  assert.equal(outcome(check(fs, 'src/page.tsrx', store)), outcome(fresh));
+  // Card again; Badge as it was.
+  assert.equal(made(store), 3);
+});
+
+// (A line added above Badge moves its lines, which its summary's messages name.)
+test('a change of the lines above a component makes its summary again', () => {
+  const fs = kit(), store = storeOf(fs);
+  check(fs, 'src/page.tsrx', store);
+  fs['src/kit.tsrx'] = kit('100px', 'red', '\n    ')['src/kit.tsrx'];
+  store.refresh();
+  assert.equal(outcome(check(fs, 'src/page.tsrx', store)), outcome(check(fs, 'src/page.tsrx')));
+  assert.equal(made(store), 4);
+});
+
+test('a component that renders another of its module is made again after that one changes', () => {
+  const fs = kit('100px', 'red', '<Badge />'), store = storeOf(fs);
+  check(fs, 'src/page.tsrx', store);
+  assert.equal(made(store), 2);
+  fs['src/kit.tsrx'] = kit('100px', 'blue', '<Badge />')['src/kit.tsrx'];
+  store.refresh();
+  assert.equal(outcome(check(fs, 'src/page.tsrx', store)), outcome(check(fs, 'src/page.tsrx')));
+  assert.equal(made(store), 4);
+});

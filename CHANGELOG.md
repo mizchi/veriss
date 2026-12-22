@@ -22,6 +22,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   store for the files of a run. The results are those of a check without a store.
 - `veriss-tsrx --component Name` checks one of the components a module exports (the `component` option); without it a
   module that exports several stays `U_TSRX_COMPONENT`.
+- `veriss-tsrx`: a child's summary is made from its component's part of the module (`componentSlice`: its
+  declaration, the statements that declare nothing, and the declarations these reach by name; the rest blanked at the
+  same positions). In a store (`storedSummary`'s `slice`), an edit of another component of the module that leaves this
+  part as it was no longer makes the summary again. The results are those of a summary made from the whole module.
 - `veriss-tsrx`: in the value dialect (`react`, `isle`), a component defined in the same module is expanded where it is
   used: its props are the values the caller passes, the choices it makes on a value the caller passed are the caller's,
   its own (an isle `track`) are per use, and its scoped `<style>` applies to its elements. An imported component,
