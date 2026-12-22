@@ -5,6 +5,7 @@
 // over a range of their heights), and its min-content and max-content widths.
 import { inferSummary, unknownSummary } from 'veriss/component-summary';
 import { createIncremental } from './incremental.mjs';
+import { createAnalysisMemo, pruneAnalysisMemo } from './analysis-memo.mjs';
 
 const fsRead = file => { const fs = globalThis.process?.getBuiltinModule?.('node:fs'); if (!fs || !file) return null; try { return fs.readFileSync(file, 'utf8'); } catch { return null; } };
 
@@ -12,11 +13,13 @@ const fsRead = file => { const fs = globalThis.process?.getBuiltinModule?.('node
  * The files of a component graph as the inputs of an incremental store (ADR-0032): read on first use (load, a file's
  * text or null), each summary made once for its component, options and children's summaries. refresh() reads every
  * file again: one that changed (or was created, or removed) is a change, and only what read it is made again.
- * (The font files are not inputs: a store is for one set of them.)
+ * analyses: the memo the summaries' analyses share (createAnalysisMemo), pruned at each refresh to what the last
+ * check used. (The font files are not inputs: a store is for one set of them.)
  */
 export function createSourceStore({ load = fsRead } = {}) {
-  const inc = createIncremental({ load });
-  return { inc, read: file => inc.read(file), set: (file, text) => inc.set(file, text), refresh: () => { for (const key of inc.keys()) inc.set(key, load(key)); } };
+  const inc = createIncremental({ load }), analyses = createAnalysisMemo();
+  return { inc, analyses, read: file => inc.read(file), set: (file, text) => inc.set(file, text),
+    refresh: () => { for (const key of inc.keys()) inc.set(key, load(key)); pruneAnalysisMemo(analyses); } };
 }
 
 // A value as text, for a key made of it: equal text, equal value. Bigints, Maps and Sets by their content; a function has
@@ -114,10 +117,11 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
 }
 
 // One component's summary from its children's (the analyses at its widths, its heights and its intrinsic widths).
-function summarize({ n, given, options, max, label, analyze, fingerprintOptions }) {
+function summarize({ n, given, options, max, label, analyze, fingerprintOptions, memo = createAnalysisMemo() }) {
     // (The descendants' elements are the child's too: a rule of a parent may reach them.)
     const descendants = Object.values(given).flatMap(s => s.markup?.elements ?? []);
-    const rest = widthsOnly(options), at = more => analyze(n.file, n.name, { ...rest, summaries: given, host: { min: 0, max }, ...more });
+    // (Its analyses share a memo: the store's, else its own.)
+    const rest = widthsOnly(options), at = more => analyze(n.file, n.name, { ...rest, summaries: given, host: { min: 0, max }, analysisMemo: memo, ...more });
     const result = at({ viewport: { ...rest.viewport, min: 0, max } });
     const heights = options.viewport?.height;
     // A component that renders its children is analysed with the slot as tall as the viewport, over a range of heights
@@ -167,5 +171,5 @@ export function storedSummary(store, { kind, file, name, named, options, given, 
 
 function summaryIn(store, { n, given, options, label, analyze, fingerprintOptions }) {
   return storedSummary(store, { kind: 'graph', file: n.file, name: n.name, named: label(n.file), options, given, fingerprintOptions,
-    make: ({ file, name, named, source, given, options }) => summarize({ n: { file, name, source }, given, options, max: fingerprintOptions.host.max, label: () => named, analyze, fingerprintOptions }) });
+    make: ({ file, name, named, source, given, options }) => summarize({ n: { file, name, source }, given, options, max: fingerprintOptions.host.max, label: () => named, analyze, fingerprintOptions, memo: store.analyses }) });
 }

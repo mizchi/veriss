@@ -104,6 +104,28 @@ veriss の .tsrx の 16 ファイルと isle の .tsrx の 16 ファイル(一�
 `isle`、`react`、`solid` の target で検査し、slice から作った場合と module 全体から作った場合の JSON 出力を比べた。時間の欄を
 除いて一致した。React と Solid の adapter は、store の対応(#275)が入った後に同じ形にする。
 
+## 段階 5 の結果
+
+背景に書いた「繰り返しはすべて、一つの要約を作る 4 回の解析の中にある」は誤りだった。`examples/vue-app` を
+`pnpm run check` と同じ option(`--font` つき)で検査し、analyzeHTML の入力を数え直した結果は次のとおり。
+
+- 316 回の呼び出しのうち、入力の違うものは 232 通り。繰り返しの 84 回のうち、一つの要約の 4 回の解析の中で起きるのは 8 回だけ。
+- 残りの多くは、同じコンポーネントの要約を二度作ることで起きる。要約はファイルを、検査するファイルからの相対パスで名乗る
+  (App.vue からは `components/BookCard.vue`、BookList.vue からは `BookCard.vue`)。名乗りが違えば store のキーも要約の中身も
+  違うので、要約は再利用されない。ただし、解析の入力は同じである。
+
+そこで、解析の memo(`createAnalysisMemo`)を adapter-core に置いた。analyzeHTML の入力(markup と option)の内容を
+キーにし、同じ入力の解析は一度だけ行う。解析は入力のほかを読まないので、内容をキーにした memo は古い値を返さない。
+渡すときと取り出すときの両方で結果を複製し、呼び出し側が report を書き換えても memo の中身は変わらない。
+
+- store は memo を一つ持ち(`store.analyses`)、要約の解析はすべてそれを使う。`refresh()` のたびに、直前の検査で
+  使わなかった項目を捨てる。memo の大きさは一回の検査で使う分に収まる。
+- store がないときは、要約ごとに memo を作る(4 回の解析の中の繰り返しだけを省く)。
+
+同じ検査で、analyzeHTML の実行は 316 回から 236 回になった。残る 4 回の繰り返しは、store を通らない entry の解析にある。
+実行時間は 5.0 秒前後から 4.3 秒前後になった(4 回ずつ測った。マシンの負荷で 8〜10 秒にぶれた回は除いた)。
+出力は時間の欄を除いて一致した。
+
 ## 段階
 
 1. 純粋な層とその検査(この ADR)。
@@ -111,4 +133,4 @@ veriss の .tsrx の 16 ファイルと isle の .tsrx の 16 ファイル(一�
    読む(`nodeOf` と `analyze` に `read` を渡す)。CLI はファイルをまたいで一つの store を使う。
 3. React、Solid、Svelte の adapter を同じ形にする(`readFile` と `store`)。
 4. isle の vite plugin と watch で、実行をまたいで store を保つ(tsrx の adapter と `createVerissCheck`)。
-5. 一つの要約の 4 回の解析で、下準備の解析を共有する。
+5. 要約の解析を、内容をキーにした memo で共有する(一つの要約の 4 回の解析の中と、同じコンポーネントの要約のあいだ)。

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createSourceStore } from 'veriss-adapter-core';
@@ -85,4 +85,29 @@ test('after a CSS module a child composes from changes, the summaries made with 
   const fresh = check(dir, 'App.vue');
   assert.equal(fresh.status, 'violated');
   assert.equal(outcome(check(dir, 'App.vue', store)), outcome(fresh));
+});
+
+// Leaf's summary is named after the file checked (Mid.vue from App.vue, Leaf.vue from Mid.vue): two summaries, whose
+// analyses are the same. The store holds the analyses too: they are made once.
+test('one store makes an analysis once for the summaries of one component named from two files', () => {
+  const dir = setup(), store = createSourceStore();
+  // App.vue above the others: from it, Leaf is c/Leaf.vue.
+  mkdirSync(path.join(dir, 'c'));
+  for (const name of ['Leaf.vue', 'Mid.vue', 'Other.vue']) writeFileSync(path.join(dir, 'c', name), files[name]);
+  writeFileSync(path.join(dir, 'App.vue'), files['App.vue'].replaceAll("'./", "'./c/"));
+  const fresh = check(dir, 'c/Mid.vue');
+  check(dir, 'App.vue', store);
+  const hits = store.analyses.hits;
+  assert.equal(outcome(check(dir, 'c/Mid.vue', store)), outcome(fresh));
+  assert.ok(store.analyses.hits > hits, `${store.analyses.hits} > ${hits}`);
+});
+
+test('a refresh drops the analyses the last check did not use', () => {
+  const dir = setup(), store = createSourceStore();
+  check(dir, 'App.vue', store);
+  store.refresh();
+  check(dir, 'Leaf.vue', store);
+  store.refresh();
+  // Leaf.vue's check made no summary: no analysis of the summaries made for App.vue is left.
+  assert.equal(store.analyses.results.size, 0);
 });

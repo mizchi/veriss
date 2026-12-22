@@ -30,6 +30,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   dialects only the `<style>` blocks of the component checked (and of the children expanded in it) are read, so the
   rules of the module's other components are no longer `W_CSS_SELECTOR_UNMATCHED`, and a selector warning is at the
   line of its rule in its own `<style>`.
+- `veriss-adapter-core`: the analyses that make the component summaries share a memo (`createAnalysisMemo`, ADR-0032
+  stage 5): an analysis with the same markup and options is made once. A store holds one (`store.analyses`) for all
+  the summaries it makes, pruned at each refresh to what the last check used, so the summaries of one component named
+  from two files no longer repeat its analyses. `veriss-vue` on `examples/vue-app` makes 236 analyses instead of 316.
 
 ### Added
 

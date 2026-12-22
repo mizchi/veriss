@@ -5,7 +5,7 @@
 import { parseModule } from '@tsrx/core';
 import { posix } from 'node:path';
 import { inferSummary, unknownSummary } from 'veriss/component-summary';
-import { storedSummary } from 'veriss-adapter-core';
+import { storedSummary, createAnalysisMemo } from 'veriss-adapter-core';
 import { componentSlice } from './slice.mjs';
 
 // (Filled in by index.mjs: analyzeTsrx, and the helpers that find a component in a module.)
@@ -182,15 +182,16 @@ export function summarizeModules(entry, { store, ...options } = {}) {
     summaries.set(key, store
       // (Each summary is made from its component's part of the module: an edit of another component leaves it.)
       ? storedSummary(store, { kind: 'tsrx', file: n.file, name: n.name, named: n.file, options, given: childSummaries, fingerprintOptions, slice: componentSlice,
-        make: ({ file, name, source, given, options }) => summarize({ file, name, source, given, options, max, fingerprintOptions }) })
+        make: ({ file, name, source, given, options }) => summarize({ file, name, source, given, options, max, fingerprintOptions, memo: store.analyses }) })
       : summarize({ file: n.file, name: n.name, source: componentSlice(load(n.file).source, n.name), given: childSummaries, options, max, fingerprintOptions }));
   }
   return { summaries, tags: tagsOf, entry: root.key, cycles };
 }
 
 // One component's summary from its children's (given): its widths, its heights, its min-content and max-content widths.
-function summarize({ file, name, source, given, options, max, fingerprintOptions }) {
-  const { resolve: _resolve, summarizeEntry: _entry, ...rest } = widthsOnly(options);
+function summarize({ file, name, source, given, options, max, fingerprintOptions, memo = createAnalysisMemo() }) {
+  // (Its analyses share a memo, the store's, else its own: some of them repeat an analysis with the same input.)
+  const { resolve: _resolve, summarizeEntry: _entry, ...widths } = widthsOnly(options), rest = { ...widths, analysisMemo: memo };
   const result = host.analyzeTsrx(source, { ...rest, component: name, file, viewport: { ...rest.viewport, min: 0, max }, host: { min: 0, max }, summaries: given });
   const heights = options.viewport?.height;
   // A component that renders its children is analysed with the slot as tall as the viewport, over a range of heights
