@@ -43,8 +43,9 @@ with none, `E_SCOPE_ESCAPE` for `:global(…)`).
 **Child components** (with `file`; imports through `resolveModule`): the components a component renders (functions of
 its module, relative imports) are summarized from the leaves and each tag is checked by its child's summary (ADR-0031):
 `E_LAYOUT_CHILD_HOST` where the width the parent gives is too narrow, Unknown (`U_LAYOUT_CHILD_*`) where the parent
-asks for the child's own size. A tag given `className`, `class`, `classList`, `style` or a spread stays
-`U_REACT_COMPONENT`. The plain stylesheets the graph imports or re-exports (`import './x.css'`, not `import type`)
+asks for the child's own size. A tag given `className`, `class`, `classList`, `style`, a spread or a prop that may be
+markup (anything but a string, a number or a boolean the analysis can show), and a tag whose name the component binds
+itself (a prop, a parameter), stays `U_REACT_COMPONENT`. The plain stylesheets the graph imports or re-exports (`import './x.css'`, not `import type`)
 are the page's CSS (an unresolved one, or one only an import of type specifiers brings, is `U_REACT_STYLESHEET`); a rule of the parent that may style the child's elements, or of the child that may style
 the children passed, otherwise than where they were analysed, is `U_SUMMARY_SCOPE`. `summaries: false` turns it off.
 
