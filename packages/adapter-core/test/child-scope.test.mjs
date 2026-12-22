@@ -59,3 +59,36 @@ test('the children passed: a child\'s own rule or a rule through the child\'s ma
     if (reaches) assert.notEqual(r.status, 'verified', css);
   }
 });
+
+test('where a rule may style the child\'s elements otherwise, the overflow its summary found is Unknown, not violated', () => {
+  // The child's p is at least 400px wide; a parent rule that reaches it takes that away.
+  const wide = {html: '<article class="card"><p class="t">Hi</p></article>', css: '.t{min-width:400px}'};
+  const summary = summarize({states: [{html: wide.html, choices: {}}], css: wide.css}, '*{margin:0}');
+  const run = css => analyzeStates({states: [{html: `<main class="p">${boundary('component', 'Card', undefined, [], [], 1)}</main>`, choices: {}}], css},
+    {pageCSS: '*{margin:0}', viewport, assumeText: true, summaries: {Card: summary}});
+  const expanded = css => analyzeStates({states: [{html: `<main class="p">${wide.html}</main>`, choices: {}}], css: wide.css + css}, {pageCSS: '*{margin:0}', viewport, assumeText: true});
+  const reached = 'main .t{min-width:0}';
+  assert.equal(expanded(reached).status, 'verified');
+  const r = run(reached), rows = r.states.flatMap(st => st.report.diagnostics);
+  assert.equal(r.status, 'unknown');
+  assert.deepEqual(rows.filter(d => d.severity === 'error').map(d => d.code), [], JSON.stringify(rows.map(d => [d.code, d.severity])));
+  assert.ok(rows.some(d => d.code === 'U_LAYOUT_CHILD_HOST' && d.via?.[0]?.code), JSON.stringify(rows));
+  // Control: no rule reaches the child, and its overflow is the parent's violation.
+  assert.equal(expanded('').status, 'violated');
+  assert.equal(run('').status, 'violated');
+});
+
+test('where a rule may style the children passed otherwise, the overflow their summary found is Unknown, not violated', () => {
+  const frame = {html: `<section class="f">${boundary('slot', 'children', undefined, [], [], 1)}</section>`};
+  const run = css => {
+    const summary = summarize({states: [{html: frame.html, choices: {}}], css}, '*{margin:0}');
+    return analyzeStates({states: [{html: `<main>${boundary('component', 'Card', undefined, [], [], 1)}<!--isle-children:0--><p class="w" data-veriss-src-line="3">x</p><!--/isle-children:0--></main>`, choices: {}}], css: '.w{min-width:400px}'},
+      {pageCSS: '*{margin:0}', viewport, assumeText: true, summaries: {Card: summary}});
+  };
+  const rows = r => r.states.flatMap(st => st.report.diagnostics);
+  const reached = run('.f p{min-width:0}');
+  assert.deepEqual(rows(reached).filter(d => d.severity === 'error').map(d => d.code), [], JSON.stringify(rows(reached).map(d => [d.code, d.severity])));
+  assert.equal(reached.status, 'unknown');
+  // Control: the child's CSS does not reach them.
+  assert.equal(run('.f{padding:0}').status, 'violated');
+});

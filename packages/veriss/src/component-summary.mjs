@@ -655,7 +655,8 @@ const identity = s => ({component: s.component, file: s.file, fingerprint: s.fin
 // crowd further. Any other may depend on where the child is (a list item outside a list, a label or an id elsewhere):
 // U_A11Y_CHILD (Unknown).
 const holdsAnywhere = (code, paintHolds) => code === 'E_A11Y_TARGET_SIZE' || (paintHolds && /CONTRAST$/.test(code));
-const placedFinding = (f, paintHolds) => f.severity === 'error' && !holdsAnywhere(f.reason.code, paintHolds) ? {code: 'U_A11Y_CHILD', severity: 'unknown', contextual: true} : {code: f.reason.code, severity: f.severity, contextual: false};
+// (restyled: a rule here may style the child's elements otherwise than where its summary was made: no violation holds.)
+const placedFinding = (f, paintHolds, restyled = false) => f.severity === 'error' && (restyled || !holdsAnywhere(f.reason.code, paintHolds)) ? {code: 'U_A11Y_CHILD', severity: 'unknown', contextual: true} : {code: f.reason.code, severity: f.severity, contextual: false};
 const where = (s, reason) => `${reason.code} on ${reason.box}${s.file ? ` in ${s.file}${reason.line ? `:${reason.line}` : ''}` : ''}`;
 // The viewport ranges and allocations a(v) of a placed box, or the reason none can be read on a row.
 const allocations = (report, path) => (report.sizes ?? []).filter(x => x.path === path).map(row => ({r: range(row.range), a: affine(row.allocatedInlineSize), fills: same(affine(row.allocatedInlineSize), affine(row.inlineSize))}));
@@ -733,8 +734,11 @@ export function checkChildren(report, children) {
       else if (cmp(row.a.h, zero) !== 0) unusable('U_LAYOUT_CHILD_HOST', 'the width the parent gives depends on the viewport height')(row.r);
       else usable.push(row);
     }
-    for (const f of judge(usable, s)) {
-      const what = f.severity === 'error' ? `overflows at that width (${where(s, f.reason)})` : f.reason ? `is Unknown at that width (${f.reason.code})` : `was not analysed at that width (its summary covers ${s.host.analyzed.minExact}px to ${s.host.analyzed.maxExact}px)`;
+    // (Where a rule may style the child's elements otherwise, an overflow its summary found may not happen: Unknown.)
+    const restyled = Boolean(c.reach?.length);
+    for (const judged of judge(usable, s)) {
+      const f = restyled && judged.severity === 'error' ? {...judged, severity: 'unknown', restyled: true} : judged;
+      const what = f.restyled ? `overflows at that width where its summary was made (${where(s, f.reason)}), which a rule here may change` : f.severity === 'error' ? `overflows at that width (${where(s, f.reason)})` : f.reason ? `is Unknown at that width (${f.reason.code})` : `was not analysed at that width (its summary covers ${s.host.analyzed.minExact}px to ${s.host.analyzed.maxExact}px)`;
       diagnostics.push({code: f.severity === 'error' ? 'E_LAYOUT_CHILD_HOST' : 'U_LAYOUT_CHILD_HOST', severity: f.severity, ...base, range: f.range, witness: f.witness,
         via: [{...identity(s), ...(f.reason ?? {code: 'U_SUMMARY_ANALYZED', box: 'host'}), host: f.host}],
         message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and it ${what}`});
@@ -743,7 +747,7 @@ export function checkChildren(report, children) {
     // parent gives: on the child's tag, with the child's reason.
     for (const f of judge(usable, s, 'accessibility')) {
       if (mirrorsHost(f, s)) continue;
-      const {code, severity, contextual} = placedFinding(f, !paintDiffers);
+      const {code, severity, contextual} = placedFinding(f, !paintDiffers, restyled);
       diagnostics.push({code, severity, ...base, range: f.range, witness: f.witness, via: [{...identity(s), ...f.reason, host: f.host}],
         message: `<${c.name}> is given ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and its accessibility check ${contextual ? 'fails where it was checked on its own, which may not hold where it is placed' : f.severity === 'error' ? 'fails' : 'is Unknown'} at that width (${where(s, f.reason)})`});
     }
@@ -777,11 +781,12 @@ export function checkChildren(report, children) {
         return hit ? [{r: hit, a: compose(affine(piece.size), row.a)}] : [];
       }));
       const slotAt = {...identity(s), name: slot.name, path: slot.path};
-      for (const f of [...judge(widths, content), ...judge(widths, content, 'accessibility').filter(f => !mirrorsHost(f, content)).map(f => ({...f, placed: placedFinding(f, contentPaintHolds)}))]) {
+      const contentRestyled = Boolean(c.contentReach?.length);
+      for (const f of [...judge(widths, content).map(f => contentRestyled && f.severity === 'error' ? {...f, placed: {code: 'U_LAYOUT_CHILD_HOST', severity: 'unknown', contextual: true}} : f), ...judge(widths, content, 'accessibility').filter(f => !mirrorsHost(f, content)).map(f => ({...f, placed: placedFinding(f, contentPaintHolds, contentRestyled)}))]) {
         const reason = f.reason ?? {code: 'U_LAYOUT_CHILD_HOST', box: `<${c.name}> ${slot.name}`};
         diagnostics.push({code: f.placed?.code ?? reason.code, severity: f.placed?.severity ?? f.severity, box: reason.box, child: c.name, ...(Number.isInteger(reason.line) ? {line: reason.line} : Number.isInteger(c.line) ? {line: c.line} : {}),
           range: f.range, witness: f.witness, via: [{...reason, host: f.host, slot: slotAt}],
-          message: `the ${slot.name} passed to <${c.name}> get ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and ${f.severity === 'error' ? `overflow there (${where(content, reason)})` : f.reason ? `are Unknown there (${reason.code})` : 'were not analysed at that width'}`});
+          message: `the ${slot.name} passed to <${c.name}> get ${f.witness.allocated}px at viewport ${f.witness.viewport}px, and ${f.placed?.contextual ? `fail where they were analysed (${where(content, reason)}), which may not hold there` : f.severity === 'error' ? `overflow there (${where(content, reason)})` : f.reason ? `are Unknown there (${reason.code})` : 'were not analysed at that width'}`});
       }
     }
   }
