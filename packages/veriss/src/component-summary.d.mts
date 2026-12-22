@@ -25,11 +25,14 @@ export interface ComponentSummary {
   /** fills: the root's border box is the allocated width wherever it is not violated (block-level, auto width, no inline margins). */
   /** inherits: the inherited values (layout-relevant inherited properties and lang) the root took where the summary was
    * made; null where they were not known or differed between states. A parent that gives other values is Unknown. */
+  /** listItems: false where no box of the component is or may be a list item (no li, summary, display: list-item, child
+   * component or children passed): then the list style (list-style-type, list-style-position) a parent gives is not a
+   * difference. */
   /** block: the root's height at each host width (h), from the analysis with block sizing; with slotHeights, for each range
    * of the children's height s too (height = coefficient × h + constant + children × s). null without that analysis. */
   /** intrinsic: the root's min-content and max-content widths (null where not known); children: it renders children,
    * which change them. null without those analyses. */
-  root: { display: string; fills: boolean; inherits: Record<string, string> | null; block: SummaryBlockPiece[] | null; intrinsic: { min: string | null; max: string | null; children: boolean } | null;
+  root: { display: string; fills: boolean; inherits: Record<string, string> | null; listItems?: boolean; block: SummaryBlockPiece[] | null; intrinsic: { min: string | null; max: string | null; children: boolean } | null;
     /** What its text's contrast was judged against: null where not known (made without the accessibility checks). */
     paint: SummaryPaint | null };
   /** The elements it and its children render, and the rules it was analysed with (ADR-0031 stage 5): a parent finds the

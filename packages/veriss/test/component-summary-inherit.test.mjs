@@ -53,3 +53,22 @@ test('a slot records the values its ancestors give, and children analysed under 
   assert.ok(other.diagnostics.some(d => d.code === 'U_LAYOUT_SLOT_SIZE' && /font-size/.test(d.message)), JSON.stringify(other.diagnostics.map(d => [d.code, d.message])));
   assert.equal(check(content('body{font-size:12px}')).status, 'verified', JSON.stringify(check(content('body{font-size:12px}')).diagnostics));
 });
+
+// list-style-type and list-style-position are read only by a list item's marker: a child with no list item, and no
+// child or children of its own that may hold one, is laid out alike under any of them (a <p> in a list styled
+// list-style: none). A child that has a list item, or may have one, still is not.
+test('the list style a parent gives is a difference only for a child that has, or may have, a list item', () => {
+  const placed = (summary, css = '.p{list-style:none inside}') => parent(css, summary);
+  assert.equal(placed(row).status, 'verified', JSON.stringify(placed(row).diagnostics));
+  for (const [label, summary] of [
+    ['an li', summaryOf('<ul class="row"><li>x</li></ul>', '.row{padding:0 24px}')],
+    ['display: list-item', summaryOf('<section class="row"><p class="i">x</p></section>', '.row{padding:0 24px}.i{display:list-item}')],
+    ['a child of its own', summaryOf(`<section class="row">${childPlaceholder('Item', 0, 1).html}</section>`, '.row{padding:0 24px}')],
+    ['the children passed', summaryOf(`<section class="row">${slotPlaceholder(0).html}</section>`, '.row{padding:0 24px}')],
+  ]) {
+    const r = placed(summary);
+    assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_CHILD_SIZE' && /list-style/.test(d.message)), `${label}: ${JSON.stringify(r.diagnostics.map(d => [d.code, d.message]))}`);
+  }
+  // (other inherited values still are a difference for a child with no list item)
+  assert.equal(placed(row, '.p{list-style:none;font-size:40px}').status, 'unknown');
+});
