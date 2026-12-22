@@ -42,9 +42,9 @@ export function createIncremental({ load } = {}) {
   };
   function input(key) {
     if (!frames.length) throw new Error(`input ${key} read outside a derived computation: the read would not be tracked`);
-    const value = current(key);
+    // (Recorded before the read: a computation that recovers from a missing input is computed again once it is set.)
     record({ input: key });
-    return value;
+    return current(key);
   }
   // An input read from anywhere: tracked inside a derived computation, a plain read outside one (code that is run
   // every time, as a driver's, may read what it likes).

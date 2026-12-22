@@ -196,3 +196,11 @@ test('read is tracked inside a derived computation and a plain read outside one 
   assert.equal(viaRead('a'), 2);
   assert.equal(runs, 2);
 });
+
+test('a computation that recovers from reading a missing input is computed again once the input is set', () => {
+  const { inc } = counted();
+  const orZero = inc.derived('orZero', (q, key) => { try { return q.input(key); } catch { return 0; } });
+  assert.equal(orZero('x'), 0);
+  inc.set('x', 1);
+  assert.equal(orZero('x'), 1);
+});
