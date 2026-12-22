@@ -229,9 +229,10 @@ export function analyzeTsrx(source, options = {}) {
   // With store (ADR-0032) in place of resolve, the modules are the store's inputs, this one the source given.
   if ((typeof options.resolve === 'function' || options.store) && options.file) {
     const { resolve: _resolve, store, ...rest } = options;
+    // (The text given is the file's in the store, whether or not it reads as a component: another module's check reads it.)
+    if (store) store.set(options.file, source);
     const probe = prepare(source, rest);
     if (probe.result || probe.dialect !== 'value') return analyzeTsrx(source, rest);
-    if (store) store.set(options.file, source);
     // The component prepare chose (a module's only export when none is named) is the graph's entry too.
     const graph = summarizeModules(options.file, { ...rest, component: probe.component, ...(store ? { store } : { resolve: file => file === options.file ? source : options.resolve(file) }), ...(options.target ? {} : { target: importedTarget(probe.ast) }) });
     const summaries = Object.fromEntries([...graph.tags.get(graph.entry)].filter(([, child]) => graph.summaries.has(child)).map(([tag, child]) => [tag, graph.summaries.get(child)]));

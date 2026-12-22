@@ -70,6 +70,8 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
     try { read = nodeOf(ref.file, ref.name); }
     catch (error) { read = { tags: new Map(), error: { code: 'U_SUMMARY_MODULE', box: 'component', message: String(error?.message ?? error) } }; }
     if (read.error) n.error = read.error;
+    // (The source is in the summary's fingerprint, as a store's summary reads it.)
+    if (typeof read.source === 'string') n.source = read.source;
     for (const [tag, child] of read.tags ?? []) if (child) n.tags.set(tag, node(child).key);
     return n;
   };
@@ -140,6 +142,9 @@ function summarize({ n, given, options, max, label, analyze, fingerprintOptions 
  *   given: object, options: object}) => object}} input
  */
 export function storedSummary(store, { kind, file, name, named, options, given, fingerprintOptions, make }) {
+  // (A function among the options (page, which wraps the markup analysed) has no content to key the summary by: such a
+  // summary is made for this call alone, its source still read through the store.)
+  if (Object.values(options).some(v => typeof v === 'function')) return make({ file, name, named, source: store.read(file), given, options });
   const kept = store.summaries ??= { given: new Map(), options: new Map() };
   const optionsKey = contentKey([kind, { options: fingerprintOptions, pageCSS: options.pageCSS ?? null, css: options.css ?? null }]), givenKey = contentKey(given);
   if (!kept.options.has(optionsKey)) kept.options.set(optionsKey, { options, make });

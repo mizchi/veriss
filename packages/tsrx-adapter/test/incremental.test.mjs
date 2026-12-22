@@ -57,3 +57,22 @@ test('a module the store has not read is read through its load', () => {
   check(fs, 'src/page.tsrx', store);
   assert.deepEqual([...store.inc.keys()].sort(), ['src/leaf.tsrx', 'src/mid.tsrx', 'src/other.tsrx', 'src/page.tsrx']);
 });
+
+// page (a function that wraps the markup) changes what is analysed, and has no content to key a summary by.
+test('a check with a page function and a store gives the results of one without a store, for each function', () => {
+  const fs = files(), store = storeOf(fs);
+  for (const page of [html => html, html => `<div style="width:200px">${html}</div>`]) {
+    const withStore = analyzeTsrx(fs['src/page.tsrx'], {...options, file: 'src/page.tsrx', store, page});
+    const without = analyzeTsrx(fs['src/page.tsrx'], {...options, file: 'src/page.tsrx', resolve: f => fs[f], page});
+    assert.equal(outcome(withStore), outcome(without));
+  }
+});
+
+test('the text given for a file is the store\'s, also where it cannot be read as a component', () => {
+  const fs = files(), store = storeOf(fs);
+  check(fs, 'src/page.tsrx', store);
+  const broken = 'export function Leaf() @{ <div';
+  analyzeTsrx(broken, {...options, file: 'src/leaf.tsrx', store});
+  const now = {...fs, 'src/leaf.tsrx': broken};
+  assert.equal(outcome(check(fs, 'src/page.tsrx', store)), outcome(check(now, 'src/page.tsrx')));
+});
