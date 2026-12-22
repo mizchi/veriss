@@ -103,3 +103,13 @@ test('a spread on a tag may pass any slot\'s snippet: Unknown (U_SVELTE_COMPONEN
   const nested = run({'Frame.svelte': child, 'Page.svelte': page('<Frame><p>x</p></Frame>')});
   assert.ok(!codes(nested).includes('U_SVELTE_COMPONENT'), JSON.stringify(codes(nested)));
 });
+
+test('a contract on a summarized tag is still an error (E_SCOPE_CONTRACT, E_CONTRACT_SYNTAX)', () => {
+  for (const [attr, code] of [['data-veriss="noshift: frame"', 'E_SCOPE_CONTRACT'], ['data-noshift="frame"', 'E_CONTRACT_SYNTAX']]) {
+    const r = run({'Frame.svelte': frame(css), 'Page.svelte': page(`<Frame ${attr} />`)});
+    assert.ok(!codes(r).includes('U_SVELTE_COMPONENT'), JSON.stringify(codes(r)));
+    assert.ok(r.findings.some(f => f.code === code), JSON.stringify(r.findings.map(f => f.code)));
+    assert.equal(r.status, 'violated');
+  }
+  assert.equal(run({'Frame.svelte': frame(css), 'Page.svelte': page('<Frame data-veriss="items: 1..2" />')}).findings.some(f => /CONTRACT/.test(f.code)), false);
+});

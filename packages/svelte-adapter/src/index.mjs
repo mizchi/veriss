@@ -151,6 +151,11 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
     return [...blocks];
   }
 
+  // The contract and the retired attributes on a child's tag, which the shared checker reports (E_SCOPE_CONTRACT,
+  // E_CONTRACT_SYNTAX) whether the tag is checked by a summary or not.
+  const tagContract = node => node.attributes?.some(a => a.type === 'Attribute' && a.name === 'data-veriss' && Array.isArray(a.value) && a.value.every(p => p.type === 'Text') && declaresNoshift(a.value.map(p => p.data).join(''))) ? 'noshift' : undefined;
+  const tagRetired = node => retiredOn((node.attributes ?? []).map(a => a.name));
+
   function renderNodes(nodes, context) { return product((nodes ?? []).map(n => renderNode(n, context))); }
   function renderNode(node, context) {
     switch (node.type) {
@@ -219,12 +224,13 @@ export function expandSvelte(source, { maxStates = 64, eachCounts = [0, 1, 2], s
       case 'Component': {
         const use = node.type === 'Component' && Object.hasOwn(summaries, node.name) ? summaryUse(node, summaries[node.name]) : null;
         if (use) {
-          const mark = [{ html: boundary('component', node.name, undefined, [], [], lineOf(node)), choices: {} }];
+          // No line= beside retired=: the shared checker reads retired= only as the comment's last field.
+          const retired = tagRetired(node), mark = [{ html: boundary('component', node.name, tagContract(node), [], retired, retired.length ? undefined : lineOf(node)), choices: {} }];
           const parts = use.flatMap(([name, nodes]) => { const id = passedIds++; return [[{ html: `<!--isle-children:${id}${name === 'children' ? '' : ` slot=${name}`}-->`, choices: {} }], renderNodes(nodes, context), [{ html: `<!--/isle-children:${id}-->`, choices: {} }]]; });
           return parts.length ? product([mark, ...parts]) : mark;
         }
       } // falls through
-      case 'SvelteComponent': case 'SvelteSelf': unknown('U_SVELTE_COMPONENT', `child component <${node.name}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', node.name, node.attributes?.some(a => a.type === 'Attribute' && a.name === 'data-veriss' && Array.isArray(a.value) && a.value.every(p => p.type === 'Text') && declaresNoshift(a.value.map(p => p.data).join(''))) ? 'noshift' : undefined, [], retiredOn((node.attributes ?? []).map(a => a.name))), choices: {} }];
+      case 'SvelteComponent': case 'SvelteSelf': unknown('U_SVELTE_COMPONENT', `child component <${node.name}>: its markup is analysed with that component, not here`); return [{ html: boundary('component', node.name, tagContract(node), [], tagRetired(node)), choices: {} }];
       case 'SvelteElement': unknown('U_SVELTE_ELEMENT', '<svelte:element> has a dynamic tag'); return [{ html: '', choices: {} }];
       default: unknown('U_SVELTE_NODE', `unsupported template node ${node.type}`); return [{ html: '', choices: {} }];
     }
