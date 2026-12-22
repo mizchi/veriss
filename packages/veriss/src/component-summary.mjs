@@ -54,8 +54,8 @@ const markupTags = new Set(['html', 'body', 'veriss-child', 'veriss-slot']);
 // scoped stylesheet's own rules do not. Without it, every rule may.)
 function markupOf(input, given, css, reachCSS) {
   const seen = new Map();
-  for (const e of [...input.states.flatMap(st => (st.report?.elements ?? []).filter(e => !e.variant && !markupTags.has(e.tag)).map(e => ({tag: e.tag, classes: [...(e.classes ?? [])].filter(c => !/^__(?:text|child|slot)\d+$|^__slotname-/.test(c)).sort()}))), ...(given?.elements ?? [])])
-    seen.set(JSON.stringify([e.tag, e.classes]), {tag: e.tag, classes: e.classes});
+  for (const e of [...input.states.flatMap(st => (st.report?.elements ?? []).filter(e => !e.variant && !markupTags.has(e.tag)).map(e => ({tag: e.tag, classes: [...(e.classes ?? [])].filter(c => !/^__(?:text|child|slot)\d+$|^__slotname-/.test(c)).sort()}))), ...(given?.elements ?? []), ...input.states.flatMap(st => st.report?.childElements ?? [])])
+    seen.set(JSON.stringify([e.tag, e.classes, e.analysedWith ?? null]), {tag: e.tag, classes: e.classes, ...(e.analysedWith ? {analysedWith: e.analysedWith} : {})});
   return {elements: [...seen.values()].sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1), rules: typeof css === 'string' ? [...new Map(cssRules(css).map(r => [r.key, r])).values()] : null,
     ...(typeof reachCSS === 'string' ? {reaching: [...new Set(cssRules(reachCSS).map(r => r.key))].sort()} : {})};
 }

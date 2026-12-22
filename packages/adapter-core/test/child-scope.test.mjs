@@ -9,7 +9,7 @@ import {analyzeStates, boundary, reachingRules} from '../src/index.mjs';
 import {inferSummary} from 'veriss/component-summary';
 
 const viewport = {min: 320, max: 1200};
-const card = {html: '<article class="card"><p class="t">Hi</p></article>', css: '.card{padding:0 8px}'};
+const card = {html: '<article class="card"><p class="t">Hi</p></article>', css: '.card{padding:0 8px}'}, card0 = card;
 const summarize = (component, pageCSS) => inferSummary(analyzeStates(component, {pageCSS, host: {min: 0, max: 1200}, assumeText: true}), {component: 'Card', css: pageCSS + component.css});
 const codes = r => r.states.flatMap(s => s.report.diagnostics.map(d => d.code));
 
@@ -26,6 +26,10 @@ test('a nested rule is read as the rule it flattens to; a functional pseudo-clas
   const elements = [{tag: 'article', classes: ['card']}, {tag: 'p', classes: ['t']}];
   assert.deepEqual(reachingRules('.page { p { color: red } span { color: red } & .card { x: y } &.card { x: y } }', elements), ['.page p', '.page .card']);
   assert.deepEqual(reachingRules('.page p:is(:not(.excluded), .other) { x: y } .page p:is(.other) { x: y } .page p.other { x: y }', elements), ['.page p:is(:not(.excluded), .other)', '.page p:is(.other)']);
+  // An element of a child's own child was analysed with its rules: one of them reaches it only by its ancestors.
+  const nested = [{tag: 'p', classes: ['t'], analysedWith: reachingRules.keys('.t { x: y }')}];
+  assert.deepEqual(reachingRules('.t { x: y } .t { x: z } .page .t { x: y }', nested), ['.t', '.page .t']);
+  assert.deepEqual(reachingRules('.t { x: y }', nested), []);
   // CSS that cannot be read may reach anything.
   assert.equal(reachingRules('.page { p { color: red }', elements).length > 0, true);
 });
@@ -91,4 +95,16 @@ test('where a rule may style the children passed otherwise, the overflow their s
   assert.equal(reached.status, 'unknown');
   // Control: the child's CSS does not reach them.
   assert.equal(run('.f{padding:0}').status, 'violated');
+});
+
+test('a summary lists the elements of the markup it passes to a child, and of the child, which a rule of a page may reach', () => {
+  const frame = summarize({states: [{html: `<section class="f">${boundary('slot', 'children', undefined, [], [], 1)}</section>`, choices: {}}], css: '.f{padding:0}'}, '*{margin:0}');
+  const card = summarize({states: [{html: card0.html, choices: {}}], css: card0.css}, '*{margin:0}');
+  const wrapperHTML = `<div class="wrap">${boundary('component', 'Frame', undefined, [], [], 1)}<!--isle-children:0--><p class="target">x</p>${boundary('component', 'Card', undefined, [], [], 2)}<!--/isle-children:0--></div>`;
+  const wrapper = inferSummary(analyzeStates({states: [{html: wrapperHTML, choices: {}}], css: ''}, {pageCSS: '*{margin:0}', host: {min: 0, max: 1200}, assumeText: true, summaries: {Frame: frame, Card: card}}), {component: 'Wrapper', css: '*{margin:0}'});
+  const has = (tag, cls) => wrapper.markup.elements.some(e => e.tag === tag && e.classes.includes(cls));
+  assert.ok(has('p', 'target') && has('p', 't'), JSON.stringify(wrapper.markup.elements));
+  const r = analyzeStates({states: [{html: `<main class="page">${boundary('component', 'Wrapper', undefined, [], [], 1)}</main>`, choices: {}}], css: ''},
+    {pageCSS: '*{margin:0} .page .target{padding:0 400px}', viewport, assumeText: true, summaries: {Wrapper: wrapper}});
+  assert.ok(codes(r).includes('U_SUMMARY_SCOPE'), JSON.stringify(codes(r)));
 });

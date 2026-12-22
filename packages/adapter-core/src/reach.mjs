@@ -54,9 +54,9 @@ const required = compound => {
   const classes = [...bare.matchAll(/\.((?:\\.|[\w-])+)/g)].map(m => unescape(m[1]));
   return { tag, classes };
 };
-const mayMatch = (compound, elements) => {
+const matches = (compound, e) => {
   const { tag, classes } = required(compound);
-  return elements.some(e => (!tag || e.tag === tag) && classes.every(c => e.classes.includes(c)));
+  return (!tag || e.tag === tag) && classes.every(c => e.classes.includes(c));
 };
 /**
  * The selectors of a stylesheet's rules (or of a list of cssRules) whose subject may match one of the elements ({tag, classes}). shared: the keys
@@ -66,11 +66,13 @@ const mayMatch = (compound, elements) => {
  */
 export function reachingRules(css, elements, { contextualOnly = false, shared = null } = {}) {
   const known = shared ? new Set(shared) : null;
+  // (An element of a child's own child carries the rules it was analysed with, analysedWith: shared for it alone.)
+  const own = elements.map(e => ({ e, analysed: e.analysedWith ? new Set(e.analysedWith) : null }));
   return [...new Set((Array.isArray(css) ? css : cssRules(css)).filter(({ selector, key }) => {
     const compounds = compoundsOf(selector);
     if (!compounds.length) return false;
     const contextual = compounds.length > 1 || structural.test(selector);
-    return (contextualOnly || known?.has(key) ? contextual : true) && mayMatch(compounds.at(-1), elements);
+    return own.some(({ e, analysed }) => matches(compounds.at(-1), e) && (contextual || !(contextualOnly || known?.has(key) || analysed?.has(key))));
   }).map(r => r.selector))];
 }
 reachingRules.keys = css => cssRules(css).map(r => r.key);

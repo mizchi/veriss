@@ -582,11 +582,20 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       if (slots.length && report.sizes) report = checkSlots(report, slots.map(slot => slot.find(report)));
       if (children.length && report.sizes) {
         const max = Number(report.scope?.viewport?.maxExact);
-        report = checkChildren(report, children.map(c => {
+        const checked = children.map(c => {
           const contents = c.contents ? Object.fromEntries(Object.entries(c.contents).map(([name, html]) => [name, contentSummary(c.name, html, Number.isFinite(max) ? Math.ceil(max) : 0, name)])) : null;
           return { name: c.name, summary: c.summary, ...(c.heights ? { heights: c.heights } : {}), ...c.slot.find(report), reach: reach(c.summary),
             ...(contents ? { contents, contentReach: [...new Set(Object.values(contents).flatMap(content => contentReach(c.summary, content)))] } : {}) };
+        });
+        // (The children's elements and those of the markup passed to them are not in this layout, which has their
+        // placeholders: a summary made from it lists them too, as a rule of an ancestor may reach them.)
+        // (Each keeps the rules it was analysed with, analysedWith: such a rule reaches it again only by its ancestors.)
+        const analysedWith = summary => (summary.markup?.rules ?? []).map(r => r.key);
+        const childElements = checked.flatMap(c => [c.summary, ...Object.values(c.contents ?? {})].flatMap(s => {
+          const keys = analysedWith(s);
+          return (s.markup?.elements ?? []).map(e => ({ ...e, analysedWith: [...new Set([...(e.analysedWith ?? []), ...keys])].sort() }));
         }));
+        report = { ...checkChildren(report, checked), childElements };
       }
       return report;
     };
