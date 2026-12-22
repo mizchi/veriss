@@ -167,7 +167,7 @@ function cssModuleHooks(descriptor) {
 // name given, and the consts useCssModule() binds) to the key of its exports (null when it is not read), and
 // readCssModules's result. Not read (Unknown): a module that is also scoped (both renamings apply), one in a
 // preprocessor's language, two under one name, and a useCssModule() that cssModuleHooks does not follow.
-function readModules(descriptor, file, composed, unknown) {
+function readModules(descriptor, file, composed, unknown, readFile = fsRead) {
   const bindings = new Map(), imports = [];
   const styles = descriptor.styles.filter(s => s.module);
   const hooks = cssModuleHooks(descriptor);
@@ -182,7 +182,14 @@ function readModules(descriptor, file, composed, unknown) {
     bindings.set(name, undefined);
     imports.push({ specifier: name, importer: file, inline: { file, source: s.content, line: s.loc.start.line, base: name === '$style' ? component : `${component}-${name}` } });
   }
-  const cm = imports.length ? readCssModules(imports) : null;
+  // (A module composed from another file is read through readFile, as every file: a store sees it change.)
+  const resolve = (specifier, importer) => {
+    const path = node('node:path');
+    if (!path || !/^\.\.?\//.test(specifier) || !importer || !path.isAbsolute(importer)) return null;
+    const at = path.resolve(path.dirname(importer), specifier), text = readFile(at);
+    return typeof text === 'string' ? { file: at, source: text } : null;
+  };
+  const cm = imports.length ? readCssModules(imports, resolve) : null;
   for (const u of cm?.unknowns ?? []) unknown(u.code, u.message);
   for (const { specifier } of imports) bindings.set(specifier, cm.files.get(specifier));
   for (const [alias, name] of hooks.aliases) {
@@ -260,7 +267,7 @@ export function expandVue(source, { maxStates = 64, eachCounts = [0, 1, 2], sour
   // <style module> (CSS Modules, as Vite compiles them): its classes are local, renamed cm-<component>-<class> (the module
   // name after the component's for <style module="name">), and the template reads them as $style.x (name.x). Its rules
   // are the component's, reported at their lines in the SFC.
-  const cssModules = readModules(descriptor, file, Boolean(compose || composeChildren), unknown);
+  const cssModules = readModules(descriptor, file, Boolean(compose || composeChildren), unknown, readFile);
   const cm = cssModules.cm, cmReported = new Set();
   // A preprocessor's <style lang="scss|sass|less|stylus"> is read as it is written, as CSS, never compiled: what only the
   // preprocessor understands ($variables, mixins, @use) is not checked.

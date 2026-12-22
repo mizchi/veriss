@@ -73,3 +73,16 @@ test('after the entry\'s plain <style> changes, the summaries made with it are m
   // Leaf, Mid and Other again.
   assert.equal(summaries(store), 6);
 });
+
+test('after a CSS module a child composes from changes, the summaries made with it are made again', () => {
+  const dir = setup(), store = createSourceStore();
+  writeFileSync(path.join(dir, 'ring.module.css'), '.ring { width: 100px; }');
+  writeFileSync(path.join(dir, 'Other.vue'), '<template><p :class="$style.other">y</p></template>\n<style module>.other { composes: ring from \'./ring.module.css\'; }</style>\n');
+  writeFileSync(path.join(dir, 'App.vue'), "<script setup>\nimport Other from './Other.vue'\n</script>\n<template><main class=\"app\"><Other /></main></template>\n");
+  assert.equal(outcome(check(dir, 'App.vue', store)), outcome(check(dir, 'App.vue')));
+  writeFileSync(path.join(dir, 'ring.module.css'), '.ring { width: 2000px; }');
+  store.refresh();
+  const fresh = check(dir, 'App.vue');
+  assert.equal(fresh.status, 'violated');
+  assert.equal(outcome(check(dir, 'App.vue', store)), outcome(fresh));
+});
