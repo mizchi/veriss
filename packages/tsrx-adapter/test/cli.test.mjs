@@ -38,3 +38,37 @@ test('--target with a name it does not know is a usage error', () => {
   assert.equal(r.status, 2);
   assert.match(r.stderr, /--target takes solid, react, isle; got vue/);
 });
+
+test('--component names the one to check in a module that exports several', () => {
+  const two = join(dir, 'Two.tsrx');
+  writeFileSync(two, `import { track } from 'isle';
+export function Wide() @{
+  <div class="wide">
+    <div class="w" />
+    <style>.wide { display: grid; } .w { width: 600px; }</style>
+  </div>
+}
+export function Narrow() @{
+  <div class="narrow">
+    <div class="n" />
+    <style>.narrow { display: grid; } .n { width: 100px; }</style>
+  </div>
+}
+`);
+  const unnamed = run('--format', 'json', two);
+  assert.match(unnamed.stdout, /U_TSRX_COMPONENT/, unnamed.stdout + unnamed.stderr);
+  const wide = run('--component', 'Wide', '--format', 'json', two);
+  assert.equal(wide.status, 1, wide.stdout + wide.stderr);
+  assert.ok(JSON.parse(wide.stdout).some(f => f.severity === 'error'), wide.stdout);
+  const narrow = run('--component=Narrow', '--format', 'json', two);
+  assert.equal(narrow.status, 0, narrow.stdout + narrow.stderr);
+  assert.ok(!JSON.parse(narrow.stdout).some(f => /^(U_TSRX_COMPONENT|E_)/.test(f.code)), narrow.stdout);
+  const missing = run('--component', 'Nope', '--format', 'json', two);
+  assert.ok(JSON.parse(missing.stdout).some(f => f.code === 'U_TSRX_COMPONENT' && /Nope/.test(f.message)), missing.stdout + missing.stderr);
+});
+
+test('--component without a name is a usage error', () => {
+  const r = run(file, '--component');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--component takes the name of a component/);
+});

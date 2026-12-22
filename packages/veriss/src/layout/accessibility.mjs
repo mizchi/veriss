@@ -113,6 +113,7 @@ import { animationsOf, transitionsOf } from './css.mjs';
 import { exact, number } from './linear.mjs';
 import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height, span, spansApart, spanIndex } from './region.mjs';
 import { languageTag } from './text-font.mjs';
+import { placeholderTags } from './placeholders.mjs';
 import { matches } from './selectors.mjs';
 import { q, add, mul, cmp, div } from './linear.mjs';
 import { intersect, subtract, textTop } from './integrity.mjs';
@@ -1857,10 +1858,16 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const laidOut = new Set(geometry.map(row => row.path));
   const markupRows = () => [...geometry.filter(row => visible(row) && !hiddenFrom(row.path)), ...all.filter(box => !laidOut.has(box.path) && !box.pseudo && !hiddenFrom(box.path)).map(box => ({ ...whole(box), region: domain }))];
   // list-structure: list semantics follow the DOM (CSS display does not change it here).
+  // (A box that stands for a child component's root or the children passed, ADR-0031, has no known tag: Unknown.)
+  const standsIn = box => placeholderTags.has(box.tag), standInText = 'a child component or the children passed, whose tag is not known here';
   for (const row of markupRows()) {
     const parentBox = boxOf.get(row.path.slice(0, row.path.lastIndexOf('/')));
     if (row.box.tag === 'li' && !['ul', 'ol'].includes(parentBox?.tag)) report(findings, 'E_A11Y_LIST', 'error', `${row.box.label} is a list item outside ul/ol`, row, row.region, { rule: 'list-structure', ...(atRoot(parentBox) ? { atRoot: true } : {}) });
-    if (['ul', 'ol'].includes(row.box.tag) && (row.box.children ?? []).some(child => child.tag !== 'li')) report(findings, 'E_A11Y_LIST', 'error', `${row.box.label} has a child that is not li`, row, row.region, { rule: 'list-structure' });
+    if (['ul', 'ol'].includes(row.box.tag)) {
+      const others = (row.box.children ?? []).filter(child => child.tag !== 'li');
+      if (others.some(child => !standsIn(child))) report(findings, 'E_A11Y_LIST', 'error', `${row.box.label} has a child that is not li`, row, row.region, { rule: 'list-structure' });
+      else if (others.length) report(findings, 'U_A11Y_CHILD', 'unknown', `${row.box.label} holds ${standInText}, which may not be li`, row, row.region, { rule: 'list-structure' });
+    }
   }
 
   // radio-group: radios sharing a name should be grouped (fieldset, or role=radiogroup/group).
@@ -1985,13 +1992,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   const requiredParent = { listitem: ['list', 'directory'], option: ['listbox', 'group'], tab: ['tablist'], menuitem: ['menu', 'menubar', 'group'], menuitemcheckbox: ['menu', 'menubar', 'group'], menuitemradio: ['menu', 'menubar', 'group'], treeitem: ['tree', 'group'], row: ['table', 'grid', 'treegrid', 'rowgroup'], cell: ['row'], gridcell: ['row'], columnheader: ['row'], rowheader: ['row'], rowgroup: ['table', 'grid', 'treegrid'] };
   const requiredChildren = { list: ['listitem'], listbox: ['option', 'group'], tablist: ['tab'], menu: ['menuitem', 'menuitemcheckbox', 'menuitemradio', 'group', 'separator'], menubar: ['menuitem', 'menuitemcheckbox', 'menuitemradio', 'group', 'separator'], tree: ['treeitem', 'group'], grid: ['row', 'rowgroup'], treegrid: ['row', 'rowgroup'], rowgroup: ['row'], feed: ['article'], table: ['row', 'rowgroup', 'caption'], row: ['cell', 'gridcell', 'columnheader', 'rowheader'] };
   const parentRole = box => { for (const a of ancestorsOf(box.path)) { const r = implicitRole(a); if (!transparent(r)) return r; } return null; };
-  const ownedChildren = box => (box.children ?? []).flatMap(child => transparent(implicitRole(child)) && child.tag !== 'caption' ? ownedChildren(child) : [child]);
+  const ownedChildren = box => (box.children ?? []).flatMap(child => transparent(implicitRole(child)) && child.tag !== 'caption' && !standsIn(child) ? ownedChildren(child) : [child]);
   for (const box of all.filter(b => !hiddenFrom(b.path))) {
     const role = roleOf(box);
     if (!role || !ariaRoles.has(role)) continue;
     if (requiredParent[role] && !requiredParent[role].includes(parentRole(box))) report(findings, 'E_A11Y_ROLE_PARENT', 'error', `${box.label} has role ${role} outside ${requiredParent[role].join('/')}`, whole(box), domain, { rule: 'role-parent', role, ...(parentRole(box) === null ? { atRoot: true } : {}) });
     if (requiredChildren[role]) for (const child of ownedChildren(box)) if (!requiredChildren[role].includes(implicitRole(child)) && child.tag !== 'caption')
-      report(findings, 'E_A11Y_ROLE_CHILDREN', 'error', `${box.label} (role ${role}) owns ${child.label}, which is not ${requiredChildren[role].join('/')}`, whole(box), domain, { rule: 'role-children', child: child.path });
+      if (standsIn(child)) report(findings, 'U_A11Y_CHILD', 'unknown', `${box.label} (role ${role}) owns ${standInText}, which may not be ${requiredChildren[role].join('/')}`, whole(box), domain, { rule: 'role-children', child: child.path });
+      else report(findings, 'E_A11Y_ROLE_CHILDREN', 'error', `${box.label} (role ${role}) owns ${child.label}, which is not ${requiredChildren[role].join('/')}`, whole(box), domain, { rule: 'role-children', child: child.path });
   }
   const requiredAttributes = { checkbox: ['aria-checked'], radio: ['aria-checked'], switch: ['aria-checked'], menuitemcheckbox: ['aria-checked'], menuitemradio: ['aria-checked'], slider: ['aria-valuenow'], scrollbar: ['aria-controls', 'aria-valuenow'], combobox: ['aria-expanded'], heading: ['aria-level'], meter: ['aria-valuenow'] };
   const nativeFor = { checkbox: b => b.tag === 'input' && b.inputType === 'checkbox', radio: b => b.tag === 'input' && b.inputType === 'radio', heading: b => /^h[1-6]$/.test(b.tag), slider: b => b.tag === 'input' && b.inputType === 'range', combobox: b => b.tag === 'select' };
@@ -2569,8 +2577,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   for (const row of markupRows()) {
     const box = row.box, parentBox = boxOf.get(row.path.slice(0, row.path.lastIndexOf('/')));
     const grouped = child => ['dt', 'dd'].includes(child.tag);
-    if (box.tag === 'dl' && box.role === undefined && (box.children ?? []).some(child => !grouped(child) && !['script', 'template'].includes(child.tag) && !(child.tag === 'div' && (child.children ?? []).every(grouped))))
-      report(findings, 'E_A11Y_DL', 'error', `${box.label} has a child that is not dt, dd or a div of them`, row, row.region, { rule: 'definition-list' });
+    const stray = box.tag === 'dl' && box.role === undefined ? (box.children ?? []).filter(child => !grouped(child) && !['script', 'template'].includes(child.tag) && !(child.tag === 'div' && (child.children ?? []).every(grouped))) : [];
+    if (stray.some(child => !standsIn(child))) report(findings, 'E_A11Y_DL', 'error', `${box.label} has a child that is not dt, dd or a div of them`, row, row.region, { rule: 'definition-list' });
+    else if (stray.length) report(findings, 'U_A11Y_CHILD', 'unknown', `${box.label} holds ${standInText}, which may not be dt, dd or a div of them`, row, row.region, { rule: 'definition-list' });
     if (['dt', 'dd'].includes(box.tag) && !(parentBox?.tag === 'dl' || (parentBox?.tag === 'div' && boxOf.get(parentBox.path.slice(0, parentBox.path.lastIndexOf('/')))?.tag === 'dl')))
       report(findings, 'E_A11Y_DL', 'error', `${box.label} is outside a dl`, row, row.region, { rule: 'definition-list', ...(atRoot(parentBox) || (parentBox?.tag === 'div' && atRoot(boxOf.get(parentBox.path.slice(0, parentBox.path.lastIndexOf('/'))))) ? { atRoot: true } : {}) });
   }

@@ -2,7 +2,9 @@
 // other: the accessibility rules (occlusion, obscured text) and the integrity rules (text collision).
 import { parseColor, opaqueValue } from '../color/index.mjs';
 
-const segments = path => path.split('/');
+// (Each path split once: tree order compares the same paths for every pair a judge asks about. Read only.)
+const segmented = new Map();
+const segments = path => { let parts = segmented.get(path); if (!parts) { if (segmented.size > 100_000) segmented.clear(); segmented.set(path, parts = Object.freeze(path.split('/'))); } return parts; };
 export const isAncestor = (a, b) => b.startsWith(a + '/');
 export const related = (a, b) => a === b || isAncestor(a, b) || isAncestor(b, a);
 export const parentPath = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
@@ -42,9 +44,23 @@ export function paintOrder(everything) {
   const rowAt = path => byPath.get(path);
   // The nearest positioned ancestor-or-self (its path), or null.
   const layer = row => { for (let p = row.path; p; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') return p; } return null; };
-  const contexts = row => { const out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsContext(r)) out.unshift(r); } return out; };
+  // Each row's stacking contexts, kept: the judges ask for them once per compared pair, and the rows do not change.
+  // (Read only by the callers below.)
+  const contextsOf = new Map(), creates = new Map();
+  const createsOnce = r => { let c = creates.get(r); if (c === undefined) creates.set(r, c = createsContext(r)); return c; };
+  const contexts = row => { let out = contextsOf.get(row); if (out) return out; out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsOnce(r)) out.unshift(r); } contextsOf.set(row, out); return out; };
   // The nearest positioned ancestor-or-self strictly inside `within` (a context path, or '' for the root).
-  const layerIn = (row, within) => { for (let p = row.path; p && p !== within; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') return p; } return null; };
+  // (By row, then by context: a key joining the two paths in one string could make two pairs one.)
+  const layersIn = new Map();
+  const layerIn = (row, within) => {
+    let of = layersIn.get(row);
+    if (!of) layersIn.set(row, of = new Map());
+    if (of.has(within)) return of.get(within);
+    let found = null;
+    for (let p = row.path; p && p !== within; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') { found = p; break; } }
+    of.set(within, found);
+    return found;
+  };
   const keyIn = (row, representative, within) => {
     if (representative) { const z = representative.zIndex ?? 0; return { tier: z < 0 ? 1 : z > 0 ? 4 : 3, z, path: representative.path, context: true }; }
     const l = layerIn(row, within);

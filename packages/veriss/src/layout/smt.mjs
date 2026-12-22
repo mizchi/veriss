@@ -1,7 +1,10 @@
 // Shared encoding only. Contract predicates and CSS geometry are built separately.
 export function rational(value) {
   if(typeof value!=='string' || value.length>128 || !/^-?\d+(?:\/[1-9]\d*)?$/.test(value)) throw new TypeError('Invalid exact layout rational');
-  const [n,d='1']=value.split('/');return {n:BigInt(n),d:BigInt(d)};
+  // In lowest terms, as linear.mjs's arithmetic takes its operands (its shortcuts return one as it is).
+  const [n,d='1']=value.split('/'),N=BigInt(n),D=BigInt(d);
+  let a=N<0n ? -N : N,b=D;while(b) [a,b]=[b,a%b];
+  return a>1n ? {n:N/a,d:D/a} : {n:N,d:D};
 }
 export function numeral(value) {
   const {n,d}=rational(value),integer=n<0n ? `(- ${-n})` : String(n);

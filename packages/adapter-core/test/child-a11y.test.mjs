@@ -89,7 +89,8 @@ test('a parent that covers the child\'s tag is Unknown where the expansion finds
 test('a component that covers its children is Unknown for them, where the expansion finds them covered', () => {
   const css = '.f{position:relative}.cover{position:absolute;top:0;left:0;right:0;bottom:0;background:#fff}';
   const covering = summarize('Frame', {states: [{html: `<section class="f">${boundary('slot', 'children', undefined, [], [], 1)}<div class="cover"></div></section>`, choices: {}}], css}, {slotted: true});
-  assert.ok(covering.host.unknown.some(p => p.reason.code === 'U_A11Y_CHILD') || covering.accessibility.unknown.some(p => p.reason.code === 'U_A11Y_CHILD'), JSON.stringify([covering.host, covering.accessibility]));
+  assert.ok(covering.accessibility.unknown.some(p => p.reason.code === 'U_A11Y_CHILD'), JSON.stringify(covering.accessibility));
+  assert.ok(!covering.host.unknown.some(p => /^[EU]_A11Y_/.test(p.reason.code)), JSON.stringify(covering.host));
   const e = analyzeStates({states: [{html: `<main class="p"><div class="side"></div><section class="f">${pair.html}<div class="cover"></div></section></main>`, choices: {}}], css: pair.css + parentCSS + css},
     {pageCSS, viewport, accessibility: true, assumeText: true, boxes: {'.side': {minInlineSize: 0}}});
   assert.equal(e.status, 'violated');
