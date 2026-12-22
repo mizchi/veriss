@@ -152,3 +152,24 @@ export default function Page() {
   assert.ok(codes(both).includes('E_LAYOUT_CHILD_HOST'), JSON.stringify(codes(both)));
   assert.equal(both.states[0].report.diagnostics.filter(d => d.code === 'E_LAYOUT_CHILD_HOST').length, 1);
 });
+
+test('a non-children prop that reads a value the analysis cannot show to be no markup keeps the tag Unknown', () => {
+  const files = value => ({'Frame.jsx': `export function Frame({ header }) {
+  return <section className="f">{header}</section>;
+}`, 'Page.jsx': `import { Frame } from './Frame';
+const title = 'Hello';
+export default function Page({ label }) {
+  const header = <div style={{width: 900}} />;
+  return <main><Frame header=${value} /></main>;
+}`});
+  for (const value of ['{header}', '{label}', '{() => header}']) {
+    const r = run(files(value), 'Page.jsx');
+    assert.ok(codes(r).includes('U_REACT_COMPONENT'), `${value}: ${codes(r)}`);
+    assert.notEqual(r.status, 'verified', value);
+  }
+  // (the control: a literal, or a constant that is a string, is no markup: the tag is checked by the summary)
+  for (const value of ['"Hello"', '{title}', '{3}']) {
+    const r = run(files(value), 'Page.jsx');
+    assert.ok(!codes(r).includes('U_REACT_COMPONENT'), `${value}: ${codes(r)}`);
+  }
+});

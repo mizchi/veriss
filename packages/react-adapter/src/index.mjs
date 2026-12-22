@@ -568,6 +568,15 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
     return { html };
   }
 
+  // An attribute value that is no markup: none, a string, or an expression whose values are all strings, numbers or booleans.
+  const noMarkup = value => {
+    if (!value || value.type === 'StringLiteral') return true;
+    if (value.type !== 'JSXExpressionContainer') return false;
+    const e = value.expression;
+    if (e.type === 'JSXEmptyExpression' || e.type === 'TemplateLiteral' || e.type === 'NullLiteral') return true;
+    const values = componentValue(e);
+    return Boolean(values?.length) && values.every(r => r.v === null || ['string', 'number', 'boolean'].includes(typeof r.v));
+  };
   function element(node) {
     const name = node.openingElement.name;
     // items: <min>..<max> in its data-veriss attribute bounds the .map() that is its whole content.
@@ -600,9 +609,10 @@ export function expandReact(source, { component, maxStates = 64, eachCounts = [0
       return [{ html: '', choices: {} }];
     }
     // (Markup passed in another prop, a render prop or a named slot, is rendered where the child places it, which its
-    // summary did not see: the tag stays Unknown below.)
+    // summary did not see: the tag stays Unknown below. So is a prop whose value may be markup: one that reads a prop, a
+    // variable holding an element or a function, as the analysis cannot show it is a string or a number.)
     else if (summarizedNames.has(tag) && !shadowed(tag) && !node.openingElement.attributes.some(a => a.type === 'JSXSpreadAttribute' || ['className', 'class', 'classList', 'style', 'children'].includes(a.name?.name)
-      || [...nodesOf(a.value)].some(n => n.type === 'JSXElement' || n.type === 'JSXFragment'))) {
+      || (a.name?.name !== 'key' && !noMarkup(a.value)))) {
       // A child with a summary is its tag; the children passed follow it between markers, rendered here in this
       // component's states, and are checked at the width of the child's slot. (A class, a style or a spread given on
       // the tag may land on the child's root, which its summary was made without: the tag is Unknown below.)
