@@ -745,3 +745,4 @@ export { readCssModules, isCssModule } from './css-modules.mjs';
 export { reachingRules } from './reach.mjs';
 export { summarizeGraph, createSourceStore, storedSummary } from './graph.mjs';
 export { createAnalysisMemo, pruneAnalysisMemo } from './analysis-memo.mjs';
+export { sliceModule, writtenNames } from './slice.mjs';

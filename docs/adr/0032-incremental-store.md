@@ -114,7 +114,8 @@ store を使った検査が `E_LAYOUT_CHILD_HOST` を報告して描画を止め
 
 tsrx の adapter では、要約を module の text 全体ではなく、コンポーネントの slice(`componentSlice`)から作るようにした。
 slice は、そのコンポーネントの宣言、何も宣言しない top-level の文(import、export の一覧、式)、それらが名前で辿れる宣言を
-残し、ほかの宣言を空白にした text である。改行は残すので、残した部分の行と列は変わらない。名前は、残した文のどこかに
+残し、ほかの宣言を空白にした text である。空白にする宣言は、改行を残し、最後の行だけを同じ長さの空白にする。残した文の
+行と列は変わらない(先頭からの文字位置は変わる)。名前は、残した文のどこかに
 書かれていれば辿ったことにする(property 名や影になる局所変数も含む)。読む範囲より多く残すことはあっても、少なくはしない。
 
 slice は store の派生(`storedSummary` の `slice`)で、要約はそれを読む。同じ module の別のコンポーネントを直しても、
@@ -124,7 +125,24 @@ slice が変わらなければ要約は作り直さない。行の数が変わ�
 
 veriss の .tsrx の 16 ファイルと isle の .tsrx の 16 ファイル(一つの module に複数のコンポーネントを持つ 5 ファイルを含む)を、
 `isle`、`react`、`solid` の target で検査し、slice から作った場合と module 全体から作った場合の JSON 出力を比べた。時間の欄を
-除いて一致した。React と Solid の adapter は、store の対応(#275)が入った後に同じ形にする。
+除いて一致した。
+
+React と Solid の adapter も、子の要約を slice(`reactSlice`)から作るようにした。slice の骨組み(`sliceModule`)は
+adapter-core に移し、tsrx の adapter と共有する。`summarizeGraph` は `slice` を受け取り、`analyze` に slice を 4 番目の
+引数として渡す。React の adapter は、それまで子の module を store または検査の graph から読んでいたので、渡された slice を
+読むように変えた。React の解析は、コンポーネントが何を描くかにかかわらず module の top-level の宣言を読む。Linaria と
+StyleX の style、`createGlobalStyle`、それらが埋め込む定数を集め、同じ module のほかの関数が CSS Modules のクラスを読む
+ことを、未使用の報告から外す根拠にする。そのため React の slice が空白にするのは、辿れない関数(関数宣言と、関数を値に
+持つ const。`memo`、`forwardRef` を通したものも含む)のうち、CSS Modules の束縛を読まないものだけにした。
+
+空白の作り方は、最初は改行以外のすべての文字を空白にしていた。この形では、空白にした宣言の中で値の桁が変わるだけで、
+その下にあるコンポーネントの slice もずれて作り直しになった(Card の `width: 100` を `2000` に変えると、Badge も作り直した)。
+最後の行だけを空白にする形に変え、空白にした宣言の中の編集は、行の数と最後の行の長さを変えなければ slice を変えなくなった。
+
+veriss の examples と isle の .jsx/.tsx(47 ファイル、export されたコンポーネント 39 個)を、slice から作った場合、module
+全体から作った場合、store を通した場合で検査し、結果(状態、finding、Unknown、状態の数)を比べた。3 つとも一致した。
+これらのファイルで大文字で始まる関数と const の宣言 64 個のうち、12 個で slice が何かを空白にした。tsrx の 32 ファイルも、空白の作り方を変えた後に
+上と同じ比較をして一致した。
 
 ## 段階 5 の結果
 

@@ -136,3 +136,37 @@ for (const more of [{ maxStates: 1 }, { eachCounts: [0] }, { jsx: 'solid' }]) te
   assert.notEqual(outcome(fresh), outcome(run({})));
   assert.equal(outcome(run(more, store)), outcome(fresh));
 });
+
+// ADR-0032: a child's summary is made from its component's part of the module (reactSlice), the rest blanked. Card and
+// Badge share Kit.jsx; Page renders both.
+const kit = (card = 100, badge = 'red', cardRenders = '') => `export function Card() {\n  return <div className="card" style={{width: ${card}}}>x${cardRenders}</div>;\n}\nexport function Badge() {\n  return <span className="badge" style={{color: '${badge}'}}>y</span>;\n}\n`;
+const kitSetup = (text = kit()) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'veriss-react-kit-'));
+  writeFileSync(path.join(dir, 'Kit.jsx'), text);
+  writeFileSync(path.join(dir, 'Page.jsx'), "import { Card, Badge } from './Kit';\nexport default function Page() {\n  return <main className=\"page\"><Card /><Badge /></main>;\n}\n");
+  return dir;
+};
+const page = (dir, store) => { const file = path.join(dir, 'Page.jsx'); return analyzeReact(readFileSync(file, 'utf8'), { ...options, file, resolveModule: nodeModuleResolver(store ? { store } : {}), ...(store ? { store } : {}) }); };
+
+test('after a component of a module changes, the summary of another it does not render is not made again', () => {
+  const dir = kitSetup(), store = createSourceStore();
+  page(dir, store);
+  assert.equal(summaries(store), 2);
+  writeFileSync(path.join(dir, 'Kit.jsx'), kit(2000));
+  store.refresh();
+  const fresh = page(dir);
+  assert.ok(fresh.findings.some(f => f.code === 'E_LAYOUT_CHILD_HOST'));
+  assert.equal(outcome(page(dir, store)), outcome(fresh));
+  // Card again; Badge as it was.
+  assert.equal(summaries(store), 3);
+});
+
+test('a component that renders another of its module is made again after that one changes', () => {
+  const dir = kitSetup(kit(100, 'red', '<Badge />')), store = createSourceStore();
+  page(dir, store);
+  assert.equal(summaries(store), 2);
+  writeFileSync(path.join(dir, 'Kit.jsx'), kit(100, 'blue', '<Badge />'));
+  store.refresh();
+  assert.equal(outcome(page(dir, store)), outcome(page(dir)));
+  assert.equal(summaries(store), 4);
+});
