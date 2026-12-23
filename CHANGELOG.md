@@ -161,6 +161,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss-adapter-core`: a `noshift` contract is checked in states whose only Unknowns are judgments that do not
+  read the boxes (contrast, names, labels, roles, references). A link in the marked element left its contrast Unknown
+  (without `defaultColors` the user agent's link color is not assumed), and that made the contract `U_LAYOUT_NOSHIFT`, its shift unreported.
 - `veriss`: `content-visibility: auto` on a grid item in a bare `fr` column (`1fr`, `repeat(2, 1fr)`, `100px 2fr`) is
   `U_LAYOUT_CSS`, as in an `auto` column. A bare `fr` is `minmax(auto, fr)`: the column grows to the item's min-content
   on screen, and size containment makes that 0 offscreen, so the item and its neighbours change width (measured in
