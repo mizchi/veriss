@@ -1,6 +1,6 @@
 // border-image: none (and its source none, or a CSS-wide keyword) is the initial value: it draws no image and changes
 // nothing (a reset on hr). Any other border-image stays Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

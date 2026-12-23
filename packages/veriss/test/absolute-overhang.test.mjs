@@ -3,7 +3,7 @@
 // an ancestor clips it (overflow hidden / clip: the part outside is cut off), it grows a scroll container's scrollable
 // overflow or the page's (an extra scrollbar, a horizontal page scroll), or it leaves the page where nobody can scroll
 // to it (before the left or top edge). The errors name the clipping or scrolling ancestor, or the viewport.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

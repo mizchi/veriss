@@ -2046,6 +2046,22 @@ test('defaultColors: with no dark color-scheme Chromium paints canvastext black 
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('.a')).color)).toBe('rgb(255, 255, 255)');
 });
 
+test('defaultColors: an unvisited link without a declared color is painted #0000ee, the color its contrast is judged in', async ({page}) => {
+  const html = '<html lang="en"><body><main class="p"><p class="t"><a class="l" href="/never-visited">All posts</a></p></main></body></html>';
+  const css = grey => `*{box-sizing:border-box;margin:0}html,body,.p,.t{display:grid;grid-template-columns:minmax(0,1fr)}.l{line-height:24px}${grey ? '.t{background:#aaa}' : ''}`;
+  const judged = grey => analyzeHTML(html, {name: 'P', css: css(grey), viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, accessibility: true, defaultColors: true, boxes: {'.l': {minInlineSize: 0, intrinsicBlockSize: 24}}}).diagnostics.filter(d => /CONTRAST/.test(d.code)).map(d => d.code);
+  expect(judged(false)).toEqual([]);
+  // #0000ee on #aaa is 4.05:1.
+  expect(judged(true)).toEqual(['E_A11Y_CONTRAST']);
+  await page.emulateMedia({colorScheme: 'light'});
+  await page.setContent(`<!doctype html><style>${css(true)}.l{display:block;border-left:40px solid}</style>${html}`);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.l')).color)).toBe('rgb(0, 0, 238)');
+  // The pixels too: the border takes the link's color.
+  const shot = await page.screenshot({clip: {x: 10, y: 10, width: 4, height: 4}});
+  await page.setContent('<!doctype html><style>*{margin:0}div{width:40px;height:24px;background:#0000ee}</style><div></div>');
+  expect(shot.equals(await page.screenshot({clip: {x: 10, y: 10, width: 4, height: 4}}))).toBe(true);
+});
+
 test('focus-offscreen: Tab focuses each link of a drawer moved off screen by a transform, and Chromium shows none of it, exactly where the static check reports', async ({page}) => {
   const html = '<html lang="en"><body><div class="app"><nav class="drawer" aria-label="Main"><a class="link" href="/a">Home</a><a class="link2" href="/b">Settings</a></nav><main class="content"><p class="text">Welcome</p></main></div></body></html>';
   const css = (shift) => `*{box-sizing:border-box;margin:0}html,body,.app{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.drawer{position:fixed;top:0;left:0;bottom:0;width:240px;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding:16px;background:#fff;transform:${shift}}.link,.link2{display:block;padding:12px 0;font-size:16px;line-height:24px;color:#0b57d0}.content{padding:16px}.text{font-size:16px;line-height:24px;color:#111}`;

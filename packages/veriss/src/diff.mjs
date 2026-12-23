@@ -3,7 +3,7 @@
 import {analyzeHTML} from './html.mjs';
 import {createLayoutIR} from './layout-contract.mjs';
 import {rational} from './layout/smt.mjs';
-import {add, at, cells, cmp, contains, div, exact, integerIn, intersect, midpoint, minus, mul, number, q, serializeRange, sub} from './layout/linear.mjs';
+import {add, at, cells, cmp, contains, div, exact, integerIn, intersect, midpoint, minus, mul, number, q, serializeRange, sub} from './layout/linear.ts';
 
 const fields = ['inlineStart', 'blockStart', 'inlineSize', 'blockSize'];
 const rangeOf = range => ({...range, min: rational(range.minExact), max: rational(range.maxExact)});

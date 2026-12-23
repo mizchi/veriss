@@ -1,5 +1,5 @@
 // F101: grid track lists the browser drops (measured in Chromium, Firefox and WebKit, 23 values).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {gridTrackProblem} from '../src/layout/grid-syntax.mjs';
 

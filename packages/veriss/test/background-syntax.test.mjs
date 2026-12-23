@@ -1,5 +1,5 @@
 // F115: background shorthands the browser drops (measured in Chromium, Firefox and WebKit).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {backgroundProblem} from '../src/layout/background-syntax.mjs';
 import {parseColor} from '../src/color/index.mjs';

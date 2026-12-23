@@ -5,6 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join,resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {packVeriss} from './support/pack-veriss.mjs';
 
 const packageRoot=fileURLToPath(new URL('../packages/veriss/',import.meta.url));
 
@@ -23,7 +24,7 @@ test('CSS verifier implementation and types have no imports outside their packag
 test('an isolated npm consumer verifies HTML and runs Z3 without installing Isle', async () => {
   const directory=await mkdtemp(join(tmpdir(),'veriss-consumer-'));
   try {
-    const packed=spawnSync('pnpm',['pack','--config.ignore-scripts=true','--pack-destination',directory],{cwd:packageRoot,encoding:'utf8'});
+    const packed=await packVeriss(directory);
     assert.equal(packed.status,0,packed.stderr || packed.stdout);
     const archive=(await readdir(directory)).find(file=>file.endsWith('.tgz'));
     const unpacked=spawnSync('tar',['-xzf',join(directory,archive),'-C',directory],{encoding:'utf8'});
@@ -32,6 +33,14 @@ test('an isolated npm consumer verifies HTML and runs Z3 without installing Isle
     await mkdir(join(app,'node_modules/@mizchi'),{recursive:true});
     await rename(join(directory,'package'),join(app,'node_modules/veriss'));
     const metadata=JSON.parse(await readFile(join(app,'node_modules/veriss/package.json'),'utf8'));
+    // The build ships, not the workspace's stubs nor the TypeScript sources, which Node refuses under node_modules.
+    const shipped=await readdir(join(app,'node_modules/veriss'),{recursive:true});
+    assert.deepEqual(shipped.filter(file=>/^src\//.test(file) || /(?<!\.d)\.ts$/.test(file)),[]);
+    for(const file of shipped.filter(file=>/^dist\/.*\.m?[jt]s$/.test(file))) assert.doesNotMatch(await readFile(join(app,'node_modules/veriss',file),'utf8'),/from\s*['"][^'"]*(?:\/src\/|(?<!\.d)\.ts['"])/,file);
+    // Every source module has its built one, under the .mjs name `veriss/src/*` has always had.
+    for(const file of await readdir(join(packageRoot,'src'),{recursive:true})) {
+      if(/\.(?:mjs|ts)$/.test(file)) assert.ok(shipped.includes(join('dist',file.replace(/(?<!\.d)\.ts$/,'.mjs'))),file);
+    }
     for(const entry of Object.values(metadata.exports)) {
       if(typeof entry==='string') continue; // a deep-import pattern (./src/*), not an entry point
       assert.ok((await readFile(join(app,'node_modules/veriss',entry.types),'utf8')).length);
@@ -49,6 +58,8 @@ import {createMotionTrack} from 'veriss/motion';
 import {createNoShiftContract} from 'veriss/transitions';
 import {verifyNoShift} from 'veriss/transitions/node';
 import {analyzeLayout} from 'veriss';
+import {q,exact} from 'veriss/src/layout/linear.mjs';
+assert.equal(exact(q('0.5')),'1/2');
 const report=analyzeHTML('<main class="row"><div></div><div></div></main>',{
   name:'Document',css:'*{box-sizing:border-box}.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100px;grid-template-rows:100px}',viewport:{min:160,max:400,height:{min:100,max:100}}
 });

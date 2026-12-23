@@ -9,8 +9,9 @@ import {fileURLToPath} from 'node:url';
 
 const seen = new Map();
 // Relative to the repository (test files of two packages may share a name), with the arguments (a test runs a tool
-// several times on different files).
-const file = [relative(fileURLToPath(new URL('../..', import.meta.url)), process.argv[1] ?? ''), ...process.argv.slice(2)].join(' ');
+// several times on different files). A Vitest worker's own argv names the worker: the test file is in its state.
+const testFile = globalThis.__vitest_worker__?.filepath;
+const file = [relative(fileURLToPath(new URL('../..', import.meta.url)), testFile ?? process.argv[1] ?? ''), ...(testFile ? [] : process.argv.slice(2))].join(' ');
 
 // The findings: the diagnostics and every warning list (layoutWarnings, accessibility.warnings, integrity.warnings, …).
 // Not the checks the analysis made (report.checks: proved obligations, which carry a code too) nor its facts.

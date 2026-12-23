@@ -1,7 +1,7 @@
 // transform: scale(0) (a ripple or a tooltip before its animation, #60): the box keeps its place in the layout, but
 // paints nothing and takes no clicks. Its painted rectangle is the centre point (the map about the centre with a zero
 // factor), so it covers nothing; the e2e (layout-individual-transforms.spec.mjs) checks the hit test in each browser.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

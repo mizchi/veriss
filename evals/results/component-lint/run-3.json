@@ -86,7 +86,7 @@
   "skipped": [],
   "backlog": [
     {
-      "reason": "ASSUMPTION: the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul",
+      "reason": "ASSUMPTION: the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n",
       "count": 72
     },
     {
@@ -236,7 +236,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -247,7 +247,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -273,7 +273,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -284,7 +284,7 @@
       "warnings": 0,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -316,7 +316,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -327,7 +327,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -353,7 +353,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -364,7 +364,7 @@
       "warnings": 1,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -390,7 +390,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -402,7 +402,7 @@
       "assumptions": [
         "props with a literal default (count) are checked with that default and with placeholder text for any other value",
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -428,7 +428,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -439,7 +439,7 @@
       "warnings": 0,
       "assumptions": [
         "5 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -465,7 +465,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -476,7 +476,7 @@
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -502,7 +502,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -513,7 +513,7 @@
       "warnings": 1,
       "assumptions": [
         "14 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -539,7 +539,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -550,7 +550,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -586,7 +586,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -597,7 +597,7 @@
       "warnings": 2,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -635,7 +635,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -646,7 +646,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -672,7 +672,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -683,7 +683,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -709,7 +709,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -720,7 +720,7 @@
       "warnings": 1,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -741,7 +741,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -754,7 +754,7 @@
         "{#each} is checked at 0, 2 items, all items taking the same branch choices",
         "{expression} text is rendered as placeholder text; its size comes from the box contracts",
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -785,7 +785,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -797,7 +797,7 @@
       "assumptions": [
         "dynamic attribute aria-expanded on <input> is rendered with a non-empty placeholder value",
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -823,7 +823,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -834,7 +834,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -860,7 +860,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -871,7 +871,7 @@
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -897,7 +897,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -908,7 +908,7 @@
       "warnings": 0,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -934,7 +934,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -945,7 +945,7 @@
       "warnings": 0,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -971,7 +971,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -983,7 +983,7 @@
       "assumptions": [
         "props with a literal default (label) are checked with that default and with placeholder text for any other value",
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1017,7 +1017,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1028,7 +1028,7 @@
       "warnings": 1,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1054,7 +1054,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1065,7 +1065,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1091,7 +1091,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1102,7 +1102,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1133,7 +1133,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1144,7 +1144,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1175,7 +1175,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1186,7 +1186,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1212,7 +1212,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1223,7 +1223,7 @@
       "warnings": 1,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1258,7 +1258,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1269,7 +1269,7 @@
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1300,7 +1300,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1310,7 +1310,7 @@
       "errors": 0,
       "warnings": 0,
       "assumptions": [
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1336,7 +1336,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1347,7 +1347,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1393,7 +1393,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1404,7 +1404,7 @@
       "warnings": 0,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1430,7 +1430,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1441,7 +1441,7 @@
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1467,7 +1467,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1478,7 +1478,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1504,7 +1504,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1515,7 +1515,7 @@
       "warnings": 1,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1543,7 +1543,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1554,7 +1554,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1584,7 +1584,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1595,7 +1595,7 @@
       "warnings": 0,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1621,7 +1621,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1632,7 +1632,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1685,7 +1685,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1696,7 +1696,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1722,7 +1722,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1733,7 +1733,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1776,7 +1776,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1788,7 +1788,7 @@
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
         "1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1834,7 +1834,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1845,7 +1845,7 @@
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1871,7 +1871,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1882,7 +1882,7 @@
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1908,7 +1908,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1919,7 +1919,7 @@
       "warnings": 1,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1949,7 +1949,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -1960,7 +1960,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -1998,7 +1998,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2009,7 +2009,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2078,7 +2078,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2089,7 +2089,7 @@
       "warnings": 0,
       "assumptions": [
         "6 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2118,7 +2118,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2129,7 +2129,7 @@
       "warnings": 0,
       "assumptions": [
         "6 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2165,7 +2165,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2177,7 +2177,7 @@
       "assumptions": [
         "dynamic attribute aria-pressed on <button> is rendered with a non-empty placeholder value",
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2211,7 +2211,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2222,7 +2222,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2248,7 +2248,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2259,7 +2259,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2283,7 +2283,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2294,7 +2294,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2320,7 +2320,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2331,7 +2331,7 @@
       "warnings": 0,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2361,7 +2361,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2371,7 +2371,7 @@
       "errors": 0,
       "warnings": 1,
       "assumptions": [
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2402,7 +2402,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2413,7 +2413,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2439,7 +2439,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2450,7 +2450,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2476,7 +2476,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2487,7 +2487,7 @@
       "warnings": 0,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2513,7 +2513,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2524,7 +2524,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2552,7 +2552,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2563,7 +2563,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2589,7 +2589,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2600,7 +2600,7 @@
       "warnings": 3,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2626,7 +2626,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2637,7 +2637,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2687,7 +2687,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2698,7 +2698,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2724,7 +2724,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2736,7 +2736,7 @@
       "assumptions": [
         "text of props typed as literal unions (status) is each of their values",
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2771,7 +2771,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2782,7 +2782,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2812,7 +2812,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2823,7 +2823,7 @@
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2860,7 +2860,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2871,7 +2871,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2897,7 +2897,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2908,7 +2908,7 @@
       "warnings": 0,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -2934,7 +2934,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -2945,7 +2945,7 @@
       "warnings": 0,
       "assumptions": [
         "4 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -3017,7 +3017,7 @@
         },
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -3028,7 +3028,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -3054,7 +3054,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -3065,7 +3065,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -3091,7 +3091,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -3102,7 +3102,7 @@
       "warnings": 0,
       "assumptions": [
         "3 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -3128,7 +3128,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -3139,7 +3139,7 @@
       "warnings": 1,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -3169,7 +3169,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -3180,7 +3180,7 @@
       "warnings": 1,
       "assumptions": [
         "1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]
@@ -3206,7 +3206,7 @@
       "notChecked": [
         {
           "code": "ASSUMPTION",
-          "reason": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own defaul"
+          "reason": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares n"
         },
         {
           "code": "ASSUMPTION",
@@ -3217,7 +3217,7 @@
       "warnings": 0,
       "assumptions": [
         "2 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed",
-        "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
+        "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked",
         "rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked",
         "text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)"
       ]

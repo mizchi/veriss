@@ -2,7 +2,7 @@
 // share of the container's content width, and its automatic minimum, min(its content's min-content width, the specified
 // width), is at most that base (CSS Flexbox 1 §4.5). The minimum matters only when the item shrinks: decided while the
 // line does not shrink, and when it does where the content's min-content width is known; Unknown otherwise.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

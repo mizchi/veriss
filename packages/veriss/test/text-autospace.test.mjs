@@ -2,7 +2,7 @@
 // Chromium, Firefox and WebKit alike; the initial value is no-autospace in all three (e2e/layout-text-autospace.spec.mjs).
 // The insertion is not modeled: text where it cannot happen (no ideograph next to a letter or digit) is laid out as under
 // no-autospace; text where it can, or that is not known, stays Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {autospaceIssue} from '../src/text.mjs';

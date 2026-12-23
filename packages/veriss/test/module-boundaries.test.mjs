@@ -1,17 +1,17 @@
 // ADR-0016 M2: the import direction between modules. A module may import only what its row allows; an edge not listed
 // fails the test. The list for the existing modules records today's edges and shrinks as the migration (M3-M8) goes on.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {join, dirname, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
-const files = dir => readdirSync(join(src, dir), {withFileTypes: true}).flatMap(e => e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : []);
+const files = dir => readdirSync(join(src, dir), {withFileTypes: true}).flatMap(e => e.isDirectory() ? files(join(dir, e.name)) : /(?<!\.d)\.(?:mjs|ts)$/.test(e.name) ? [join(dir, e.name)] : []);
 const importsOf = file => [...readFileSync(join(src, file), 'utf8').matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"]*?from\s*['"](\.[^'"]+)['"]/g)].map(m => relative(src, resolve(dirname(join(src, file)), m[1])));
 
 // Pure tools: they import nothing of veriss.
-const pure = ['color/index.mjs', 'layout/dropped.mjs', 'layout/linear.mjs', 'layout/calc-syntax.mjs', 'layout/font-syntax.mjs', 'layout/grid-syntax.mjs', 'layout/keyword-syntax.mjs', 'layout/timing-syntax.mjs', 'layout/background-syntax.mjs', 'layout/size-keyword-syntax.mjs', 'layout/name-syntax.mjs', 'layout/smt.mjs', 'layout/easing.mjs', 'layout/simple-selector.mjs'];
+const pure = ['color/index.mjs', 'layout/dropped.mjs', 'layout/linear.ts', 'layout/calc-syntax.mjs', 'layout/font-syntax.mjs', 'layout/grid-syntax.mjs', 'layout/keyword-syntax.mjs', 'layout/timing-syntax.mjs', 'layout/background-syntax.mjs', 'layout/size-keyword-syntax.mjs', 'layout/name-syntax.mjs', 'layout/smt.mjs', 'layout/easing.mjs', 'layout/simple-selector.mjs'];
 
 test('pure tools import nothing of veriss', () => {
   for (const file of pure) assert.deepEqual(importsOf(file), [], file);

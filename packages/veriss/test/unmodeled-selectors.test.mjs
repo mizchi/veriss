@@ -2,7 +2,7 @@
 // state the analysis does not lay out) makes Unknown only the boxes it may match: the selector without its
 // pseudo-classes and pseudo-elements matches a superset of them, in any state. A rule that only paints leaves the layout
 // decided and makes the paint of those boxes undecided.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -1,5 +1,5 @@
 // F122: size keywords that only some browsers take (measured in Chromium, Firefox and WebKit).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {sizeKeywordSplits} from '../src/layout/size-keyword-syntax.mjs';
 

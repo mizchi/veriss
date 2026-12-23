@@ -1,5 +1,5 @@
 // Compile-time contracts. No CSS/parser/solver implementation is imported here.
-import {q,exact,serializeRange} from './layout/linear.mjs';
+import {q,exact,serializeRange} from './layout/linear.ts';
 import {affine,and,or,interval,region} from './layout/smt.mjs';
 import {createLayoutModel,verifyLayoutModel} from './layout-z3.mjs';
 import {validatePositionedBindings,positionedObligations} from './layout/positioned-contract.mjs';

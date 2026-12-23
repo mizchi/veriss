@@ -12,6 +12,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Added
 
+- `veriss` (with `defaultColors`): the text of a link without a declared color is judged in the user agent's link
+  colors, #0000ee unvisited and #551a8b visited, at the lower contrast. It was `U_A11Y_CONTRAST` ("color ua-link is not
+  a modeled color"). The unvisited color is measured in Chromium, Firefox and WebKit; the visited one in Firefox.
+  The `defaultColors` assumption names them. Where a `:visited` rule may repaint a link (the analysis does not
+  apply those rules), the link stays Unknown.
 - `veriss-tsrx` (isle and react targets): an async component that awaits in the block of a `@try` is read. The Solid
   compile, from which these targets take only the stylesheet, refuses `await` (TSRX2021); the awaits are blanked for it.
   The block is read with the awaited value unknown, beside `@pending` and `@catch`, so a `noshift` contract compares
@@ -158,7 +163,12 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 - `veriss-adapter-core`: a `noshift` contract is checked in states whose only Unknowns are judgments that do not
   read the boxes (contrast, names, labels, roles, references). A link in the marked element left its contrast Unknown
-  (the user agent's link color is not modeled), and that made the contract `U_LAYOUT_NOSHIFT`, its shift unreported.
+  (without `defaultColors` the user agent's link color is not assumed), and that made the contract `U_LAYOUT_NOSHIFT`, its shift unreported.
+- `veriss`: `content-visibility: auto` on a grid item in a bare `fr` column (`1fr`, `repeat(2, 1fr)`, `100px 2fr`) is
+  `U_LAYOUT_CSS`, as in an `auto` column. A bare `fr` is `minmax(auto, fr)`: the column grows to the item's min-content
+  on screen, and size containment makes that 0 offscreen, so the item and its neighbours change width (measured in
+  Chromium, Firefox and WebKit: 200/100px on screen, 150/150px offscreen). It was verified. `minmax(<length>, fr)` is
+  still admitted.
 - `veriss-tsrx` (with `selectors`): a rule the tsrx compiler removes, as matching no element inside the element
   that holds its `<style>`, is reported as `W_CSS_SELECTOR_UNMATCHED` at its line. Such a rule (a misspelled class, or a
   selector naming the element that holds the `<style>` or one of its ancestors) never applies in the browser, and was not

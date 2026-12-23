@@ -3,7 +3,7 @@
 // an overflow of the root (measured in Chromium, Firefox and WebKit: e2e/layout-fragment-page.spec.mjs). The stylesheet's
 // html/body rules do not apply to a fragment; the report's assumptions say so. A box tree passed to analyzeLayout keeps
 // the component contract: its root must fit the host (the viewport less hostBlockInset).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {analyzeLayout} from '../src/index.mjs';

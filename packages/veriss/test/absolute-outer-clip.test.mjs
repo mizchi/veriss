@@ -2,7 +2,7 @@
 // containing block's other content (CSS Overflow 3 §3: overflow clips the descendants whose containing block chain
 // passes through it). Clipping ancestors between the box and its containing block (which do not clip it) are handled
 // as before. (An icon: a relative, overflow: hidden span with an absolute svg, inside a scrolling nav row.)
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

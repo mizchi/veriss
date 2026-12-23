@@ -24,8 +24,8 @@
 // W_LAYOUT_IMAGE_BASELINE_GAP.
 // Where a position is not proved (inside a scroll container, outside the scroll-zero layout) the overhang is returned
 // as deferred, for the caller to judge at scroll offset 0.
-import { exact, number, cmp, q, sub } from './linear.mjs';
-import { scalar, width, height, sum, diff, evaluate, sample, clip } from './region.mjs';
+import { exact, number, cmp, q, sub } from './linear.ts';
+import { scalar, width, height, sum, diff, evaluate, sample, clip } from './region.ts';
 import { intersect } from './integrity.mjs';
 
 const below = (region, value, limit) => region && clip(region, diff(limit, value), true); // value < limit

@@ -2,7 +2,7 @@
 // (see `/text`). The core never measures text: it checks that the computed
 // CSS uses exactly the declared font settings, and reports how much of a
 // declared text domain fits at a counterexample. Pure and framework-free.
-import {q, cmp} from './linear.mjs';
+import {q, cmp} from './linear.ts';
 import {fontShorthand} from './css.mjs';
 
 // ascent / descent: the font's ascent and descent in px as Chromium rounds them (what /text derives as baseline), for

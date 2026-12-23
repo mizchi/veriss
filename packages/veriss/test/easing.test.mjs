@@ -1,7 +1,7 @@
 // Easing functions (CSS Easing 2): the range of the output progress over input progress 0..1, which can leave [0, 1]
 // (an overshooting cubic-bezier, a linear() with points outside it), and the ordered interior extremes that split it
 // into monotone pieces. Bounds are rationals rounded outward, so every value the browser computes is inside them.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {easingRange} from '../src/layout/easing.mjs';
 

@@ -4,7 +4,7 @@
 // overflow visible / hidden / auto, an absolute child at the bottom, a min-height above the clamp, a sibling below.
 // Where the clamp binds and the last child's bottom margin would collapse through the box, WebKit collapses it and
 // Chromium and Firefox do not: that stays Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

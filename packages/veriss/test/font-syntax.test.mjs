@@ -1,5 +1,5 @@
 // F99 / F100: font-family and font values the browser drops (measured in Chromium, Firefox and WebKit).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {familyProblem, fontShorthandProblem} from '../src/layout/font-syntax.mjs';
 

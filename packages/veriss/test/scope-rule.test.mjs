@@ -1,6 +1,6 @@
 // @scope (CSS Cascade 6 §2.5): rules inside apply to the root's descendants only, and at equal specificity the
 // declaration whose scope root is nearer wins (unscoped ones are farthest), whatever the order of appearance.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

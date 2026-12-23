@@ -2,7 +2,7 @@
 // with each box it matches pressed (:active with :hover for a pointer, :active alone for a key), on the box and its
 // ancestors. The pressed layout is checked like the base one; a shift is not reported (it follows a pointer or key
 // press, an input Chromium excuses from layout shifts).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -1,7 +1,7 @@
 // A shadow root's content is not in serialized HTML (outerHTML drops it), so a page-covering layer inside one passed every
 // occlusion and trap check (#48). A serializer that leaves a shadow root out marks its host with
 // data-veriss-omitted="shadow-root"; the host is then Unknown where the layout reaches it, as the HTML alone cannot tell.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -4,7 +4,7 @@
 // the shadow tree styles that tree only, and the document's stylesheet never reaches it; :host and :host(<compound>)
 // select the host from inside, and lose to the document's rules on it (and win with !important: Cascade 5 §6.1).
 // ::slotted(), ::part() and :host-context() are not modeled.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

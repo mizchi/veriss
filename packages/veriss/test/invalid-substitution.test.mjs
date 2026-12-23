@@ -1,6 +1,6 @@
 // CSS Variables 1 section 3: a declaration whose var() reference is
 // guaranteed-invalid is invalid at computed-value time and behaves as unset.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 

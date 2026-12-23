@@ -2,7 +2,7 @@
 // With one class per node (CSS-in-JS output) the rules grow with the boxes, so a list of repeated rows hit
 // U_LAYOUT_LIMIT at about 110 rows, accessibility or not (#56). Only the rules whose subject compound can match the
 // box (by id, class or tag) are matched now; the cascade still sees them in source order.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

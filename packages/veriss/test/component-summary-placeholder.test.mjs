@@ -2,7 +2,7 @@
 // (slotPlaceholder) are not in the DOM. Author selectors must not style them as if they were: they are custom elements
 // no stylesheet names; a rule that still reaches one (*, :not(), structural selectors) with a declaration that may
 // change the layout makes it Unknown; selector checks do not count them as the component's elements.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {inferSummary, childPlaceholder, slotPlaceholder, checkSlots, checkChildren} from '../src/component-summary.mjs';

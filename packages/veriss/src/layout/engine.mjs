@@ -1,14 +1,14 @@
-import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.mjs';
+import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.ts';
 // A computed length written back into a style as decimal text: exact (decimal()), never the nearest double of it
 // (String(number(v)) is read back by q() as a different value); with no finite decimal, Unknown.
 const lengthText = v => { const text = decimal(v); if (text === null) throw Object.assign(new Error(`A computed length of ${exact(v)}px has no finite decimal form; laying it out exactly is not modeled`), { code: 'U_LAYOUT_GEOMETRY' }); return text; };
-import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.mjs';
+import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.ts';
 import { validateOptions } from './input.mjs';
 import { authoredContract } from '../authored.mjs';
 import { parseLayoutCSS, layoutInherited, computeStyle, inheritedRead, inheritedView, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
-import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
+import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.ts';
 import { compileSelector, PARENT, dynamicAttributeTests, isDynamicAttributeValue, ignoringSiblings, placeholderField, requiredCapable, optionalDivergent, optionalDivergence, asFormField, readWriteKnown, asEditable, langMatches, directionality } from './selectors.mjs';
 import { selectorUsage } from './selector-usage.mjs';
 import { syntaxWarnings, syntaxNoteOrder, styleAttributeNoteCodes } from '../rules/syntax-notes.mjs';
@@ -34,7 +34,7 @@ import {textFontMismatch, fontFaceMismatch, textBrowserMismatch, textLinesMismat
 import {strictLineBreakIssue, autospaceIssue} from '../text.mjs';
 // The characters of dynamic text bounded by max-length alone (as the adapters measure it).
 const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
-import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
+import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.ts';
 import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
 import { judgeOverhangs, SCROLL_GROWTH_TOLERANCE } from './overhang.mjs';
 import {judgeAccessibility, judgeContrastUnplaced, accessibilityRules, accessibilityProfiles, ruleTier, paintFacts} from './accessibility.mjs';
@@ -42,6 +42,8 @@ import {fact, sizeChain, sizeProperties, trackProperties, contractFact, explanat
 import {phrasingTags} from '../tree.mjs';
 
 const zero = q(0), one = q(1), minusOne = q(-1);
+const contentSizedColumns = columns => columns === 'none' || /\b(?:auto|min-content|max-content|fit-content)\b/.test(columns)
+  || /(?:^|[\s(,])\d*\.?\d+fr\b/.test(columns.replace(/minmax\([^,()]+,\s*\d*\.?\d+fr\s*\)/g, ''));
 // The author declarations that drop WebKit's native button look (their $sources keys; measured in WebKit).
 const nativeLookKeys = ['background-color', 'background-image', ...['top', 'right', 'bottom', 'left'].flatMap(side => [`border-${side}`, `border-${side}-color`])];
 const nativeLookDropped = style => nativeLookKeys.some(key => style.$sources?.[key]);
@@ -1047,11 +1049,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // (A link around the image on that line, lineWrapper, is laid out as a block over the line: its overrides too.)
       if (style.$inlineLevel && lineBoxes.has(box.path)) { const placed = lineBoxes.get(box.path); style = { ...style, ...placed, $own: Object.fromEntries(Object.keys(placed).filter(key => !key.startsWith('$')).map(key => [key, style[key]])) }; }
       // content-visibility: auto: on screen the box lays out as usual; offscreen it is size-contained. Admitted where
-      // its width does not come from its content (block flow, or grid columns that are not content-sized), so that
-      // only its height changes offscreen (W_LAYOUT_CONTENT_VISIBILITY_SIZE).
+      // its width does not come from its content (block flow, or grid columns that are not content-sized: a bare fr is
+      // minmax(auto, fr), sized up to the item's min-content), so that only its height changes offscreen
+      // (W_LAYOUT_CONTENT_VISIBILITY_SIZE).
       if (style['content-visibility'] === 'auto') {
         const ps = ancestors.at(-1)?.style;
-        const contentSized = !ps || !(ps.$blockFlow || ['block', 'list-item'].includes(ps.display) || (ps.display === 'grid' && !/\b(?:auto|min-content|max-content|fit-content)\b/.test(String(ps['grid-template-columns'])) && String(ps['grid-template-columns']) !== 'none')) || ['absolute', 'fixed'].includes(style.position) || style.$fixed
+        const contentSized = !ps || !(ps.$blockFlow || ['block', 'list-item'].includes(ps.display) || (ps.display === 'grid' && !contentSizedColumns(String(ps['grid-template-columns'])))) || ['absolute', 'fixed'].includes(style.position) || style.$fixed
           // (An inline-level box is shrink-to-fit: its width is its content's, in block flow too.)
           || Boolean(style.$inlineLevel);
         if (contentSized) throw Object.assign(new Error(`${box.label}: content-visibility: auto size-contains it offscreen, and its width depends on its content here; that is not modeled`), { code: 'U_LAYOUT_CSS', box });
@@ -6146,8 +6149,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     diagnostics.push(...judged.findings);
     integrityWarnings = judged.warnings; integrityExempted = [...judged.exempted, ...overhang.exempted];
   }
-  // The UA canvas and text colors when the caller states them (defaultColors), unless a dark scheme may apply.
-  const uaDefaultColors = options.defaultColors && !preferences.includes('prefers-color-scheme:dark') && !rules.some(rule => rule.declarations.some(d => d.property === 'color-scheme' && /dark/.test(String(d.value)))) ? { canvas: '#ffffff', canvastext: '#000000' } : null;
+  // The UA canvas and text colors when the caller states them (defaultColors), unless a dark scheme may apply. The UA
+  // link colors too, unless a :visited rule (never applied: links are taken as unvisited) may repaint a visited link.
+  const uaDefaultColors = options.defaultColors && !preferences.includes('prefers-color-scheme:dark') && !rules.some(rule => rule.declarations.some(d => d.property === 'color-scheme' && /dark/.test(String(d.value)))) ? { canvas: '#ffffff', canvastext: '#000000', ...(rules.some(rule => (rule.selectors ?? []).some(sel => JSON.stringify(sel).includes('"state":"visited"'))) ? {} : { links: ['#0000ee', '#551a8b'] }) } : null;
   const accessibilityRuns = options.accessibility && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant;
   const placedAccessibility = accessibilityRuns && !diagnostics.some(d => d.severity === 'unknown');
   // ADR-0016 M7: where the layout is Unknown, the rules that read paint facts only run on the style stage's rows

@@ -1,6 +1,6 @@
 // Controls under a device's safe area (notch, Dynamic Island, home indicator) on a viewport-fit=cover page, and
 // controls under a dual-screen hinge. Opt-in through the safeArea and hinge options (see docs/devices.md).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -1,5 +1,5 @@
 // color/ (ADR-0016 M1): pure color math, usable without the cascade or the layout.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {parseColor, over, contrastRatio, backdrop} from '../src/color/index.mjs';
 

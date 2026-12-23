@@ -2,7 +2,7 @@
 // every selector and layer and lose only to an !important they do not match). The attribute is parsed as a declaration
 // list, as the browser parses it: a brace or a rule inside it never reaches other elements, and what the browser drops
 // is dropped (and reported) here. Measured in Chromium, Firefox and WebKit (e2e/layout-style-attribute.spec.mjs).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML, htmlBoxTree} from '../src/html.mjs';
 

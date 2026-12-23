@@ -2,7 +2,7 @@
 // clamped by the maximum (CSS Flexbox 1 §9.2.3 E, §9.7). The share is affine in the viewport, so the line is split where
 // the share crosses the maximum. (A centered page container: width: 100%; max-width; margin: 0 auto.)
 // The positions are compared with the browser in e2e/layout-flex.spec.mjs.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -1,5 +1,5 @@
 // ADR-0016 M3: the syntax stage reports notes of one shape; rules/syntax-notes.mjs words them.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {parseLayoutCSS} from '../src/layout/css.mjs';
 import {syntaxWarnings, syntaxNoteOrder} from '../src/rules/syntax-notes.mjs';

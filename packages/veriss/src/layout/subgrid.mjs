@@ -1,5 +1,5 @@
-import { q, sub, div, mul } from './linear.mjs';
-import { scalar, sum, diff } from './region.mjs';
+import { q, sub, div, mul } from './linear.ts';
+import { scalar, sum, diff } from './region.ts';
 import { px } from './css.mjs';
 
 export const gapSize = (value, parent) => value === 'normal' ? parent?.gap ?? q(0) : px(value);

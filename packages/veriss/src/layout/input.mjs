@@ -1,4 +1,4 @@
-import { q, cmp } from './linear.mjs';
+import { q, cmp } from './linear.ts';
 import { simpleSelector } from './css.mjs';
 import { validateFontContract, validateTextMetrics } from './text-font.mjs';
 export const boxTags = new Set('canvas template datalist dialog details summary svg html body button div main aside section article nav header footer p span a strong em b i small h1 h2 h3 h4 h5 h6 output label img input select textarea ul ol li form table caption thead tbody tfoot tr th td fieldset legend iframe video audio track source picture dl dt dd marquee'.split(' '));

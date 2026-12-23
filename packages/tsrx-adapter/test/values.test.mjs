@@ -316,8 +316,9 @@ test('value dialect: an Unknown that is not about boxes (a link\'s contrast) lea
   </section>
 }`;
   const scrollbars = [{name: 'overlay', inlineSize: 0, blockSize: 0}];
-  const check = (slot, more = {scrollbars}) => analyzeTsrx(page(slot), {...isle, component: 'Feed', viewport: {...viewport, height: {min: 480, max: 900}}, pageCSS, assumeText: true, accessibility: true, defaultColors: true, ...more});
-  // The user agent's link color is not modeled: the contrast stays Unknown, so neither verdict is verified.
+  const check = (slot, more = {scrollbars}) => analyzeTsrx(page(slot), {...isle, component: 'Feed', viewport: {...viewport, height: {min: 480, max: 900}}, pageCSS, assumeText: true, accessibility: true, ...more});
+  // Without defaultColors the user agent's link color is not assumed: the contrast stays Unknown, so neither verdict
+  // is verified.
   const moved = check('');
   assert.deepEqual(moved.findings.filter(d => d.code === 'E_LAYOUT_NOSHIFT').length, 1, JSON.stringify(moved.unknowns));
   const held = check('block-size: 96px; overflow: auto;');

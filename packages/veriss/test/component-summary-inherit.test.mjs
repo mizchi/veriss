@@ -1,7 +1,7 @@
 // ADR-0031: a component's root inherits values from where it is put (font-size, line-height, white-space, direction,
 // lang, ...). A summary records the inherited values it was made under, and a parent that gives other values where it
 // puts the child (or a slot whose ancestors give other values than the children were analysed with) is Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {inferSummary, childPlaceholder, slotPlaceholder, checkSlots, checkChildren} from '../src/component-summary.mjs';

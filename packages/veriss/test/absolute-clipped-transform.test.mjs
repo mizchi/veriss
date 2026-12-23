@@ -3,7 +3,7 @@
 // modeled when the accessibility or integrity checks run; without them a transform stays Unknown (U_LAYOUT_CSS).
 // (A 400×200 box scaled to half from its top-left corner fits a 200×100 frame exactly; measured in Chromium, Firefox and
 // WebKit: nothing of it is cut off.)
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

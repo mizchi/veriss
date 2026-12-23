@@ -12,7 +12,7 @@ name: release
 # Three jobs, so the OIDC token is never in reach of dependency code: `test` installs the
 # workspace (and runs its lifecycle scripts) with no id-token and packs every package with pnpm (which turns
 # workspace: ranges into versions); `publish` holds id-token but installs nothing and publishes those tarballs
-# with --ignore-scripts (the packages ship their sources, nothing is built); `release` writes the GitHub release.
+# with --ignore-scripts (the test job has built veriss's dist/; the other packages ship their sources); `release` writes the GitHub release.
 on:
   push:
     tags: ['v*']
@@ -52,9 +52,14 @@ jobs:
       - name: Pack
         run: |
           mkdir -p dist
+          pnpm --filter veriss build
           for dir in $PACKAGES; do
             (cd "packages/$dir" && pnpm pack --config.ignore-scripts=true --pack-destination ../../dist)
           done
+          # (pnpm install leaves stubs of ../src in veriss's dist/: they must never ship.)
+          if tar -xOzf dist/veriss-[0-9]*.tgz package/dist/index.mjs | grep -q '/src/'; then
+            echo "veriss was packed with its workspace stubs"; exit 1
+          fi
           for tgz in dist/*.tgz; do
             if tar -xOzf "$tgz" package/package.json | grep -q '"workspace:'; then
               echo "$tgz: the packed package.json keeps a workspace: range"; exit 1

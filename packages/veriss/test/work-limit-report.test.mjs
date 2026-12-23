@@ -1,7 +1,7 @@
 // #56: a U_LAYOUT_LIMIT says where the analysis's work went, so a page that trips it can be told apart: style matching
 // (rules tried on each box), layout states (the pieces a region is split into) or custom properties, and which boxes'
 // style matching cost the most. The limit itself still makes the page Unknown, never verified.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

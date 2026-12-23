@@ -10,7 +10,7 @@
 // W_LAYOUT_IMAGE_BASELINE_GAP names the gap in every case. A line that may paint in the descent (a background, a
 // box-shadow or an outline on the link, a list marker) keeps the error. Measured in Chromium, Firefox and WebKit
 // (e2e/layout-strut-overflow.spec.mjs).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

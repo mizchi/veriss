@@ -14,8 +14,8 @@
 // Boxes without a proved rectangle (inside a clipping or scrolling ancestor,
 // or where positions are not modeled) are outside the positional rules, as in
 // the browser, where clipped content cannot reach the page edge.
-import { q, exact, number } from './linear.mjs';
-import { scalar, width, sum, diff, times, evaluate, sample, clip, partition, span, spansApart, spanIndex } from './region.mjs';
+import { q, exact, number } from './linear.ts';
+import { scalar, width, sum, diff, times, evaluate, sample, clip, partition, span, spansApart, spanIndex } from './region.ts';
 import { paintOrder, opaqueBackground, isAncestor } from './paint-order.mjs';
 
 export function intersect(a, b) {

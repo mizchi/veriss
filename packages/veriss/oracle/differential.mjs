@@ -4,9 +4,9 @@
 import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {parseLayoutCSS, computeStyle} from '../src/layout/css.mjs';
-import {tracks} from '../src/layout/grid.mjs';
+import {tracks} from '../src/layout/grid.ts';
 import {normalizeTree} from '../src/tree.mjs';
-import {cmp, q} from '../src/layout/linear.mjs';
+import {cmp, q} from '../src/layout/linear.ts';
 
 // Every difference fails. The corpus generates every border form; mizchi/css before 0.8.3 differs on border widths
 // where the final style is none.

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {brotliCompressSync, gzipSync} from 'node:zlib';
@@ -13,7 +13,7 @@ function fixture(count, css) {
   return generateSkeleton(html, {css: sheet + css, viewport});
 }
 
-test('compact plans reduce both the raw JSON and its HTTP transfer encodings', t => {
+test('compact plans reduce both the raw JSON and its HTTP transfer encodings', async t => {
   for (const plan of [generateSkeleton('<main></main>', {css: '*{margin:0}', viewport}),
     fixture(2, '.p0{height:20vw}.p1{height:52px}@media(min-width:600px){.p1{height:100px}}'),
     fixture(12, '.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.cards>div{height:44px}'),
@@ -25,7 +25,7 @@ test('compact plans reduce both the raw JSON and its HTTP transfer encodings', t
     assert.ok(gzipSync(packed, {level: 9}).length < gzipSync(raw, {level: 9}).length);
     assert.ok(brotliCompressSync(packed).length < brotliCompressSync(raw).length);
     assert.equal(JSON.stringify(packSkeleton(plan)), packed);
-    t.diagnostic(JSON.stringify({parts: plan.parts, json: [raw.length, packed.length],
+    await t.annotate(JSON.stringify({parts: plan.parts, json: [raw.length, packed.length],
       gzip: [raw, packed].map(s => gzipSync(s, {level: 9}).length), brotli: [raw, packed].map(s => brotliCompressSync(s).length)}));
   }
 });

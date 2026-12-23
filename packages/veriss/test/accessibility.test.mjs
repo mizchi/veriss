@@ -1,7 +1,7 @@
 // Static checks that combine the DOM (roles, names, aria-hidden, tree and
 // paint order) with the cascade and the symbolic geometry. Opt-in through
 // `options.accessibility`.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 import {analyzeHTML} from '../src/html.mjs';
@@ -341,8 +341,8 @@ test('target-size: spacing that depends on the viewport is decided exactly along
 
 test('circle approximation: proven hits lie inside the circle, proven misses outside', async () => {
   const {circleReach} = await import('../src/layout/accessibility.mjs');
-  const {rectangle, scalar, width, height, diff, evaluate} = await import('../src/layout/region.mjs');
-  const {q, number} = await import('../src/layout/linear.mjs');
+  const {rectangle, scalar, width, height, diff, evaluate} = await import('../src/layout/region.ts');
+  const {q, number} = await import('../src/layout/linear.ts');
   // A point moving with the viewport on both axes: (x - 100, y - 100) against radius 12.
   const region = rectangle({min: q(80), max: q(120)}, {min: q(80), max: q(120)});
   const {yes, maybe} = circleReach(region, diff(width, scalar(100)), diff(height, scalar(100)), q(12));
@@ -2124,6 +2124,26 @@ test('defaultColors (a stated assumption): UA canvastext on the UA canvas is bla
   assert.ok(dark.diagnostics.some(d => d.code === 'U_A11Y_CONTRAST'), JSON.stringify(dark.diagnostics));
   // Without the option nothing changes (ADR-0007).
   assert.ok(run(card, cardCSS(''), {boxes: cardBoxes}).diagnostics.some(d => d.code === 'U_A11Y_CONTRAST'));
+});
+
+test('defaultColors: a link without a declared color is judged in the UA link colors, unvisited and visited', () => {
+  const lay = (css, more = {defaultColors: true}) => analyzeHTML('<html lang="en"><body><main class="p"><p class="t"><a class="l" href="/posts">All posts</a></p></main></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body,.p,.t{display:grid;grid-template-columns:minmax(0,1fr)}.l{line-height:24px}${css}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, accessibility: true, boxes: {'.l': {minInlineSize: 0, intrinsicBlockSize: 24}}, ...more});
+  const contrast = r => r.diagnostics.filter(d => /CONTRAST/.test(d.code));
+  // #0000ee (unvisited, measured in Chromium, Firefox and WebKit) on the white canvas: 9.4:1.
+  assert.deepEqual(contrast(lay('')), []);
+  // On #aaa the unvisited color is 4.05:1, below 4.5:1 (the visited #551a8b would be 4.76:1).
+  const grey = contrast(lay('.t{background:#aaa}'));
+  assert.deepEqual(grey.map(d => d.code), ['E_A11Y_CONTRAST'], JSON.stringify(grey));
+  assert.match(grey[0].message, /4\.05:1/);
+  // An author color replaces it.
+  assert.deepEqual(contrast(lay('.t{background:#aaa}.l{color:#000}')), []);
+  // Under the assumption only: without it, or with a dark color-scheme, the link color stays Unknown.
+  assert.deepEqual(contrast(lay('', {})).map(d => d.code), ['U_A11Y_CONTRAST']);
+  assert.deepEqual(contrast(lay('.p{color-scheme:light dark}')).map(d => d.code), ['U_A11Y_CONTRAST']);
+  // The analysis takes links as unvisited and does not apply :visited rules: where one may repaint the link, the
+  // visited color is not the UA's, so it stays Unknown.
+  for (const css of ['.l:visited{color:#fff}', '.t :visited{background-color:#fff}', 'a:visited{background-color:#000}'])
+    assert.deepEqual(contrast(lay(css)).map(d => d.code), ['U_A11Y_CONTRAST'], css);
 });
 
 test('live-hidden is not reported where nothing was laid out (an analysis stopped by a CSS error is not a hidden region)', () => {

@@ -1,8 +1,8 @@
 // Prototype: a bounded convex polytope in (x, y, t) in exact rationals, clipped by half-spaces a·p + b >= 0.
 // Vertices carry the set of constraints tight at them; the new vertices of a clip are where the plane cuts an edge
 // (two vertices that share at least two tight constraints: in 3D an edge lies on two faces).
-import {q, add, sub, mul, div, cmp} from '../../packages/veriss/src/layout/linear.mjs';
-import {clip as clip2, rectangle} from '../../packages/veriss/src/layout/region.mjs';
+import {q, add, sub, mul, div, cmp} from '../../packages/veriss/src/layout/linear.ts';
+import {clip as clip2, rectangle} from '../../packages/veriss/src/layout/region.ts';
 const z = q(0);
 const ev = (c, p) => add(add(add(mul(c.x, p.x), mul(c.y, p.y)), mul(c.t, p.t)), c.b);
 function box3(x0, x1, y0, y1, t0, t1) {

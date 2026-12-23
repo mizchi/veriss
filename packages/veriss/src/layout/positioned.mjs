@@ -1,5 +1,5 @@
-import {q, div} from './linear.mjs';
-import {scalar, sum, diff, times} from './region.mjs';
+import {q, div} from './linear.ts';
+import {scalar, sum, diff, times} from './region.ts';
 import {px} from './css.mjs';
 
 /** Fixed coefficients only; no evaluation, variable products or intrinsic sizing. */
