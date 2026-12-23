@@ -6,92 +6,92 @@
   "license": "MIT",
   "exports": {
     ".": {
-      "types": "./src/index.d.mts",
-      "import": "./src/index.mjs"
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
     },
     "./html": {
-      "types": "./src/html.d.mts",
-      "import": "./src/html.mjs"
+      "types": "./dist/html.d.mts",
+      "import": "./dist/html.mjs"
     },
     "./critical": {
-      "types": "./src/critical.d.mts",
-      "import": "./src/critical.mjs"
+      "types": "./dist/critical.d.mts",
+      "import": "./dist/critical.mjs"
     },
     "./skeleton": {
-      "types": "./src/skeleton.d.mts",
-      "import": "./src/skeleton.mjs"
+      "types": "./dist/skeleton.d.mts",
+      "import": "./dist/skeleton.mjs"
     },
     "./skeleton/compact": {
-      "types": "./src/skeleton-unpack.d.mts",
-      "import": "./src/skeleton-unpack.mjs"
+      "types": "./dist/skeleton-unpack.d.mts",
+      "import": "./dist/skeleton-unpack.mjs"
     },
     "./motion": {
-      "types": "./src/motion.d.mts",
-      "import": "./src/motion.mjs"
+      "types": "./dist/motion.d.mts",
+      "import": "./dist/motion.mjs"
     },
     "./runtime": {
-      "types": "./src/runtime.d.mts",
-      "import": "./src/runtime.mjs"
+      "types": "./dist/runtime.d.mts",
+      "import": "./dist/runtime.mjs"
     },
     "./reset-matrix": {
-      "types": "./src/reset-matrix.d.mts",
-      "import": "./src/reset-matrix.mjs"
+      "types": "./dist/reset-matrix.d.mts",
+      "import": "./dist/reset-matrix.mjs"
     },
-    "./resets/manifest.json": "./src/resets/manifest.json",
+    "./resets/manifest.json": "./dist/resets/manifest.json",
     "./devices": {
-      "types": "./src/devices/index.d.mts",
-      "import": "./src/devices/index.mjs"
+      "types": "./dist/devices/index.d.mts",
+      "import": "./dist/devices/index.mjs"
     },
     "./z3": {
-      "types": "./src/layout-z3.d.mts",
-      "import": "./src/layout-z3.mjs"
+      "types": "./dist/layout-z3.d.mts",
+      "import": "./dist/layout-z3.mjs"
     },
     "./z3/node": {
-      "types": "./src/layout-z3-node.d.mts",
-      "import": "./src/layout-z3-node.mjs"
+      "types": "./dist/layout-z3-node.d.mts",
+      "import": "./dist/layout-z3-node.mjs"
     },
     "./contracts": {
-      "types": "./src/layout-contract.d.mts",
-      "import": "./src/layout-contract.mjs"
+      "types": "./dist/layout-contract.d.mts",
+      "import": "./dist/layout-contract.mjs"
     },
     "./contracts/node": {
-      "types": "./src/layout-contract-node.d.mts",
-      "import": "./src/layout-contract-node.mjs"
+      "types": "./dist/layout-contract-node.d.mts",
+      "import": "./dist/layout-contract-node.mjs"
     },
     "./transitions": {
-      "types": "./src/transitions.d.mts",
-      "import": "./src/transitions.mjs"
+      "types": "./dist/transitions.d.mts",
+      "import": "./dist/transitions.mjs"
     },
     "./transitions/node": {
-      "types": "./src/transitions-node.d.mts",
-      "import": "./src/transitions-node.mjs"
+      "types": "./dist/transitions-node.d.mts",
+      "import": "./dist/transitions-node.mjs"
     },
     "./text": {
-      "types": "./src/text.d.mts",
-      "import": "./src/text.mjs"
+      "types": "./dist/text.d.mts",
+      "import": "./dist/text.mjs"
     },
     "./text/node": {
-      "types": "./src/text-node.d.mts",
-      "import": "./src/text-node.mjs"
+      "types": "./dist/text-node.d.mts",
+      "import": "./dist/text-node.mjs"
     },
-    "./src/*": "./src/*",
+    "./src/*": "./dist/*",
     "./text-metrics/fixtures/*": "./text-metrics/fixtures/*",
     "./diff": {
-      "types": "./src/diff.d.mts",
-      "import": "./src/diff.mjs"
+      "types": "./dist/diff.d.mts",
+      "import": "./dist/diff.mjs"
     },
     "./widths": {
-      "types": "./src/widths.d.mts",
-      "import": "./src/widths.mjs"
+      "types": "./dist/widths.d.mts",
+      "import": "./dist/widths.mjs"
     },
     "./component-summary": {
-      "types": "./src/component-summary.d.mts",
-      "import": "./src/component-summary.mjs"
+      "types": "./dist/component-summary.d.mts",
+      "import": "./dist/component-summary.mjs"
     }
   },
   "files": [
     "bin/",
-    "src/",
+    "dist/",
     "README.md",
     "text-metrics/_build/js/release/build/font_ffi/font_ffi.js",
     "text-metrics/fixtures/",
@@ -107,6 +107,11 @@
     "node": ">=24"
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
+    "stub": "node scripts/build.mjs --stub",
+    "prepack": "node scripts/build.mjs",
+    "postpack": "node scripts/build.mjs --stub",
+    "typecheck": "tsc -p .",
     "test": "vp test run",
     "test:mutation": "mutator"
   },
@@ -120,6 +125,7 @@
   },
   "devDependencies": {
     "@mizchi/mutator": "0.5.11",
+    "typescript": "7.1.2",
     "vite-plus": "1.11.1"
   }
 }

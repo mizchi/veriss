@@ -5,5 +5,5 @@ import {defineConfig} from '@mizchi/mutator';
 export default defineConfig({
   runner: 'vitest',
   vitestConfig: 'vite.mutation.config.ts',
-  include: ['src/layout/linear.mjs', 'src/layout/region.mjs'],
+  include: ['src/layout/linear.ts', 'src/layout/region.ts'],
 });

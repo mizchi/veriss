@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import { q, cmp } from '../src/layout/linear.mjs';
-import { rectangle, partition, sample, evaluate, projection,clip,serialize } from '../src/layout/region.mjs';
+import { q, cmp } from '../src/layout/linear.ts';
+import { rectangle, partition, sample, evaluate, projection,clip,serialize } from '../src/layout/region.ts';
 
 test('serialized constraints remove repeated positive scaling while preserving strict boundaries',()=>{
   let region=rectangle({min:q(0),max:q(100)},{min:q(0),max:q(100)});

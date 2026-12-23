@@ -18,7 +18,7 @@
 // columns, else the percent columns) share the rest in proportion to their max (resp. px, percentage).
 // Between g0 and g1 a percent column's share of the difference is (P − min) / Σ(P − min): affine in S only when the
 // growing columns' min / percent are equal (or one column grows); otherwise the piece is Unknown.
-import { q, add, sub, mul, div, cmp } from './linear.mjs';
+import { q, add, sub, mul, div, cmp } from './linear.ts';
 
 const zero = q(0), one = q(1), hundred = q(100);
 const total = list => list.reduce(add, zero);

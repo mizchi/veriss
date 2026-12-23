@@ -1,5 +1,5 @@
 import postcss from 'postcss';
-import { q, cmp } from './linear.mjs';
+import { q, cmp } from './linear.ts';
 import { px } from './css.mjs';
 
 /** The track tokens of a track list with integer repeat() expanded (at most 64). */

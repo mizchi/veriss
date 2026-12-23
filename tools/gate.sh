@@ -45,6 +45,9 @@ if [ "$mode" = remote ]; then
 fi
 
 bad=0
+# The adapters import veriss through dist/: stubs of src/ (a build left there would be tested instead of the sources).
+node packages/veriss/scripts/build.mjs --stub || exit 1
+(cd packages/veriss && npx tsc -p .) && echo "typecheck ok" || { echo "typecheck failed"; bad=1; }
 unit() { # <label> <dir>: node --test in <dir>, print its fail count
   local f; f=$(cd "$2" && node --test $3 2>&1 | grep -E "^(# |ℹ )fail" | awk '{print $3}'); echo "$1 fail=$f"; [ "$f" = "0" ]
 }

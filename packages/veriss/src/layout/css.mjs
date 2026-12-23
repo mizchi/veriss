@@ -11,7 +11,7 @@ import { keywordProblem } from './keyword-syntax.mjs';
 import { timingProblem } from './timing-syntax.mjs';
 import { propertyTypo, mediaFeatureTypo, mediaFeatureNames } from './name-syntax.mjs';
 import {findCSSWriteConflicts,cssWriteConflictMessage} from '../css-writes.mjs';
-import { q, cmp, add, mul, div, exact, decimal } from './linear.mjs';
+import { q, cmp, add, mul, div, exact, decimal } from './linear.ts';
 import { parseCondition, preferenceValues } from './conditions.mjs';
 import { supportsCondition, supportsFunctionToken } from './supports.mjs';
 import { flattenNesting } from './nesting.mjs';

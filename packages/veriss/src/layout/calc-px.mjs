@@ -4,7 +4,7 @@
 // a finite decimal (10px / 3) is left as written, for whatever reads the value to judge. A property that takes no
 // negative length clamps a negative result to 0 (CSS Values 4 §10.12, "the value is clamped to the range allowed in
 // the target context"); the e2e layout-calc-px.spec.mjs compares the results with getComputedStyle.
-import { q, add, sub, mul, div, cmp, decimal } from './linear.mjs';
+import { q, add, sub, mul, div, cmp, decimal } from './linear.ts';
 
 const zero = q(0);
 // Properties (and shorthands) whose lengths are never negative.

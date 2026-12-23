@@ -341,8 +341,8 @@ test('target-size: spacing that depends on the viewport is decided exactly along
 
 test('circle approximation: proven hits lie inside the circle, proven misses outside', async () => {
   const {circleReach} = await import('../src/layout/accessibility.mjs');
-  const {rectangle, scalar, width, height, diff, evaluate} = await import('../src/layout/region.mjs');
-  const {q, number} = await import('../src/layout/linear.mjs');
+  const {rectangle, scalar, width, height, diff, evaluate} = await import('../src/layout/region.ts');
+  const {q, number} = await import('../src/layout/linear.ts');
   // A point moving with the viewport on both axes: (x - 100, y - 100) against radius 12.
   const region = rectangle({min: q(80), max: q(120)}, {min: q(80), max: q(120)});
   const {yes, maybe} = circleReach(region, diff(width, scalar(100)), diff(height, scalar(100)), q(12));

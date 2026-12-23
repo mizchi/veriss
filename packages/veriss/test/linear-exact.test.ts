@@ -1,8 +1,8 @@
-// linear.mjs against integer arithmetic done here on a common denominator: the ends of ranges (open or closed) decide
+// linear.ts against integer arithmetic done here on a common denominator: the ends of ranges (open or closed) decide
 // whether a width is reported, so every combination of a small grid is tried rather than samples.
 import {expect, test} from 'vite-plus/test';
 import {add, at, ceil, cells, cmp, constant, contains, decimal, div, exact, expression, floor, integerIn, intersect,
-  midpoint, minus, mul, negativeRange, number, plus, q, scale, serializeRange, sub} from '../src/layout/linear.mjs';
+  midpoint, minus, mul, negativeRange, number, plus, q, scale, serializeRange, sub} from '../src/layout/linear.ts';
 
 type Rational = {n: bigint; d: bigint};
 type Range = {min: Rational; max: Rational; minInclusive: boolean; maxInclusive: boolean};

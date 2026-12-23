@@ -54,6 +54,9 @@ jobs:
         run: npx vp test run "--shard=${PART#veriss-}/2"
         env:
           PART: ${{ matrix.part }}
+      - name: Type-check the TypeScript sources
+        if: matrix.part == 'veriss-2' && (success() || failure())
+        run: pnpm --filter veriss typecheck
       # Every mutant must be detected, or accepted with a reason in mutator.accepted.json. No cache: about a minute.
       - name: Mutation testing of the exact arithmetic
         if: matrix.part == 'veriss-2' && (success() || failure())

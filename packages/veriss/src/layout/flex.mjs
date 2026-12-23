@@ -8,7 +8,7 @@
 // (empty box or scroll container) or, for content-sized column items, the
 // content size itself. Main-axis auto margins, justify-content and
 // align-items/align-self (except baseline) only move items.
-import { q, add, cmp, div, mul } from './linear.mjs';
+import { q, add, cmp, div, mul } from './linear.ts';
 import { px } from './css.mjs';
 
 export const flexUnknown = message => Object.assign(new Error(message), { code: 'U_LAYOUT_FLEX' });

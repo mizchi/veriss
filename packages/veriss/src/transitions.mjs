@@ -2,7 +2,7 @@
 import {createLayoutIR} from './layout-contract.mjs';
 import {verifyLayoutModel} from './layout-z3.mjs';
 import {affine,and,or,interval,region,rational} from './layout/smt.mjs';
-import {sub,number,exact} from './layout/linear.mjs';
+import {sub,number,exact} from './layout/linear.ts';
 import {obligationModel} from './layout/model.mjs';
 
 const fields=['inlineStart','blockStart','inlineSize','blockSize'];

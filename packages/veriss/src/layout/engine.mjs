@@ -1,8 +1,8 @@
-import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.mjs';
+import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.ts';
 // A computed length written back into a style as decimal text: exact (decimal()), never the nearest double of it
 // (String(number(v)) is read back by q() as a different value); with no finite decimal, Unknown.
 const lengthText = v => { const text = decimal(v); if (text === null) throw Object.assign(new Error(`A computed length of ${exact(v)}px has no finite decimal form; laying it out exactly is not modeled`), { code: 'U_LAYOUT_GEOMETRY' }); return text; };
-import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.mjs';
+import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.ts';
 import { validateOptions } from './input.mjs';
 import { authoredContract } from '../authored.mjs';
 import { parseLayoutCSS, layoutInherited, computeStyle, inheritedRead, inheritedView, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';

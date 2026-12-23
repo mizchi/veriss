@@ -1,146 +1,130 @@
 {
-  "114k0yu1zof": {
-    "reason": "equivalent: the cache of parsed numbers only bounds memory; q() returns the same value with or without it",
-    "where": "src/layout/linear.mjs:15:7 parsed.size > 100_000 -> false"
+  "18gcuwy35u8": {
+    "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
+    "where": "src/layout/region.ts:67:18 kept.map(([, a, b]) => b - a).sort((x, y) => x - y) -> kept.map(([, a, b]) => b - a)"
   },
-  "1613891ieon": {
+  "190uw8w7pov": {
+    "reason": "equivalent: equality has been decided by the branch before",
+    "where": "src/layout/linear.ts:90:7 slope > 0 -> slope >= 0"
+  },
+  "1aa7bgzge3f": {
+    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
+    "where": "src/layout/linear.ts:39:113 x.n === 0n -> false"
+  },
+  "1bd6e3yr007": {
+    "reason": "equivalent: the cache of parsed numbers only bounds memory; q() returns the same value with or without it",
+    "where": "src/layout/linear.ts:25:7 parsed.size > 100_000 -> false"
+  },
+  "1eu66yk9qdg": {
+    "reason": "equivalent: equality has been decided by the branch before",
+    "where": "src/layout/linear.ts:65:65 lo > 0 -> lo >= 0"
+  },
+  "1fqfy7v4nmi": {
     "reason": "equivalent in lowest terms: for d = 1 both are f; for d > 1 the quotient is never whole, and f / d is above n exactly when n is negative, as f * d is",
-    "where": "src/layout/linear.mjs:65:57 f * x.d -> f / x.d"
+    "where": "src/layout/linear.ts:75:77 f * x.d -> f / x.d"
   },
-  "17um9x8m9ez": {
-    "reason": "equivalent: a zero denominator has thrown on the line before",
-    "where": "src/layout/linear.mjs:5:7 d < 0n -> d <= 0n"
-  },
-  "19nj8pmc0ah": {
-    "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
-    "where": "src/layout/region.mjs:53:78 min -> max"
-  },
-  "1jh45uxpcsf": {
-    "reason": "equivalent: the cache of parsed numbers only bounds memory; q() returns the same value with or without it",
-    "where": "src/layout/linear.mjs:15:7 parsed.size > 100_000 -> parsed.size >= 100_000"
-  },
-  "1nfwpp5cbr3": {
-    "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
-    "where": "src/layout/region.mjs:56:37 bucket(b) - bucket(a) >= 4 -> true"
-  },
-  "1qgt4r4k1vt": {
-    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
-    "where": "src/layout/linear.mjs:30:30 x.d === 1n && y.d === 1n -> false"
-  },
-  "1sjv1lina30": {
+  "1rglbf44sv4": {
     "reason": "equivalent: the value is 0 only where negating it changes nothing (-0n is 0n)",
-    "where": "src/layout/linear.mjs:2:63 a < 0n -> a <= 0n"
+    "where": "src/layout/linear.ts:51:46 x.n < 0n -> x.n <= 0n"
   },
-  "1xnw98p0u9e": {
-    "reason": "equivalent: the entry the mutant adds destructures to letters, which compare false with every query",
-    "where": "src/layout/region.mjs:55:67 [] -> [\"Stryker was here!\"]"
+  "1uccyby0l5a": {
+    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
+    "where": "src/layout/linear.ts:40:113 y.n === 0n -> false"
   },
-  "209tniajo9a": {
+  "1z999ub3qgb": {
     "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
-    "where": "src/layout/region.mjs:52:63 x - y -> undefined"
+    "where": "src/layout/region.ts:71:37 bucket(b) - bucket(a) -> bucket(b) + bucket(a)"
   },
-  "21iozwb5udz": {
+  "21fu2imp0vj": {
     "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
-    "where": "src/layout/region.mjs:52:18 kept.map(([, a, b]) => b - a).sort((x, y) => x - y) -> kept.map(([, a, b]) => b - a)"
+    "where": "src/layout/region.ts:71:37 bucket(b) - bucket(a) >= 4 -> true"
   },
-  "2221tv2q118": {
+  "21ywppq52sd": {
+    "reason": "equivalent: the cache of parsed numbers only bounds memory; q() returns the same value with or without it",
+    "where": "src/layout/linear.ts:25:7 parsed.size > 100_000 -> parsed.size >= 100_000"
+  },
+  "250jsculit3": {
     "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
-    "where": "src/layout/linear.mjs:31:64 x.d === 1n && y.d === 1n -> false"
+    "where": "src/layout/linear.ts:41:77 y.n === 0n -> false"
   },
-  "27y5v6fmduc": {
-    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
-    "where": "src/layout/linear.mjs:30:83 y.n === 0n -> false"
-  },
-  "2ar1a79x1tm": {
-    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
-    "where": "src/layout/linear.mjs:29:83 x.n === 0n -> false"
-  },
-  "2c09um1wd8n": {
+  "2asbjx87dpt": {
     "reason": "equivalent: a query within the allowance of an item has a magnitude close to that item's end, so its own ends already give the allowance",
-    "where": "src/layout/region.mjs:57:22 max -> min"
+    "where": "src/layout/region.ts:72:22 max -> min"
   },
-  "2gbdzehdmqd": {
-    "reason": "equivalent: equality has been decided by the branch before",
-    "where": "src/layout/linear.mjs:80:7 slope > 0 -> slope >= 0"
+  "2c6nu5x2cbh": {
+    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
+    "where": "src/layout/linear.ts:39:60 x.d === 1n && y.d === 1n -> false"
   },
-  "2gj04s8f648": {
+  "2clufp9hfc8": {
     "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
-    "where": "src/layout/region.mjs:56:37 bucket(b) - bucket(a) -> bucket(b) + bucket(a)"
+    "where": "src/layout/region.ts:68:106 (hi - lo) / size -> (hi - lo) * size"
   },
-  "33mev77v4a": {
-    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
-    "where": "src/layout/linear.mjs:31:30 x.n === 0n -> false"
-  },
-  "5d4d6ovf2w": {
-    "reason": "speed only: the entry the mutant adds has no numeric span, so it falls in no bucket and is never near; it only shifts the bucket size",
-    "where": "src/layout/region.mjs:42:29 [] -> [\"Stryker was here!\"]"
-  },
-  "8s222m443k": {
-    "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
-    "where": "src/layout/region.mjs:56:37 bucket(b) - bucket(a) >= 4 -> bucket(b) - bucket(a) > 4"
-  },
-  "c1gdz0c3nv": {
-    "reason": "equivalent: the cache of parsed numbers only bounds memory; q() returns the same value with or without it",
-    "where": "src/layout/linear.mjs:15:30 parsed.clear(); -> ;"
-  },
-  "d1b7odhp6k": {
-    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
-    "where": "src/layout/linear.mjs:31:47 y.n === 0n -> false"
-  },
-  "exnhe7uc5s": {
-    "reason": "equivalent: equality has been decided by the branch before",
-    "where": "src/layout/linear.mjs:56:65 hi < 0 -> hi <= 0"
-  },
-  "f725wpquwj": {
-    "reason": "equivalent: the value is 0 only where negating it changes nothing (-0n is 0n)",
-    "where": "src/layout/linear.mjs:41:46 x.n < 0n -> x.n <= 0n"
-  },
-  "hwcb70szx4": {
-    "reason": "equivalent: when the two ends compare equal they are the same value (lowest terms), so either may be taken",
-    "where": "src/layout/linear.mjs:54:10 lo >= 0 -> lo > 0"
-  },
-  "ix7zg1h3eb": {
-    "reason": "equivalent: equality has been decided by the branch before",
-    "where": "src/layout/region.mjs:128:21 cmp(variable,z)<0 -> cmp(variable,z)<=0"
-  },
-  "p0z10k232f": {
-    "reason": "equivalent for the contract: the index's allowance is twice spansApart's, so a span exactly at it is apart and may be left out",
-    "where": "src/layout/region.mjs:65:62 to >= a - tol -> to > a - tol"
-  },
-  "pj4yvogiad": {
-    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
-    "where": "src/layout/linear.mjs:29:30 x.d === 1n && y.d === 1n -> false"
-  },
-  "pxtde1tlgz": {
+  "2dxgpohgzqt": {
     "reason": "equivalent: with no finite span every item is in the always list, so the general path returns all of them too",
-    "where": "src/layout/region.mjs:50:7 !kept.length -> false"
+    "where": "src/layout/region.ts:65:7 !kept.length -> false"
   },
-  "qti3l61njz": {
-    "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
-    "where": "src/layout/region.mjs:53:106 (hi - lo) / size -> (hi - lo) * size"
-  },
-  "s829fg6zaj": {
-    "reason": "equivalent in lowest terms: for d = 1 both are least; for d > 1 neither least * d nor least / d can equal n",
-    "where": "src/layout/linear.mjs:69:64 least * range.min.d -> least / range.min.d"
-  },
-  "tdaz3fca29": {
-    "reason": "equivalent: equality has been decided by the branch before",
-    "where": "src/layout/linear.mjs:55:65 lo > 0 -> lo >= 0"
-  },
-  "vgy21epl62": {
+  "2exdikpjjiz": {
     "reason": "equivalent for the contract: the index's allowance is twice spansApart's, so a span exactly at it is apart and may be left out",
-    "where": "src/layout/region.mjs:65:43 from <= b + tol -> from < b + tol"
+    "where": "src/layout/region.ts:80:43 from <= b + tol -> from < b + tol"
   },
-  "w987g349t6": {
+  "92sivrf309": {
     "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
-    "where": "src/layout/region.mjs:52:63 x - y -> x + y"
+    "where": "src/layout/region.ts:71:37 bucket(b) - bucket(a) >= 4 -> bucket(b) - bucket(a) > 4"
   },
-  "yavb20wkft": {
+  "c0j0a1k02t": {
     "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
-    "where": "src/layout/linear.mjs:29:100 y.n === 0n -> false"
+    "where": "src/layout/linear.ts:39:130 y.n === 0n -> false"
   },
-  "z8ij5x8gvj": {
+  "cjbvcv734n": {
+    "reason": "equivalent for the contract: the index's allowance is twice spansApart's, so a span exactly at it is apart and may be left out",
+    "where": "src/layout/region.ts:80:62 to >= a - tol -> to > a - tol"
+  },
+  "dk0r0vualf": {
     "reason": "equivalent: when the two ends compare equal they are the same value (lowest terms), so either may be taken",
-    "where": "src/layout/linear.mjs:54:40 hi <= 0 -> hi < 0"
+    "where": "src/layout/linear.ts:64:10 lo >= 0 -> lo > 0"
+  },
+  "f3gbepecr0": {
+    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
+    "where": "src/layout/linear.ts:40:60 x.d === 1n && y.d === 1n -> false"
+  },
+  "k9tjltgdzm": {
+    "reason": "equivalent: equality has been decided by the branch before",
+    "where": "src/layout/region.ts:144:21 cmp(variable,z)<0 -> cmp(variable,z)<=0"
+  },
+  "l0hunbqxvv": {
+    "reason": "equivalent: a zero denominator has thrown on the line before",
+    "where": "src/layout/linear.ts:15:7 d < 0n -> d <= 0n"
+  },
+  "l3ledk8jng": {
+    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
+    "where": "src/layout/linear.ts:41:60 x.n === 0n -> false"
+  },
+  "qppkpiamd0": {
+    "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
+    "where": "src/layout/region.ts:67:63 x - y -> x + y"
+  },
+  "tnf0pdekfo": {
+    "reason": "equivalent in lowest terms: for d = 1 both are least; for d > 1 neither least * d nor least / d can equal n",
+    "where": "src/layout/linear.ts:79:64 least * range.min.d -> least / range.min.d"
+  },
+  "tsm5z2l4z0": {
+    "reason": "equivalent: equality has been decided by the branch before",
+    "where": "src/layout/linear.ts:66:65 hi < 0 -> hi <= 0"
+  },
+  "u1j633zrtq": {
+    "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
+    "where": "src/layout/linear.ts:41:94 x.d === 1n && y.d === 1n -> false"
+  },
+  "u9jjawlmiy": {
+    "reason": "equivalent: the value is 0 only where negating it changes nothing (-0n is 0n)",
+    "where": "src/layout/linear.ts:12:87 a < 0n -> a <= 0n"
+  },
+  "usn8t024if": {
+    "reason": "equivalent: when the two ends compare equal they are the same value (lowest terms), so either may be taken",
+    "where": "src/layout/linear.ts:64:40 hi <= 0 -> hi < 0"
+  },
+  "w5v5j732t4": {
+    "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
+    "where": "src/layout/region.ts:68:78 min -> max"
   }
 }

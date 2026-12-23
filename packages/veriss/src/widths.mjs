@@ -2,7 +2,7 @@
 // both sides of each end, with the diagnostics that needed them. Everything is exact (rationals); a browser lays out at
 // integer widths, so an interval that holds no integer keeps its exact counterexample instead of a rounded width.
 import {rational} from './layout/smt.mjs';
-import {add, ceil, cmp, contains, div, exact, floor, integerIn, midpoint, mul, q, serializeRange, sub} from './layout/linear.mjs';
+import {add, ceil, cmp, contains, div, exact, floor, integerIn, midpoint, mul, q, serializeRange, sub} from './layout/linear.ts';
 
 const rangeOf = range => ({min: rational(range.minExact), max: rational(range.maxExact), minInclusive: range.minInclusive, maxInclusive: range.maxInclusive});
 const integer = n => ({n, d: 1n});

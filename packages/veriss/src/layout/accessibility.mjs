@@ -110,12 +110,12 @@
 import { parseColor, over, luminance, contrastRatio, opaqueValue, backdrop as backdropOf } from '../color/index.mjs';
 export { parseColor, contrastRatio } from '../color/index.mjs';
 import { animationsOf, transitionsOf } from './css.mjs';
-import { exact, number } from './linear.mjs';
-import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height, span, spansApart, spanIndex } from './region.mjs';
+import { exact, number } from './linear.ts';
+import { scalar, sum, diff, times, sample, clip, serialize, evaluate, width as domainWidth, height, span, spansApart, spanIndex } from './region.ts';
 import { languageTag } from './text-font.mjs';
 import { placeholderTags } from './placeholders.mjs';
 import { matches } from './selectors.mjs';
-import { q, add, mul, cmp, div } from './linear.mjs';
+import { q, add, mul, cmp, div } from './linear.ts';
 import { intersect, subtract, textTop } from './integrity.mjs';
 import { createContrast, unplacedContrast, requiredRatio } from '../rules/contrast.mjs';
 

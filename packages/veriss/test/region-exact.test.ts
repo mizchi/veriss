@@ -1,8 +1,8 @@
-// region.mjs: the values it reports (spans, projections, serialized constraints) and what its filters may leave out.
+// region.ts: the values it reports (spans, projections, serialized constraints) and what its filters may leave out.
 // The expected values are worked out by hand on small polygons.
 import {expect, test} from 'vite-plus/test';
-import {div, exact, q} from '../src/layout/linear.mjs';
-import {affine, clip, height, partition, projection, rectangle, scalar, serialize, span, spanIndex, spansApart, width} from '../src/layout/region.mjs';
+import {div, exact, q} from '../src/layout/linear.ts';
+import {affine, clip, height, partition, projection, rectangle, scalar, serialize, span, spanIndex, spansApart, width} from '../src/layout/region.ts';
 
 const e = (x: number, y: number, b: number) => ({x: q(x), y: q(y), b: q(b)});
 const box = (w: number, h: number) => rectangle({min: q(0), max: q(w)}, {min: q(0), max: q(h)});

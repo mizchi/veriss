@@ -4,7 +4,7 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
 
 ## 今どこにいるか
 
-- `main` に全部入っている(このセッションの作業も)。isle は veriss を git 依存で使う利用者になった(isle の `package.json` の `veriss` が commit を指す)
+- `main` に全部入っている(このセッションの作業も)。isle は veriss の利用者になった(npm の `veriss` を使う)
 - **実ページの Unknown を減らす(2026-11-24〜25、PR #19〜#37)**: CSS-in-JS の管理画面の実ページ(44 ページ)に veriss を当て、
   止まりどころを 1 つずつ潰した。チェックリストの I1〜I26。自分で書く側の規約は [安全なサブセット](safe-subset.md)
   - 誤検出を直した: keyframes 名の大文字・小文字、辺ごとの border の一括指定、caret、`*` の擬似要素のリセット(1 万 7 千件 → 0)
@@ -280,5 +280,6 @@ https://mizchi.github.io/veriss/fuzz/ (`tools/fuzz-dashboard/build.mjs` が `fuz
 
 ## isle との関係
 
-- isle は veriss を `github:mizchi/veriss#<commit>&path:packages/veriss` で使う。veriss を変えたら、isle の pin を上げて isle の照合テスト(`just css-verifier-check`、`just css-text-check`)を回す
+- isle は npm の `veriss` を使い(2026-12-23 時点で `^0.1.0`。git 依存は adapter-core だけ)、`veriss/src/<module>.mjs` を約 30 個、深く import する。
+  `./src/*` は build した `dist/*` につながるので、`.ts` にした module も `.mjs` の名前で残る。veriss を変えたら、isle の版を上げて isle の照合テスト(`just css-verifier-check`、`just css-text-check`)を回す
 - isle に残るのは isle の利用者側だけ: テンプレート → 箱の木(`lib/layout*`)、vite のビルド、`.isle` の例と eval、isle の構文(`layout SafeGrid { ... }`、`@noshift`)の文書

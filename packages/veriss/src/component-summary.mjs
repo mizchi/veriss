@@ -1,7 +1,7 @@
 // ADR-0031 stage 1: a component's summary, inferred from its analysis on its own. host is judged over the inline width a
 // parent allocates to the root (h); the analysis is over the viewport's width (v), and h = v + c where the width the root
 // is placed in is v + c in every state. Ends are exact rationals, as the analysis gives them.
-import {q, add, sub, mul, div, cmp, exact, decimal as exactDecimal, contains, cells, midpoint, serializeRange, intersect, integerIn} from './layout/linear.mjs';
+import {q, add, sub, mul, div, cmp, exact, decimal as exactDecimal, contains, cells, midpoint, serializeRange, intersect, integerIn} from './layout/linear.ts';
 import postcss from 'postcss';
 import {reportStatus} from './layout/engine.mjs';
 import {flattenNesting} from './layout/nesting.mjs';
