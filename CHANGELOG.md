@@ -161,6 +161,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss`: the `flex` shorthand takes the basis lengths `flex-basis` takes (`flex: 1 1 14rem`, `flex: 0 0 5em`). It took
+  only px, %, vw, vh and functions, so a valid rem basis was `U_LAYOUT_CSS` ("Invalid flex"). The longhand decides what
+  is modeled: rem and em resolve to px, and the other units stay Unknown for their own reason.
 - `veriss`: `content-visibility: auto` on a grid item in a bare `fr` column (`1fr`, `repeat(2, 1fr)`, `100px 2fr`) is
   `U_LAYOUT_CSS`, as in an `auto` column. A bare `fr` is `minmax(auto, fr)`: the column grows to the item's min-content
   on screen, and size containment makes that 0 offscreen, so the item and its neighbours change width (measured in

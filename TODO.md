@@ -28,11 +28,6 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 [handoff](docs/handoff.md) の「次にやること」にある CSS-in-JS の管理画面 44 ページの表(2026-11-26)は、手元にページがないので測り直していない。
 その表の issue(#40、#41、#42、#56)はすべて close 済み。
 
-### 誤りに見えるもの(先に直す)
-
-- [ ] `flex` の省略形の basis に rem を書く(`flex: 1 1 14rem`)と `Invalid flex` と報告する。CSS は有効で、`flex-basis: 14rem` は
-  root の font-size が px なら読める。1 箱(responsive-form-row)
-
 ### 長さと関数
 
 - [ ] `calc(0 + 10px)`・`min(0, 50%)`(単位なしの `0` と長さ)を、捨てられる宣言として警告し、前の宣言で解析を続ける(F89 と同じ形)。今は Unknown。`var(--x)` で入ってくる `0` は代入の後に不正になり、初期値になる
