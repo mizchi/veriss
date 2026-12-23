@@ -12,6 +12,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Added
 
+- `veriss-tsrx` (isle and react targets): an async component that awaits in the block of a `@try` is read. The Solid
+  compile, from which these targets take only the stylesheet, refuses `await` (TSRX2021); the awaits are blanked for it.
+  The block is read with the awaited value unknown, beside `@pending` and `@catch`, so a `noshift` contract compares
+  the three. The Solid target still refuses `await`.
 - `veriss-adapter-core`: an incremental store (ADR-0032). `createSourceStore()` holds the source files as inputs and
   the component summaries as values derived from them, keyed by content; after `store.refresh()` only the summaries
   whose files changed, and those of the components that render them, are made again. `storedSummary` makes a summary
