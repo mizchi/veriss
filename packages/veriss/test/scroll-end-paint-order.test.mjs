@@ -7,7 +7,7 @@
 // Measured in Chromium, Firefox and WebKit (e2e/layout-scroll-end-paint-order.spec.mjs). WebKit paints the content of a
 // scroll container that scrolls above in-flow content (as a layer of its own): there a later flex item, or a later
 // block over a box without text, hides nothing; Chromium and Firefox follow CSS 2, as the check does.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

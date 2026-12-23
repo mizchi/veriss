@@ -2,6 +2,8 @@ node_modules
 test-results
 playwright-report
 .vlmkit
+# mutator's cache and reports (mutator.accepted.json is committed).
+.mutator/
 .mooncakes
 _build
 # The recorded Linux fonts on a machine that is not the runner (tools/fetch-fonts.sh).
@@ -19,6 +21,8 @@ packages/veriss/text-metrics/_build/js/release/build/*
 packages/veriss/text-metrics/_build/js/release/build/font_ffi/*
 !packages/veriss/text-metrics/_build/js/release/build/font_ffi/font_ffi.js
 _site/
+# Stubs or a build of src/ (packages/veriss/scripts/build.mjs).
+packages/veriss/dist/
 # Snapshots of public pages are third-party content: rebuilt by tools/corpus/capture.mjs, not committed.
 evals/corpus/snapshots/*
 !evals/corpus/snapshots/vlmkit-*.json

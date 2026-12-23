@@ -4,7 +4,7 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
 
 ## 今どこにいるか
 
-- `main` に全部入っている(このセッションの作業も)。isle は veriss を git 依存で使う利用者になった(isle の `package.json` の `veriss` が commit を指す)
+- `main` に全部入っている(このセッションの作業も)。isle は veriss の利用者になった(npm の `veriss` を使う)
 - **実ページの Unknown を減らす(2026-11-24〜25、PR #19〜#37)**: CSS-in-JS の管理画面の実ページ(44 ページ)に veriss を当て、
   止まりどころを 1 つずつ潰した。チェックリストの I1〜I26。自分で書く側の規約は [安全なサブセット](safe-subset.md)
   - 誤検出を直した: keyframes 名の大文字・小文字、辺ごとの border の一括指定、caret、`*` の擬似要素のリセット(1 万 7 千件 → 0)
@@ -97,7 +97,7 @@ tools/gate.sh                                     # push の前に毎回。単�
 |---|---|---|---|
 | 手元 `tools/gate.sh` | push の前 | root と全 package の単体テスト(並列、1 分ほど) | `tools/gate.sh` |
 | 手元 `tools/gate.sh --full` | 必要なときだけ | 以前の gate(単体テスト、eval、css-mistakes の e2e を 3 ブラウザー。20〜30 分) | `tools/gate.sh --full` |
-| `ci.yml`(Linux) | PR と main への push | `unit`(単体テストを 3 job で: root と小さい package、veriss package の前半と後半)、`e2e`(layout の e2e 全部を 3 ブラウザー × 5 shard、shard ごとに 2 worker。shard はテストごとに実測時間 `tools/ci/e2e-durations.json` で切る。安全なサブセットの fuzz は固定の `regressions` だけ、`FUZZ_CASES=0`。visibility の fuzz は seed 1〜8、`FUZZ_SEEDS=8`)、`eval`(component-lint の eval の before / run-1 / run-2 / run-3 を 1 job で同時に走らせ、記録と比べる)、`lean`(models/lean の oracle をビルドし、Lean と Z3 の仕様・engine・3 ブラウザーとの照合と、型付きの値(models/style)の Lean との照合を 1 job で回す。`L1_REQUIRE=1` で、Lean がないときは飛ばさずに落とす)。GitHub が同時に走らせる job は 20 まで(超えた分は待つ)なので、合計を 20 に保つ。どの job も数分 | PR を開く、または `tools/gate.sh --remote` |
+| `ci.yml`(Linux) | PR と main への push | `unit`(単体テストを 3 job で: root と小さい package、veriss package の前半と後半。後半の job は続けて厳密な算術のミューテーションテスト `npx mutator --fail-on-survived` も回す)、`e2e`(layout の e2e 全部を 3 ブラウザー × 5 shard、shard ごとに 2 worker。shard はテストごとに実測時間 `tools/ci/e2e-durations.json` で切る。安全なサブセットの fuzz は固定の `regressions` だけ、`FUZZ_CASES=0`。visibility の fuzz は seed 1〜8、`FUZZ_SEEDS=8`)、`eval`(component-lint の eval の before / run-1 / run-2 / run-3 を 1 job で同時に走らせ、記録と比べる)、`lean`(models/lean の oracle をビルドし、Lean と Z3 の仕様・engine・3 ブラウザーとの照合と、型付きの値(models/style)の Lean との照合を 1 job で回す。`L1_REQUIRE=1` で、Lean がないときは飛ばさずに落とす)。GitHub が同時に走らせる job は 20 まで(超えた分は待つ)なので、合計を 20 に保つ。どの job も数分 | PR を開く、または `tools/gate.sh --remote` |
 | `fuzz.yml`(Linux) | 毎日 03:17 JST(記録の日付は UTC。前日の日付で記録される)。main が最後に記録した commit から動いていなければ何もしない(手動の実行は常に走る) | 安全なサブセットの seed つき fuzz(既定 5000 ケース × seed 1,2,3 × 3 ブラウザーを 500 ケースずつ 90 job)と、visibility の fuzz の seed 1〜45(ブラウザーごとに 1 job。15 seed の範囲では片方の結果が出ないことがあるので分けない。ダッシュボードには載らない)。結果を `fuzz-data` branch に足し、[fuzz dashboard](https://mizchi.github.io/veriss/fuzz/) を出し直す | `gh workflow run fuzz.yml -f cases=5000 -f seeds=7 -f browsers=webkit`(記録するときは `-f record=true`) |
 | `macos.yml`(macOS) | 毎週 | platform で UA プロファイルを選ぶ spec(ua-profiles、reset-matrix)を 3 ブラウザー。`webkit-macos` / `firefox-macos` の照合 | `gh workflow run macos.yml` |
 | `coverage.yml` | 手動だけ | 安全なサブセットの被覆(`tools/subset-coverage.mjs`、mizchi/vlmkit を `.corpus/vlmkit` に checkout して渡す) | `gh workflow run coverage.yml` |
@@ -280,5 +280,6 @@ https://mizchi.github.io/veriss/fuzz/ (`tools/fuzz-dashboard/build.mjs` が `fuz
 
 ## isle との関係
 
-- isle は veriss を `github:mizchi/veriss#<commit>&path:packages/veriss` で使う。veriss を変えたら、isle の pin を上げて isle の照合テスト(`just css-verifier-check`、`just css-text-check`)を回す
+- isle は npm の `veriss` を使い(2026-12-23 時点で `^0.1.0`。git 依存は adapter-core だけ)、`veriss/src/<module>.mjs` を約 30 個、深く import する。
+  `./src/*` は build した `dist/*` につながるので、`.ts` にした module も `.mjs` の名前で残る。veriss を変えたら、isle の版を上げて isle の照合テスト(`just css-verifier-check`、`just css-text-check`)を回す
 - isle に残るのは isle の利用者側だけ: テンプレート → 箱の木(`lib/layout*`)、vite のビルド、`.isle` の例と eval、isle の構文(`layout SafeGrid { ... }`、`@noshift`)の文書

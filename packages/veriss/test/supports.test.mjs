@@ -1,7 +1,7 @@
 // @supports: a condition is decided only from declarations and selectors every target browser supports
 // (packages/veriss/src/layout/supports.mjs, checked against CSS.supports in e2e/layout-supports.spec.mjs);
 // anything else stays Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {supportsCondition} from '../src/layout/supports.mjs';

@@ -1,7 +1,7 @@
 // line-break: strict breaks as auto does in Chromium (the layout's model) and Firefox except before a small kana or ー
 // (e2e/layout-line-break-strict.spec.mjs): text without them is laid out as under auto; text with them, and text that is
 // not known, stays Unknown. (WebKit breaks some ASCII differently under strict; wrapping text is Unknown for WebKit.)
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {strictLineBreakIssue} from '../src/text.mjs';

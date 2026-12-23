@@ -3,7 +3,7 @@
 // font size the default or set in px. On the root element itself WebKit resolves rem against the initial font size.
 import {test, expect} from '@playwright/test';
 import {parseLayoutCSS, computeStyle, setRootFontSize, foldScrollLengths} from '../packages/veriss/src/layout/css.mjs';
-import {q} from '../packages/veriss/src/layout/linear.mjs';
+import {q} from '../packages/veriss/src/layout/linear.ts';
 
 const cases = [
   {root: '', css: 'html{scroll-padding-top:calc(2.5rem + 20px)}.t{scroll-margin-top:3.75rem}'},

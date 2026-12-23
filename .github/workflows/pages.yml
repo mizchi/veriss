@@ -34,6 +34,8 @@ jobs:
         with:
           node-version: 24
       - run: pnpm --filter veriss --filter veriss-browser-examples... install --frozen-lockfile --ignore-scripts
+      # (What the root's prepare script does: its exports point at dist/.)
+      - run: node packages/veriss/scripts/build.mjs --stub
       - run: node tools/rule-catalog/build-page.mjs _site
       - name: Fetch the fuzz history
         run: |

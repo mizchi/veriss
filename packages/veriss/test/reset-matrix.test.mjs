@@ -1,6 +1,6 @@
 // analyzeResetMatrix: one analysis per (UA × reset) branch, and what holds in every branch, what only in some, and what
 // is not known where.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';

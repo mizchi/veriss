@@ -1,7 +1,7 @@
 // #166: a block whose children are all inline phrasing elements is one text leaf (its own text contract sizes the line),
 // also when an element nests another (a repository name: <a>owner</a> <span>/</span> <a><strong>repo</strong></a>).
 // Each element stays inline and in flow; one that is a block, positioned or floated keeps the line Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {loadTextMetrics} from '../src/text-node.mjs';

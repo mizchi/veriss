@@ -1,7 +1,7 @@
 // ADR-0031 stage 2: a parent checked against its children's summaries. A child's tag is a box that fills what the
 // parent allocates and has no intrinsic size; the allocation a(v), over every viewport range of the parent, is checked
 // against the child's host widths.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {inferSummary, childPlaceholder, checkChildren} from '../src/component-summary.mjs';

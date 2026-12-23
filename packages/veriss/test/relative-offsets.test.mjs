@@ -1,6 +1,6 @@
 // Checklist D1: position: relative with px offsets. The box and its contents move by the offset (top over bottom, left
 // over right in ltr); nothing else is laid out again. Percent offsets, and inline offsets in rtl, stay Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

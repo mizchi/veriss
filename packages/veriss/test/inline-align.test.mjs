@@ -2,7 +2,7 @@
 // (content width − line width) × 1/2 or 1; the line width is a range (shaping and layout rounding), so the outer bound
 // starts where the widest line puts the box and ends where the narrowest does. Wrapping text has no bounds just below a
 // line break's widened width, where the browser may already break the other way.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {loadTextMetrics} from '../src/text-node.mjs';

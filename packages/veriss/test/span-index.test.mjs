@@ -1,6 +1,6 @@
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {spanIndex, spansApart} from '../src/layout/region.mjs';
+import {spanIndex, spansApart} from '../src/layout/region.ts';
 
 // A seeded generator, so a failure names its case.
 const random = seed => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;

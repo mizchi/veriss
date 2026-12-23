@@ -1,5 +1,5 @@
 // F89: + and - in a math function need white space on both sides (measured in Chromium, Firefox and WebKit).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {calcOperatorProblem} from '../src/layout/calc-syntax.mjs';
 

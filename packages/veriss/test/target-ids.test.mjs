@@ -1,4 +1,4 @@
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 import {createNoShiftContract,createTransitionIR} from '../src/transitions.mjs';

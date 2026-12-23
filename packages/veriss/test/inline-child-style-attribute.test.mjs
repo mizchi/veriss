@@ -3,7 +3,7 @@
 // they are Unknown there as they are through a class (U_LAYOUT_INLINE). The attribute was dropped for inline children
 // once (only block-level boxes were read for it), and the text was verified at the height of the unstyled run.
 // Measured in Chromium, Firefox and WebKit (e2e/layout-inline-style-attribute.spec.mjs).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {analyzeHTML, htmlBoxTree} from '../src/html.mjs';

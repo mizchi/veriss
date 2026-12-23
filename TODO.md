@@ -375,7 +375,7 @@ engine から独立した Z3 の仕様で、engine(範囲全体で UNSAT)と 3 �
 - **テキストの幅で決まる箱(`U_LAYOUT_INTRINSIC`)を、両端の解析ではなく変数で解く**: grid の `auto` の列、`justify-content` で寄せる
   中身の幅の箱、`overflow-x: auto` ではみ出しの始まる幅など。今は、テキストの幅を上界と下界(intrinsicLow)の両端で解析し直し、
   違う箱を Unknown にしている。
-  - 保留の理由: 領域(`src/layout/region.mjs`)は viewport の幅と高さの 2 次元の凸多角形を頂点で持つ。テキストの幅 t を変数にするには、
+  - 保留の理由: 領域(`src/layout/region.ts`)は viewport の幅と高さの 2 次元の凸多角形を頂点で持つ。テキストの幅 t を変数にするには、
     3 次元の多面体の切り取りと分割、エンジンのすべての一次式への t の係数、式で書いたテキストの契約が要る。両端の結果の包で報告する
     近道は、箱の幅には健全だが、向きの違う幅の和で決まる位置は両端の間で段が出て戻るので使えない。
   - 当面の回避: `docs/safe-subset.md` 9 章の「箱の幅をテキストに決めさせない」(examples/safe-subset の AppHeader)。

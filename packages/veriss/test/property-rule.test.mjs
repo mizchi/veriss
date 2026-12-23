@@ -1,6 +1,6 @@
 // @property: a registered custom property's inherits and initial-value decide what var() reads where it is not set
 // (CSS Properties and Values API 1 §2). Checked in Chromium, Firefox and WebKit by e2e/layout-property-rule.spec.mjs.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

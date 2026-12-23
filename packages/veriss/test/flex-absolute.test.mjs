@@ -3,7 +3,7 @@
 // they sit at their static position, which is where the container's content box starts when the container aligns to
 // the start (justify-content and align-self/align-items at the start, stretch counting as flex-start); other
 // alignments stay Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

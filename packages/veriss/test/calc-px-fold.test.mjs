@@ -1,7 +1,7 @@
 // calc() of px lengths and numbers (#60): calc(8px * -1), calc(10px / 4 + 2px). The value is a px constant, as the
 // browsers compute it; a property that takes no negative length clamps it to 0 (CSS Values 4 §10.12). The e2e
 // (layout-calc-px.spec.mjs) checks foldPxCalc against getComputedStyle in each browser.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {foldPxCalc} from '../src/layout/calc-px.mjs';
 import {analyzeHTML} from '../src/html.mjs';

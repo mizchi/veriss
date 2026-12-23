@@ -3,7 +3,7 @@
 // shows it. A capture step passes them as the listeners option (CDP DOMDebugger.getEventListeners): on the page itself,
 // the whole page; in a frame (frame: a selector of the iframe), the frame's box. A warning, as the input cannot say
 // whether the handler calls preventDefault(); prevents: true (the capture step saw defaultPrevented) makes it an error.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

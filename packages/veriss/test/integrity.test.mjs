@@ -1,5 +1,5 @@
 // Static counterparts of the box-model rules of `vlmkit check integrity`.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 

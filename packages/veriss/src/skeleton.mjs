@@ -5,7 +5,7 @@ import {baseStyle, partStyle, emptyStyle} from './skeleton-vocabulary.mjs';
 import {compileSelector, matches, PARENT} from './layout/selectors.mjs';
 import {normalizeTree} from './tree.mjs';
 import {analyzeHTML, htmlBoxTree} from './html.mjs';
-import {exact, sub} from './layout/linear.mjs';
+import {exact, sub} from './layout/linear.ts';
 import {mayStartAboveFold} from './first-view-geometry.mjs';
 import {verissValue} from './veriss-attribute.mjs';
 export {packSkeleton} from './skeleton-pack.mjs';

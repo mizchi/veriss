@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
-import {diffLayout} from '../src/diff.mjs';
+import {diffLayout} from '../dist/diff.mjs';
 
 // Resolve every input relative to its manifest, including ordered CSS files.
 export function readComparison(file) {

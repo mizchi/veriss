@@ -3,7 +3,7 @@
 // may be blank), so the finding is Unknown: U_A11Y_FRAME_OCCLUDED (a cover that paints) and
 // U_A11Y_FRAME_INVISIBLE_BLOCKER (a cover that paints nothing), with `frame: true`. From a preview page where fixed
 // settings buttons sat over the bottom of a phone-preview iframe at narrow widths.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

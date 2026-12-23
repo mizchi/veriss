@@ -1,6 +1,6 @@
 // Pure SMT adapter. Callers supply a Z3 API initialized in Node or a browser
 // Worker; neither Wasm nor Z3 is imported by compiled application modules.
-import {add,mul,number,exact} from './layout/linear.mjs';
+import {add,mul,number,exact} from './layout/linear.ts';
 import {rational,affine,and,or,interval,region} from './layout/smt.mjs';
 
 /** ∃ viewport, reachable structure, platform, obligation: required > available. */

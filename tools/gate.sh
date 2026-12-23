@@ -45,15 +45,25 @@ if [ "$mode" = remote ]; then
 fi
 
 bad=0
+# The adapters import veriss through dist/: stubs of src/ (a build left there would be tested instead of the sources).
+node packages/veriss/scripts/build.mjs --stub || exit 1
+(cd packages/veriss && npx tsc -p .) && echo "typecheck ok" || { echo "typecheck failed"; bad=1; }
 unit() { # <label> <dir>: node --test in <dir>, print its fail count
   local f; f=$(cd "$2" && node --test $3 2>&1 | grep -E "^(# |ℹ )fail" | awk '{print $3}'); echo "$1 fail=$f"; [ "$f" = "0" ]
 }
 # The packages run side by side (they share nothing); each prints one line. svelte-adapter runs after them on its own:
 # its text-max-length test times itself and fails under the others' load.
+# The veriss package runs on Vitest (vp test), which prints "Tests  2 failed | 1850 passed (1852)".
+vitest() { # <label> <dir>: vp test in <dir>; its exit status decides (a file that fails to load has no failed test)
+  local log s; log=$(cd "$2" && NO_COLOR=1 npx vp test run 2>&1); s=$?
+  if [ $s = 0 ]; then echo "$1 fail=0"; else echo "$1 fail: $(echo "$log" | grep -E '^ +(Test Files|Tests) ' | tr -s ' ' | tr '\n' ' ')"; echo "$log" | grep -E '^ FAIL ' | sort -u; fi
+  return $s
+}
 pids=()
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 unit root . 'tests/*.test.mjs' > "$out/root" & pids+=($!)
-for p in veriss adapter-core react-adapter vue-adapter linaria solid-adapter tsrx-adapter; do
+vitest veriss packages/veriss > "$out/veriss" & pids+=($!)
+for p in adapter-core react-adapter vue-adapter linaria solid-adapter tsrx-adapter; do
   unit "$p" "packages/$p" 'test/*.test.mjs' > "$out/$p" & pids+=($!)
 done
 # (examples/solid2: veriss-solid against Solid 2.0's own render, which cannot share solid-adapter's solid-js 1.x)

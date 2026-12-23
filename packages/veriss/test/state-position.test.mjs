@@ -1,6 +1,6 @@
 // A user-action state (:hover, :active, :focus, …) anywhere in a compound, not only last: .btn:hover:not([disabled])
 // is a hover rule for the buttons that are not disabled (the usual way a component library writes it).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {compileSelector, matches} from '../src/layout/selectors.mjs';
 import {analyzeHTML} from '../src/html.mjs';

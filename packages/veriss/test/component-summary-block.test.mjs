@@ -1,7 +1,7 @@
 // ADR-0031, the child's height: a summary gives the root's block size at each host width h, read from an analysis of
 // the component with block sizing (blocks). It holds where it does not depend on the viewport's height, the root has
 // no block margins, the analysis decided it, and every state agrees; elsewhere it is Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {inferSummary, blockProfile} from '../src/component-summary.mjs';

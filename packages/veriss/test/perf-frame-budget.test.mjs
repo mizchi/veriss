@@ -1,6 +1,6 @@
 // Time budget for a shape that once made the frame occlusion check take minutes. The budget is generous (many times
 // the time on a laptop) so it only catches a blow-up, not noise; region.test.mjs states the structural property.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

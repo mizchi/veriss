@@ -1,6 +1,6 @@
 // ADR-0031 stage 1: a component's summary, the host widths (the inline size a parent allocates to its root) where every
 // state fits, where one overflows and where the analysis is Unknown, with exact rational ends.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {inferSummary, viewportDependent} from '../src/component-summary.mjs';

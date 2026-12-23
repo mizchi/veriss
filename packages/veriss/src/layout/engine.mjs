@@ -1,14 +1,14 @@
-import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.mjs';
+import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.ts';
 // A computed length written back into a style as decimal text: exact (decimal()), never the nearest double of it
 // (String(number(v)) is read back by q() as a different value); with no finite decimal, Unknown.
 const lengthText = v => { const text = decimal(v); if (text === null) throw Object.assign(new Error(`A computed length of ${exact(v)}px has no finite decimal form; laying it out exactly is not modeled`), { code: 'U_LAYOUT_GEOMETRY' }); return text; };
-import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.mjs';
+import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.ts';
 import { validateOptions } from './input.mjs';
 import { authoredContract } from '../authored.mjs';
 import { parseLayoutCSS, layoutInherited, computeStyle, inheritedRead, inheritedView, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
-import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
+import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.ts';
 import { compileSelector, PARENT, dynamicAttributeTests, isDynamicAttributeValue, ignoringSiblings, placeholderField, requiredCapable, optionalDivergent, optionalDivergence, asFormField, readWriteKnown, asEditable, langMatches, directionality } from './selectors.mjs';
 import { selectorUsage } from './selector-usage.mjs';
 import { syntaxWarnings, syntaxNoteOrder, styleAttributeNoteCodes } from '../rules/syntax-notes.mjs';
@@ -34,7 +34,7 @@ import {textFontMismatch, fontFaceMismatch, textBrowserMismatch, textLinesMismat
 import {strictLineBreakIssue, autospaceIssue} from '../text.mjs';
 // The characters of dynamic text bounded by max-length alone (as the adapters measure it).
 const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
-import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
+import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.ts';
 import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
 import { judgeOverhangs, SCROLL_GROWTH_TOLERANCE } from './overhang.mjs';
 import {judgeAccessibility, judgeContrastUnplaced, accessibilityRules, accessibilityProfiles, ruleTier, paintFacts} from './accessibility.mjs';

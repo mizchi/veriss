@@ -15,6 +15,15 @@ For an unreleased commit, depend on it from git (pnpm), pinned to a commit:
 { "dependencies": { "veriss": "github:mizchi/veriss#<commit>&path:packages/veriss" } }
 ```
 
+Only `dist/` ships, and a git dependency builds it when it is installed: pnpm runs that build once the consumer's
+`pnpm-workspace.yaml` allows it. pnpm 12 wants the commit in the key (its `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED` message
+prints the exact one), so it changes with the pinned commit:
+
+```yaml
+allowBuilds:
+  'veriss@<the git URL in the message>#<commit>&path:packages/veriss': true
+```
+
 The built text-metrics module (`text-metrics/_build/.../font_ffi.js`) is committed, so a consumer needs no MoonBit toolchain.
 
 ## Compare two stylesheets
@@ -177,7 +186,7 @@ const report = analyzeLayout(
 `boxes` maps a simple selector to a `LayoutBoxContract`: `minInlineSize`
 (min-content width), `maxInlineSize` (trusted max-content width, one unbroken
 line), `intrinsicBlockSize`, `wrap`, and the other keys in
-`src/layout-contracts.d.ts`.
+`src/layout-contracts.d.ts` (shipped in `dist/`).
 
 Overflow policy: a box whose computed `overflow-x`/`overflow-y` is `auto` or
 `scroll` lets its content scroll on that axis, so content larger than the box

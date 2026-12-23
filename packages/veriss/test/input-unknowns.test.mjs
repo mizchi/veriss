@@ -1,7 +1,7 @@
 // What the HTML adapter or the box tree cannot model on one element (an element with no size adapter, an attribute that
 // renders there, text mixed with child elements) makes that box Unknown where the layout reaches it, not the whole
 // analysis: the rest of the page is still laid out and checked, and a hidden one changes nothing.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

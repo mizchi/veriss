@@ -1,6 +1,6 @@
 // Core checks for font-derived text contracts. Measurement lives in `/text`;
 // these contracts are written by hand so the core is tested on its own.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 

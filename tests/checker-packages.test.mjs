@@ -8,6 +8,7 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {packVeriss} from './support/pack-veriss.mjs';
 
 const packages=fileURLToPath(new URL('../packages/',import.meta.url));
 // Published packages in the dependency order used by release.yml.
@@ -21,7 +22,7 @@ async function install() {
   for(const [dir,name] of published) {
     const root=join(packages,dir),out=join(directory,dir);
     await mkdir(out);
-    const packed=spawnSync('pnpm',['pack','--config.ignore-scripts=true','--pack-destination',out],{cwd:root,encoding:'utf8'});
+    const packed=dir==='veriss' ? await packVeriss(out) : spawnSync('pnpm',['pack','--config.ignore-scripts=true','--pack-destination',out],{cwd:root,encoding:'utf8'});
     assert.equal(packed.status,0,packed.stderr || packed.stdout);
     const archive=(await readdir(out)).find(file=>file.endsWith('.tgz'));
     const unpacked=spawnSync('tar',['-xzf',join(out,archive),'-C',out],{encoding:'utf8'});

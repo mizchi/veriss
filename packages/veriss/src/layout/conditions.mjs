@@ -1,5 +1,5 @@
 import postcss from 'postcss';
-import { q, mul, div } from './linear.mjs';
+import { q, mul, div } from './linear.ts';
 
 /** User preference media features, their values and the default each check assumes (the first). */
 export const preferenceValues = { 'prefers-reduced-motion': ['no-preference', 'reduce'], 'prefers-color-scheme': ['light', 'dark'], 'prefers-contrast': ['no-preference', 'more', 'less', 'custom'], 'forced-colors': ['none', 'active'],

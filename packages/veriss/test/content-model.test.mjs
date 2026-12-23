@@ -1,6 +1,6 @@
 // Checklist J: the HTML content model and ARIA ownership — parent-child structure the parser rebuilds, that changes
 // what the browser renders or exposes, or that only the content model forbids.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -2,7 +2,7 @@
 // inset rectangle, which is what it covers in occluded-target, invisible-blocker and focus-obscured. Lengths in px or %
 // (of the border box), not negative, without round; other shapes, its descendants and the click trap stay Unknown
 // (U_A11Y_CLIPPED). Measured with elementFromPoint in Chromium, Firefox and WebKit (e2e/layout-clip-path-inset.spec.mjs).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

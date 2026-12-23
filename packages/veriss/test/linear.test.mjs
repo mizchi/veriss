@@ -1,6 +1,6 @@
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import { q, negativeRange, contains, add, sub, exact } from '../src/layout/linear.mjs';
+import { q, negativeRange, contains, add, sub, exact } from '../src/layout/linear.ts';
 
 test('exact interval solving agrees with an independent bounded arithmetic oracle', () => {
   for (const [minInclusive, maxInclusive] of [[true, true], [true, false], [false, true], [false, false]]) {
@@ -17,7 +17,7 @@ test('exact interval solving agrees with an independent bounded arithmetic oracl
 });
 
 test('decimal: the exact decimal text of a rational, or null', async () => {
-  const {q, div, mul, decimal} = await import('../src/layout/linear.mjs');
+  const {q, div, mul, decimal} = await import('../src/layout/linear.ts');
   assert.equal(decimal(mul(q('26.666666666666668'), q('1.1'))), '29.3333333333333348');
   assert.equal(decimal(q('-1.5')), '-1.5');
   assert.equal(decimal(q(0)), '0');

@@ -5,7 +5,7 @@
 // The common breakage it decides: a fixed-width label beside a flex row of nowrap text (a long name or badge) in an
 // admin dashboard, which cannot shrink below its text and pushes the row past its container.
 // Expected geometry measured in Chromium, Firefox and WebKit (e2e/layout-flex.spec.mjs).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 
