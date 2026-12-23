@@ -1199,7 +1199,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   Firefox でだけ測れた。Chromium と WebKit は playwright の下では履歴を持つ profile でもリンクを訪問済みにしないので、HTML の
   rendering の節の値を使う。明るい背景では訪問済みの比が未訪問より高く、暗い背景ではどちらも 2.3:1 未満なので、結果を決めるのは
   未訪問の色になる。color-scheme: light dark の下の dark の色は、Chromium と WebKit が #9e9eff、Firefox が #00cadb と #ffadff で
-  違うので、仮定の外のまま。
+  違うので、仮定の外のまま。解析はリンクを未訪問として扱い `:visited` のルールを当てないので、`:visited` のルールがあるページでは
+  訪問済みの色が UA の色とは限らず、Unknown のままにする。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

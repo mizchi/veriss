@@ -2140,6 +2140,10 @@ test('defaultColors: a link without a declared color is judged in the UA link co
   // Under the assumption only: without it, or with a dark color-scheme, the link color stays Unknown.
   assert.deepEqual(contrast(lay('', {})).map(d => d.code), ['U_A11Y_CONTRAST']);
   assert.deepEqual(contrast(lay('.p{color-scheme:light dark}')).map(d => d.code), ['U_A11Y_CONTRAST']);
+  // The analysis takes links as unvisited and does not apply :visited rules: where one may repaint the link, the
+  // visited color is not the UA's, so it stays Unknown.
+  for (const css of ['.l:visited{color:#fff}', '.t :visited{background-color:#fff}', 'a:visited{background-color:#000}'])
+    assert.deepEqual(contrast(lay(css)).map(d => d.code), ['U_A11Y_CONTRAST'], css);
 });
 
 test('live-hidden is not reported where nothing was laid out (an analysis stopped by a CSS error is not a hidden region)', () => {
