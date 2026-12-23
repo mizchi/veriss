@@ -1263,7 +1263,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   要約でも verified にならない。
 - [x] **L3. 場所と children**(`OBLIGATION`、`U_LAYOUT_SLOT_SIZE`、段階 3): `{children}` を大きさのない箱(場所)にし、子を単独で
   検査するときは、場所の幅を義務(info)として出す。場所の幅が中身による(内容で決まる track や flex-basis、shrink-to-fit、場所の
-  親が flex か grid)なら `U_LAYOUT_SLOT_SIZE`。親が渡す markup は、幅 `slot(a(v))` で検査して、指摘を親の行に出す。e2e は
+  親が flex、下に書く場合の grid)なら `U_LAYOUT_SLOT_SIZE`。親が渡す markup は、幅 `slot(a(v))` で検査して、指摘を親の行に出す。e2e は
   `e2e/layout-component-summary-slot.spec.mjs`、単体テストは `packages/veriss/test/component-summary-slot.test.mjs`、
   `packages/adapter-core/test/children-slot.test.mjs`、`packages/tsrx-adapter/test/children-slot.test.mjs`、
   `packages/react-adapter/test/children-slot.test.mjs`。
@@ -1271,6 +1271,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   200px、300px、387px で渡した箱が親の content box からはみ出し、388px、389px、800px でははみ出さない(Chromium・Firefox・WebKit)。
   対照の 40px の箱は verified で、同じ幅ではみ出さない。同じ markup を手で展開した source と比べて、展開で violated の 4 通りは
   要約でも violated、場所が grid / inline-block / flex の 3 通りは要約で Unknown になり、verified にしたものはない。
+  場所の親が grid のとき(2026-12-23 に変更): 渡した markup は場所の箱の cell に入るので、cell の幅が item によらなければ
+  場所の幅はその cell の幅で、渡した markup の根が block flow と同じ幅になる item のときだけ、その幅で検査する。cell の幅が
+  item による(`auto` の column、暗黙の column)ところは、engine が場所の箱の幅を要して Unknown にする。根が inline-level、float、
+  out of flow、`grid-row` / `grid-column`、`order`、`justify-self`、inline 方向の `margin: auto`、`aspect-ratio` を持てば
+  `U_LAYOUT_SLOT_SIZE`(`root.gridItem` に理由)。測ったこと: `80px minmax(0,1fr)` gap 8px の grid の 2 番目の cell と、その
+  cell と同じ幅の block に同じ根を描き、300px と 640px で比べた(Chromium・Firefox・WebKit)。差がないと判定する 9 通り(無指定、
+  flex、grid、list-item、padding と border、`width: 50%`、`max-width`、左右の margin、`position: relative`)は幅が一致し、
+  差として挙げる `grid-column: 1`、`order: -1`、`display: inline-block`、`margin-left: auto` は幅が変わる。
+  `aspect-ratio: 4` は、row を auto、30px、300px、`align-items: start` にしても幅が変わらなかったが、測っていない条件があるので
+  Unknown のまま残す。body が `minmax(0,1fr)` の grid の frame に 248px の行を渡すと、はみ出す幅は指摘の範囲と一致し、対照の
+  40px の箱は verified で、はみ出さない。
   子と場所の箱はカスタム要素(`veriss-child`、`veriss-slot`)で、selector の検査では component の要素に数えない。author の
   規則が箱に当たり、配置を変えうる宣言を持つなら Unknown(`packages/veriss/test/component-summary-placeholder.test.mjs`)。
   要約は根が受け継ぐ値を前提として持ち、親の値が違えば Unknown。Roboto で測る行(nowrap の文字と 100px の箱)は、16px で

@@ -49,6 +49,22 @@ const buttonLikeBox = box => box.tag === 'button' || (box.tag === 'input' && ['b
 // Whether a box's known content height may exceed its content's: declared, raised by min-height, an aspect-ratio or size
 // containment, or stretched by a grid area or a flex line (another item may make it taller). An auto-height child in
 // block flow is in a row of its own, sized by its content.
+// The declarations that make a box lay out otherwise as the only item of a grid cell than as a box in block flow: it would
+// not be as wide as the cell (blockified, aligned, placed elsewhere, out of flow). Empty where it fills the cell as it
+// fills its block.
+export function gridItemDiffers(style, display) {
+  const out = [];
+  if (!['block', 'flow-root', 'flex', 'grid'].includes(display)) out.push(`display: ${display}`);
+  if (!['static', 'relative'].includes(String(style.position))) out.push(`position: ${style.position}`);
+  if (String(style.float ?? 'none') !== 'none') out.push(`float: ${style.float}`);
+  for (const key of ['grid-row', 'grid-column']) if (String(style[key] ?? 'auto') !== 'auto') out.push(`${key}: ${style[key]}`);
+  if (String(style.order ?? '0') !== '0') out.push(`order: ${style.order}`);
+  if (!['auto', 'normal', 'stretch'].includes(String(style['justify-self'] ?? 'auto'))) out.push(`justify-self: ${style['justify-self']}`);
+  for (const key of ['margin-left', 'margin-right']) if (style[key] === 'auto') out.push(`${key}: auto`);
+  // (No browser drew an aspect-ratio otherwise in a cell where it was measured, e2e/layout-component-summary-slot: kept.)
+  if (String(style['aspect-ratio'] ?? 'auto') !== 'auto') out.push(`aspect-ratio: ${style['aspect-ratio']}`);
+  return out;
+}
 const mayExceedContent = (style, available, knownBlock) => Boolean(knownBlock) && (!available.blockFlowChild || style['block-size'] !== 'auto' || !['auto', '0', '0px'].includes(String(style['min-block-size'] ?? 'auto')) || String(style['aspect-ratio'] ?? 'auto') !== 'auto' || style['container-type'] === 'size');
 // Grid items that do not stretch like a block under justify-self: normal (replaced elements and form fields). A <button>
 // stretches as a block does (measured in Chromium, Firefox and WebKit), but a block button centres its content vertically
@@ -3122,7 +3138,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       else if (box.contract?.textMetrics?.inlineAtomicPositions) checkInlineAtomicPositions(box, []);
       const shown = scaled(style, underClip ? null : origin, inline, blockSize);
       const rect=shown.origin && shown.block ? {inlineStart:affine(shown.origin.inline),blockStart:affine(shown.origin.block),inlineSize:affine(shown.inline),blockSize:affine(shown.block)} : null;
-      const sizeRow = { box: box.label, path: box.path, position:style.position, display: style.$blockFlow ? 'block' : String(style.$inlineDisplay ?? style.display), float: style.float, alignContent: style.$buttonCentre ? 'safe center' : String(style['align-content'] ?? 'normal'), ...positioned,...(rect ? {rect} : {}), boxSizing: style['box-sizing'], boxSizingSource: style.$sources['box-sizing'],
+      const display = style.$blockFlow ? 'block' : String(style.$inlineDisplay ?? style.display), itemDiffers = box.pseudo ? [] : gridItemDiffers(style, String(style.$inlineDisplay ?? display));
+      const sizeRow = { box: box.label, path: box.path, position:style.position, display, float: style.float, ...(itemDiffers.length ? { gridItemDiffers: itemDiffers } : {}), alignContent: style.$buttonCentre ? 'safe center' : String(style['align-content'] ?? 'normal'), ...positioned,...(rect ? {rect} : {}), boxSizing: style['box-sizing'], boxSizingSource: style.$sources['box-sizing'],
         ...(available.collapsedTop || available.collapsedBottom ? {childMarginCollapsedThrough: true} : {}),
         paddingInlineSize:affine(diff(inline,scalar(add(px(style['border-left']),px(style['border-right']))))),
         ...(blockSize ? {paddingBlockSize:affine(diff(blockSize,scalar(add(px(style['border-top']),px(style['border-bottom'])))))} : {}),
