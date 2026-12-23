@@ -41,6 +41,12 @@ const conditionName = key => key.replace(/^#\w+\s+/, '');
 const differsOnlyIn = (a, b, names) => Object.keys({ ...a, ...b }).every(k => a[k] === b[k] || names.includes(k) || names.includes(conditionName(k)));
 const describe = choices => Object.keys(choices).length ? `{${Object.entries(choices).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')}}` : 'the only state';
 const sides = { inlineStart: 'left', blockStart: 'top', inlineSize: 'width', blockSize: 'height' };
+// Judgments read from colors, names and references, never from the boxes: their Unknown leaves the geometry known.
+const notGeometry = /^U_A11Y_(?:CONTRAST|FOCUS_CONTRAST|PLACEHOLDER_CONTRAST|NAME|LABEL|LABEL_FOR|LABEL_IN_NAME|ROLE|ARIA_VALUE|REFERENCE|IMAGE_ALT|INPUT_IMAGE_ALT|SVG_NAME|FRAME_TITLE|VIDEO_CAPTION|TABLE_HEADERS_REF|EMPTY_HEADING)$/;
+const geometryUnknown = report => {
+  const unknown = (report.diagnostics ?? []).filter(d => d.severity === 'unknown');
+  return unknown.length ? unknown.some(d => !notGeometry.test(d.code)) : report.status === 'unknown';
+};
 
 /** Findings and Unknowns of the noshift contracts over analysed states ({choices, html, report}). */
 // owners: for each choice of a composed child component (ADR 0022), the child instance it belongs to ('Card', 'Card.Tag');
@@ -70,7 +76,7 @@ export function noShift(results, { wrap, name, viewport, owners = {} }) {
       if (!met) continue;
       const rows = s => (s.report.sizes ?? []).filter(r => r.path === s.marks.get(key).path && r.rect);
       const ra = rows(A), rb = rows(B);
-      if (!ra.length || !rb.length || !covers(ra, viewport) || !covers(rb, viewport) || [A, B].some(s => s.report.status === 'unknown' || (s.report.diagnostics ?? []).some(d => d.severity === 'unknown'))) { unknown ??= { A, B }; continue; }
+      if (!ra.length || !rb.length || !covers(ra, viewport) || !covers(rb, viewport) || [A, B].some(s => geometryUnknown(s.report))) { unknown ??= { A, B }; continue; }
       for (const x of ra) for (const y of rb) {
         if (broken || !overlap(x.range, y.range) || !overlap(x.heightRange, y.heightRange)) continue;
         const moved = Object.keys(sides).find(k => !same(x.rect[k], y.rect[k]));

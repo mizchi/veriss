@@ -156,6 +156,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss-adapter-core`: a `noshift` contract is checked in states whose only Unknowns are judgments that do not
+  read the boxes (contrast, names, labels, roles, references). A link in the marked element left its contrast Unknown
+  (the user agent's link color is not modeled), and that made the contract `U_LAYOUT_NOSHIFT`, its shift unreported.
 - `veriss-tsrx` (with `selectors`): a rule the tsrx compiler removes, as matching no element inside the element
   that holds its `<style>`, is reported as `W_CSS_SELECTOR_UNMATCHED` at its line. Such a rule (a misspelled class, or a
   selector naming the element that holds the `<style>` or one of its ancestors) never applies in the browser, and was not
