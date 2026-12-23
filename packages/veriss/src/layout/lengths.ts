@@ -14,7 +14,8 @@ export function setRootFontSize(size: Rational | null): void { rootFontSize = si
 // env(safe-area-inset-*) (optionally with a px fallback, or as max(px, env(…))) resolves at layout time against the
 // declared safe area (setSafeArea; 0 without viewport-fit=cover, as browsers report).
 const envPattern = /^env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,\s*(\d+(?:\.\d{1,20})?px|0)\s*)?\)$/;
-const maxEnv = /^max\(\s*(\d+(?:\.\d{1,20})?px|0)\s*,\s*(env\([^()]*\))\s*\)$/;
+// (max(0, env(…)) is invalid: the 0 needs its unit.)
+const maxEnv = /^max\(\s*(\d+(?:\.\d{1,20})?px)\s*,\s*(env\([^()]*\))\s*\)$/;
 export let safeArea: SafeArea | 'unknown' | null = null;
 export function setSafeArea(area: SafeArea | 'unknown' | null): void { safeArea = area; }
 

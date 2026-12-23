@@ -35,6 +35,7 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 
 ### 長さと関数
 
+- [ ] `calc(0 + 10px)`・`min(0, 50%)`(単位なしの `0` と長さ)を、捨てられる宣言として警告し、前の宣言で解析を続ける(F89 と同じ形)。今は Unknown。`var(--x)` で入ってくる `0` は代入の後に不正になり、初期値になる
 - [ ] vw を含む `clamp()`・`max()` を padding・gap・カスタムプロパティで使う(`gap: clamp(20px, 3vw, 42px)`)。`width` の `clamp()` は読める。
   626 箱、3 ページ(intro-page、sites-shop、responsive-hero)。padding・gap・margin を定数(q)として読む箇所が engine に約 140、
   geometry の記録(`content.left` など)を accessibility.mjs が数値として読むので、1 次式の padding を通すにはそれらを型ごと変える。

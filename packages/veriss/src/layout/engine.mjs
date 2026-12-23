@@ -23,10 +23,10 @@ const dynamicStates = /:(?:hover|focus-visible|focus-within|focus|active|target-
 import { selectorScope } from './selector-scope.mjs';
 import { placeholderRules, placeholderTags } from './placeholders.mjs';
 import { viewportFont, zoomShortfall } from './zoom-font.mjs';
-import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.mjs';
+import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.ts';
 import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.mjs';
 import { scrollbarFrames } from './scrollbars.mjs';
-import {absoluteOrigin, absoluteMarginText, insetLength} from './positioned.mjs';
+import {absoluteOrigin, absoluteMarginText, insetLength} from './positioned.ts';
 import {easedFrames} from './animation-extremes.mjs';
 // The rounding a layout may accumulate past the exact model (see obligation): 1/16px, four 1/64px units, about four 1/60px.
 const LAYOUT_ROUNDING = scalar('0.0625');
@@ -104,7 +104,8 @@ function lengthPieces(value, parent, region, style) {
   // A piece's region is the base region or a sub-region of it; meeting the base keeps the other side as it is.
   const meet = (a, b) => a === region ? b : b === region ? a : a === b ? a : intersect(a, b);
   const combine = (a, b, f) => a.flatMap(x => b.flatMap(y => { const r = x.region && y.region ? meet(x.region, y.region) : x.region ?? y.region; return r || (x.region === null && y.region === null) ? [{ region: r ?? null, ...f(x, y) }] : []; }));
-  const pick = (list, larger) => list.reduce((acc, next) => combine(acc, next, (x, y) => ({ value: null, both: [x.value, y.value], number: x.number && y.number })).flatMap(entry => {
+  // (A number beside a length is invalid: min(0, 50%), whose 0 has no unit.)
+  const pick = (list, larger) => list.reduce((acc, next) => combine(acc, next, (x, y) => { if (x.number !== y.number) fail(); return { value: null, both: [x.value, y.value], number: x.number }; }).flatMap(entry => {
     if (entry.both === undefined) return [entry];
     const [a, b] = entry.both;
     if (!entry.region) { const d = diff(a, b); if (cmp(d.x, zero) || cmp(d.y, zero)) fail(); return [{ region: null, value: (cmp(d.b, zero) >= 0) === larger ? a : b, number: entry.number }]; }
