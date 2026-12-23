@@ -64,6 +64,35 @@ test('value dialect: @try is the body, @pending and @catch, each a state', () =>
   for (const c of ['body', 'wait', 'err']) assert.ok(states.some(s => s.html.includes(`class="${c}"`)), c);
 });
 
+// An async component (isle, ADR 0012 there) awaits in the block of a @try: the value awaited is not known, so the block
+// is read with it unknown, beside @pending and @catch. The Solid target refuses await (TSRX2021) and is still refused.
+const feed = `import { listPosts } from './feed.server.ts';
+export async function Feed() @{
+  <section class="feed">
+    @try {
+      const result = await listPosts({});
+      @if (result.ok) {
+        <ul class="posts">@for (const post of result.value; key post.id) { <li>{post.title}</li> }</ul>
+      } @else { <p class="note">failed</p> }
+    } @pending { <p class="note">waiting</p> } @catch (error) { <p class="note">thrown</p> }
+    <style>.posts { padding-left: 20px; } .note { color: #444; }</style>
+  </section>
+}`;
+
+test('value dialect: an async component\'s @try that awaits is its block with the value unknown, @pending and @catch', () => {
+  const {states} = expandTsrx(feed, {...isle, component: 'Feed'});
+  const html = states.map(s => strip(s.html));
+  for (const text of ['waiting', 'thrown', 'failed']) assert.ok(html.some(h => h.includes(text)), text);
+  assert.ok(html.some(h => h.includes('<li')), JSON.stringify(html));
+  const r = analyzeTsrx(feed, {...isle, component: 'Feed', viewport, pageCSS, assumeText: true});
+  assert.ok(!r.findings?.some(f => /TSRX2021|E_ADAPTER_COMPILE/.test(`${f.code} ${f.message}`)), JSON.stringify(r.findings));
+  assert.notEqual(r.status, 'violated', JSON.stringify(r.unknowns));
+  // Its own CSS is read: the scope classes are on the elements its <style> scopes.
+  assert.ok(html.filter(h => h.includes('<ul')).every(h => /<ul class="posts tsrx-/.test(h)), JSON.stringify(html));
+  const solid = analyzeTsrx(feed.replace("import { listPosts } from './feed.server.ts';", "import { listPosts } from './feed.server.ts';\nimport { createSignal } from 'solid-js';"), {target: 'solid', component: 'Feed', viewport, pageCSS});
+  assert.ok(JSON.stringify(solid).includes('TSRX2021'));
+});
+
 test('value dialect: the scope classes are the compiler\'s, on the same elements as the solid dialect', () => {
   const source = `export default function C({ open }: { open: boolean }) @{
   <section class="box">
@@ -251,4 +280,27 @@ test('value dialect: an optional array prop is also checked absent, where it may
   <ul>@for (const item of items) { <li>{item}</li> }</ul>
 }`, isle);
   assert.ok(unguarded.unknowns.some(u => u.code === 'U_TSRX_EXPRESSION' && /not an array/.test(u.message)), JSON.stringify(unguarded.unknowns));
+});
+
+test('value dialect: a noshift contract after an awaiting @try compares @pending with the block, and a fixed slot holds it', () => {
+  const page = slot => `export async function Feed() @{
+  <section>
+    <div class="slot">
+      @try {
+        const posts = await fetch('/posts');
+        <div><p class="done">{posts.length} posts</p><p class="done">read now</p></div>
+      } @pending { <p class="wait">waiting</p> }
+    </div>
+    <p class="more" data-veriss="noshift: more">more</p>
+    <style>.slot { ${slot} }</style>
+  </section>
+}`;
+  // (With the viewport's heights and a scrollbar profile: the slot's fixed height and its overflow are checked.)
+  const check = slot => analyzeTsrx(page(slot), {...isle, component: 'Feed', viewport: {...viewport, height: {min: 480, max: 900}}, pageCSS, assumeText: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});
+  const moved = check('');
+  assert.equal(moved.status, 'violated');
+  // The block is two lines, @pending one: only they differ.
+  const shift = moved.findings.find(d => d.code === 'E_LAYOUT_NOSHIFT');
+  assert.match(shift?.message ?? '', /#pending @try at \d+:\d+: true/, JSON.stringify(moved.findings.map(d => d.code)));
+  assert.equal(check('block-size: 96px; overflow: auto;').status, 'verified');
 });

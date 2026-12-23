@@ -115,6 +115,13 @@ export function compileTsrx(source, { file = 'component.tsrx' } = {}) {
   return { code, css: result.css ?? '', scopeClass: result.cssHash ?? null, lineMap: positionMap(result.map) };
 }
 
+// The source with the keyword of each await expression replaced by spaces.
+function withoutAwait(source, ast) {
+  let out = source;
+  for (const n of nodesOf(ast)) if (n.type === 'AwaitExpression' && source.startsWith('await', n.start)) out = out.slice(0, n.start) + '     ' + out.slice(n.start + 5);
+  return out;
+}
+
 const unknownResult = unknowns => ({ status: 'unknown', states: [], unknowns, coverage: { states: 0, assumptions: [] }, findings: [] });
 
 // What every entry point does first: the target, the compile and the component. Returns either {result} (nothing to
@@ -132,7 +139,12 @@ function prepare(source, { target, component, file, ...options }) {
   if (target !== undefined && !targets.includes(target)) return { result: unknownResult([{ code: 'U_TSRX_TARGET', message: `the ${target} target is not read: only ${targets.join(', ')}` }]) };
   let compiled, ast;
   // parsed under the name it is compiled under: the scope hash of each <style> (its metadata) is a hash of that name
-  try { compiled = compileTsrx(source, { file }); ast = parseModule(source, compiledName(file ?? 'component.tsrx')); }
+  try {
+    ast = parseModule(source, compiledName(file ?? 'component.tsrx'));
+    // (The value dialect takes only the stylesheet from the Solid compile, which refuses await: an async component's
+    // awaits are blanked there, keeping every offset. The Solid dialect reads the compiled code and keeps the refusal.)
+    compiled = compileTsrx(dialects[target ?? importedTarget(ast)] === 'value' ? withoutAwait(source, ast) : source, { file });
+  }
   catch (error) {
     // acorn's SyntaxError has loc {line, column}; a TSRX rule's error has a code TSRXnnnn and loc {start, end}
     const at = error?.loc?.start ?? (error instanceof SyntaxError ? error.loc : null);
