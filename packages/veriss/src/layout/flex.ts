@@ -8,16 +8,45 @@
 // (empty box or scroll container) or, for content-sized column items, the
 // content size itself. Main-axis auto margins, justify-content and
 // align-items/align-self (except baseline) only move items.
-import { q, add, cmp, div, mul } from './linear.ts';
-import { px } from './css.mjs';
+import { q, add, cmp, div, greatest, least, mul } from './linear.ts';
+import type { Rational } from './linear.ts';
+import { px } from './lengths.ts';
+import type { Style } from './lengths.ts';
 
-export const flexUnknown = message => Object.assign(new Error(message), { code: 'U_LAYOUT_FLEX' });
-const unknown = message => { throw flexUnknown(message); };
-const zeroLength = value => ['0', '0px', '0%'].includes(value);
-const definite = value => /^\d/.test(value) && !value.endsWith('%');
+export type Axis = 'inline' | 'block';
+export interface Distribution { lead: Rational; extra: Rational; negative: 'start' | 'same' | 'unknown' }
+/** An item's measured content widths (border box). */
+export interface ContentSizes { min: Rational; max: Rational }
+export interface FlexItem {
+  grow: Rational; shrink: Rational;
+  /** Its padding and border on the main axis. */
+  edges: Rational;
+  autoStart: boolean; autoEnd: boolean;
+  /** Outer flex base size, or 'content' for the measured block content size. */
+  base: Rational | 'content';
+  /** Outer minimum, or 'content' (equal to the base). */
+  minimum: Rational | 'content';
+  /** The automatic minimum is unknown but at most the base: the item must then never shrink. */
+  automaticBelowBase: boolean;
+  maximum?: Rational;
+  /** A vw max-width the content never reaches. */
+  maxNeverCaps?: true;
+  /** A px minimum below a content-sized base. */
+  contentMinimum?: Rational;
+  /** The base as a share of the container's content width, or its linear or math text (linearBasis; the share is 0). */
+  percentBasis?: Rational; linearBasis?: string;
+  /** Where the share falls below the measured minimum, the minimum is the share. */
+  minimumCappedByBase?: true;
+  contentBox?: boolean;
+}
 
-/** @returns {{main: 'inline'|'block', wrap: boolean}} */
-export function validateFlexContainer(style) {
+export const flexUnknown = (message: string): Error & { code: 'U_LAYOUT_FLEX' } => Object.assign(new Error(message), { code: 'U_LAYOUT_FLEX' as const });
+function unknown(message: string): never { throw flexUnknown(message); }
+const zeroLength = (value: string) => ['0', '0%'].includes(value);
+const pxLength = /^\d+(?:\.\d+)?px$/;
+const definite = (value: string) => /^\d/.test(value) && !value.endsWith('%');
+
+export function validateFlexContainer(style: Style): { main: Axis; wrap: boolean } {
   const direction = style['flex-direction'];
   if (!['row', 'column'].includes(direction)) unknown(`flex-direction ${direction} reverses the item order; only row and column are modeled`);
   const main = direction === 'row' ? 'inline' : 'block';
@@ -35,7 +64,7 @@ export function validateFlexContainer(style) {
  * offset by lead·free and every gap grows by extra·free. `negative` says how
  * the value behaves when the free space is negative (`start` or unknown).
  */
-export function distribution(value, main, count = 1) {
+export function distribution(value: string, main: Axis, count: number = 1): Distribution {
   const n = q(count);
   switch (value) {
     case 'normal': case 'stretch': case 'flex-start': case 'start': return { lead: q(0), extra: q(0), negative: 'start' };
@@ -54,7 +83,7 @@ export function distribution(value, main, count = 1) {
 }
 
 /** Cross-axis alignment: 'stretch' or the factor of the free cross space before the item. */
-export function crossAlignment(alignItems, alignSelf) {
+export function crossAlignment(alignItems: string, alignSelf: string): 'stretch' | Rational {
   const value = ['auto', 'normal'].includes(alignSelf) ? alignItems : alignSelf;
   if (['normal', 'stretch'].includes(value)) return 'stretch';
   if (['flex-start', 'start', 'self-start'].includes(value)) return q(0);
@@ -63,20 +92,14 @@ export function crossAlignment(alignItems, alignSelf) {
   unknown(`align ${value} is outside the subset (baseline alignment needs font metrics)`);
 }
 
-const names = axis => axis === 'inline'
+const names = (axis: Axis) => axis === 'inline'
   ? { size: 'inline-size', min: 'min-inline-size', sides: ['left', 'right'], label: 'width', minLabel: 'min-width' }
   : { size: 'block-size', min: 'min-block-size', sides: ['top', 'bottom'], label: 'height', minLabel: 'min-height' };
-const edges = (style, sides) => sides.map(side => add(px(style[`padding-${side}`]), px(style[`border-${side}`]))).reduce(add, q(0));
-const outer = (size, own, contentBox) => contentBox ? add(size, own) : (cmp(size, own) < 0 ? own : size);
+const edges = (style: Style, sides: string[]) => sides.map(side => add(px(style[`padding-${side}`]), px(style[`border-${side}`]))).reduce(add, q(0));
+const outer = (size: Rational, own: Rational, contentBox: boolean) => contentBox ? add(size, own) : greatest(size, own);
 
-/**
- * Main-axis model of one in-flow item.
- * - base: outer flex base size (rational), or 'content' for the measured block content size.
- * - minimum: outer minimum (rational), or 'content' (equal to the base).
- * - automaticBelowBase: the automatic minimum is unknown but at most the base;
- *   the item must then never shrink.
- */
-export function flexItem(style, { empty = false, axis = 'inline', contentSizes } = {}) {
+/** Main-axis model of one in-flow item (FlexItem). */
+export function flexItem(style: Style, { empty = false, axis = 'inline', contentSizes }: { empty?: boolean; axis?: Axis; contentSizes?: ContentSizes } = {}): FlexItem {
   const n = names(axis);
   if (!/^-?\d+$/.test(String(style.order))) unknown('only integer order values are modeled');
   const [startSide, endSide] = n.sides;
@@ -86,8 +109,8 @@ export function flexItem(style, { empty = false, axis = 'inline', contentSizes }
   // the specified-size suggestion does not matter: the item does not shrink, or its minimum is explicit.
   // A linear length (checklist D2: calc() of px, % and viewport units, or a vw / vh length, with no min()/max()) is the
   // same: the engine evaluates it against the container's content width (linearBasis); min() / max() / clamp() piecewise.
-  const linear = v => /^(?:(?:calc|min|max|clamp)\([^()]*(?:\([^()]*\)[^()]*)*\)|-?(?:\d+(?:\.\d+)?|\.\d+)(?:vw|vh))$/.test(String(v)) && !/\b(?:var|env)\(/.test(String(v));
-  const shareLike = v => /^\d+(?:\.\d+)?%$/.test(String(v)) || linear(v);
+  const linear = (v: string) => /^(?:(?:calc|min|max|clamp)\([^()]*(?:\([^()]*\)[^()]*)*\)|-?(?:\d+(?:\.\d+)?|\.\d+)(?:vw|vh))$/.test(String(v)) && !/\b(?:var|env)\(/.test(String(v));
+  const shareLike = (v: string) => /^\d+(?:\.\d+)?%$/.test(String(v)) || linear(v);
   // (Whatever its shrink and minimum: the percentage branch below decides the minimum.)
   const percentSize = style['flex-basis'] === 'auto' && axis === 'inline' && shareLike(style[n.size]);
   const basis = percentSize ? style[n.size] : style['flex-basis'];
@@ -104,9 +127,9 @@ export function flexItem(style, { empty = false, axis = 'inline', contentSizes }
   const intrinsic = String(style[axis === 'inline' ? 'contain-intrinsic-inline-size' : 'contain-intrinsic-block-size'] ?? 'none');
   if (contained && intrinsic !== 'none') unknown(`a contained flex item with contain-intrinsic-${axis === 'inline' ? 'width' : 'height'}: ${intrinsic} is not modeled`);
   const automatic = style[n.min] === 'auto' && !empty && !scrollContainer && !contained;
-  let base;
+  let base: Rational | 'content';
   if (zeroLength(basis)) base = q(0);
-  else if (/^\d+(?:\.\d+)?px$/.test(basis)) base = px(basis);
+  else if (pxLength.test(basis)) base = px(basis);
   else if (basis === 'auto' && definite(style[n.size])) base = px(style[n.size]);
   else if ((basis === 'auto' || basis === 'content') && style[n.size] === 'auto' && contained) base = q(0);
   else if ((basis === 'auto' || basis === 'content') && axis === 'block' && style[n.size] === 'auto') base = 'content';
@@ -123,8 +146,8 @@ export function flexItem(style, { empty = false, axis = 'inline', contentSizes }
   // the specified width) (§4.5), at most the base: safe while it never shrinks (automaticBelowBase). A flex-basis
   // percentage with an auto width has no specified size to cap it, so it needs the measured content (contentSizes).
   // Without an automatic minimum (a scroll container, an empty box, size containment) the minimum is its edges.
-  else if (shareLike(basis) && axis === 'inline' && (cmp(shrink, q(0)) === 0 || style[n.min] !== 'auto' || contentSizes || !automatic || (percentSize && automatic)) && style[n.size] === 'auto' && (style['max-inline-size'] === 'none' || /^\d+(?:\.\d+)?px$/.test(String(style['max-inline-size'])))) {
-    const item = { grow, shrink, edges: own, autoStart, autoEnd, automaticBelowBase: false, base: q(0), percentBasis: linear(basis) ? q(0) : div(q(String(basis).slice(0, -1)), q(100)), ...(linear(basis) ? { linearBasis: String(basis) } : {}), contentBox };
+  else if (shareLike(basis) && axis === 'inline' && (cmp(shrink, q(0)) === 0 || contentSizes || !automatic || percentSize) && style[n.size] === 'auto' && (style['max-inline-size'] === 'none' || pxLength.test(String(style['max-inline-size'])))) {
+    const item: Omit<FlexItem, 'minimum'> & { minimum?: Rational } = { grow, shrink, edges: own, autoStart, autoEnd, automaticBelowBase: false, base: q(0), percentBasis: linear(basis) ? q(0) : div(q(String(basis).slice(0, -1)), q(100)), ...(linear(basis) ? { linearBasis: String(basis) } : {}), contentBox };
     // A px max-width clamps the share (§9.7): the engine splits the line where the share crosses it.
     if (style['max-inline-size'] !== 'none') item.maximum = outer(px(style['max-inline-size']), own, contentBox);
     if (style[n.min] !== 'auto') item.minimum = outer(px(style[n.min]), own, contentBox);
@@ -132,31 +155,31 @@ export function flexItem(style, { empty = false, axis = 'inline', contentSizes }
     // A percentage width: min(the share, the content's min-content width capped by max-width) — the engine splits the
     // line where the share falls below the measured part (minimumCappedByBase: there the minimum is the base).
     else if (contentSizes?.min !== undefined && percentSize) {
-      const capped = item.maximum !== undefined && cmp(item.maximum, contentSizes.min) < 0 ? item.maximum : contentSizes.min;
-      item.minimum = cmp(capped, own) < 0 ? own : capped; item.minimumCappedByBase = true;
+      item.minimum = greatest(item.maximum ? least(item.maximum, contentSizes.min) : contentSizes.min, own); item.minimumCappedByBase = true;
     }
-    else if (contentSizes?.min !== undefined) item.minimum = cmp(contentSizes.min, own) < 0 ? own : contentSizes.min;
+    else if (contentSizes?.min !== undefined) item.minimum = greatest(contentSizes.min, own);
     else if (percentSize) { item.minimum = own; item.automaticBelowBase = true; }
     else unknown(`The automatic minimum size of a flex item depends on its content; set ${n.minLabel}, or make it a scroll container`);
-    return item;
+    return item as FlexItem;
   }
   else if (/%$/.test(String(basis))) unknown(`flex-basis ${basis} (a share of the container, which varies with the viewport) is outside the subset; give a px basis, or lay the items out as a grid (grid-template-columns with minmax(0, 1fr) tracks)`);
   else unknown(`flex-basis ${basis} is outside the subset`);
   // A non-auto flex-basis replaces the main size; the size still feeds the automatic minimum (the specified size
   // suggestion, §4.5), which is outside the subset. Without it the size does nothing (W_LAYOUT_DECLARATION_INERT).
   // A px basis with a px width on a row: the minimum is min(the width, the content's min-content width) (below).
-  const pxBasisWidth = axis === 'inline' && /^\d+(?:\.\d+)?px$/.test(String(basis)) && /^\d+(?:\.\d+)?px$/.test(String(style[n.size]));
+  const pxBasisWidth = axis === 'inline' && pxLength.test(String(basis)) && pxLength.test(String(style[n.size]));
   if (basis !== 'auto' && style[n.size] !== 'auto' && automatic && !pxBasisWidth) unknown(`An item with both flex-basis and ${n.label} and an automatic minimum is outside the subset (the ${n.label} caps the content-based minimum); set ${n.minLabel}`);
-  const item = { grow, shrink, edges: own, autoStart, autoEnd, automaticBelowBase: false };
+  const common = { grow, shrink, edges: own, autoStart, autoEnd, automaticBelowBase: false };
   if (base === 'content') {
     // The block content size is both the flex base size and the automatic minimum.
     // An explicit px min-height replaces the automatic minimum (the content size, §4.5): the base is still the content
     // size, and the item may shrink below it down to that minimum (contentMinimum; the engine measures the base).
-    if (style[n.min] !== 'auto' && !['0', '0px'].includes(String(style[n.min])) && !/^\d+(?:\.\d+)?px$/.test(String(style[n.min]))) unknown(`A content-sized item with ${n.minLabel} ${style[n.min]} is outside the subset (a px minimum only)`);
-    if (style[n.min] !== 'auto') return { ...item, base: 'content', minimum: 'content', contentMinimum: outer(px(String(style[n.min]) === '0' ? '0px' : style[n.min]), own, contentBox) };
-    return { ...item, base: 'content', minimum: 'content' };
+    if (!['auto', '0'].includes(style[n.min]) && !pxLength.test(String(style[n.min]))) unknown(`A content-sized item with ${n.minLabel} ${style[n.min]} is outside the subset (a px minimum only)`);
+    if (style[n.min] !== 'auto') return { ...common, base: 'content', minimum: 'content', contentMinimum: outer(px(style[n.min]), own, contentBox) };
+    return { ...common, base: 'content', minimum: 'content' };
   }
-  item.base = outer(base, own, contentBox);
+  const outerBase = outer(base, own, contentBox);
+  const item: Omit<FlexItem, 'minimum'> & { base: Rational; minimum?: Rational } = { ...common, base: outerBase };
   // max-width on a row's main axis (px): items above it freeze there (§9.7). Others stay outside the subset.
   if (style[axis === 'inline' ? 'max-inline-size' : 'max-block-size'] !== 'none') {
     const max = style[axis === 'inline' ? 'max-inline-size' : 'max-block-size'];
@@ -165,30 +188,26 @@ export function flexItem(style, { empty = false, axis = 'inline', contentSizes }
     const neverCaps = axis === 'inline' && /^\d+(?:\.\d+)?vw$/.test(String(max)) && contentSizes && (basis === 'auto' || basis === 'content') && style[n.size] === 'auto' && cmp(grow, q(0)) === 0;
     if (neverCaps) item.maxNeverCaps = true;
     if (!neverCaps) {
-      if (axis !== 'inline' || !/^\d+(?:\.\d+)?px$/.test(max)) unknown(`A flex item's max size ${max} is outside the subset (px max-width on a row only)`);
+      if (axis !== 'inline' || !pxLength.test(max)) unknown(`A flex item's max size ${max} is outside the subset (px max-width on a row only)`);
       item.maximum = outer(px(max), own, contentBox);
     }
   }
   if (style[n.min] !== 'auto') item.minimum = outer(px(style[n.min]), own, contentBox);
   else if (!automatic) item.minimum = own;
   // The content-based minimum of an auto-width item: its min-content width (already capped by max-width, §4.5).
-  else if (contentSizes && style[n.size] === 'auto') item.minimum = cmp(contentSizes.min, own) < 0 ? own : contentSizes.min;
+  else if (contentSizes && style[n.size] === 'auto') item.minimum = greatest(contentSizes.min, own);
   // A px width: min(the specified size suggestion, the content size suggestion), both capped by max-width (§4.5).
   else if (basis === 'auto' && contentSizes?.min !== undefined) {
-    const specified = item.maximum !== undefined && cmp(item.maximum, item.base) < 0 ? item.maximum : item.base;
-    const content = cmp(contentSizes.min, specified) < 0 ? contentSizes.min : specified;
-    item.minimum = cmp(content, own) < 0 ? own : content;
+    item.minimum = greatest(least(contentSizes.min, item.maximum ? least(item.maximum, item.base) : item.base), own);
   }
   // A px basis with a px width: the width is the specified size suggestion (capped by max-width), and the minimum is
   // min(it, the content's min-content width), which may exceed the base (then the item never goes below it, shrinking
   // or not). Unmeasured content is safe only where the width is at most the base and the item never shrinks.
   else if (pxBasisWidth) {
     const width = outer(px(style[n.size]), own, contentBox);
-    const specified = item.maximum !== undefined && cmp(item.maximum, width) < 0 ? item.maximum : width;
-    if (contentSizes?.min !== undefined) {
-      const content = cmp(contentSizes.min, specified) < 0 ? contentSizes.min : specified;
-      item.minimum = cmp(content, own) < 0 ? own : content;
-    } else if (cmp(specified, item.base) <= 0) { item.minimum = own; item.automaticBelowBase = true; }
+    const specified = item.maximum ? least(item.maximum, width) : width;
+    if (contentSizes?.min !== undefined) item.minimum = greatest(least(contentSizes.min, specified), own);
+    else if (cmp(specified, item.base) <= 0) { item.minimum = own; item.automaticBelowBase = true; }
     else unknown(`The automatic minimum of a flex item whose ${n.label} exceeds its flex-basis depends on its content; set ${n.minLabel}`);
   }
   else if (basis === 'auto') {
@@ -196,5 +215,5 @@ export function flexItem(style, { empty = false, axis = 'inline', contentSizes }
     if (item.maximum !== undefined) unknown('An automatic minimum together with a max size depends on the content');
     item.minimum = own; item.automaticBelowBase = true;
   } else unknown(`The automatic minimum size of a flex item depends on its content; set ${n.minLabel}, or make it a scroll container`);
-  return item;
+  return item as FlexItem;
 }

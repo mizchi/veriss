@@ -7,6 +7,10 @@
     "reason": "equivalent: equality has been decided by the branch before",
     "where": "src/layout/linear.ts:90:7 slope > 0 -> slope >= 0"
   },
+  "1a8jbl6ghkx": {
+    "reason": "equivalent: two equal rationals are in lowest terms, so either one is the same value",
+    "where": "src/layout/linear.ts:43:65 cmp(a, b) < 0 -> cmp(a, b) <= 0"
+  },
   "1aa7bgzge3f": {
     "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
     "where": "src/layout/linear.ts:39:113 x.n === 0n -> false"
@@ -66,6 +70,10 @@
   "2exdikpjjiz": {
     "reason": "equivalent for the contract: the index's allowance is twice spansApart's, so a span exactly at it is apart and may be left out",
     "where": "src/layout/region.ts:80:43 from <= b + tol -> from < b + tol"
+  },
+  "2i82cu12bh": {
+    "reason": "equivalent: two equal rationals are in lowest terms, so either one is the same value",
+    "where": "src/layout/linear.ts:42:62 cmp(a, b) < 0 -> cmp(a, b) <= 0"
   },
   "92sivrf309": {
     "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",

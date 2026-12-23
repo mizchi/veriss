@@ -2,7 +2,7 @@
 // whether a width is reported, so every combination of a small grid is tried rather than samples.
 import {expect, test} from 'vite-plus/test';
 import {add, at, ceil, cells, cmp, constant, contains, decimal, div, exact, expression, floor, integerIn, intersect,
-  midpoint, minus, mul, negativeRange, number, plus, q, scale, serializeRange, sub} from '../src/layout/linear.ts';
+  midpoint, minus, mul, negativeRange, number, plus, q, scale, serializeRange, sub, greatest, least} from '../src/layout/linear.ts';
 
 type Rational = {n: bigint; d: bigint};
 type Range = {min: Rational; max: Rational; minInclusive: boolean; maxInclusive: boolean};
@@ -121,4 +121,11 @@ test('decimal writes up to the twenty decimals and twelve integer digits q reads
   expect(decimal(q('999999999999'))).toBe('999999999999');
   expect(decimal(add(q('999999999999'), q(1)))).toBeNull();
   expect(decimal(q('-0.05'))).toBe('-0.05');
+});
+
+test('least and greatest', () => {
+  const half = div(q(1), q(2)), third = div(q(1), q(3));
+  for (const [a, b] of [[half, third], [third, half]]) { expect(least(a, b)).toEqual(third); expect(greatest(a, b)).toEqual(half); }
+  expect(least(half, half)).toEqual(half);
+  expect(greatest(half, half)).toEqual(half);
 });

@@ -12,6 +12,8 @@ import { timingProblem } from './timing-syntax.mjs';
 import { propertyTypo, mediaFeatureTypo, mediaFeatureNames } from './name-syntax.mjs';
 import {findCSSWriteConflicts,cssWriteConflictMessage} from '../css-writes.mjs';
 import { q, cmp, add, mul, div, exact, decimal } from './linear.ts';
+import { px, pxSyntax, rootFontSize, safeArea } from './lengths.ts';
+export { px, setRootFontSize, setSafeArea } from './lengths.ts';
 import { parseCondition, preferenceValues } from './conditions.mjs';
 import { supportsCondition, supportsFunctionToken } from './supports.mjs';
 import { flattenNesting } from './nesting.mjs';
@@ -20,17 +22,13 @@ import {customName,variableValue,variableEnvironment,substituteDeclaration} from
 import { authoredNames, readDeclarations } from '../authored.mjs';
 import { compileSelector, matches, greaterRank, scopeProximity, inTreeScope, currentTreeScope, hostSubject } from './selectors.mjs';
 export { matches, simpleSelector } from './selectors.mjs';
-const pointSize = /^(?:\d+(?:\.\d{1,20})?px|0)$/;
 // (A margin may be negative: its rem / em resolves the same way.)
 const remPattern = /^(\d+(?:\.\d{1,20})?)rem$/, signedRemPattern = /^(-?\d+(?:\.\d{1,20})?)rem$/, emPattern = /^(\d+(?:\.\d{1,20})?)em$/, signedEmPattern = /^(-?\d+(?:\.\d{1,20})?)em$/;
 const remLengths = ['top', 'right', 'bottom', 'left'].flatMap(side => [`margin-${side}`, `padding-${side}`, side]).concat(['inline-size', 'block-size', 'min-inline-size', 'max-inline-size', 'min-block-size', 'max-block-size', 'row-gap', 'column-gap', 'flex-basis', 'font-size']);
-// rem resolves against the analysed html root's px font-size once the engine has seen it (setRootFontSize).
-let rootFontSize = null;
 // A logical inline longhand (padding-inline-start, …) is expanded to the ltr physical side; the side it means in an rtl
 // box, or undefined for a longhand that is not one of the inline sides.
 const logicalFlip = (property, name) => /-inline(?:-start|-end)?$/.test(property) && /(?:^|-)(?:left|right)$/.test(name) ? name.replace(/(left|right)$/, side => side === 'left' ? 'right' : 'left') : undefined;
 
-export function setRootFontSize(size) { rootFontSize = size; }
 // scroll-margin / scroll-padding sides in rem, or a calc() of rem and px: px against the root font size where that folds
 // to an exact px length; anything else stays as written (the scroll rules are Unknown on it).
 export function foldScrollLengths(values, root) {
@@ -72,29 +70,8 @@ export function animationsOf(style) {
 // those compute where they are declared, which the unregistered substitution does not model).
 const typedValue = { '<length>': /^(?:0|-?\d*\.?\d+px)$/, '<number>': /^-?\d*\.?\d+$/, '<integer>': /^-?\d+$/, '<percentage>': /^-?\d*\.?\d+%$/, '<length-percentage>': /^(?:0|-?\d*\.?\d+(?:px|%))$/, '<color>': /^#[0-9a-f]{3,8}$/i };
 export const registeredValueProblem = (name, text) => { const r = registeredProperties.get(name); if (!r || r.syntax === '*') return null; const v = String(text).trim(); return typedValue[r.syntax].test(v) || ['initial', 'inherit', 'unset', 'revert'].includes(v.toLowerCase()) ? null : `${name} is registered as ${r.syntax}; its value ${v} is not a literal that computes to itself, which is not modeled`; };
-// Parse-time check of a px or rem length; rem resolves at layout time, against the html root (else Unknown).
-// env(safe-area-inset-*) (optionally with a px fallback, or as max(px, env(…))) resolves at layout time against the
-// declared safe area (setSafeArea; 0 without viewport-fit=cover, as browsers report).
-const envPattern = /^env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,\s*(\d+(?:\.\d{1,20})?px|0)\s*)?\)$/;
-const maxEnv = /^max\(\s*(\d+(?:\.\d{1,20})?px|0)\s*,\s*(env\([^()]*\))\s*\)$/;
-let safeArea = null;
-export function setSafeArea(area) { safeArea = area; }
 // What computeStyle reads besides its arguments (the setters above): the engine's style memo keys on it.
 export function styleEnvironment() { return { rootFontSize, uaProfile, registeredProperties, safeArea }; }
-// em (checklist D2) also resolves later, against the element's font-size (computeStyle); else it is Unknown where used.
-const pxSyntax = text => { if (!/^\d+(?:\.\d{1,20})?r?em$/.test(text) && !envPattern.test(text) && !maxEnv.test(text)) px(text); };
-export function px(text) {
-  const env = envPattern.exec(text ?? ''), envMax = maxEnv.exec(text ?? '');
-  if (envMax) { const a = px(envMax[1]), b = px(envMax[2]); return cmp(a, b) >= 0 ? a : b; }
-  if (env) {
-    if (safeArea === 'unknown') throw new Error(`${text}: viewport-fit=cover lets the page under the device's safe area; declare the safeArea option`);
-    return q(String(safeArea?.[env[1]] ?? 0));
-  }
-  const rem = /^(\d+(?:\.\d{1,20})?)rem$/.exec(text ?? '');
-  if (rem && rootFontSize) return mul(q(rem[1]), rootFontSize);
-  if (!pointSize.test(text)) throw new Error(`Unsupported CSS pixel length: ${text}`);
-  return q(text.replace(/px$/, ''));
-}
 
 // -webkit-appearance is an alias of appearance in Chromium, Firefox and WebKit (CSS UI 4 §7.2). -webkit-box-sizing and
 // -webkit-border-radius are legacy aliases all three read as the standard property (checklist I49, measured).

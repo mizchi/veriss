@@ -8,7 +8,7 @@ import { authoredContract } from '../authored.mjs';
 import { parseLayoutCSS, layoutInherited, computeStyle, inheritedRead, inheritedView, matches, px, setRootFontSize, foldScrollLengths, setSafeArea, containsFixed, fixedContainer, setUAProfile, styleEnvironment, setRegisteredProperties, animationsOf, transitionsOf, dependentProperty } from './css.mjs';
 import { resolveUAProfile, uaProfiles } from './ua-profile.mjs';
 import { parseCondition, preferenceValues, touchInput } from './conditions.mjs';
-import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.mjs';
+import { tracks, tracks as gridTracks, place, parseAreas, expandTracks } from './grid.ts';
 import { compileSelector, PARENT, dynamicAttributeTests, isDynamicAttributeValue, ignoringSiblings, placeholderField, requiredCapable, optionalDivergent, optionalDivergence, asFormField, readWriteKnown, asEditable, langMatches, directionality } from './selectors.mjs';
 import { selectorUsage } from './selector-usage.mjs';
 import { syntaxWarnings, syntaxNoteOrder, styleAttributeNoteCodes } from '../rules/syntax-notes.mjs';
@@ -34,7 +34,7 @@ import {textFontMismatch, fontFaceMismatch, textBrowserMismatch, textLinesMismat
 import {strictLineBreakIssue, autospaceIssue} from '../text.mjs';
 // The characters of dynamic text bounded by max-length alone (as the adapters measure it).
 const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
-import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.mjs';
+import {validateFlexContainer, flexItem, crossAlignment, distribution, flexUnknown} from './flex.ts';
 import {judgeIntegrity, intersect, subtract } from './integrity.mjs';
 import { judgeOverhangs, SCROLL_GROWTH_TOLERANCE } from './overhang.mjs';
 import {judgeAccessibility, judgeContrastUnplaced, accessibilityRules, accessibilityProfiles, ruleTier, paintFacts} from './accessibility.mjs';

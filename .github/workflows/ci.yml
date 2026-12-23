@@ -57,7 +57,7 @@ jobs:
       - name: Type-check the TypeScript sources
         if: matrix.part == 'veriss-2' && (success() || failure())
         run: pnpm --filter veriss typecheck
-      # Every mutant must be detected, or accepted with a reason in mutator.accepted.json. No cache: about a minute.
+      # Every mutant must be detected, or accepted with a reason in mutator.accepted.json. No cache: about five minutes.
       - name: Mutation testing of the exact arithmetic
         if: matrix.part == 'veriss-2' && (success() || failure())
         working-directory: packages/veriss

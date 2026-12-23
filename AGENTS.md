@@ -35,11 +35,12 @@ CSS の書き間違いを、ページを描かずに静的に検査するライ�
 - `pnpm test`: すべての package の単体テスト。`pnpm test:e2e -- --project chromium|firefox|webkit`: ブラウザーとの照合。
 - `packages/veriss` のテストは Vite+(`vp test`、中身は Vitest)で書く: `import {test} from 'vite-plus/test'`。新しいテストは `.test.ts`。
   1 ファイルだけなら `cd packages/veriss && npx vp test run test/linear-exact.test.ts`。ほかの package と root は今は `node --test`。
-- 厳密な算術(`linear.ts`、`region.ts`)はミューテーションテストの対象(`pnpm --filter veriss test:mutation`、1〜2 分。CI では
+- 厳密な算術と item の model(`linear.ts`、`region.ts`、`lengths.ts`、`flex.ts`、`grid.ts`)はミューテーションテストの対象
+  (`pnpm --filter veriss test:mutation`、初回は 5 分ほど、2 回目からは変わった分だけ。CI では
   検出されない mutant が 1 つでもあると落ちる)。対象は `mutator.config.ts`、走らせる単体テストは `vite.mutation.config.ts` に足す。
   テストを足して検出させる。どの入力でも区別できないものだけ、理由を付けて `npx mutator accept <key> --reason "..."` で受け入れる
   (key は `--reporter agent` に出る)。
-- レイアウトの計算は TS で書く(MoonBit へは移さない)。`packages/veriss/src/` は `.mjs` から `.ts` へ移行中(`linear.ts`、`region.ts` から)。
+- レイアウトの計算は TS で書く(MoonBit へは移さない)。`packages/veriss/src/` は `.mjs` から `.ts` へ移行中(`layout/` の `linear`、`region`、`lengths`、`flex`、`grid`、`grid-cursor` が済み)。
   - import は拡張子どおり(`./linear.ts`)。Node が型を消すだけで動く書き方に限る(`erasableSyntaxOnly`)。検査は `pnpm --filter veriss typecheck`。
   - `exports` と `bin` は `dist/` を指す。手元の `dist/` は `src/` を再 export する stub(root の `prepare` が書く。編集しても build は要らない)。
     pack と git 依存では `prepack` が本物を build する。`src/` にファイルを足したり名前を変えたら `pnpm --filter veriss stub`。

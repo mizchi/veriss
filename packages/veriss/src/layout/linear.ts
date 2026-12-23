@@ -38,6 +38,9 @@ function parseRational(text: string): Rational {
 // and smt.mjs's rational() give them so).
 export const add = (x: Rational, y: Rational): Rational => x.d === 1n && y.d === 1n ? { n: x.n + y.n, d: 1n } : x.n === 0n ? y : y.n === 0n ? x : make(x.n * y.d + y.n * x.d, x.d * y.d);
 export const sub = (x: Rational, y: Rational): Rational => x.d === 1n && y.d === 1n ? { n: x.n - y.n, d: 1n } : y.n === 0n ? x : make(x.n * y.d - y.n * x.d, x.d * y.d);
+/** The lesser and the greater of two (equal ones are the same rational). */
+export const least = (a: Rational, b: Rational): Rational => cmp(a, b) < 0 ? a : b;
+export const greatest = (a: Rational, b: Rational): Rational => cmp(a, b) < 0 ? b : a;
 export const mul = (x: Rational, y: Rational): Rational => x.n === 0n ? x : y.n === 0n ? y : x.d === 1n && y.d === 1n ? { n: x.n * y.n, d: 1n } : make(x.n * y.n, x.d * y.d);
 export const div = (x: Rational, y: Rational): Rational => make(x.n * y.d, x.d * y.n);
 export const cmp = (x: Rational, y: Rational): -1 | 0 | 1 => { const delta = x.n * y.d - y.n * x.d; return delta < 0n ? -1 : delta > 0n ? 1 : 0; };

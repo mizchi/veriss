@@ -4,7 +4,7 @@
 import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {parseLayoutCSS, computeStyle} from '../src/layout/css.mjs';
-import {tracks} from '../src/layout/grid.mjs';
+import {tracks} from '../src/layout/grid.ts';
 import {normalizeTree} from '../src/tree.mjs';
 import {cmp, q} from '../src/layout/linear.ts';
 
