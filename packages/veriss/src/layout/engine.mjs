@@ -24,7 +24,7 @@ import { selectorScope } from './selector-scope.mjs';
 import { placeholderRules, placeholderTags } from './placeholders.mjs';
 import { viewportFont, zoomShortfall } from './zoom-font.mjs';
 import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.ts';
-import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.mjs';
+import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.ts';
 import { scrollbarFrames } from './scrollbars.mjs';
 import {absoluteOrigin, absoluteMarginText, insetLength} from './positioned.ts';
 import {easedFrames} from './animation-extremes.mjs';
@@ -165,6 +165,8 @@ function lengthPieces(value, parent, region, style) {
     for (;;) {
       space(); const op = text[i];
       if (op !== '+' && op !== '-') return left;
+      // (Invalid without white space on both sides, also where a var() brought the operator; browsers differ on 1px +(2px).)
+      if (!/^\s[+-]\s$/.test(text.slice(i - 1, i + 2))) fail();
       i++; const right = product();
       left = combine(left, right, (x, y) => { if (x.number !== y.number) fail(); return { value: op === '+' ? sum(x.value, y.value) : diff(x.value, y.value), number: x.number }; });
     }
@@ -1809,7 +1811,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     // proportion to (max − min); (4) beyond, the auto columns share the rest in proportion to their max.
     if (definitions.some(t => t.autoTable?.percent)) {
       if (!definitions.every(t => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
-      // Percentage columns: the width distribution of auto-table.mjs, piece by piece of the assignable width S.
+      // Percentage columns: the width distribution of auto-table.ts, piece by piece of the assignable width S.
       const S = diff(available, scalar(gap));
       const columns = definitions.map(t => ({ min: t.autoTable.min, max: t.autoTable.max, ...(t.autoTable.fixed ? { fixed: t.autoTable.max } : {}), ...(t.autoTable.percent ? { percent: t.autoTable.percent } : {}) }));
       const required = scalar(add(columns.map(c => c.min).reduce(add, zero), gap)), out = [];
@@ -3794,6 +3796,8 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         if (p && (!rawPercents[c] || cmp(p, rawPercents[c]) > 0)) rawPercents[c] = p;
       }));
       const columnPercents = clampPercents(rawPercents), percented = rawPercents.some(Boolean);
+      // (Chromium keeps such a column at its content minimum, unlike an auto column; not measured in the others.)
+      if (rawPercents.some((p, c) => p && !columnPercents[c])) fail('A column at 0% (as written, or left by the columns before it that reach 100%) is not modeled in automatic table layout');
       rows.forEach((row, r) => row.children.forEach((cell, c) => {
         const cs = one(styles(cell, region, parents, rowStyles[r], false, false));
         if (rawPercents[c] && (widths[c] || /px$/.test(String(cs['inline-size'])))) fail(`${cell.label}: a column with both a percentage and a px width is not modeled in automatic table layout`);

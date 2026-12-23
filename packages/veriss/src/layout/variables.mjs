@@ -1,4 +1,5 @@
 import {tokenize,tokenTypes as T} from 'css-tree/tokenizer';
+import {mathFunction} from './math-functions.ts';
 
 const namePattern=/^--[A-Za-z_][\w-]*$/;
 const defaults=new Set(['initial','inherit','unset','revert','revert-layer']);
@@ -29,7 +30,12 @@ export function variableValue(source) {
         node.variable=args[0].raw;
         if(comma>=0) node.fallback=node.children.slice(comma+1);
       }
-    } else current.push({type,raw});
+    } else {
+      // + and − in a math function need white space on both sides. The tokens are joined with spaces after substitution,
+      // so the lack of it is kept here: calc(100%+var(--x)) is invalid, and browsers differ on calc(100% +var(--x)).
+      const unspaced=type===T.Delim && (raw==='+' || raw==='-') && !(/\s/.test(source[start-1] ?? '') && /\s/.test(source[end] ?? '')) && stack.some(({node})=>mathFunction.test(node.raw.slice(0,-1)));
+      current.push(unspaced ? {type,raw,unspaced} : {type,raw});
+    }
   });
   if(stack.length) fail('Unbalanced CSS variable value');
   const collect=(nodes,fallback=false)=>{for(const node of nodes) {
@@ -64,7 +70,8 @@ function evaluate(nodes,lookup,spend) {
     } else if(node.children) {
       const children=evaluate(node.children,lookup,spend);if(children.status!=='resolved') return children;
       append([node.raw,...children.tokens,node.close]);
-    } else append([node.raw]);
+    } else if(node.unspaced) return {status:'unknown',code:'U_LAYOUT_VARIABLE',message:`${node.raw} without white space on both sides in a math function is not evaluated`};
+    else append([node.raw]);
   }
   return {status:'resolved',tokens};
 }

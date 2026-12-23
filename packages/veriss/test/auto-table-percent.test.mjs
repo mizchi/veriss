@@ -4,7 +4,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
-import {autoTableColumns, autoTableMaxContent, clampPercents} from '../src/layout/auto-table.mjs';
+import {autoTableColumns, autoTableMaxContent, clampPercents} from '../src/layout/auto-table.ts';
 import {q, number} from '../src/layout/linear.ts';
 
 const col = (min, max, extra = {}) => ({min: q(min), max: q(max), ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, q(v)]))});
@@ -168,4 +168,16 @@ test('WebKit: a bordered table in a flex row is Unknown with the first-layout bo
   // Without the border it is the generic table reason.
   const plain = analyzeHTML(html, {name: 'P', css: css.replace('border:1px solid #000;', ''), viewport: {min: 320, max: 900}, ua: 'webkit'});
   assert.ok(plain.diagnostics.some(d => d.code === 'U_LAYOUT_BROWSER' && !/first layout/.test(d.message)), JSON.stringify(plain.diagnostics));
+});
+
+test('a column whose percentage is 0% (written, or left by the 100% cap) is Unknown: it does not share as an auto column', () => {
+  // Chromium keeps such a column at its content minimum (measured); other browsers are not measured.
+  const tree = table(['h0', 'h1'], [['d0', 'd1']]);
+  const boxes = Object.fromEntries(['.h0', '.h1', '.d0', '.d1'].map(k => [k, {minInlineSize: 1, maxInlineSize: 20, intrinsicBlockSize: 18}]));
+  const base = '.t { inline-size: 100%; border-spacing: 0; background: #fff; color: #000; }\nth, td { padding: 0; font-size: 12px; line-height: 18px; }\n';
+  for (const css of ['.h0 { inline-size: 0%; }', '.h0 { inline-size: 30%; } .h1 { inline-size: 0%; }', '.h0 { inline-size: 100%; } .h1 { inline-size: 40%; }']) {
+    const report = run(tree, base + css, boxes);
+    assert.ok(report.diagnostics.some(d => d.code === 'U_LAYOUT_TABLE' && /0%/.test(d.message)), css + JSON.stringify(report.diagnostics));
+  }
+  assert.notEqual(run(tree, base + '.h0 { inline-size: 100%; }', boxes).status, 'unknown');
 });

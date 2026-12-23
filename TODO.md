@@ -35,6 +35,7 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 
 ### 長さと関数
 
+- [ ] `calc(100% +(2px))`・`calc(100% +calc(2px))`(後ろの空白だけがない)は Firefox だけが受け付ける。今は Unknown。`browsers` を書いた警告を足す
 - [ ] `calc(0 + 10px)`・`min(0, 50%)`(単位なしの `0` と長さ)を、捨てられる宣言として警告し、前の宣言で解析を続ける(F89 と同じ形)。今は Unknown。`var(--x)` で入ってくる `0` は代入の後に不正になり、初期値になる
 - [ ] vw を含む `clamp()`・`max()` を padding・gap・カスタムプロパティで使う(`gap: clamp(20px, 3vw, 42px)`)。`width` の `clamp()` は読める。
   626 箱、3 ページ(intro-page、sites-shop、responsive-hero)。padding・gap・margin を定数(q)として読む箇所が engine に約 140、
@@ -96,6 +97,7 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 
 ### 配置・表・状態
 
+- [ ] 自動レイアウトの表の `0%` の列(100% に達した後の % の列も)。Chromium は中身の最小の幅のままにする。Firefox と WebKit を測って、同じなら解く
 - [ ] 幅と高さの両方が書かれていない絶対配置の箱と、static position の軸の margin。71 箱、4 ページ
 - [ ] `top: 0` 以外の `position: sticky`、scroll container の中の sticky。22 箱、2 ページ
 - [ ] border のある `border-collapse: collapse` の表。27 箱(responsive-data-table)

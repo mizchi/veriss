@@ -3,7 +3,7 @@
 // (layout-calc-px.spec.mjs) checks foldPxCalc against getComputedStyle in each browser.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {foldPxCalc} from '../src/layout/calc-px.mjs';
+import {foldPxCalc} from '../src/layout/calc-px.ts';
 import {analyzeHTML} from '../src/html.mjs';
 
 test('foldPxCalc folds px and number arithmetic to a px constant', () => {
@@ -37,4 +37,33 @@ test('a margin, a padding, an inset and a translation with calc(px * n) are deci
   // The folded value is the one used: 60px of margin pushes a 150px box out of the 200px clipping box.
   assert.equal(run('width:150px;margin-left:calc(30px * 2)').status, 'violated');
   assert.equal(run('width:150px;margin-left:calc(25px * 2)').status, 'verified');
+});
+
+test('a negative calc() keeps its sign inside a math function: only the outermost result is clamped', () => {
+  assert.equal(foldPxCalc('width', 'calc(100% + calc(8px * -1))'), 'calc(100% + -8px)');
+  assert.equal(foldPxCalc('width', 'calc(100% + (1px * calc(8px * -1)))'), 'calc(100% + (1px * -8px))');
+  assert.equal(foldPxCalc('padding-left', 'max(calc(8px * -1), 1vw)'), 'max(-8px, 1vw)');
+  assert.equal(foldPxCalc('grid-template-columns', 'minmax(calc(8px * -1), 1fr) repeat(2, calc(8px * -1)) fit-content(calc(8px * -1))'), 'minmax(0px, 1fr) repeat(2, 0px) fit-content(0px)');
+  // The page of the bug: 100% + -8px was verified as 100%.
+  const r = analyzeHTML('<main><div class="a"></div></main>', {name: 'C', css: '*{margin:0}main{display:block}.a{height:20px;width:calc(100% + calc(8px * -1))}', viewport: {min: 400, max: 800, height: {min: 300, max: 300}}});
+  assert.equal(r.status, 'verified');
+  assert.deepEqual(r.sizes.filter(s => s.box === '.a').map(s => [s.inlineSize.coefficient, s.inlineSize.constant]), [['1', '-8']]);
+});
+
+test('a negative calc() is left as written where the place takes no negative length and is not one of the known ones', () => {
+  for (const [property, value] of [['box-shadow', '1px 1px calc(8px * -1) red'], ['filter', 'blur(calc(8px * -1))'], ['transform', 'perspective(calc(8px * -1))'], ['clip-path', 'circle(calc(8px * -1))'], ['clip-path', 'inset(1px round calc(8px * -1))'], ['background', 'red 1px 1px / calc(8px * -1)'], ['left', 'var(--x, calc(8px * -1))']])
+    assert.equal(foldPxCalc(property, value), value);
+  // A positive one is folded anywhere.
+  assert.equal(foldPxCalc('filter', 'blur(calc(8px * 2))'), 'blur(16px)');
+});
+
+test('an operator without its spaces is not evaluated, wherever it comes from', () => {
+  const status = width => analyzeHTML('<main><div class="a"></div></main>', {name: 'C', css: `*{margin:0}main{display:block}.a{height:20px;--x:100% -10px;--y:2px;--z:calc(100%+var(--y));--w:calc(100% -(2px));--v:calc(100% - var(--y));width:${width}}`, viewport: {min: 400, max: 800, height: {min: 300, max: 300}}}).status;
+  for (const width of ['var(--z)', 'var(--w)', 'calc(var(--x))', 'calc(100% +var(--y))', 'calc(100% +calc(1px * 2))', 'calc(100% +(2px))', 'calc(100% -(2px))']) assert.equal(status(width), 'unknown', width);
+  for (const width of ['var(--v)', 'calc(100% - var(--y))', 'calc(100% + calc(1px * 2) - 9px)', 'calc(100% - (2px))']) assert.notEqual(status(width), 'unknown', width);
+});
+
+test('a string and a url are not read', () => {
+  for (const value of ['"calc(1px * 2)"', "'calc(1px * 2)'", '"\\"calc(1px * 2)"', 'url(calc(1px*2))']) assert.equal(foldPxCalc('content', value), value);
+  assert.equal(foldPxCalc('content', '"a" calc(1px * 2)'), '"a" 2px');
 });

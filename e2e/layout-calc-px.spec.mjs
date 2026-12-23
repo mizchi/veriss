@@ -1,8 +1,8 @@
 // #60: calc() of px lengths and numbers folds to the px constant each browser computes, clamped to 0 where the property
-// takes no negative length (packages/veriss/src/layout/calc-px.mjs). Each case is compared with getComputedStyle of
+// takes no negative length (packages/veriss/src/layout/calc-px.ts). Each case is compared with getComputedStyle of
 // the longhand; the cases the fold leaves alone (10px / 3, a % term) must stay unfolded.
 import {test, expect} from '@playwright/test';
-import {foldPxCalc} from '../packages/veriss/src/layout/calc-px.mjs';
+import {foldPxCalc} from '../packages/veriss/src/layout/calc-px.ts';
 
 const cases = [
   ['margin-left', 'calc(8px * -1)'], ['margin-top', 'calc(-1 * 8px)'], ['margin-left', 'calc(10px / 4 + 2px)'], ['margin-left', 'calc((4px + 2px) * 2 - 1px)'],

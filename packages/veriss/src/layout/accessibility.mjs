@@ -548,6 +548,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }, { em
   };
   // A polygon point coordinate: 0, px, %, or calc() of them (+ - and * / by numbers): { pct, px } (rationals), or null.
   const coordinate = text => {
+    // (A binary + or − without white space on both sides is not read: the value is invalid, or browsers differ.)
+    if (/[\w%)](?:[+-]|\s+[+-]\S)/.test(text)) return null;
     const tokens = text.match(/calc\(|\d+(?:\.\d+)?(?:px|%)?|[-+*/()]|\S/g) ?? [];
     let i = 0;
     const zero = q(0), num = v => v && v.pct === undefined;
