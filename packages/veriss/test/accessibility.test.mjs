@@ -2126,6 +2126,26 @@ test('defaultColors (a stated assumption): UA canvastext on the UA canvas is bla
   assert.ok(run(card, cardCSS(''), {boxes: cardBoxes}).diagnostics.some(d => d.code === 'U_A11Y_CONTRAST'));
 });
 
+test('defaultColors: a link without a declared color is judged in the UA link colors, unvisited and visited', () => {
+  const lay = (css, more = {defaultColors: true}) => analyzeHTML('<html lang="en"><body><main class="p"><p class="t"><a class="l" href="/posts">All posts</a></p></main></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body,.p,.t{display:grid;grid-template-columns:minmax(0,1fr)}.l{line-height:24px}${css}`, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, accessibility: true, boxes: {'.l': {minInlineSize: 0, intrinsicBlockSize: 24}}, ...more});
+  const contrast = r => r.diagnostics.filter(d => /CONTRAST/.test(d.code));
+  // #0000ee (unvisited, measured in Chromium, Firefox and WebKit) on the white canvas: 9.4:1.
+  assert.deepEqual(contrast(lay('')), []);
+  // On #aaa the unvisited color is 4.05:1, below 4.5:1 (the visited #551a8b would be 4.76:1).
+  const grey = contrast(lay('.t{background:#aaa}'));
+  assert.deepEqual(grey.map(d => d.code), ['E_A11Y_CONTRAST'], JSON.stringify(grey));
+  assert.match(grey[0].message, /4\.05:1/);
+  // An author color replaces it.
+  assert.deepEqual(contrast(lay('.t{background:#aaa}.l{color:#000}')), []);
+  // Under the assumption only: without it, or with a dark color-scheme, the link color stays Unknown.
+  assert.deepEqual(contrast(lay('', {})).map(d => d.code), ['U_A11Y_CONTRAST']);
+  assert.deepEqual(contrast(lay('.p{color-scheme:light dark}')).map(d => d.code), ['U_A11Y_CONTRAST']);
+  // The analysis takes links as unvisited and does not apply :visited rules: where one may repaint the link, the
+  // visited color is not the UA's, so it stays Unknown.
+  for (const css of ['.l:visited{color:#fff}', '.t :visited{background-color:#fff}', 'a:visited{background-color:#000}'])
+    assert.deepEqual(contrast(lay(css)).map(d => d.code), ['U_A11Y_CONTRAST'], css);
+});
+
 test('live-hidden is not reported where nothing was laid out (an analysis stopped by a CSS error is not a hidden region)', () => {
   const html = '<html lang="en"><body><main class="m"><div class="t" role="status">Saved</div></main></body></html>';
   const base = '*{margin:0}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr)}.t{font-size:16px;line-height:24px;color:#000;background:#fff}';

@@ -6146,8 +6146,9 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     diagnostics.push(...judged.findings);
     integrityWarnings = judged.warnings; integrityExempted = [...judged.exempted, ...overhang.exempted];
   }
-  // The UA canvas and text colors when the caller states them (defaultColors), unless a dark scheme may apply.
-  const uaDefaultColors = options.defaultColors && !preferences.includes('prefers-color-scheme:dark') && !rules.some(rule => rule.declarations.some(d => d.property === 'color-scheme' && /dark/.test(String(d.value)))) ? { canvas: '#ffffff', canvastext: '#000000' } : null;
+  // The UA canvas and text colors when the caller states them (defaultColors), unless a dark scheme may apply. The UA
+  // link colors too, unless a :visited rule (never applied: links are taken as unvisited) may repaint a visited link.
+  const uaDefaultColors = options.defaultColors && !preferences.includes('prefers-color-scheme:dark') && !rules.some(rule => rule.declarations.some(d => d.property === 'color-scheme' && /dark/.test(String(d.value)))) ? { canvas: '#ffffff', canvastext: '#000000', ...(rules.some(rule => (rule.selectors ?? []).some(sel => JSON.stringify(sel).includes('"state":"visited"'))) ? {} : { links: ['#0000ee', '#551a8b'] }) } : null;
   const accessibilityRuns = options.accessibility && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant;
   const placedAccessibility = accessibilityRuns && !diagnostics.some(d => d.severity === 'unknown');
   // ADR-0016 M7: where the layout is Unknown, the rules that read paint facts only run on the style stage's rows

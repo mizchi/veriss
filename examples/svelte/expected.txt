@@ -11,7 +11,7 @@ src/broken/ProfileCard.svelte:6  info     E_A11Y_REFLOW  outside the recommended
 src/broken/ProfileCard.svelte:8  info     E_A11Y_REFLOW  outside the recommended rules: .name makes the page scroll horizontally at 320 CSS px
 src/broken/ProfileCard.svelte  info     ASSUMPTION  props with a literal default (name) are checked with that default and with placeholder text for any other value
 src/broken/ProfileCard.svelte  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/ProfileCard.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/ProfileCard.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/ProfileCard.svelte  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/ProfileCard.svelte  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
 src/broken/PublishButton.svelte:3  error    E_LAYOUT_CONTENT  .save requires 86.72px but receives 62px on inline axis at viewport 800px × 690px
@@ -19,19 +19,19 @@ src/broken/PublishButton.svelte:3  error    E_LAYOUT_CONTENT  .save requires 86.
 src/broken/PublishButton.svelte:3  warning  W_LAYOUT_LONG_WORD  .save wraps only between words (overflow-wrap: normal), and its longest word is wider than the box: it sticks out. Use overflow-wrap: anywhere (or break-word) for URLs and long words
     fix: use overflow-wrap: anywhere for URLs and long words
 src/broken/PublishButton.svelte  info     ASSUMPTION  1 text box(es) measured with the given font files (Roboto): their widths and line breaks are derived, not assumed
-src/broken/PublishButton.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/PublishButton.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/PublishButton.svelte  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/PublishButton.svelte  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
 src/broken/SaveStatus.svelte:9  error    E_LAYOUT_NOSHIFT  [noshift: canvas] moves between {saved: true} and {saved: false}: at 800px wide its top is 40px, then 0px (a layout shift its noshift contract rules out)
     fix: reserve the space the changing content needs (a fixed track or min-height), overlay it (position: absolute), or limit the contract to the states it should hold in (noshift-on)
 src/broken/SaveStatus.svelte  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/SaveStatus.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/SaveStatus.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/SaveStatus.svelte  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/SaveStatus.svelte  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
 src/broken/SignupForm.svelte:4  error    E_A11Y_LABEL  .field has no label here: add a visible <label>, aria-label, aria-labelledby or title
     fix: label the field
 src/broken/SignupForm.svelte  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/SignupForm.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/SignupForm.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/SignupForm.svelte  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/SignupForm.svelte  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
 src/broken/TagList.svelte:10  error    E_A11Y_NAME  .remove has no accessible name here: no rendered text and no aria-label, aria-labelledby or title  [tags ×2]
@@ -41,7 +41,7 @@ src/broken/TagList.svelte:8  warning  E_A11Y_LIST  spec: .tag is a list item out
 src/broken/TagList.svelte  info     ASSUMPTION  {#each} is checked at 0, 2 items, all items taking the same branch choices
 src/broken/TagList.svelte  info     ASSUMPTION  {expression} text is rendered as placeholder text; its size comes from the box contracts
 src/broken/TagList.svelte  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/TagList.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/TagList.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/TagList.svelte  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/TagList.svelte  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
 src/broken/ThemedPanel.svelte:9  error    E_SCOPE_ESCAPE  :global(.theme-dark) .panel uses :global, which reaches outside the component's own elements (the page, a parent or a child component): style those elements in the component that renders them, and pass context in as a custom property or a prop
@@ -49,7 +49,7 @@ src/broken/ThemedPanel.svelte:9  error    E_SCOPE_ESCAPE  :global(.theme-dark) .
 src/broken/ThemedPanel.svelte:9  warning  W_CSS_SELECTOR_RELATION  .theme-dark .panel: 1 element(s) match .panel, but none is inside an element matching .theme-dark; their ancestors are body@Component/0, html@Component. The selector and the template's structure disagree
     fix: make the selector match the template structure
 src/broken/ThemedPanel.svelte  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/ThemedPanel.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/ThemedPanel.svelte  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/ThemedPanel.svelte  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/ThemedPanel.svelte  info     ASSUMPTION  text resized to 200% (a 32px default font size) analysed too (SC 1.4.4)
 

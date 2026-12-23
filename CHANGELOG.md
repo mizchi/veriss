@@ -12,6 +12,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Added
 
+- `veriss` (with `defaultColors`): the text of a link without a declared color is judged in the user agent's link
+  colors, #0000ee unvisited and #551a8b visited, at the lower contrast. It was `U_A11Y_CONTRAST` ("color ua-link is not
+  a modeled color"). The unvisited color is measured in Chromium, Firefox and WebKit; the visited one in Firefox.
+  The `defaultColors` assumption names them. Where a `:visited` rule may repaint a link (the analysis does not
+  apply those rules), the link stays Unknown.
 - `veriss-tsrx` (isle and react targets): an async component that awaits in the block of a `@try` is read. The Solid
   compile, from which these targets take only the stylesheet, refuses `await` (TSRX2021); the awaits are blanked for it.
   The block is read with the awaited value unknown, beside `@pending` and `@catch`, so a `noshift` contract compares
