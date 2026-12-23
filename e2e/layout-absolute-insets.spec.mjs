@@ -23,9 +23,9 @@ const cases = Array.from({length: 400}, () => ({
   html: '<div class="c"><div class="x"></div></div>',
 }));
 
-test('insets and margins of generated absolute boxes', async ({page}, info) => {
-  const {pages, boxes, unknown, messages, differing} = await compareRects(page, cases, [320, 501, 800]);
-  info.annotations.push({type: 'compared', description: JSON.stringify({pages, boxes, unknown, messages})});
+test('insets and margins of generated absolute boxes', async ({page}) => {
+  const {boxes, differing, unknown} = await compareRects(page, cases, [320, 501, 800]);
   expect(differing.slice(0, 3), `${differing.length} of ${boxes} boxes differ`).toEqual([]);
+  expect(unknown).toBeLessThan(cases.length / 10);
   expect(boxes).toBeGreaterThan(1000);
 });

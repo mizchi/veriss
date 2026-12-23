@@ -2,8 +2,7 @@
 // the parent's, padding and borders on the shared axes, part of the parent's tracks, and a subgrid in a subgrid.
 // A report has no rectangle for a subgrid's items, so the tracks it reports are compared with items, one in each track.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {random} from './support/generated-rects.mjs';
+import {analyze, holds, measureAll, num, random} from './support/generated-rects.mjs';
 
 const pick = random(2), one = list => list[pick(list.length)];
 const gap = (axis, inherited = true) => one([...inherited ? ['', `${axis}-gap:normal;`] : [], `${axis}-gap:${pick(24)}px;`, `${axis}-gap:${pick(12)}.5px;`]);
@@ -25,32 +24,25 @@ const cases = Array.from({length: 400}, () => {
     html: `<div class="p"><div class="s">${nested ? `<div class="n">${items}</div>` : items}</div></div>`,
   };
 });
-const num = t => { const [n, d = '1'] = String(t ?? '0').split('/'); return Number(n) / Number(d); };
-const holds = (r, w) => (r.minInclusive === false ? w > r.min : w >= r.min) && (r.maxInclusive === false ? w < r.max : w <= r.max);
 
 test('the tracks of generated subgrids', async ({page}) => {
-  const widths = [420, 611, 900], differing = [], compared = {inline: 0, block: 0};
-  await page.setContent('<!doctype html><html lang="en"><head><style></style></head><body></body></html>');
-  for (const {css, html} of cases) {
-    const report = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'Case', css, viewport: {min: widths[0], max: widths.at(-1), height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}]});
-    await page.evaluate(([css, html]) => { document.querySelector('style').textContent = css; document.body.innerHTML = html; }, [css, html]);
-    for (const width of widths) {
-      await page.setViewportSize({width, height: 600});
-      for (const grid of (report.subgrids ?? []).filter(s => holds(s.range, width))) {
-        // Each track's start (from the subgrid's border edge) and size.
-        let at = num(grid.insets[0]);
-        const model = grid.tracks.map(t => { const size = num(t.constant) + width * num(t.coefficient), track = [at, size]; at += size + num(grid.gap); return track; });
-        const items = await page.evaluate(([path, axis]) => {
-          let node = document.body; for (const i of path) node = node.children[i];
-          const [start, size, line] = axis === 'inline' ? ['left', 'width', 'gridColumnStart'] : ['top', 'height', 'gridRowStart'], origin = node.getBoundingClientRect()[start];
-          return [...node.children].filter(child => child.localName === 'i').map(child => { const r = child.getBoundingClientRect(); return [Number(getComputedStyle(child)[line]) - 1, r[start] - origin, r[size]]; });
-        }, [grid.path.split('/').slice(2).map(Number), grid.axis]);
-        for (const [index, ...browser] of items) {
-          compared[grid.axis]++;
-          if (browser.some((v, k) => Math.abs(v - model[index][k]) > 0.1)) differing.push({css, html, box: grid.box, axis: grid.axis, width, track: index, model: model[index], browser});
-        }
+  const widths = [420, 611, 900], differing = [], compared = {inline: 0, block: 0}, reports = cases.map(c => analyze(c, widths));
+  for (const width of widths) {
+    const pages = cases.map((c, i) => ({...c, grids: (reports[i].subgrids ?? []).filter(s => holds(s.range, width))})).filter(c => c.grids.length);
+    // For each subgrid axis, its items: [track, start from the subgrid's border edge, size].
+    const browser = await measureAll(page, width, pages.map(({css, html, grids}) => ({css, html, argument: grids.map(g => [g.path.split('/').slice(2).map(Number), g.axis])})), grids => grids.map(([path, axis]) => {
+      let node = document.body; for (const i of path) node = node.children[i];
+      const [start, size, line] = axis === 'inline' ? ['left', 'width', 'gridColumnStart'] : ['top', 'height', 'gridRowStart'], origin = node.getBoundingClientRect()[start];
+      return [...node.children].filter(child => child.localName === 'i').map(child => { const r = child.getBoundingClientRect(); return [Number(getComputedStyle(child)[line]) - 1, r[start] - origin, r[size]]; });
+    }));
+    pages.forEach(({css, html, grids}, n) => grids.forEach((grid, g) => {
+      let at = num(grid.insets[0]);
+      const model = grid.tracks.map(t => { const size = num(t.constant) + width * num(t.coefficient), track = [at, size]; at += size + num(grid.gap); return track; });
+      for (const [index, ...measured] of browser[n][g]) {
+        compared[grid.axis]++;
+        if (measured.some((v, k) => Math.abs(v - model[index][k]) > 0.1)) differing.push({css, html, box: grid.box, axis: grid.axis, width, track: index, model: model[index], browser: measured});
       }
-    }
+    }));
   }
   expect(differing.slice(0, 3), `${differing.length} of ${JSON.stringify(compared)} tracks differ`).toEqual([]);
   expect(compared.inline).toBeGreaterThan(1000);
