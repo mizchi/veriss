@@ -76,13 +76,13 @@ export function foldPxCalc<Value>(property: string, value: Value): Value | strin
   if (typeof value !== 'string' || !/calc\(/i.test(value)) return value;
   const lower = value.toLowerCase(), open: string[] = [];
   let out = '';
-  // A string, an unquoted url(), the start of a function, or its end.
-  const token = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|url\([^)]*\)|([\w-]*)\(|\)/g;
+  // A string, an unquoted url(), a word or the start of a function, or its end. (A word is read once, to its end.)
+  const token = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|url\([^)]*\)|[\w-]+\(?|[()]/g;
   for (let i = 0; ;) {
     token.lastIndex = i;
     const m = token.exec(lower);
     if (!m) return out + value.slice(i);
-    const end = token.lastIndex, name = m[1];
+    const end = token.lastIndex, name = m[0].endsWith('(') ? m[0].slice(0, -1) : undefined;
     // (Not after a sign, +calc(…): it would become one token with the number.)
     if (name === 'calc' && lower[m.index - 1] !== '+') {
       const folded = evaluate(lower, end);

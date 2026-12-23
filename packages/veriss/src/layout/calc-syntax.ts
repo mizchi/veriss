@@ -6,13 +6,17 @@ import { mathFunction, mathStart } from './math-functions.ts';
 // Without a space only after the operator, before something that is not a number (1px +calc(2px), 1px -(2px)), Chromium
 // drops it and Firefox does not: not reported, and Unknown where the value is evaluated.
 
+/** Functions and parentheses nested deeper than this are not judged. */
+const depthLimit = 100;
+
 /** The first operator without its spaces (as written, e.g. "100%-10px"), or null when the value is fine or not judged. */
 export function calcOperatorProblem(value: unknown): string | null {
   const text = String(value);
   let found: string | null = null;
   // Reads the arguments of a math function from i (just after its "("); returns the index after its ")", or null where
   // the reading stops: at a problem (found), or at something not judged here.
-  const args = (start: number): number | null => {
+  const args = (start: number, depth: number): number | null => {
+    if (depth > depthLimit) return null;
     let i = start, expectOperand = true, operandStart = i;
     const read = (pattern: RegExp): string | undefined => { pattern.lastIndex = i; const m = pattern.exec(text)?.[0]; if (m) i = pattern.lastIndex; return m; }; // (sticky patterns)
     for (;;) {
@@ -31,7 +35,7 @@ export function calcOperatorProblem(value: unknown): string | null {
       operandStart = i;
       const name = read(/-?-?[a-z_][\w-]*\(/iy)?.slice(0, -1);
       if (name !== undefined || read(/\(/y)) {
-        const end = name === undefined || mathFunction.test(name) ? args(i) : skip(i);
+        const end = name === undefined || mathFunction.test(name) ? args(i, depth + 1) : skip(i);
         if (end === null) return null;
         i = end;
       } else if (!read(/[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|[a-z]+)?|-?[a-z_][\w-]*/iy)) return null;
@@ -45,6 +49,6 @@ export function calcOperatorProblem(value: unknown): string | null {
     for (let depth = 1; depth;) { const m = parenthesis.exec(text); if (!m) return null; depth += m[0] === '(' ? 1 : -1; }
     return parenthesis.lastIndex;
   };
-  for (const m of text.matchAll(mathStart)) if (args(m.index + m[0].length) === null) break;
+  for (const m of text.matchAll(mathStart)) if (args(m.index + m[0].length, 1) === null) break;
   return found;
 }
