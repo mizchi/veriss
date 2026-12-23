@@ -304,3 +304,29 @@ test('value dialect: a noshift contract after an awaiting @try compares @pending
   assert.match(shift?.message ?? '', /#pending @try at \d+:\d+: true/, JSON.stringify(moved.findings.map(d => d.code)));
   assert.equal(check('block-size: 96px; overflow: auto;').status, 'verified');
 });
+
+test('value dialect: an Unknown that is not about boxes (a link\'s contrast) leaves a noshift contract checked', () => {
+  const page = slot => `export function Feed({ ready }: { ready: boolean }) @{
+  <section>
+    <div class="slot">
+      @if (ready) { <div><p>12 posts</p><p>read now</p></div> } @else { <p>waiting</p> }
+    </div>
+    <p class="more" data-veriss="noshift: more"><a href="/posts">All posts</a></p>
+    <style>.slot { ${slot} }</style>
+  </section>
+}`;
+  const scrollbars = [{name: 'overlay', inlineSize: 0, blockSize: 0}];
+  const check = (slot, more = {scrollbars}) => analyzeTsrx(page(slot), {...isle, component: 'Feed', viewport: {...viewport, height: {min: 480, max: 900}}, pageCSS, assumeText: true, accessibility: true, ...more});
+  // Without defaultColors the user agent's link color is not assumed: the contrast stays Unknown, so neither verdict
+  // is verified.
+  const moved = check('');
+  assert.deepEqual(moved.findings.filter(d => d.code === 'E_LAYOUT_NOSHIFT').length, 1, JSON.stringify(moved.unknowns));
+  const held = check('block-size: 96px; overflow: auto;');
+  assert.equal(held.status, 'unknown');
+  assert.ok(held.states.some(s => s.report.diagnostics.some(d => d.code === 'U_A11Y_CONTRAST')));
+  assert.deepEqual(held.unknowns.map(u => u.code).filter(c => c === 'U_LAYOUT_NOSHIFT'), []);
+  assert.deepEqual(held.findings.filter(d => d.code === 'E_LAYOUT_NOSHIFT'), []);
+  // An Unknown about the boxes still leaves it unchecked: without a scrollbar profile the slot's overflow is not known.
+  const unsized = check('block-size: 96px; overflow: auto;', {});
+  assert.deepEqual(unsized.unknowns.map(u => u.code).filter(c => c === 'U_LAYOUT_NOSHIFT'), ['U_LAYOUT_NOSHIFT']);
+});
