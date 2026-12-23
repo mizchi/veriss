@@ -1,6 +1,6 @@
 import postcss from 'postcss';
-import { calcOperatorProblem } from './calc-syntax.mjs';
-import { foldPxCalc } from './calc-px.mjs';
+import { calcOperatorProblem } from './calc-syntax.ts';
+import { foldPxCalc } from './calc-px.ts';
 import { drop } from './dropped.mjs';
 import { colorSyntaxProblem, parseColor } from '../color/index.mjs';
 import { backgroundProblem, imageProblem, imageURL, shorthandImageToken, STRAY_COLON } from './background-syntax.mjs';

@@ -1,7 +1,7 @@
 // F89: + and - in a math function need white space on both sides (measured in Chromium, Firefox and WebKit).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {calcOperatorProblem} from '../src/layout/calc-syntax.mjs';
+import {calcOperatorProblem} from '../src/layout/calc-syntax.ts';
 
 test('operators without their spaces are found, with the text as written', () => {
   for (const [value, written] of [['calc(100%-10px)', '100%-10px'], ['calc(100% -10px)', '100% -10px'], ['calc(100%- 10px)', '100%- 10px'], ['calc(100% +10px)', '100% +10px'], ['calc(100%+10px)', '100%+10px'],

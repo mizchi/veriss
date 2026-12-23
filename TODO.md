@@ -96,6 +96,7 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 
 ### 配置・表・状態
 
+- [ ] 自動レイアウトの表の `0%` の列(100% に達した後の % の列も)。Chromium は中身の最小の幅のままにする。Firefox と WebKit を測って、同じなら解く
 - [ ] 幅と高さの両方が書かれていない絶対配置の箱と、static position の軸の margin。71 箱、4 ページ
 - [ ] `top: 0` 以外の `position: sticky`、scroll container の中の sticky。22 箱、2 ページ
 - [ ] border のある `border-collapse: collapse` の表。27 箱(responsive-data-table)

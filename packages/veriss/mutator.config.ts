@@ -6,5 +6,6 @@ export default defineConfig({
   runner: 'vitest',
   vitestConfig: 'vite.mutation.config.ts',
   include: ['src/layout/linear.ts', 'src/layout/region.ts', 'src/layout/lengths.ts', 'src/layout/flex.ts', 'src/layout/grid.ts',
-    'src/layout/positioned.ts', 'src/layout/subgrid.ts'],
+    'src/layout/positioned.ts', 'src/layout/subgrid.ts',
+    'src/layout/math-functions.ts', 'src/layout/calc-px.ts', 'src/layout/calc-syntax.ts', 'src/layout/auto-table.ts'],
 });

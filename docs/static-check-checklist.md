@@ -160,10 +160,14 @@
 
 - [x] **D4. px と数だけの `calc()`(#60)**: `calc(8px * -1)` のような、px と数の四則の calc は、margin・padding・gap・border の幅・
   min-width・`left`/`top`・`translate()`・letter-spacing・text-indent・scroll-margin で Unknown だった(px の値しか読まなかった)。
-  宣言を読むときに px の定数に畳む(`packages/veriss/src/layout/calc-px.mjs`)。負の長さを取らない property(padding・gap・border の
+  宣言を読むときに px の定数に畳む(`packages/veriss/src/layout/calc-px.ts`)。負の長さを取らない property(padding・gap・border の
   幅・outline-width・幅と高さ・scroll-padding など)では、負の結果を 0 にする(CSS Values 4 §10.12)。3 ブラウザーの `getComputedStyle`
   と 19 通りで一致(e2e `layout-calc-px.spec.mjs`)。% や vw・em の項、var()、長さどうしの積、長さと数の和、0 での割り算、有限小数に
   ならない結果(`10px / 3`)は畳まず、今までどおりそれを読む側が判定する。
+  **修正**: 数学関数の中の負の `calc()` まで 0 にしていて、`width: calc(100% + calc(8px * -1))` を 100% の幅で verified にしていた。
+  0 にするのは一番外側の結果だけにする。負の値の扱いは property ごと: 有効なもの(margin・inset・translate など)は残し、負を取らない
+  もの(`flex`・`font`・`columns`・`grid-template-columns` の `minmax()` なども)は 0 にし、それ以外は書かれたまま残す。
+  property・省略形・関数 67 通り × 値 3 通りと、生成した `calc()` 5000 個を `getComputedStyle` と比べる(e2e `layout-calc-negative.spec.mjs`)。
 
 ## E. 新しい警告のパターン
 
@@ -1028,7 +1032,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 
 - [x] **I38. 自動レイアウトの表の % の列**(管理画面の請求書一覧の `th{width:20%}`): 自動レイアウトの表で列の幅が % だと
   `U_LAYOUT_TABLE`(列の幅は px か auto)にしていた。CSS Tables 3 §3.10 の幅の分配を Chromium の実装(`table_layout_utils.cc`)
-  どおりに解く(`src/layout/auto-table.mjs`)。3 つのブラウザーで、列の組 7 通り(% だけで 100%・100% 未満・100% 超え、% と auto、
+  どおりに解く(`src/layout/auto-table.ts`)。3 つのブラウザーで、列の組 7 通り(% だけで 100%・100% 未満・100% 超え、% と auto、
   % が 1 列、長い nowrap の cell の下の小さい %、最後の列だけ %)× 表の幅(100%・auto・600px)× spacing と border の有無 × cell の
   box-sizing × viewport 6 通りを測った。Chromium の分配を書き直した予測と、Chromium と Firefox は全て 1/64px 程度で一致した。
   WebKit は、auto の列が min-content と max-content の間で幅を分ける区間(% のない表と同じ違い)と、content-box で spacing の
@@ -1038,6 +1042,9 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   表は Unknown。WebKit(Playwright 27.2)では、横の border を持つ表(`display: table` の箱も)が行の flex item のとき、最初の
   レイアウトだけ border の分広く置き、幅を変えると flex の大きさに戻る(履歴で変わる)ので、`ua: 'webkit'` では理由を付けて
   Unknown にする。単体: `test/auto-table-percent.test.mjs`。e2e: `e2e/layout-auto-table-percent.spec.mjs`(cell の矩形)。
+  **修正**: `width: 0%` の列と、前の列で 100% に達して 0% に詰められた列を auto の列として幅を分け、verified にしていた。Chromium は
+  その列を中身の最小の幅のままにするので、Unknown にする。分配そのものは、生成した表 1500 個 × 幅 7 通りで比べる
+  (e2e `layout-auto-table-generated.spec.mjs`。WebKit は auto の列の分け方が違うので除く)。
 - [x] **I39. HTML の断片の root の高さ**(管理画面のプレビュー): `html, body { height: 100% }` の stylesheet と、
   `min-height: 100vh` で端末の枠を中央に置く全幅の wrapper の断片を渡すと、wrapper が短い viewport で `E_LAYOUT_ITEM_SIZE`
   (block)になっていた。断片の root を viewport の高さの host に収まるべきもの(コンポーネントの契約)として検査していたため。

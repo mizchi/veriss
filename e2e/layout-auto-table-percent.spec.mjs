@@ -1,7 +1,7 @@
 // Automatic tables with percentage columns: every cell's rectangle (x and width) from the static model against the
 // browser, at several viewport widths. The cells' min- and max-content widths are measured in the browser under
 // test (the trusted contracts); the model then distributes the table's width as Chromium does
-// (packages/veriss/src/layout/auto-table.mjs). Firefox agrees everywhere; WebKit agrees except where auto columns
+// (packages/veriss/src/layout/auto-table.ts). Firefox agrees everywhere; WebKit agrees except where auto columns
 // share the room between their min- and max-content widths (as for automatic tables without percentages).
 import {test, expect} from '@playwright/test';
 import {analyzeHTML} from '../packages/veriss/src/html.mjs';

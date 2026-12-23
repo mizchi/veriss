@@ -1,4 +1,8 @@
 {
+  "112mwjzf8o": {
+    "reason": "aboveAt() is called at samples strictly between breakpoints, and every S where share*S equals the minimum is a breakpoint",
+    "where": "src/layout/auto-table.ts:76:61 cmp(mul(shares[i], s), min(i)) > 0 -> cmp(mul(shares[i], s), min(i)) >= 0"
+  },
   "18gcuwy35u8": {
     "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
     "where": "src/layout/region.ts:67:18 kept.map(([, a, b]) => b - a).sort((x, y) => x - y) -> kept.map(([, a, b]) => b - a)"
@@ -34,6 +38,10 @@
   "1uccyby0l5a": {
     "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
     "where": "src/layout/linear.ts:40:113 y.n === 0n -> false"
+  },
+  "1xm1sr5n6dn": {
+    "reason": "the widths are continuous in S: neighbouring pieces with the same slopes meet at their shared breakpoint, so the constants are equal too",
+    "where": "src/layout/auto-table.ts:90:123 cmp(v.b, y.values[i].b) === 0 -> true"
   },
   "1z999ub3qgb": {
     "reason": "speed only: how the spans are cut into buckets (or tested from the wide list) never changes which are near, only how many are visited",
@@ -94,6 +102,10 @@
   "f3gbepecr0": {
     "reason": "equivalent: a fast path; the general formula on the same operands (in lowest terms) gives the same rational",
     "where": "src/layout/linear.ts:40:60 x.d === 1n && y.d === 1n -> false"
+  },
+  "gbdhzd3zuv": {
+    "reason": "distribute() is called at samples strictly between breakpoints, and g0 is a breakpoint: S never equals it",
+    "where": "src/layout/auto-table.ts:105:9 cmp(s, g0) <= 0 -> cmp(s, g0) < 0"
   },
   "k9tjltgdzm": {
     "reason": "equivalent: equality has been decided by the branch before",
