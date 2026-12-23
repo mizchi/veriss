@@ -1558,6 +1558,11 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
         throw Object.assign(new Error(`${box.label}: its UA padding in ${uaResolved.name} follows its ${buttonLike ? 'appearance' : 'font-size and appearance'} (it is known at the UA control font and an appearance other than none only); set its padding`), { code: 'U_LAYOUT_BROWSER' });
     }
     if(!box.pseudo && ['button', 'input', 'select', 'textarea'].includes(box.tag) && ((style.appearance!=='none' && !(textField && authoredEdges) && !buttonLike && !rangeLike) || (style.display!=='block' && !(box.tag === 'button' && ['grid', 'flex'].includes(style.display) && (box.children ?? []).length)))) throw new Error(`Checked ${box.tag === 'button' ? 'buttons' : 'form controls'} require appearance:none, display:block and explicit box-sizing/min-size/padding/border resets`);
+    if (!box.pseudo && ['button', 'input', 'select', 'textarea'].includes(box.tag)) {
+      const left = [['box-sizing', ['box-sizing']], ['min-width', ['min-inline-size']], ['min-height', ['min-block-size']], ['padding', ['top', 'right', 'bottom', 'left'].map(side => `padding-${side}`)], ['border-width', ['top', 'right', 'bottom', 'left'].map(side => `border-${side}`)]]
+        .filter(([, keys]) => keys.some(key => style[key] === 'ua')).map(([name]) => name);
+      if (left.length) throw new Error(`${box.label}: its ${left.join(', ')} ${left.length > 1 ? 'are' : 'is'} the browser's default for this control, which is not known here; set ${left.length > 1 ? 'them' : 'it'} in CSS`);
+    }
     // A fieldset's rendered legend sits in its border: modeled only when the fieldset generates no box.
     // Replaced elements and text fields have intrinsic sizes the model does not compute.
     // Layout shifts from images (Layout Instability, measured): an img without a reserved height gets one when it

@@ -165,6 +165,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   (`U_LAYOUT_CHILD_SIZE`, list-style-type differs) even where it has no list item, whose marker is the only box that
   reads it. A summary records `root.listItems`; where it is false (no `li`, `summary`, `display: list-item`, child
   component or children passed), the list style a parent gives is not a difference.
+- A form control (a checkbox, say) whose box-sizing, min-width, min-height, padding or border width was left to the
+  browser was Unknown with `Unsupported CSS pixel length: ua` or `Unsupported box-sizing`, naming no property. The
+  Unknown now names the control and the properties to set; no verdict in the unit tests changed.
 - `veriss-vue`: a component checked alone read its `<style scoped>` without the scope attribute, so `.box` weighed
   0,1,0 instead of Vue's `.box[data-v-…]` (0,2,0), and lost to a page rule such as `div.box`: a box that overflows in
   the browser was verified. It is scoped as Vue compiles it (what is reported still names the selectors and markup as
