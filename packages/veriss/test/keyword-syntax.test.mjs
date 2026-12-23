@@ -1,5 +1,5 @@
 // F109: a keyword the property does not take drops the declaration (measured in Chromium, Firefox and WebKit).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {keywordProblem} from '../src/layout/keyword-syntax.mjs';
 

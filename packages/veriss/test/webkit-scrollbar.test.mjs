@@ -6,7 +6,7 @@
 // "<name>+webkit-scrollbar"): the profile's thickness in one case, the custom one in the other. A thickness that is not
 // a px length is Unknown (U_LAYOUT_SCROLLBAR) on that scroll container only, and
 // the scrollbar parts (-thumb, -track, …) only paint. Measured in Chromium and WebKit with classic scrollbars.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

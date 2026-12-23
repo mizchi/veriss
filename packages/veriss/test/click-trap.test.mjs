@@ -1,7 +1,7 @@
 // E_A11Y_CLICK_TRAP: a layer that covers the page's controls and offers no control a user can see and operate (no way
 // out). E_A11Y_INVISIBLE_BLOCKER: a box that paints nothing is the top hit-test target over a visible control, so the
 // click lands on something the user cannot see. Fixtures: an ad overlay over a page, a modal, a click-catcher.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

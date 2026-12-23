@@ -5,7 +5,7 @@
 // what is inside it) does cover earlier text. Positioned boxes and stacking contexts paint after both.
 // Hit testing is not painting: the later block's box takes the pointer over the earlier block's box away from its
 // glyphs, so E_A11Y_OCCLUDED stays. Measured in Chromium, Firefox and WebKit (e2e/layout-in-flow-paint-order.spec.mjs).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

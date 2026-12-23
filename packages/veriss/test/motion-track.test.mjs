@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import {createMotionTrack} from 'veriss/motion';
 
 test('sequence, hold, reverse seek and an instantaneous change share half-open boundaries', () => {

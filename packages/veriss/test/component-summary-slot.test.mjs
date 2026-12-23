@@ -1,7 +1,7 @@
 // ADR-0031 stage 3: where a component renders its children (the slot). On its own, the slot is a box with no size: the
 // component is judged on its own boxes and says, as an OBLIGATION, the width its children get. A parent that passes
 // children has them checked at that width, slot(a(v)).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {inferSummary, childPlaceholder, slotPlaceholder, checkSlots, checkChildren} from '../src/component-summary.mjs';

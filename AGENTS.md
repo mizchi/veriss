@@ -33,6 +33,14 @@ CSS の書き間違いを、ページを描かずに静的に検査するライ�
 
 - Node.js 24+、pnpm 12。`pnpm install --frozen-lockfile` が通る状態を保つ。
 - `pnpm test`: すべての package の単体テスト。`pnpm test:e2e -- --project chromium|firefox|webkit`: ブラウザーとの照合。
+- `packages/veriss` のテストは Vite+(`vp test`、中身は Vitest)で書く: `import {test} from 'vite-plus/test'`。新しいテストは `.test.ts`。
+  1 ファイルだけなら `cd packages/veriss && npx vp test run test/linear-exact.test.ts`。ほかの package と root は今は `node --test`。
+- 厳密な算術(`linear.mjs`、`region.mjs`)はミューテーションテストの対象(`pnpm --filter veriss test:mutation`、1〜2 分。CI では
+  検出されない mutant が 1 つでもあると落ちる)。対象は `mutator.config.ts`、走らせる単体テストは `vite.mutation.config.ts` に足す。
+  テストを足して検出させる。どの入力でも区別できないものだけ、理由を付けて `npx mutator accept <key> --reason "..."` で受け入れる
+  (key は `--reporter agent` に出る)。
+- レイアウトの計算は JS/TS で書く(MoonBit へは移さない)。`src/` は、配布用の build を入れるまで `.mjs` のまま:
+  利用者の `node_modules` の中の `.ts` を Node は読めない。
 - `packages/veriss/text-metrics` と `oracle` は MoonBit(`pnpm build:text-metrics`、`pnpm build:oracle`)。text-metrics の
   build 出力(`font_ffi.js`)は git 依存の利用者のために commit しておく。変えたら作り直して commit する。
 - 利用者(isle)は `github:mizchi/veriss#<commit>&path:packages/veriss` で依存する。package 間の依存は peerDependencies

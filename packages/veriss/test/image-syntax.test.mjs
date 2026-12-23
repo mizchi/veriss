@@ -1,6 +1,6 @@
 // A background-image (or the image of the background shorthand) that is not an <image> — a bare URL without url(), a
 // quoted string — is invalid: the browser drops the declaration and the box paints no image from it.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {parseLayoutCSS} from '../src/layout/css.mjs';

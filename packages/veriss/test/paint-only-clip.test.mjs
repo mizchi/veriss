@@ -2,7 +2,7 @@
 // box and its descendants keep their geometry. A partial clip is a localized Unknown for the rules that read what is
 // painted or hit where the clip applies (a box it clips covering another, the visible area of a target inside it),
 // and no reason at all for the layout.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

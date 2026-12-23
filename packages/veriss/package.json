@@ -107,7 +107,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "vp test run",
+    "test:mutation": "mutator"
   },
   "repository": {
     "type": "git",
@@ -116,5 +117,9 @@
   },
   "bin": {
     "veriss": "./bin/veriss.mjs"
+  },
+  "devDependencies": {
+    "@mizchi/mutator": "0.5.11",
+    "vite-plus": "1.11.1"
   }
 }

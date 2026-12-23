@@ -1,4 +1,4 @@
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import { q, cmp } from '../src/layout/linear.mjs';
 import { rectangle, partition, sample, evaluate, projection,clip,serialize } from '../src/layout/region.mjs';

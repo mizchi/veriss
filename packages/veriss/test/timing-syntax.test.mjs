@@ -1,5 +1,5 @@
 // F114: transition / animation values the browser drops (measured in Chromium, Firefox and WebKit).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {timingProblem} from '../src/layout/timing-syntax.mjs';
 

@@ -1,7 +1,7 @@
 // A declaration the analysis does not model makes the layout Unknown only where it applies: where it loses the cascade
 // for its property (a later or more important declaration of the same property wins), the browser never uses it, so
 // it must not make the report Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

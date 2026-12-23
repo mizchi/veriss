@@ -2,7 +2,7 @@
 // page of repeated rows is not judged pair by exact pair. What they compare lies outside the border box in these cases:
 // a text start or a first line below a box shorter than its line, and nowrap text past its box. A filter on the border
 // boxes would drop them; each case is reported, and a control just out of reach is not.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {loadTextMetrics} from '../src/text-node.mjs';

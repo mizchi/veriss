@@ -1,7 +1,7 @@
 // The individual transform properties (translate, rotate, scale) compose with transform as
 // translate · rotate · scale · transform (CSS Transforms 2 §6): the analysis of each combination is the analysis of
 // that one transform list.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

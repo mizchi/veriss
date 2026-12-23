@@ -2,7 +2,7 @@
 // box the containing block of its absolute and fixed descendants (as a transform does), a stacking context and an
 // independent formatting context (its children's margins do not collapse through it); paint also clips the contents
 // to the padding box, as overflow: clip does. size, inline-size and strict (size) stay Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

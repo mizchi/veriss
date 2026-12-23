@@ -1,7 +1,7 @@
 // CSS Nesting: nested rules are flattened (& is the parent selector; a selector without & is relative to it; a nested
 // @media wraps the parent), and declarations after a nested rule form a rule of their own after it, in order.
 // Checked against Chromium, Firefox and WebKit by e2e/layout-nesting.spec.mjs.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

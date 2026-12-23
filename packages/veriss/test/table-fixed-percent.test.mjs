@@ -4,7 +4,7 @@
 // of the table's content width less every border-spacing; auto columns split the rest equally; with no auto column
 // the columns share it in proportion to their %, over or under 100%. The browsers differ only by rounding (1/64px in
 // Chromium and WebKit, 1/60px in Firefox; at most 0.031px from the exact share).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

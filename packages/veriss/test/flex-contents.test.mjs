@@ -1,6 +1,6 @@
 // Flex (row, nowrap) and display: contents subsets. Outside the subset the
 // result is Unknown, never verified and never a guessed violation.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 

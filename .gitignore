@@ -2,6 +2,8 @@ node_modules
 test-results
 playwright-report
 .vlmkit
+# mutator's cache and reports (mutator.accepted.json is committed).
+.mutator/
 .mooncakes
 _build
 # The recorded Linux fonts on a machine that is not the runner (tools/fetch-fonts.sh).

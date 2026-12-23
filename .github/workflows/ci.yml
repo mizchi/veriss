@@ -1,7 +1,8 @@
 # The checks a pull request must pass (docs/handoff.md「どこで何が走るか」). tools/gate.sh runs only the unit tests by
 # default; this workflow runs the rest on Linux:
 #   unit          root tests and every package's tests, in three jobs: the root and the small packages, and the veriss
-#                 package's test files in two halves (node --test-shard)
+#                 package's test files in two halves (vp test --shard). The second half's job then runs mutation testing
+#                 of the exact arithmetic (packages/veriss/mutator.config.ts): a mutant no test detects fails it
 #   e2e           the layout e2e (playwright.layout.config.mjs), one job per browser x shard; shards are cut per test by
 #                 measured time (tools/ci/e2e-shards.mjs, tools/ci/e2e-durations.json) so each takes a few minutes. The
 #                 safe-subset fuzz runs only its fixed regression cases here (FUZZ_CASES=0); the seeded run is fuzz.yml's
@@ -46,13 +47,18 @@ jobs:
         if: matrix.part == 'root' && (success() || failure())
         # veriss-playwright needs the browsers: it runs in the e2e job's container.
         run: pnpm -r --filter '!veriss' --filter '!veriss-playwright' test
-      # The veriss package's files in two halves (node --test-shard: every other file, in sorted order).
+      # The veriss package's files in two halves (vp test --shard).
       - name: veriss package tests (${{ matrix.part }})
         if: startsWith(matrix.part, 'veriss-')
         working-directory: packages/veriss
-        run: node --test "--test-shard=${PART#veriss-}/2" test/*.test.mjs
+        run: npx vp test run "--shard=${PART#veriss-}/2"
         env:
           PART: ${{ matrix.part }}
+      # Every mutant must be detected, or accepted with a reason in mutator.accepted.json. No cache: about a minute.
+      - name: Mutation testing of the exact arithmetic
+        if: matrix.part == 'veriss-2' && (success() || failure())
+        working-directory: packages/veriss
+        run: npx mutator --fail-on-survived
 
   e2e:
     runs-on: ubuntu-latest

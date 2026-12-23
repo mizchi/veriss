@@ -1,6 +1,6 @@
 // Checklist D2: em box lengths compute to px against the element's own px font-size (as rem does against the root's),
 // and a flex item's percentage width with flex-basis: auto is a share of the container like a percentage basis.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

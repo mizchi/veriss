@@ -1,7 +1,7 @@
 // The score bound of a shift (shiftScoreBound) must hold over Chromium's quantised geometry: layout positions in 1/64 px
 // and impact rectangles enclosed in integer pixels. Shrinking flex items sit at fractional positions, where the exact
 // rational area is below Chromium's (found by tools/shift-eval, seed 1 #87).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

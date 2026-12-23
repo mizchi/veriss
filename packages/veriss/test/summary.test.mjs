@@ -1,6 +1,6 @@
 // The CLI summary of a layout report (src/summary.mjs, moved from isle's lib/layout-summary.mjs). The report itself is
 // unchanged; the summary is presentation only. (The CLI examples that print it are tested in isle.)
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {formatLayoutSummary, explanationLines} from '../src/summary.mjs';
 

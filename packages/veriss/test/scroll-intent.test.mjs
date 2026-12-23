@@ -4,7 +4,7 @@
 // and scrollIntent: 'contract' restores the old rule (only a contract waives the obligation). overflow hidden / clip cut
 // the content off and stay errors. Browsers: e2e/layout-scroll-intent.spec.mjs scrolls each container to its end in
 // Chromium, Firefox and WebKit.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

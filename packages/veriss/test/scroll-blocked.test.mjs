@@ -2,7 +2,7 @@
 // pan-x, pinch-zoom) does not scroll the page. A box that spans the viewport's width leaves no room beside it to swipe;
 // at half the viewport's height or more it takes most swipes. Measured in Chromium with touch scroll gestures
 // (e2e/layout-accessibility.spec.mjs).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

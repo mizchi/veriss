@@ -1,7 +1,7 @@
 // Static checks that combine the DOM (roles, names, aria-hidden, tree and
 // paint order) with the cascade and the symbolic geometry. Opt-in through
 // `options.accessibility`.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 import {analyzeHTML} from '../src/html.mjs';

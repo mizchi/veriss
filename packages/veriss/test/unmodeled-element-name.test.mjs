@@ -1,6 +1,6 @@
 // An element name the box tree cannot carry (a prefix as in Office's <o:p>, or _ and . in the name) made analyzeHTML throw
 // "Invalid box tree node" (#129). The element is not modeled: Unknown where the layout reaches it, like a foreign element.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

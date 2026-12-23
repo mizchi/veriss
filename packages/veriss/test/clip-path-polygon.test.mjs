@@ -2,7 +2,7 @@
 // lengths, percentages or calc() of the two is a union of rectangles, so a cover clipped by it covers only those. The
 // order of its coordinates may depend on the viewport ((100% - 200px) / 2 against 100px): the viewport range is split
 // where it changes. A polygon with a slanted edge stays Unknown (U_A11Y_CLIPPED).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

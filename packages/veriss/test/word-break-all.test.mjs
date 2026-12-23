@@ -1,6 +1,6 @@
 // word-break: break-all: break opportunities inside words, from Chromium's measured pairs (tools/measure-break-all.mjs);
 // wrapping text with it is measured with them, and text that is only assumed stays Unknown.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {breakOpportunities} from '../src/text.mjs';

@@ -4,7 +4,7 @@
 // layer that paints nothing. A layer that hides the control (opaque), covers only part of it, or is a page scrim from
 // another widget stays E_A11Y_OCCLUDED. Measured with elementFromPoint in Chromium, Firefox and WebKit
 // (e2e/layout-accessibility.spec.mjs).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

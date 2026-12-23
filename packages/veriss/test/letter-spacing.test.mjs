@@ -5,7 +5,7 @@
 // -.01em) is the same value. A percentage inherits as a percentage (re-resolved per element) and stays Unsupported.
 // Here the computed value is read back through the text-font check: a contract measured with the same spacing is
 // verified, any other names the computed spacing.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 import {analyzeHTML} from '../src/html.mjs';

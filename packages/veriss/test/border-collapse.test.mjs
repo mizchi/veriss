@@ -2,7 +2,7 @@
 // shared line of width w puts w/2 on each side; the table's border is half of each outer line (the wider of the
 // table's and the cells' border wins), its padding and border-spacing are ignored, and the specified width is the sum
 // of the columns. Each cell's border box runs from the middle of one line to the middle of the next.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

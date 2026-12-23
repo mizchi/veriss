@@ -1,5 +1,5 @@
 // ADR-0002: counterexamples carry the CSS facts that produced both sides.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 import {verifyLayoutReport} from '../src/layout-z3-node.mjs';

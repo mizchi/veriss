@@ -1,6 +1,6 @@
 // Checklist E1: the report says whether the page fits the viewport and whether it overflows it, over the viewport
 // range (pageScroll), so a caller that analyses several states can tell when a state change makes the scrollbar appear.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -1,7 +1,7 @@
 // Frame summaries (#50): the caller analyses a frame's document on its own and states what it holds (frames option).
 // A click trap behind a frame is then decided (E_A11Y_CLICK_TRAP or no finding, not U_), and a frame whose content does
 // not paint over host controls is E_A11Y_DEAD_FRAME.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

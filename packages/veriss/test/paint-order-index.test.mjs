@@ -1,6 +1,6 @@
 // paintOrder looks rows up by path for every ancestor of every compared box. The accessibility rules compare every
 // (target, cover) pair, so a lookup that scans the rows made a page of N repeated rows cost O(N³ × depth) (#12).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {paintOrder} from '../src/layout/paint-order.mjs';
 

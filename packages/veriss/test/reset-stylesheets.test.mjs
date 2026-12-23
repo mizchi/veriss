@@ -1,6 +1,6 @@
 // What the vendored reset stylesheets (packages/veriss/resets) need from the analysis: each construct they use is read
 // where it is decided, and kept Unknown only on the boxes it may change.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

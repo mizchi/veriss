@@ -3,7 +3,7 @@
 // hides that text (E_A11Y_TEXT_OBSCURED's business) and its own text reads cleanly. And the overlap has to meet the
 // ink: the content box, and for a single line its line box, not the padding or the line-height slack below it.
 // Reconstructed from a header popover fix (z-index 1000 → 8000) where the fixed page was still reported.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -1,6 +1,6 @@
 // The style memo (engine.mjs memoStyle) must give each region the style computeStyle would: rem lengths resolve against
 // the root font size of that region, which the root's own media rules change.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -1,5 +1,5 @@
 // Checklist F: CSS that the browser accepts but that does nothing — mistakes a static check can point at.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {analyzeLayout} from '../src/index.mjs';

@@ -1,6 +1,6 @@
 // A declaration the analysis does not model makes a box Unknown only where its rule applies: a stylesheet shared by
 // a whole site (a component library's) has rules for elements the page does not have, and they style nothing here.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {observeLayoutShifts} from 'veriss/runtime';
 
@@ -12,7 +12,7 @@ test('observed CLS uses the largest session, excludes recent input and drains pe
     disconnect() { this.closed = true; }
   }
   const original = globalThis.PerformanceObserver;
-  t.after(() => { globalThis.PerformanceObserver = original; });
+  t.onTestFinished(() => { globalThis.PerformanceObserver = original; });
   globalThis.PerformanceObserver = Observer;
   const events = [], monitor = observeLayoutShifts({onShift: e => events.push(e)});
   const entry = (startTime, value, hadRecentInput = false) => ({startTime, value, hadRecentInput, sources: []});

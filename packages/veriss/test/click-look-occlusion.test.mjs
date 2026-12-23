@@ -1,7 +1,7 @@
 // A box with its own cursor: pointer (W_A11Y_CLICK_LOOK: it looks clickable, so it most likely handles clicks) is a hit
 // target for occluded-target and invisible-blocker, like a control: an ad's close "button" is a div with a click handler
 // far more often than a <button>. From an ad's video UI, where the close div sat under the click-to-play overlay.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

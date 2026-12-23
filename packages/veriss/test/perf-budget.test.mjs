@@ -1,7 +1,7 @@
 // Time budgets for shapes that once made the analysis take minutes. The budgets are generous (several times the time
 // on a laptop) so they only catch a blow-up, not noise; each test also states the structural property whose loss
 // caused it, which fails deterministically.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {analyzeBoxTree} from '../src/layout/engine.mjs';

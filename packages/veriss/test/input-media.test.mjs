@@ -1,7 +1,7 @@
 // hover / any-hover / pointer / any-pointer media queries (#60), handled like the user preferences (prefers-*): the
 // layout is proved for a mouse (hover: hover, pointer: fine), rules under them may only change paint, and the contrast
 // rules also run for a touch screen (hover: none, pointer: coarse) when the CSS has rules for it.
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 

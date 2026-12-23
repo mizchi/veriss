@@ -1,7 +1,7 @@
 // Automatic table layout with percentage columns (CSS 2.2 §17.5.2.2, CSS Tables 3 §3.10 width distribution as
 // Chromium implements it in table_layout_utils.cc; Firefox measured equal; WebKit equal except where auto columns
 // share the room between their min- and max-content widths, as for automatic tables without percentages).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeLayout} from '../src/index.mjs';
 import {autoTableColumns, autoTableMaxContent, clampPercents} from '../src/layout/auto-table.mjs';

@@ -3,7 +3,7 @@
 // unitsPerEm + kerning) · 60) / 60. Chromium
 // and WebKit add the unrounded advances (Chromium snapping the run to 1/64 px), so a long string can be wider in
 // Firefox than the Chromium bound (Roboto 12px, 73 characters: 0.17px).
-import test from 'node:test';
+import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {analyzeHTML} from '../src/html.mjs';
 import {loadTextMetrics} from '../src/text-node.mjs';
