@@ -42,6 +42,8 @@ import {fact, sizeChain, sizeProperties, trackProperties, contractFact, explanat
 import {phrasingTags} from '../tree.mjs';
 
 const zero = q(0), one = q(1), minusOne = q(-1);
+const contentSizedColumns = columns => columns === 'none' || /\b(?:auto|min-content|max-content|fit-content)\b/.test(columns)
+  || /(?:^|[\s(,])\d*\.?\d+fr\b/.test(columns.replace(/minmax\([^,()]+,\s*\d*\.?\d+fr\s*\)/g, ''));
 // The author declarations that drop WebKit's native button look (their $sources keys; measured in WebKit).
 const nativeLookKeys = ['background-color', 'background-image', ...['top', 'right', 'bottom', 'left'].flatMap(side => [`border-${side}`, `border-${side}-color`])];
 const nativeLookDropped = style => nativeLookKeys.some(key => style.$sources?.[key]);
@@ -1047,11 +1049,12 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
       // (A link around the image on that line, lineWrapper, is laid out as a block over the line: its overrides too.)
       if (style.$inlineLevel && lineBoxes.has(box.path)) { const placed = lineBoxes.get(box.path); style = { ...style, ...placed, $own: Object.fromEntries(Object.keys(placed).filter(key => !key.startsWith('$')).map(key => [key, style[key]])) }; }
       // content-visibility: auto: on screen the box lays out as usual; offscreen it is size-contained. Admitted where
-      // its width does not come from its content (block flow, or grid columns that are not content-sized), so that
-      // only its height changes offscreen (W_LAYOUT_CONTENT_VISIBILITY_SIZE).
+      // its width does not come from its content (block flow, or grid columns that are not content-sized: a bare fr is
+      // minmax(auto, fr), sized up to the item's min-content), so that only its height changes offscreen
+      // (W_LAYOUT_CONTENT_VISIBILITY_SIZE).
       if (style['content-visibility'] === 'auto') {
         const ps = ancestors.at(-1)?.style;
-        const contentSized = !ps || !(ps.$blockFlow || ['block', 'list-item'].includes(ps.display) || (ps.display === 'grid' && !/\b(?:auto|min-content|max-content|fit-content)\b/.test(String(ps['grid-template-columns'])) && String(ps['grid-template-columns']) !== 'none')) || ['absolute', 'fixed'].includes(style.position) || style.$fixed
+        const contentSized = !ps || !(ps.$blockFlow || ['block', 'list-item'].includes(ps.display) || (ps.display === 'grid' && !contentSizedColumns(String(ps['grid-template-columns'])))) || ['absolute', 'fixed'].includes(style.position) || style.$fixed
           // (An inline-level box is shrink-to-fit: its width is its content's, in block flow too.)
           || Boolean(style.$inlineLevel);
         if (contentSized) throw Object.assign(new Error(`${box.label}: content-visibility: auto size-contains it offscreen, and its width depends on its content here; that is not modeled`), { code: 'U_LAYOUT_CSS', box });

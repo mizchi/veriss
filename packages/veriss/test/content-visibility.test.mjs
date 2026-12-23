@@ -24,5 +24,12 @@ test('content-visibility: auto where the width depends on the content, and hidde
   assert.equal(run('.s{content-visibility:auto}', 'display:flex').status, 'unknown');
   assert.equal(run('.s{content-visibility:auto}', `${g}`).status, 'verified');
   assert.equal(run('.s{content-visibility:auto}', 'display:grid;grid-template-columns:auto').status, 'unknown');
+  // A bare fr track is minmax(auto, fr): its minimum is the item's min-content, which size containment makes 0
+  // offscreen. Measured in Chromium, Firefox and WebKit: two 1fr columns of 300px with a 200px-wide item are 200/100
+  // on screen and 150/150 offscreen.
+  for (const columns of ['1fr', 'repeat(2,1fr)', 'minmax(auto,1fr) 100px', '100px 2fr', 'minmax(min-content,1fr)'])
+    assert.equal(run('.s{content-visibility:auto}', `display:grid;grid-template-columns:${columns}`).status, 'unknown', columns);
+  for (const columns of ['minmax(0,1fr) 100px', 'minmax(30px,2fr)', '100px 200px', 'repeat(2,minmax(0px,1fr))'])
+    assert.equal(run('.s{content-visibility:auto}', `display:grid;grid-template-columns:${columns}`).status, 'verified', columns);
   assert.equal(run('.s{content-visibility:hidden}').status, 'unknown');
 });

@@ -161,6 +161,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss`: `content-visibility: auto` on a grid item in a bare `fr` column (`1fr`, `repeat(2, 1fr)`, `100px 2fr`) is
+  `U_LAYOUT_CSS`, as in an `auto` column. A bare `fr` is `minmax(auto, fr)`: the column grows to the item's min-content
+  on screen, and size containment makes that 0 offscreen, so the item and its neighbours change width (measured in
+  Chromium, Firefox and WebKit: 200/100px on screen, 150/150px offscreen). It was verified. `minmax(<length>, fr)` is
+  still admitted.
 - `veriss-tsrx` (with `selectors`): a rule the tsrx compiler removes, as matching no element inside the element
   that holds its `<style>`, is reported as `W_CSS_SELECTOR_UNMATCHED` at its line. Such a rule (a misspelled class, or a
   selector naming the element that holds the `<style>` or one of its ancestors) never applies in the browser, and was not
