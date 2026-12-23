@@ -32,7 +32,9 @@ export interface ComponentSummary {
    * of the children's height s too (height = coefficient × h + constant + children × s). null without that analysis. */
   /** intrinsic: the root's min-content and max-content widths (null where not known); children: it renders children,
    * which change them. null without those analyses. */
-  root: { display: string; fills: boolean; inherits: Record<string, string> | null; listItems?: boolean; block: SummaryBlockPiece[] | null; intrinsic: { min: string | null; max: string | null; children: boolean } | null;
+  /** gridItem: the declarations that make the root lay out otherwise as the only item of a grid cell than in block flow
+   * (empty: none); null where no root was placed. */
+  root: { display: string; fills: boolean; inherits: Record<string, string> | null; listItems?: boolean; gridItem?: string[] | null; block: SummaryBlockPiece[] | null; intrinsic: { min: string | null; max: string | null; children: boolean } | null;
     /** What its text's contrast was judged against: null where not known (made without the accessibility checks). */
     paint: SummaryPaint | null };
   /** The elements it and its children render, and the rules it was analysed with (ADR-0031 stage 5): a parent finds the
@@ -58,6 +60,8 @@ export interface SummarySlot {
   name: string; path: string;
   inline: (LayoutRange & { size: LayoutAffine })[];
   sizedByContent: boolean;
+  /** 'grid' where the children are an item of a grid there: they take the cell of the box that stands for them. */
+  item?: 'grid';
   /** The inherited values the children get at the slot (from its ancestors in the component); null where not known. */
   inherits: Record<string, string> | null;
   /** What lies behind the box for the children (the children's contrast is judged against it); null where not known. */

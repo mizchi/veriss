@@ -219,7 +219,7 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   // The host's width h is the width the root is placed in: its parent's content box (body), or the viewport less the
   // host inset where the root is the analysed tree's own. It must be v + c, the same c in every row of every state.
   let c = null;
-  const display = new Set(), roots = new Map();
+  const display = new Set(), roots = new Map(), itemDiffers = new Set();
   const hostOf = (report, root) => {
     const parent = root.split('/').slice(0, -1).join('/'), rows = (report.sizes ?? []).filter(s => s.path === parent);
     return rows.length ? rows.map(s => affine(s.contentInlineSize)) : [{a: one, b: sub(zero, rational(String(report.scope?.hostInset ?? 0))), h: zero}];
@@ -234,7 +234,7 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
       if (cmp(x.a, one) !== 0 || cmp(x.h, zero) !== 0 || (c && cmp(c, x.b) !== 0)) { broken.push({code: 'U_SUMMARY_HOST', box: 'component'}); break; }
       c = x.b;
     }
-    for (const row of report.sizes.filter(s => s.path === root)) if (row.display) display.add(row.display);
+    for (const row of report.sizes.filter(s => s.path === root)) { if (row.display) display.add(row.display); for (const d of row.gridItemDiffers ?? []) itemDiffers.add(d); }
   }
   // No root in any state: an analysis that stopped before sizing it says why; otherwise nothing was placed.
   // (An accessibility Unknown does not say why: it is not the layout's.)
@@ -333,6 +333,9 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   const placed = !roots.size && sized ? sized.root : null;
   const root = {display: placed ? placed.display : display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: placed ? placed.fills : fills && display.size <= 1,
     inherits: agreed(input.states.map(st => (st.report?.inheritedContext ?? []).find(x => x.tag === 'body'))),
+    // gridItem: what makes the root lay out otherwise as the only item of a grid cell than in block flow (empty: nothing);
+    // null where no root was placed.
+    gridItem: placed ? placed.gridItem ?? null : roots.size && !broken.length ? [...itemDiffers].sort() : null,
     // listItems: false where no box of the component is or may be a list item, in any state: no li or summary (list
     // items in the UA's style), no display: list-item in its CSS, and no child component or children passed (they may
     // hold one). Only a list item's marker reads list-style-type and list-style-position, so then the root's inheriting
@@ -352,6 +355,10 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
     for (const e of (report.elements ?? []).filter(e => e.classes?.some(cl => /^__slot\d+$/.test(cl)) && !e.variant)) {
       if (!slots.has(e.path)) slots.set(e.path, {name: e.classes.find(cl => cl.startsWith('__slotname-'))?.slice('__slotname-'.length) ?? 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: [], paints: []});
       const slot = slots.get(e.path);
+      // item: 'grid' where the children are an item of a grid there (checkSlots admits only a grid whose cell does not
+      // depend on its items); they take the cell of the box that stands for them.
+      const parent = e.path.split('/').slice(0, -1).join('/');
+      if ((report.sizes ?? []).some(row => row.path === parent && row.display === 'grid')) slot.item = 'grid';
       slot.contexts.push((report.inheritedContext ?? []).find(x => x.path === e.path));
       slot.paints.push(paintAt(report, e.path));
       // (No width of the host is read where the analysis stopped short of the sizes: the slot's width is not known.)
@@ -775,6 +782,13 @@ export function checkChildren(report, children) {
       const passedUnder = inheritedDifferences(content.root?.inherits, slot.inherits ? {values: slot.inherits} : null);
       if (passedUnder.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the children passed were analysed under other inherited values than its ${slot.name} gives (${passedUnder.join('; ')})`)(row.r); continue; }
       if (slot.sizedByContent) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the width of its ${slot.name} depends on what is passed`)(row.r); continue; }
+      // In a grid the children passed are an item of the cell, analysed in block flow: only a root that lays out as one
+      // as it did there is as wide as the cell.
+      if (slot.item === 'grid' && !(Array.isArray(content.root?.gridItem) && !content.root.gridItem.length)) {
+        const why = content.root?.gridItem?.length ? `their root is an item of a grid there, and lays out otherwise as one than where it was analysed (${content.root.gridItem.join('; ')})` : 'they are an item of a grid there, and how their root lays out as one is not known';
+        for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the ${slot.name} passed: ${why}`)(row.r);
+        continue;
+      }
       // The children's contrast against what lies behind the slot: known where the child's own paint holds here as its
       // summary assumed it, or the child paints an opaque background behind the slot itself.
       let contentPaintHolds = true;
@@ -884,7 +898,9 @@ export function checkSlots(report, slots) {
     const containers = (report.sizes ?? []).filter(row => row.path === parent);
     for (const row of (report.sizes ?? []).filter(row => row.path === x.path)) {
       const container = containers.find(c => overlaps(range(c.range), range(row.range)));
-      const why = container && !blockContainers.has(container.display) ? `the children are laid out in a ${container.display} container, each as an item of its own`
+      // (A grid: the engine finds where the cell's width depends on the box that stands for the children, which has no
+      // width; the children then take that cell. Where they lay out otherwise as an item, checkChildren finds it.)
+      const why = container && !blockContainers.has(container.display) && container.display !== 'grid' ? `the children are laid out in a ${container.display} container, each as an item of its own`
         : !same(affine(row.allocatedInlineSize), affine(row.inlineSize)) ? 'the children\'s block does not fill the width it is given' : null;
       if (why) { diagnostics.push({code: 'U_LAYOUT_SLOT_SIZE', severity: 'unknown', ...at, range: row.range, message: `${label(x)}: ${why}`}); continue; }
       const size = row.allocatedInlineSize;

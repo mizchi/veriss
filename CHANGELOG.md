@@ -12,6 +12,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Added
 
+- `veriss-tsrx` (isle and react targets): an async component that awaits in the block of a `@try` is read. The Solid
+  compile, from which these targets take only the stylesheet, refuses `await` (TSRX2021); the awaits are blanked for it.
+  The block is read with the awaited value unknown, beside `@pending` and `@catch`, so a `noshift` contract compares
+  the three. The Solid target still refuses `await`.
 - `veriss-adapter-core`: an incremental store (ADR-0032). `createSourceStore()` holds the source files as inputs and
   the component summaries as values derived from them, keyed by content; after `store.refresh()` only the summaries
   whose files changed, and those of the components that render them, are made again. `storedSummary` makes a summary
@@ -143,6 +147,12 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   becomes a slot of that name in the summary (`slots[].name`), and the markup a parent passes to it
   (`<!--isle-children:K slot=NAME-->`) is checked at that slot's width. Markup passed to a name the child has no slot of
   is `U_LAYOUT_SLOT_SIZE`.
+- `veriss/component-summary`: a slot in a grid is no longer `U_LAYOUT_SLOT_SIZE` for being in a grid. The children passed
+  take the cell of the box that stands for them, and the engine finds where that cell's width depends on its item (an
+  `auto` column, the implicit one): there it is still Unknown. Elsewhere (`minmax(0, 1fr)`, fixed columns) the slot is the
+  cell's width (`slots[].item: "grid"`), and the children are checked at it where their root lays out as an item there as
+  it does in block flow. A root that does not (`root.gridItem` names why: inline-level, floated, out of flow, placed by
+  `grid-row` / `grid-column`, `order`, `justify-self`, an auto inline margin, `aspect-ratio`) is `U_LAYOUT_SLOT_SIZE`.
 
 ### Fixed
 

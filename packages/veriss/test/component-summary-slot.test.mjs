@@ -82,3 +82,50 @@ test('children passed to a child whose summary has no slot are Unknown, never dr
   assert.equal(r.status, 'unknown');
 });
 
+
+// A grid whose column does not depend on its items: the children passed take the cell of the box that stands for them,
+// and are as wide as it was, as long as they lay out as an item there as they do in block flow.
+const fixedGrid = '.body{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}';
+const passedStyled = (rootCSS, width = 60) => {
+  const css = `.row{width:${width}px}.__content{${rootCSS}}`;
+  return inferSummary([analyzeHTML(`<html lang="en"><body><div class="__content"><div class="row"></div></div></body></html>`, {name: 'Content', css: page + css, viewport})], {component: 'Page children', css: page + css});
+};
+
+test('a slot in a grid whose column does not depend on its items is the cell\'s width: an OBLIGATION, not U_LAYOUT_SLOT_SIZE', () => {
+  const {report, css} = frame(fixedGrid);
+  assert.ok(!report.diagnostics.some(d => d.code === 'U_LAYOUT_SLOT_SIZE'), JSON.stringify(report.diagnostics.map(d => [d.code, d.message])));
+  assert.ok(report.obligations.length > 0 && report.obligations.every(o => o.code === 'OBLIGATION'));
+  const [slot] = inferSummary([report], {component: 'Frame', css}).slots;
+  assert.equal(slot.sizedByContent, false);
+  assert.equal(slot.item, 'grid');
+  assert.ok(slot.inline.some(p => interval(p) === '[16, 1200]' && p.size.coefficient === '1' && p.size.constant === '-16'), JSON.stringify(slot.inline));
+  // The implicit auto column is sized by its items: the children's own width, Unknown as before.
+  assert.ok(frame('.body{display:grid}').report.diagnostics.some(d => d.code === 'U_LAYOUT_SLOT_SIZE'));
+});
+
+test('children passed into such a grid are checked at the cell\'s width where their root lays out there as in block flow', () => {
+  const grid = frame(fixedGrid), summary = inferSummary([grid.report], {component: 'Frame', css: grid.css});
+  assert.equal(parentWith(passedStyled(''), summary).status, 'verified', JSON.stringify(parentWith(passedStyled(''), summary).diagnostics));
+  const wide = parentWith(passedStyled('', 300), summary), e = wide.diagnostics.find(d => d.severity === 'error');
+  assert.equal(interval(e.range), '[100, 316)');
+  // A root that lays out otherwise as a grid item than in block flow: Unknown, naming what differs. (Where its own
+  // analysis is Unknown or refuses it, its root is not known: Unknown too.)
+  for (const [rootCSS, why] of [
+    ['grid-column:2', /grid-column: 2/],
+    ['order:1', /order: 1/],
+    ['display:inline-block', /display: inline-block/],
+    ['margin-left:auto', /margin-left: auto/],
+    ['aspect-ratio:2', /aspect-ratio/],
+    ['justify-self:center', /not known/],
+    ['float:left', /not known/],
+    ['position:absolute;width:10px', /not known/],
+  ]) {
+    const r = parentWith(passedStyled(rootCSS), summary);
+    const u = r.diagnostics.find(d => d.code === 'U_LAYOUT_SLOT_SIZE');
+    assert.ok(u, `${rootCSS}: ${JSON.stringify(r.diagnostics.map(d => [d.code, d.message]))}`);
+    assert.match(u.message, why, rootCSS);
+    assert.equal(r.status, 'unknown', rootCSS);
+  }
+  // The same root in a block slot lays out as it was analysed: not Unknown for that.
+  assert.equal(parentWith(passedStyled('margin-left:auto')).status, 'verified');
+});
