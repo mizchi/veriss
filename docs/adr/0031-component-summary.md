@@ -248,6 +248,11 @@ Vue の `--compose`)だけ、展開にして検査し直す。展開は子の状
 - `checkChildren` は、子の箱の位置の値が `root.inherits` と一つでも違えば(片方にしかない値、null、varied も違いとする)、
   その子を `U_LAYOUT_CHILD_SIZE` にし、違いを `inherited` と message に書く。その子の要約と渡した children は判定しない。
   値を前提に合わせて読み替えること(font-size の比で文字の幅を拡大するなど)はしない。
+- ただし `list-style-type` と `list-style-position` は、list item の marker だけが読む。要約の `root.listItems` が false の
+  子(どの状態にも `li`、`summary`、CSS の `display: list-item`、子のコンポーネント、渡した children がない)では、この 2 つの
+  違いを違いとしない。`list-style: none` の `ul` の `li` に `<p>` だけの子を置く形が Unknown にならない。Chromium、Firefox、
+  WebKit で、`li` のない子の箱は親の `list-style` で変わらず、`li` があれば marker の分だけ動くことを測った
+  (`tools/browser-diff.cjs`)。子のコンポーネントと children は中に list item を持ちうるので false にしない。
 - 渡した children は、場所の `inherits` を body に `!important` で与えた文脈で解析する(adapter-core)。CSS で書けない値
   (engine の内部の印、lang)は与えない。そのうえで、渡した markup の要約の `root.inherits` が場所の `inherits` と違えば
   `U_LAYOUT_SLOT_SIZE`。

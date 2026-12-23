@@ -6,6 +6,7 @@ import postcss from 'postcss';
 import {reportStatus} from './layout/engine.mjs';
 import {flattenNesting} from './layout/nesting.mjs';
 import {parseColor, opaqueValue} from './color/index.mjs';
+import {placeholderTags} from './layout/placeholders.mjs';
 
 /** Whether CSS reads the viewport (@media, viewport units, position: fixed): then a host's width is not the viewport's. */
 export const viewportDependent = css => /@media\b|(?:^|[^\w-])\d*\.?\d+[sld]?v(?:w|h|i|b|min|max)\b|position\s*:\s*fixed/i.test(css);
@@ -198,10 +199,12 @@ const agreed = contexts => {
 };
 const canonicalValues = values => Object.fromEntries(Object.keys(values).sort().map(k => [k, values[k]]));
 // The inherited values that differ between what a summary assumed and what a place gives ([] where they agree).
-const inheritedDifferences = (assumed, given) => {
+// noListItems: the list style is not compared (only a list item's marker reads it).
+const listStyle = new Set(['list-style-type', 'list-style-position']);
+const inheritedDifferences = (assumed, given, {noListItems = false} = {}) => {
   if (!assumed) return ['the summary does not know the inherited values it was made under'];
   if (!given?.values) return [given?.varied ? 'the inherited values here differ across the viewport\'s widths' : 'the inherited values here are not known'];
-  return [...new Set([...Object.keys(assumed), ...Object.keys(given.values)])].sort().filter(k => assumed[k] !== given.values[k])
+  return [...new Set([...Object.keys(assumed), ...Object.keys(given.values)])].sort().filter(k => assumed[k] !== given.values[k] && !(noListItems && listStyle.has(k)))
     .map(k => `${k}: ${given.values[k] ?? '(not set)'} here, ${assumed[k] ?? '(not set)'} in the summary`);
 };
 
@@ -330,6 +333,12 @@ export function inferSummary(analysis, {component = 'Component', file = '', sour
   const placed = !roots.size && sized ? sized.root : null;
   const root = {display: placed ? placed.display : display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: placed ? placed.fills : fills && display.size <= 1,
     inherits: agreed(input.states.map(st => (st.report?.inheritedContext ?? []).find(x => x.tag === 'body'))),
+    // listItems: false where no box of the component is or may be a list item, in any state: no li or summary (list
+    // items in the UA's style), no display: list-item in its CSS, and no child component or children passed (they may
+    // hold one). Only a list item's marker reads list-style-type and list-style-position, so then the root's inheriting
+    // others where it is put changes nothing. (True where a report or its elements are missing.)
+    listItems: reports.length < input.states.length || reports.some(r => !r.elements || r.elements.some(e => e.tag === 'li' || e.tag === 'summary' || placeholderTags.has(e.tag)))
+      || /list-item/i.test(`${input.analyzedCSS ?? ''}\n${css ?? ''}`),
     block: blocks ? blockSizes(normalize(blocks), css) : null,
     intrinsic: intrinsic ? {min: contentWidth(normalize(intrinsic.min)), max: contentWidth(normalize(intrinsic.max)), children: false} : null,
     // paint: what the text was measured against (ADR-0031 "accessibility"); from the analysis with block sizing where
@@ -697,7 +706,7 @@ export function checkChildren(report, children) {
     // (A summary Unknown at every width it analysed is Unknown at whatever width the child gets: its own reason is the
     // one to report, even where its root's size or inherited values were never read.)
     const unknownEverywhere = !s.host.verified.length && !s.host.violated.length && s.host.unknown.length > 0;
-    const inheritedHere = (report.inheritedContext ?? []).find(x => x.path === c.path), differs = unknownEverywhere ? [] : inheritedDifferences(s.root.inherits, inheritedHere);
+    const inheritedHere = (report.inheritedContext ?? []).find(x => x.path === c.path), differs = unknownEverywhere ? [] : inheritedDifferences(s.root.inherits, inheritedHere, {noListItems: s.root.listItems === false});
     if (differs.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, inherited: differs, message: `<${c.name}>: its root inherits other values here than its summary was made under (${differs.join('; ')}), so its summary does not hold here`}); continue; }
     const styled = movingRules(report, c.path);
     if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
