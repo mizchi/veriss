@@ -32,8 +32,8 @@ test('the safe area: 0 unless declared, and unknown under viewport-fit=cover', (
   expect(['bottom', 'left', 'right'].map(side => px(`env(safe-area-inset-${side})`))).toEqual([q('34.5'), q(0), q(0)]);
   expect(px('max(20px, env(safe-area-inset-top))')).toEqual(q(44));
   expect(px('max( 50.25px , env(safe-area-inset-top) )')).toEqual(q('50.25'));
-  expect(px('max(0,env(safe-area-inset-top))')).toEqual(q(44));
-  for (const text of ['env(safe-area-inset-top)x', 'xenv(safe-area-inset-top)', 'env(safe-area-inset-top, 1em)', 'env(titlebar-area-x)', 'max(1px, 2px)', 'max(1px, env(safe-area-inset-top))x', 'xmax(1px, env(safe-area-inset-top))']) expect(() => px(text), text).toThrow(unsupported);
+  expect(px('max(0px,env(safe-area-inset-top))')).toEqual(q(44));
+  for (const text of ['env(safe-area-inset-top)x', 'xenv(safe-area-inset-top)', 'env(safe-area-inset-top, 1em)', 'env(titlebar-area-x)', 'max(1px, 2px)', 'max(0, env(safe-area-inset-top))', 'max(1px, env(safe-area-inset-top))x', 'xmax(1px, env(safe-area-inset-top))']) expect(() => px(text), text).toThrow(unsupported);
   setSafeArea('unknown');
   expect(() => px('env(safe-area-inset-top)')).toThrow("env(safe-area-inset-top): viewport-fit=cover lets the page under the device's safe area; declare the safeArea option");
 });

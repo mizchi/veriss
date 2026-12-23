@@ -5,7 +5,8 @@ import {defineConfig} from 'vite-plus';
 // all), and one of them failing says little about where. Add a module's own tests here with its include.
 export default defineConfig({
   test: {
-    include: ['test/linear*.test.{mjs,ts}', 'test/region*.test.{mjs,ts}', 'test/span-index.test.mjs', 'test/lengths.test.ts', 'test/flex-exact.test.ts', 'test/grid-exact.test.ts'],
+    include: ['test/linear*.test.{mjs,ts}', 'test/region*.test.{mjs,ts}', 'test/span-index.test.mjs', 'test/lengths.test.ts', 'test/flex-exact.test.ts', 'test/grid-exact.test.ts',
+      'test/positioned-exact.test.ts', 'test/subgrid-exact.test.ts'],
     testTimeout: 0,
   },
 });
