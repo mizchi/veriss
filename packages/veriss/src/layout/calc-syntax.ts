@@ -3,6 +3,8 @@ import { mathFunction, mathStart } from './math-functions.ts';
 // F89: in a math function (calc, min, max, clamp, …) + and − are operators only with white space on both sides
 // (CSS Values 4 §10.1): 100%-10px and 100% -10px are an operand followed by a signed number, so the value is invalid
 // and the browser drops the declaration (measured in Chromium, Firefox and WebKit). * and / need no space.
+// Without a space only after the operator, before something that is not a number (1px +calc(2px), 1px -(2px)), Chromium
+// drops it and Firefox does not: not reported, and Unknown where the value is evaluated.
 
 /** The first operator without its spaces (as written, e.g. "100%-10px"), or null when the value is fine or not judged. */
 export function calcOperatorProblem(value: unknown): string | null {
@@ -22,7 +24,8 @@ export function calcOperatorProblem(value: unknown): string | null {
           if (spaced || /[*/]/.test(text[i - 1])) { expectOperand = true; continue; }
           i--;
         }
-        if (read(/[+-]\s*[^\s,)]*/y)) found = text.slice(operandStart, i);
+        // (After a space Firefox takes a sign that is not one token with what follows: 1px +calc(2px), 1px -(2px).)
+        if (!(spaced && read(/\+(?![\d.\s,)])|-(?![\w.\s,)-])/y)) && read(/[+-]\s*[^\s,)]*/y)) found = text.slice(operandStart, i);
         return null;
       }
       operandStart = i;

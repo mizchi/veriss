@@ -28,6 +28,18 @@ test('a negative calc() computes to its folded value', async ({page}) => {
   expect(cases.filter((_, i) => !computed[i][0].startsWith('true'))).toEqual([]);
 });
 
+test('+ and − with a space before them only: invalid everywhere before a number, and in Chromium before anything else', async ({page}, {project}) => {
+  await page.setContent('<!doctype html>');
+  const supports = list => page.evaluate(list => list.map(value => CSS.supports('margin-left', value)), list), row = (list, value) => list.map(() => value);
+  const invalid = ['calc(1px +2px)', 'calc(1px -2px)', 'calc(1px +.5px)', 'calc(1px -calc(2px))', 'calc(1px --2px)', 'calc(1px+ 2px)', 'calc(1px+(2px))', 'calc(1px+calc(2px))', 'calc((1px)-(2px))'];
+  expect(await supports(invalid)).toEqual(row(invalid, false));
+  expect(invalid.map(value => calcOperatorProblem(value) !== null)).toEqual(row(invalid, true));
+  // Not reported, and not evaluated (packages/veriss/test/calc-px-fold.test.mjs).
+  const dependent = ['calc(1px +calc(2px))', 'calc(1px +(2px))', 'calc(1px -(2px))', 'calc(1px +-2px)', 'calc(1px -+2px)'];
+  expect(await supports(dependent)).toEqual(row(dependent, project.name === 'firefox'));
+  expect(dependent.map(value => calcOperatorProblem(value))).toEqual(row(dependent, null));
+});
+
 test('generated calc() values: the fold computes the same, and a reported operator is invalid', async ({page}) => {
   await page.setContent('<!doctype html><div id="x"></div>');
   const pick = random(5), one = list => list[pick(list.length)];

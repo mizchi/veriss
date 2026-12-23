@@ -83,7 +83,8 @@ export function foldPxCalc<Value>(property: string, value: Value): Value | strin
     const m = token.exec(lower);
     if (!m) return out + value.slice(i);
     const end = token.lastIndex, name = m[1];
-    if (name === 'calc') {
+    // (Not after a sign, +calc(…): it would become one token with the number.)
+    if (name === 'calc' && lower[m.index - 1] !== '+') {
       const folded = evaluate(lower, end);
       const used = folded?.length ? cmp(folded.value, zero) < 0 ? negative(property, folded.value, open, lower) : folded.value : null;
       const text = used && decimal(used);

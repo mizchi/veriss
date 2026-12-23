@@ -57,6 +57,12 @@ test('a negative calc() is left as written where the place takes no negative len
   assert.equal(foldPxCalc('filter', 'blur(calc(8px * 2))'), 'blur(16px)');
 });
 
+test('an operator without its spaces is not evaluated, wherever it comes from', () => {
+  const status = width => analyzeHTML('<main><div class="a"></div></main>', {name: 'C', css: `*{margin:0}main{display:block}.a{height:20px;--x:100% -10px;--y:2px;--z:calc(100%+var(--y));--w:calc(100% -(2px));--v:calc(100% - var(--y));width:${width}}`, viewport: {min: 400, max: 800, height: {min: 300, max: 300}}}).status;
+  for (const width of ['var(--z)', 'var(--w)', 'calc(var(--x))', 'calc(100% +var(--y))', 'calc(100% +calc(1px * 2))', 'calc(100% +(2px))', 'calc(100% -(2px))']) assert.equal(status(width), 'unknown', width);
+  for (const width of ['var(--v)', 'calc(100% - var(--y))', 'calc(100% + calc(1px * 2) - 9px)', 'calc(100% - (2px))']) assert.notEqual(status(width), 'unknown', width);
+});
+
 test('a string and a url are not read', () => {
   for (const value of ['"calc(1px * 2)"', "'calc(1px * 2)'", '"\\"calc(1px * 2)"', 'url(calc(1px*2))']) assert.equal(foldPxCalc('content', value), value);
   assert.equal(foldPxCalc('content', '"a" calc(1px * 2)'), '"a" 2px');

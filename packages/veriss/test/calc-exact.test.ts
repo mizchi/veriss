@@ -74,6 +74,17 @@ test('an operator without its spaces: the text as written, from its left operand
     expect(calcOperatorProblem(value), value).toBe(written);
 });
 
+test('an operator with a space before it and something other than a number after it is not judged: Firefox takes it', () => {
+  for (const value of ['calc(1px +calc(2px))', 'calc(1px +(2px))', 'calc(1px +var(--x))', 'calc(1px +pi)', 'calc(1px +-2px)', 'calc(1px +-.5px)', 'calc(1px -(2px))', 'calc(1px -+2px)', 'calc(1px +(2px+3px))']) expect(calcOperatorProblem(value), value).toBe(null);
+  // Not where what follows the sign is one token with it, or where no space is before it.
+  for (const value of ['1px +2px', '1px +.5px', '1px -2px', '1px -.5px', '1px -calc(2px)', '1px --2px', '1px -PI', '1px -_a', '1px+(2px)', '1px-(2px)', '(1px)+calc(2px)', '1px -', '1px +'].map(v => `calc(${v})`)) expect(calcOperatorProblem(value), value).not.toBe(null);
+  expect(calcOperatorProblem('min(1px +, 2px)')).toBe('1px +');
+  expect(calcOperatorProblem('calc(1px +2px +(3px))')).toBe('1px +2px');
+  // Folding would make the sign a part of the number: left as written.
+  expect(fold('calc(1% +calc(2px))')).toBe('calc(1% +calc(2px))');
+  expect(fold('calc(1% + calc(2px))')).toBe('calc(1% + 2px)');
+});
+
 test('valid, or not judged', () => {
   for (const value of ['calc(1px + 2px)', 'calc(1px - 2px)', 'calc(1px\n+\t2px)', 'calc(1px*2)', 'calc(1px * 2)', 'calc(1px/2)', 'calc(1px*-2)', 'calc(1px * -2 + 3px)', 'calc(1px - -2px)', 'min(1px,-2px)', 'min(1px , +2px)', 'calc(-1px)', 'calc((1px) + 2px)', 'calc(-a-b)', 'f(1px+2px)', 'xcalc(1px+2px)', '-calc(1px+2px)',
     'calc(f(1px+2px))', 'calc(f(1px+2px) + 3px)', 'calc(1px 2px+3px)', 'calc(1px #+2px)', 'calc(# 1px+2px)', 'calc(#+2px)', 'calc(1px', 'calc(f(1px', 'calc(', 'calc()', '1px+2px', '', 'calc(1px # +2px)', 'calc(1px (2px)+3px)', 'calc(1px + # calc(1px+2px))'.replace('calc(1px+2px)', '1px+2px')])

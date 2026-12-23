@@ -165,6 +165,8 @@ function lengthPieces(value, parent, region, style) {
     for (;;) {
       space(); const op = text[i];
       if (op !== '+' && op !== '-') return left;
+      // (Invalid without white space on both sides, also where a var() brought the operator; browsers differ on 1px +(2px).)
+      if (!/^\s[+-]\s$/.test(text.slice(i - 1, i + 2))) fail();
       i++; const right = product();
       left = combine(left, right, (x, y) => { if (x.number !== y.number) fail(); return { value: op === '+' ? sum(x.value, y.value) : diff(x.value, y.value), number: x.number }; });
     }
