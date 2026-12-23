@@ -91,10 +91,17 @@ export const opaqueValue = value => { const m = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.ex
  */
 // defaultColors (a caller-stated assumption, judgeAccessibility sets it): the UA canvas and its text color under the
 // light preference when the page opts into no dark color-scheme: black text on a white canvas (measured in Chromium).
+// A link's UA color (ua-link) there is #0000ee unvisited (measured in Chromium, Firefox and WebKit) or #551a8b visited
+// (measured in Firefox; the HTML rendering section's value, as automation leaves Chromium and WebKit links unvisited):
+// its text is judged in the color with the lower contrast.
 // Under the dark preference Chromium paints that canvas #121212 while canvastext stays black (measured), so it is not
 // assumed there; a user's own default colors or forced colors are outside the assumption.
 export function backdrop(chain, uaColors = null) {
   const self = chain.at(-1);
+  if (String(self.color).toLowerCase() === 'ua-link' && uaColors?.links) {
+    const each = uaColors.links.map(color => backdrop([...chain.slice(0, -1), { ...self, color }], uaColors));
+    return each.find(result => result.unknown) ?? each.reduce((worst, result) => contrastRatio(result.fg, result.bg) < contrastRatio(worst.fg, worst.bg) ? result : worst);
+  }
   for (const layer of chain) if (!opaqueValue(layer.opacity)) return { unknown: `opacity ${layer.opacity} blends the text with what lies behind it` };
   // ADR-0007: no implicit black-on-white. The UA text and canvas colors depend on the user's color scheme.
   if (String(self.color).toLowerCase() === 'canvastext' && !uaColors) return { unknown: 'the text color is the user-agent default (canvastext); declare color' };

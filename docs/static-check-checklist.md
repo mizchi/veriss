@@ -1193,6 +1193,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   item の style が grid の region の中で変わる場合(media query で padding が変わる)も Unknown にしていた。style が変わらない部分ごとに
   分けて grid を解き直す(3 ブラウザーで 100px と 1fr の列、max-width 450px で padding が 24px から 4px に変わる item を比べて一致)。
   table は分けない。単体 `packages/veriss/test/grid-placed-items-minimum.test.mjs`。
+- [x] **I53. 色を書かないリンクのコントラスト**(以前は `U_A11Y_CONTRAST`「color ua-link is not a modeled color」): `defaultColors` の仮定
+  (light の設定で、ページが dark の color-scheme を宣言しない)の下で、リンクの UA の色を未訪問 #0000ee、訪問済み #551a8b とし、
+  比の低い方で判定する。未訪問は 3 ブラウザーで計算値と画素を測った(e2e `defaultColors: an unvisited link …`)。訪問済みは
+  Firefox でだけ測れた。Chromium と WebKit は playwright の下では履歴を持つ profile でもリンクを訪問済みにしないので、HTML の
+  rendering の節の値を使う。明るい背景では訪問済みの比が未訪問より高く、暗い背景ではどちらも 2.3:1 未満なので、結果を決めるのは
+  未訪問の色になる。color-scheme: light dark の下の dark の色は、Chromium と WebKit が #9e9eff、Firefox が #00cadb と #ffadff で
+  違うので、仮定の外のまま。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

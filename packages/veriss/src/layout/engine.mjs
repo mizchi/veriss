@@ -6147,7 +6147,7 @@ export function analyzeBoxTree(root, options, scrollbarProfile, budget, inlineSh
     integrityWarnings = judged.warnings; integrityExempted = [...judged.exempted, ...overhang.exempted];
   }
   // The UA canvas and text colors when the caller states them (defaultColors), unless a dark scheme may apply.
-  const uaDefaultColors = options.defaultColors && !preferences.includes('prefers-color-scheme:dark') && !rules.some(rule => rule.declarations.some(d => d.property === 'color-scheme' && /dark/.test(String(d.value)))) ? { canvas: '#ffffff', canvastext: '#000000' } : null;
+  const uaDefaultColors = options.defaultColors && !preferences.includes('prefers-color-scheme:dark') && !rules.some(rule => rule.declarations.some(d => d.property === 'color-scheme' && /dark/.test(String(d.value)))) ? { canvas: '#ffffff', canvastext: '#000000', links: ['#0000ee', '#551a8b'] } : null;
   const accessibilityRuns = options.accessibility && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant;
   const placedAccessibility = accessibilityRuns && !diagnostics.some(d => d.severity === 'unknown');
   // ADR-0016 M7: where the layout is Unknown, the rules that read paint facts only run on the style stage's rows

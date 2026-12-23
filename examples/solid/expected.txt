@@ -7,7 +7,7 @@ src/broken/Banner.tsx:13  info     E_A11Y_REFLOW  outside the recommended rules:
 src/broken/Banner.tsx:14  info     E_A11Y_REFLOW  outside the recommended rules: p@Component/0/0/0 makes the page scroll horizontally at 320 CSS px  [pinned=true]
 src/broken/Banner.tsx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
 src/broken/Banner.tsx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/Banner.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Banner.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/Banner.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/NavMenu.module.css:8  warning  W_CSS_SELECTOR_RELATION  .menu > .link: 2 element(s) match .link, but none has a parent matching .menu; their parents are li@Component/0/0/0/0, li@Component/0/0/0/1. The selector and the template's structure disagree
     fix: make the selector match the template structure
@@ -16,7 +16,7 @@ src/broken/NavMenu.tsx  info     ASSUMPTION  <For each={props.links}> is checked
 src/broken/NavMenu.tsx  info     ASSUMPTION  dynamic attribute href on <a> is rendered with a non-empty placeholder value
 src/broken/NavMenu.tsx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
 src/broken/NavMenu.tsx  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/NavMenu.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/NavMenu.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/NavMenu.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/PlanGrid.tsx:14  error    E_LAYOUT_TRACKS  .sc-Grid-1blt5qf.sc-Grid-1jot1rm requires 632px but receives 476px on inline axis at viewport 476px × 690px (also: 1 box inside it reaches past the viewport)
     fix: use flexible tracks (minmax(0, 1fr)) or fewer columns at this width
@@ -28,7 +28,7 @@ src/broken/PlanGrid.tsx:15  info     E_A11Y_REFLOW  outside the recommended rule
 src/broken/PlanGrid.tsx  info     ASSUMPTION  <For each={props.plans}> is checked at 0, 2 items, all items taking the same branch choices
 src/broken/PlanGrid.tsx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
 src/broken/PlanGrid.tsx  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/PlanGrid.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/PlanGrid.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/PlanGrid.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/ProductCard.tsx:6  error    E_CSS_MODULE_CLASS  styles.titel: the CSS module has no class .titel, so the element gets no class from it
     fix: name a class the module defines (or add the rule to the module)
@@ -36,13 +36,13 @@ src/broken/ProductCard.module.css:7  warning  W_CSS_SELECTOR_UNMATCHED  .title m
     fix: remove the selector or fix its class name
 src/broken/ProductCard.tsx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
 src/broken/ProductCard.tsx  info     ASSUMPTION  2 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/ProductCard.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/ProductCard.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/ProductCard.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/Search.tsx:7  error    E_A11Y_LABEL  input@Component/0/0/0 has no label: add a visible <label>, aria-label, aria-labelledby or title (checked from the markup; the layout was not analysed)  [open=true]
     fix: label the field
 src/broken/Search.tsx  info     U_LAYOUT_GEOMETRY  not checked: Checked form controls require appearance:none, display:block and explicit box-sizing/min-size/padding/border resets
 src/broken/Search.tsx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/Search.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Search.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/Search.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 src/broken/Toast.tsx  error    E_SCOPE_OUTSIDE  .dark .toast relies on .dark, which no element of this component matches: the rule depends on where the component is placed (an ancestor or sibling outside it). Keep the relation inside the component (a class or prop on its own root), or pass the context in as a custom property
     fix: keep the relation inside the component (a class or prop on its own root), or pass the context in as a custom property
@@ -52,7 +52,7 @@ src/broken/Toast.module.css:7  warning  W_CSS_SELECTOR_RELATION  .dark .toast: 1
     fix: make the selector match the template structure
 src/broken/Toast.tsx  info     ASSUMPTION  {expression} text is placeholder text; its size comes from the box contracts
 src/broken/Toast.tsx  info     ASSUMPTION  1 text box(es) sized by assumption (one line, no minimum width): text overflow is not checked
-src/broken/Toast.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
+src/broken/Toast.tsx  info     ASSUMPTION  the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked
 src/broken/Toast.tsx  info     ASSUMPTION  rem (and a root font-size in %, em or medium) resolved at a 16px browser default font size; other user settings are not checked
 
 7 error(s), 4 warning(s), 34 not checked or assumed

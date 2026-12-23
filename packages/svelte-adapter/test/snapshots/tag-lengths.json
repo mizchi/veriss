@@ -91,7 +91,7 @@
     "file": "fixtures/TagLengths.svelte",
     "severity": "info",
     "code": "ASSUMPTION",
-    "message": "the user-agent default colors (canvastext black on a white canvas) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked"
+    "message": "the user-agent default colors (canvastext black on a white canvas, links #0000ee, or #551a8b once visited) under the light preference, where the page declares no dark color-scheme; a user's own default colors and forced colors are not checked"
   },
   {
     "file": "fixtures/TagLengths.svelte",
