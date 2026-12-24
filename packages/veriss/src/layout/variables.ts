@@ -129,7 +129,7 @@ const external={closed:false,key:'external',lookup:(name: string)=>({status:'unk
  * property that does not inherit reads its initial value where it is not set; one that inherits reads it at the root.
  * initial, and (when it does not inherit) unset and revert give it too.
  */
-export function variableEnvironment(declarations: Map<any, any>,parent: any,documentRoot: boolean,globalSpend: (n?: number)=>void=()=>{},registry: Map<any, any>=new Map()): any {
+export function variableEnvironment(declarations: Map<string, Decl>,parent: any,documentRoot: boolean,globalSpend: (n?: number)=>void=()=>{},registry: Map<string, { syntax: string; inherits: boolean; initial: string | null }>=new Map()): any {
   parent=documentRoot ? closed : parent ?? external;
   if(!declarations.size && !registry.size) return parent;
   if(declarations.size>256) limit('An element has more than 256 custom-property bindings');
@@ -145,7 +145,7 @@ export function variableEnvironment(declarations: Map<any, any>,parent: any,docu
     if(cache.has(name)) return cache.get(name);
     const r=registered(name);
     if(!declarations.has(name)) return r ? (r.inherits ? inherited(name) : initialOf(name)) : parent.lookup(name);
-    const declaration=declarations.get(name),keyword=wide(declaration.expression.nodes);
+    const declaration=declarations.get(name),keyword=wide(declaration!.expression.nodes);
     let result;
     if(keyword==='revert-layer') result={status:'unknown',code:'U_LAYOUT_VARIABLE',message:'Custom-property revert-layer is outside the checked subset'};
     else if(keyword==='initial') result=initialOf(name);
@@ -156,7 +156,7 @@ export function variableEnvironment(declarations: Map<any, any>,parent: any,docu
       result={status:conditional ? 'unknown' : 'invalid',code:'U_LAYOUT_VARIABLE_CYCLE',message:`CSS variable cycle${conditional ? ' through fallback is outside the portable subset' : ''}: ${members.join(', ')}`};
     }
     else {
-      result=evaluate(declaration.expression.nodes,lookup,spend);
+      result=evaluate(declaration!.expression.nodes,lookup,spend);
       if(result.status==='resolved' && result.tokens.length===1 && defaults.has(result.tokens[0].raw.toLowerCase())) {
         const value=result.tokens[0].raw.toLowerCase();
         result=value==='initial' ? initialOf(name) : value==='revert-layer' ? {status:'unknown',code:'U_LAYOUT_VARIABLE',message:'Custom-property revert-layer is outside the checked subset'} : r && !r.inherits && value!=='inherit' ? initialOf(name) : inherited(name);

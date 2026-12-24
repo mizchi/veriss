@@ -56,7 +56,7 @@ export function selectorUsage(rules: Rule[], boxes: Box[], scope: any): any {
   // selector is possible when its other compounds hold with that boundary's element as the subject's parent (>) or
   // as it or an ancestor of it (descendant), or with one of the boundary element's children as its sibling (+, ~).
   const holders = elements.filter(box => box.boundaries?.length);
-  const holdsFrom = (selector: Selector, box: Box, i: number) => i >= (selector.chain ?? []).length || neighbors(box, selector.chain[i].combinator).some((n: Box) => compoundMatches(selector.chain[i].compound, n) && holdsFrom(selector, n, i + 1));
+  const holdsFrom = (selector: Selector, box: Box, i: number) => i >= (selector.chain ?? []).length || neighbors(box, selector.chain![i].combinator).some((n: Box) => compoundMatches(selector.chain![i].compound, n) && holdsFrom(selector, n, i + 1));
   // The subject and any of the compounds next to it (chain[0..k-1]) may be unseen; the first seen compound chain[k]
   // is the holder (>), it or an ancestor (descendant) or a child of it (+, ~), and the rest holds from there. The leftmost compound is
   // always a seen element.
@@ -114,12 +114,12 @@ export function selectorUsage(rules: Rule[], boxes: Box[], scope: any): any {
     // Walk the chain outward, keeping the elements still in play at each step.
     let frontier = subjects, broken = null;
     for (let i = 0; i < (selector.chain ?? []).length && frontier.length; i++) {
-      const { compound, combinator } = selector.chain[i];
+      const { compound, combinator } = selector.chain![i];
       const next = [...new Set(frontier.flatMap((box: Box) => neighbors(box, combinator).filter((n: Box) => compoundMatches(compound, n))))];
       if (!next.length) { broken = { i, compound, combinator, from: frontier }; frontier = []; break; }
       frontier = next;
     }
-    const holds = (box: Box, i: number) => i >= (selector.chain ?? []).length || neighbors(box, selector.chain[i].combinator).some((n: Box) => compoundMatches(selector.chain[i].compound, n) && holds(n, i + 1));
+    const holds = (box: Box, i: number) => i >= (selector.chain ?? []).length || neighbors(box, selector.chain![i].combinator).some((n: Box) => compoundMatches(selector.chain![i].compound, n) && holds(n, i + 1));
     const matched = broken ? 0 : subjects.filter((box: Box) => holds(box, 0)).length;
     const row: Record<string, any> = { selector: selector.source, file: rule.file, line: rule.line, matched };
     rows.push(row);

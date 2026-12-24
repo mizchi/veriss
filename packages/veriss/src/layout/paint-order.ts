@@ -20,7 +20,7 @@ export function treeOrder(a: string, b: string): number {
 // Also (measured in Chromium) position: fixed and sticky with z-index auto, a backdrop filter, and will-change naming
 // a property that would make one: a descendant's z-index does not escape them.
 export const willStack: RegExp = /(?:^|,\s*)(?:transform|translate|rotate|scale|opacity|filter|backdrop-filter|perspective|isolation|mix-blend-mode|clip-path|mask|contain)(?:\s*,|$)/;
-export const createsContext = (r: any): boolean => (r.zIndex !== null && r.zIndex !== undefined) || !opaqueValue(r.paint.opacity) || r.paint.isolation === 'isolate' || Boolean(r.paint.preserve3d) || (r.paint.transform ?? 'none') !== 'none'
+export const createsContext = (r: Row): boolean => (r.zIndex !== null && r.zIndex !== undefined) || !opaqueValue(r.paint.opacity) || r.paint.isolation === 'isolate' || Boolean(r.paint.preserve3d) || (r.paint.transform ?? 'none') !== 'none'
   || r.position === 'fixed' || Boolean(r.sticky) || Boolean(r.paint.stacks) || (r.paint.backdropFilter ?? 'none') !== 'none' || (r.paint.filter ?? 'none') !== 'none' || willStack.test(r.paint.willChange ?? 'auto');
 
 // Replaced content paints with the inline content (step 7), atomically, even for a block-level box (CSS 2 Appendix E
@@ -54,8 +54,8 @@ export function paintOrder(everything: Row[]): {
   // Each row's stacking contexts, kept: the judges ask for them once per compared pair, and the rows do not change.
   // (Read only by the callers below.)
   const contextsOf = new Map<Row, any>(), creates = new Map<any, boolean>();
-  const createsOnce = (r: any) => { let c = creates.get(r); if (c === undefined) creates.set(r, c = createsContext(r)); return c; };
-  const contexts = (row: Row) => { let out = contextsOf.get(row); if (out) return out; out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsOnce(r)) out.unshift(r); } contextsOf.set(row, out); return out; };
+  const createsOnce = (r: Row) => { let c = creates.get(r); if (c === undefined) creates.set(r, c = createsContext(r)); return c; };
+  const contexts = (row: Row): Row[] => { let out = contextsOf.get(row); if (out) return out; out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsOnce(r)) out.unshift(r); } contextsOf.set(row, out); return out; };
   // The nearest positioned ancestor-or-self strictly inside `within` (a context path, or '' for the root).
   // (By row, then by context: a key joining the two paths in one string could make two pairs one.)
   const layersIn = new Map<Row, Map<any, any>>();

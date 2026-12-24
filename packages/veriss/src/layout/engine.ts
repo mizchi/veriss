@@ -2,7 +2,7 @@ import { q, add, sub, mul, cmp, div, exact, number, decimal } from './linear.ts'
 // A computed length written back into a style as decimal text: exact (decimal()), never the nearest double of it
 // (String(number(v)) is read back by q() as a different value); with no finite decimal, Unknown.
 const lengthText = (v: Rational) => { const text = decimal(v); if (text === null) throw Object.assign(new Error(`A computed length of ${exact(v)}px has no finite decimal form; laying it out exactly is not modeled`), { code: 'U_LAYOUT_GEOMETRY' }); return text; };
-import type { ChildrenState, EngineOptions, StyleState, Available, Budget, ScrollbarProfile, TrackDefinition } from './types.ts';
+import type { FlexEntry, FocusState, LineItem, MediaFeature, ChildrenState, EngineOptions, StyleState, Available, Budget, ScrollbarProfile, TrackDefinition } from './types.ts';
 import { scalar, width, height, sum, diff, times, evaluate, affine, sample, rectangle, clip, partition, projection, serialize } from './region.ts';
 import { validateOptions } from './input.ts';
 import { authoredContract } from '../authored.ts';
@@ -48,8 +48,9 @@ import type { Ancestor, Decl, Paint, Piece, Rule, RuleContext, Selector, Sides, 
 import type { Constraint, SerializedExpression } from './region.ts';
 import type { FlexItem } from './flex.ts';
 import type { Axes } from './positioned.ts';
-import type { SizeRow } from './types.ts';
-import type { Cover, Strut } from './types.ts';
+import type { CssNote, SizeRow } from './types.ts';
+import type { Cover, FontFace, SelectorPart, Strut } from './types.ts';
+import type { BoundsPiece } from './types.ts';
 
 const zero = q(0), one = q(1), minusOne = q(-1);
 const contentSizedColumns = (columns: string) => columns === 'none' || /\b(?:auto|min-content|max-content|fit-content)\b/.test(columns)
@@ -77,7 +78,7 @@ export function gridItemDiffers(style: Styles, display: string): string[] {
   if (String(style['aspect-ratio'] ?? 'auto') !== 'auto') out.push(`aspect-ratio: ${style['aspect-ratio']}`);
   return out;
 }
-const mayExceedContent = (style: Styles, available: Available, knownBlock: any) => Boolean(knownBlock) && (!available.blockFlowChild || style['block-size'] !== 'auto' || !['auto', '0', '0px'].includes(String(style['min-block-size'] ?? 'auto')) || String(style['aspect-ratio'] ?? 'auto') !== 'auto' || style['container-type'] === 'size');
+const mayExceedContent = (style: Styles, available: Available, knownBlock: Expression | null) => Boolean(knownBlock) && (!available.blockFlowChild || style['block-size'] !== 'auto' || !['auto', '0', '0px'].includes(String(style['min-block-size'] ?? 'auto')) || String(style['aspect-ratio'] ?? 'auto') !== 'auto' || style['container-type'] === 'size');
 // Grid items that do not stretch like a block under justify-self: normal (replaced elements and form fields). A <button>
 // stretches as a block does (measured in Chromium, Firefox and WebKit), but a block button centres its content vertically
 // ($buttonCentre), which the negative-margin path below does not handle: only a flex or grid button takes it.
@@ -85,7 +86,7 @@ const negativeMarginReplaced = new Set(['img', 'svg', 'video', 'audio', 'canvas'
 // An absolutely positioned box with both insets of an axis auto: it sits at its static position on that axis.
 const staticAxis = (style: Styles) => ['left', 'right'].every(side => [undefined, 'auto'].includes(style[side])) || ['top', 'bottom'].every(side => [undefined, 'auto'].includes(style[side]));
 const total = (values: Expression[]) => values.reduce(sum, scalar(0));
-const trackStart = (values: any,gap: Rational,index: number) => sum(total(values.slice(0,index)),scalar(mul(gap,q(index))));
+const trackStart = (values: Expression[],gap: Rational,index: number) => sum(total(values.slice(0,index)),scalar(mul(gap,q(index))));
 // A box painted with the in-flow inline content of its stacking context (CSS 2 Appendix E step 7), atomically and in
 // tree order, rather than as a block whose background paints first (step 4): a flex or grid item (they paint like
 // inline blocks), or an inline-level box. Measured in Chromium, Firefox and WebKit (e2e/layout-in-flow-paint-order).
@@ -97,8 +98,8 @@ const paintsInline = (style: Styles, parents: Ancestor[]) => {
 // Visually hidden (the "sr-only" pattern): clipped to nothing, or a box of at most 1px that hides its overflow. Its
 // content is meant not to be seen, so it is not judged for fit or clipping.
 const visuallyHiddenStyle = (style: Styles) => style['clip-path'] === 'empty' || style.clip === 'empty' || (['hidden', 'clip'].includes(style['overflow-x']) && /^\d+(?:\.\d+)?px$/.test(String(style['block-size'])) && Number(String(style['block-size']).slice(0, -2)) <= 1);
-const offset = (origin: any,inline: Expression,block: Expression) => origin ? {inline:sum(origin.inline,inline),block:sum(origin.block,block)} : null;
-const inlineFeature = (feature: any) => ['width', 'inline-size'].includes(feature);
+const offset = (origin: Axes | null | undefined,inline: Expression,block: Expression) => origin ? {inline:sum(origin.inline,inline),block:sum(origin.block,block)} : null;
+const inlineFeature = (feature: string) => ['width', 'inline-size'].includes(feature);
 const compare = (value: number, relation: string) => relation === '>=' ? value >= 0 : relation === '>' ? value > 0 : relation === '<=' ? value <= 0 : relation === '<' ? value < 0 : value === 0;
 // Lengths as affine functions of the viewport (W, H): px, % of the containing size, vw, vh, vmin, vmax, rem (the
 // html root's px font-size), em (the element's px font-size), and calc() with + − × ÷ and min()/max()/clamp().
@@ -182,7 +183,7 @@ function lengthPieces(value: string, parent: Expression | null | undefined, regi
     }
   };
   const out = sumExpr(); space();
-  if (i !== text.length || out.some((piece: any) => piece.number && text !== '0')) fail();
+  if (i !== text.length || out.some((piece: Piece) => piece.number && text !== '0')) fail();
   // A size is never negative: the top-level result clamps at 0 (CSS Values 4 §10.12), splitting where it crosses 0.
   return out.flatMap((piece: any) => {
     if (!piece.region) return [{ region: null, value: cmp(piece.value.b, zero) < 0 && !cmp(piece.value.x, zero) && !cmp(piece.value.y, zero) ? scalar(zero) : piece.value }];
@@ -197,7 +198,7 @@ function lengthPieces(value: string, parent: Expression | null | undefined, regi
 function layoutStartMoves(before: any[], after: any[], keep: (row: Row) => boolean = () => true, within: any = null) {
   const rect = (row: Row) => row.layoutRect !== undefined ? row.layoutRect : row.rect;
   const r = (v: string | undefined) => { const [n, d = '1'] = String(v ?? '0').split('/'); return div(q(n), q(d)); };
-  const at = (a: any, w: Rational, h: Rational) => add(add(r(a.constant), mul(r(a.coefficient), w)), mul(r(a.heightCoefficient), h));
+  const at = (a: SerializedExpression, w: Rational, h: Rational) => add(add(r(a.constant), mul(r(a.coefficient), w)), mul(r(a.heightCoefficient), h));
   const rows = before.filter(keep), others = after.filter(keep);
   const undecided = [...rows, ...others].find(row => !rect(row) || !row.$shown?.region);
   if (undecided) return { undecided };
@@ -396,7 +397,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (work > 2_000_000) throw Object.assign(new Error('Layout analysis work limit exceeded'),{code:'U_LAYOUT_LIMIT',work:workReport()});
   };
   const spendVariables = (count: number) => spend(count, 'custom properties');
-  const unknown = (code: string, message: string, line?: any, box?: Box, file = options.cssFile ?? '<css>') => diagnostics.push({ code, severity: 'unknown', message, ...(line ? { css: { file, line } } : {}), ...(box ? { box: box.label, path: box.path, source: box.source } : {}) });
+  const unknown = (code: string, message: string, line?: number, box?: Box, file = options.cssFile ?? '<css>') => diagnostics.push({ code, severity: 'unknown', message, ...(line ? { css: { file, line } } : {}), ...(box ? { box: box.label, path: box.path, source: box.source } : {}) });
   const ranges = (region: Region) => ({ range: projection(region, 'x'), ...(block ? { heightRange: projection(region, 'y'), region: serialize(region) } : {}) });
   const issue = (code: string, message: string, box: Box, region: Region, axis?: string) => diagnostics.push({ code, severity: 'error', message, box: box.label, path: box.path, source: box.source, ...(axis ? { axis } : {}), ...ranges(region) });
   const subgridError = (message: string, box: Box, region: Region, axis: string | string[]) => Object.assign(new Error(message), { code: 'U_LAYOUT_SUBGRID', box, region, axis });
@@ -436,7 +437,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (!selected.length) throw new Error(`Layout contract does not match a box: ${selector}`);
     for (const box of selected) {
       if (box.contract) throw new Error(`Ambiguous layout contracts for ${box.label}`);
-      box.contract = forElementEdges(box, contract); box.contractSelector = selector;
+      box.contract = forElementEdges(box, contract!); box.contractSelector = selector as any;
     }
   }
   // A cell's textRuns contracts size its anonymous text blocks, in DOM order.
@@ -448,7 +449,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // Shadow trees (#48): where the page has any, the document's sheets select in the document's tree scope, and each
   // shadow root's sheet in its own.
   const documentScope = root.treeScopes ? { treeScope: 0 } : {};
-  const styleSources = [...(options.reset ?? []).map((sheet: any, index: number) => ({ ...sheet, kind: 'reset', file: sheet.file ?? `<reset:${index}>`, ...documentScope })), { css: options.css, kind: 'app', file: options.cssFile ?? '<css>', ...documentScope },...inlineSheets,...(root.shadowSheets ?? []).map((sheet: { css: string; treeScope: number; file: string }) => ({ ...sheet, kind: 'app' }))];
+  const styleSources = [...(options.reset ?? []).map((sheet: { css: string; file: string }, index: number) => ({ ...sheet, kind: 'reset', file: sheet.file ?? `<reset:${index}>`, ...documentScope })), { css: options.css, kind: 'app', file: options.cssFile ?? '<css>', ...documentScope },...inlineSheets,...(root.shadowSheets ?? []).map((sheet: { css: string; treeScope: number; file: string }) => ({ ...sheet, kind: 'app' }))];
   const { rules, layers, notes = [], keyframes: keyframeNames = new Set(), dependentDeclarations = [], markerSizing = [], firstPseudo = [], radiusRules = [], contentRules = [], userSelectNone = [], keyframeFrames, fontFaces, registered = new Map(), defaultNamespace = [], startingRules = [], unreadContainers = [], authoredRules = [] } = parseSheets(styleSources, (code: string, message: string, line: number | undefined, file: string, detail: any) => {
     if(detail) diagnostics.push({code,message,...detail});
     else unknown(code,message,line,undefined,file);
@@ -457,14 +458,14 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // A rule that does not parse, or two sources that disagree, is an error; a rule that selects nothing in this tree is
   // a warning (an adapter keeps it only where no state has an element it selects).
   {
-    const read = authoredRules.filter((rule: any) => !rule.problem), report = !relayout;
+    const read = authoredRules.filter((rule: Rule) => !rule.problem), report = !relayout;
     authoredHosts = [];
-    if (report) for (const rule of authoredRules.filter((rule: any) => rule.problem)) diagnostics.push({ code: 'E_CONTRACT_SYNTAX', severity: 'error', box: '@veriss', message: rule.problem, css: [{ property: '@veriss', file: rule.file, line: rule.line }] });
+    if (report) for (const rule of authoredRules.filter((rule: Rule) => rule.problem)) diagnostics.push({ code: 'E_CONTRACT_SYNTAX', severity: 'error', box: '@veriss', message: rule.problem, css: [{ property: '@veriss', file: rule.file, line: rule.line }] });
     const used = new Set();
     for (const box of elements) {
       if (box.pseudo) continue;
-      const selecting = read.filter((rule: any) => rule.selectors.some((sel: Selector) => matches(sel, box)));
-      selecting.forEach((rule: any) => used.add(rule));
+      const selecting = read.filter((rule: Rule) => rule.selectors.some((sel: Selector) => matches(sel, box)));
+      selecting.forEach((rule: Rule) => used.add(rule));
       const { contract, problems } = authoredContract(box.attributes, selecting);
       if (Object.keys(contract).length) box.authored = contract;
       // host: how the page places the component root; on any other element it says nothing, so it is an error.
@@ -477,7 +478,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (contract.lines > 1 && box.contract?.textMetrics?.linesBound?.lines !== contract.lines) unknown('U_LAYOUT_TEXT_LINES', `${box.label}: lines: ${contract.lines} is modeled for dynamic text with a max-length that wraps anywhere (overflow-wrap: anywhere, greedy lines: no text-wrap: balance or pretty, no hyphens: auto), measured with its font file`, undefined, box);
       if (report) for (const p of problems) diagnostics.push({ code: p.code, severity: 'error', box: box.label, path: box.path, source: box.source, message: `${box.label}: ${p.message}` });
     }
-    if (report) for (const rule of read.filter((rule: any) => !used.has(rule))) layoutWarnings.push({ code: 'W_CONTRACT_UNMATCHED', severity: 'warning', box: `@veriss ${rule.source}`, selector: rule.source, message: `@veriss ${rule.source} selects no element, so its constraints check nothing`, css: [{ property: '@veriss', file: rule.file, line: rule.line, selector: rule.source }] });
+    if (report) for (const rule of read.filter((rule: Rule) => !used.has(rule))) layoutWarnings.push({ code: 'W_CONTRACT_UNMATCHED', severity: 'warning', box: `@veriss ${rule.source}`, selector: rule.source, message: `@veriss ${rule.source} selects no element, so its constraints check nothing`, css: [{ property: '@veriss', file: rule.file, line: rule.line, selector: rule.source }] });
   }
   // A selector testing the value of an attribute that is dynamic on an element (an adapter's placeholder): whether
   // the rule applies there is not known.
@@ -499,10 +500,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // browser zoom could not be driven here. Gaps of 0.02px or less (Bootstrap's 767.98px) are the common workaround and
   // are not reported. Reported where the two rules set the same property on the same selector.
   {
-    const widthAtoms = (rule: any) => rule.contexts.filter((c: any) => c.kind === 'media').flatMap((c: any) => c.groups?.length === 1 ? c.groups[0].filter((a: any) => a.feature === 'width' && !a.unit) : []);
-    const set = (rule: any): Set<string> => new Set(rule.selectors.flatMap((sel: any) => rule.declarations.map((d: any) => `${sel.source}|${d.property}`)));
-    const below = rules.flatMap((rule: any) => widthAtoms(rule).filter((a: any) => a.relation === '<=').map((a: any) => ({ rule, value: a.value })));
-    const above = rules.flatMap((rule: any) => widthAtoms(rule).filter((a: any) => a.relation === '>=').map((a: any) => ({ rule, value: a.value })));
+    const widthAtoms = (rule: Rule): MediaFeature[] => rule.contexts.filter(c => c.kind === 'media').flatMap(c => c.groups?.length === 1 ? c.groups[0].filter((a: MediaFeature) => a.feature === 'width' && !a.unit) : []);
+    const set = (rule: Rule): Set<string> => new Set(rule.selectors.flatMap(sel => rule.declarations.map(d => `${sel.source}|${d.property}`)));
+    const below = rules.flatMap((rule: Rule) => widthAtoms(rule).filter(a => a.relation === '<=').map(a => ({ rule, value: a.value })));
+    const above = rules.flatMap((rule: Rule) => widthAtoms(rule).filter(a => a.relation === '>=').map(a => ({ rule, value: a.value })));
     for (const b of below) for (const a of above) {
       if (!(cmp(sub(a.value, b.value), div(q(1), q(50))) > 0 && cmp(sub(a.value, b.value), q(1)) <= 0)) continue;
       const shared = [...set(b.rule)].filter(key => set(a.rule).has(key));
@@ -517,11 +518,11 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const seen = new Set();
     for (const rule of rules) for (const c of rule.contexts ?? []) {
       if (c.kind !== 'media' || !c.groups?.length || c.groups.length !== c.listed || seen.has(c.params)) continue;
-      const never = (group: any) => ['width', 'height'].some(feature => {
+      const never = (group: { feature: string; relation: string; value: Rational; orientation?: string; unit?: string }[]) => ['width', 'height'].some(feature => {
         let lo = null, loStrict = false, hi = null, hiStrict = false;
-        const atoms = group.filter((a: any) => a.feature === feature);
+        const atoms = group.filter((a: { feature: string; relation: string; value: Rational; orientation?: string; unit?: string }) => a.feature === feature);
         // Bounds in different units (px and em) are compared only once resolved: not here.
-        if (new Set(atoms.map((a: any) => a.unit ?? 'px')).size > 1) return false;
+        if (new Set(atoms.map((a: { feature: string; relation: string; value: Rational; unit?: string }) => a.unit ?? 'px')).size > 1) return false;
         for (const a of atoms) {
           if (['>=', '>', '='].includes(a.relation) && (lo === null || cmp(a.value, lo) > 0 || (cmp(a.value, lo) === 0 && a.relation === '>'))) { lo = a.value; loStrict = a.relation === '>'; }
           if (['<=', '<', '='].includes(a.relation) && (hi === null || cmp(a.value, hi) < 0 || (cmp(a.value, hi) === 0 && a.relation === '<'))) { hi = a.value; hiStrict = a.relation === '<'; }
@@ -536,7 +537,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   }
   // :disabled / :enabled where an element's disabled attribute is dynamic (an adapter's expression): whether the rule
   // applies is not known.
-  if (rules.some((rule: any) => rule.selectors.some((sel: any) => JSON.stringify(sel).includes('"kind":"disabled"'))) && elements.some(box => box.disabled === 'dynamic')) unknown('U_LAYOUT_ATTRIBUTE', `${elements.find(box => box.disabled === 'dynamic')!.label}: a :disabled or :enabled rule depends on a disabled state that is dynamic, or that browsers decide differently (an option in a disabled select)`);
+  if (rules.some((rule: Rule) => rule.selectors.some((sel: Selector) => JSON.stringify(sel).includes('"kind":"disabled"'))) && elements.some(box => box.disabled === 'dynamic')) unknown('U_LAYOUT_ATTRIBUTE', `${elements.find(box => box.disabled === 'dynamic')!.label}: a :disabled or :enabled rule depends on a disabled state that is dynamic, or that browsers decide differently (an option in a disabled select)`);
   // F64: DOM properties written as HTML attributes.
   for (const b of elements) if (b.notAttributes?.length) {
     const how: Record<string, any> = { indeterminate: 'set input.indeterminate = true in script', value: b.tag === 'textarea' ? 'put the text inside <textarea>…</textarea>' : 'put selected on the <option>', defaultvalue: 'write value="…"', defaultchecked: 'write checked', disabled: b.tag === 'a' ? 'the link stays focusable and clickable: remove href and set aria-disabled="true", or use a <button disabled>' : 'the element stays focusable and clickable: use a <button disabled> or aria-disabled="true"', checked: 'only a checkbox or a radio button is checked', readonly: `a ${b.tag === 'select' ? 'select' : 'checkbox or radio'} still changes when clicked: use disabled (or prevent the change in script)`, placeholder: `a ${b.tag === 'input' ? `type=${(b.inputType ?? 'text')} input` : `<${b.tag}>`} shows no placeholder: use a label, or a first <option> for a select`, maxlength: 'it limits text fields only: use max (and min) on a number input', selected: 'only an <option> is selected' };
@@ -581,7 +582,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // A ::marker rule that sizes the marker (font, line-height, content, …) on a list item: the marker box is not modeled
   // and it changes the first line's height (measured, by amounts browsers differ on).
   {
-    const sized = markerSizing.find((note: any) => boxes.some(box => !box.pseudo && note.selectors.some((sel: any) => matches(sel, box, new Set(['::marker'])))));
+    const sized = markerSizing.find((note: CssNote) => boxes.some(box => !box.pseudo && note.selectors.some((sel: Selector) => matches(sel, box, new Set(['::marker'])))));
     if (sized) unknown('U_LAYOUT_CSS', `::marker sets ${sized.property}, which sizes the list marker and can change the line's height: the marker box is not modeled`, sized.line, undefined, sized.file);
   }
   // F62: a country code where a language code belongs (:lang(jp) for Japanese, which is ja): it matches no page.
@@ -594,8 +595,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         message: `${sel.source}: ${code} is a country code, not a language code, so :lang(${part.value}) matches lang="${code}" only — the language is ${country[code]}. Write :lang(${country[code].split(' ')[0]})` });
     } }
   layoutWarnings.push(...syntaxWarnings(notes, syntaxNoteOrder.filter(code => code !== 'W_CSS_MARKER_IGNORED')));
-  if (rules.some((rule: any) => rule.stateLayout && !rule.hoverLayout && !rule.activeLayout) && !options.accessibility) unknown('U_LAYOUT_SELECTOR', 'A :focus rule changes the layout; the focused layout is modeled for the accessibility checks only');
-  if (rules.some((rule: any) => rule.stateGeometry) && !options.accessibility && !options.integrity) unknown('U_LAYOUT_SELECTOR', 'A state rule moves a box (focus insets or a transform); that is modeled for the accessibility and integrity checks only');
+  if (rules.some((rule: Rule) => rule.stateLayout && !rule.hoverLayout && !rule.activeLayout) && !options.accessibility) unknown('U_LAYOUT_SELECTOR', 'A :focus rule changes the layout; the focused layout is modeled for the accessibility checks only');
+  if (rules.some((rule: Rule) => rule.stateGeometry) && !options.accessibility && !options.integrity) unknown('U_LAYOUT_SELECTOR', 'A state rule moves a box (focus insets or a transform); that is modeled for the accessibility and integrity checks only');
   // style attributes: each element's declarations as a rule that matches only it, element-attached in the cascade.
   const attributeNotes = [];
   for (const box of elements.filter(box => box.inlineStyle !== undefined)) {
@@ -606,10 +607,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const list = styleDeclarations(box.inlineStyle!);
     if (list.unknown) { unknown('U_LAYOUT_CSS', `${box.label}: the style attribute is not modeled: ${list.unknown}`, undefined, box, file); continue; }
     for (const piece of list.dropped) attributeNotes.push({ code: 'W_CSS_STYLE_ATTRIBUTE_DROPPED', selector, text: piece.text, reason: piece.reason, file, line: 1 });
-    const parsed = parseLayoutCSS([{ css: `*{${list.css}}`, file }], (code: string, message: string, line: any, file: any, detail: any) => { if (detail) diagnostics.push({ code, message, ...detail }); else unknown(code, message, line, box, file); }, { shorthandConflicts: options.shorthandConflicts });
+    const parsed = parseLayoutCSS([{ css: `*{${list.css}}`, file }], (code: string, message: string, line: number, file: string, detail: any) => { if (detail) diagnostics.push({ code, message, ...detail }); else unknown(code, message, line, box, file); }, { shorthandConflicts: options.shorthandConflicts });
     // The notes about one declaration, named after the attribute (the rule is `*` only as a vehicle); those that need
     // the whole sheet (a missing @keyframes, a universal box-sizing) are not taken from the attribute alone.
-    attributeNotes.push(...(parsed.notes ?? []).filter((note: any) => styleAttributeNoteCodes.includes(note.code)).map((note: any) => ({ ...note, selector })));
+    attributeNotes.push(...(parsed.notes ?? []).filter((note: CssNote) => styleAttributeNoteCodes.includes(note.code)).map((note: CssNote) => ({ ...note, selector })));
     for (const rule of parsed.rules) { rule.selectors = [{ source: selector, parts: [{ kind: 'path', value: box.path }], specificity: [0, 0, 0] }]; rule.attached = true; rules.push(rule); }
   }
   layoutWarnings.push(...syntaxWarnings(attributeNotes, ['W_CSS_STYLE_ATTRIBUTE_DROPPED', ...styleAttributeNoteCodes]));
@@ -687,7 +688,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // The file an img or source loads: its one srcset candidate, or (under a device pixel ratio) the smallest density at
   // least that ratio, else the densest. An img's src is its 1x candidate. 'dynamic' when not decided (w descriptors,
   // several candidates without a ratio, a dynamic attribute).
-  function loadedSource(srcset: string | null | undefined, src?: any) {
+  function loadedSource(srcset: string | null | undefined, src?: string) {
     if (srcset === undefined) return src;
     if (srcset === 'dynamic') return 'dynamic';
     const list: any[] = [];
@@ -704,16 +705,16 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const sorted = [...list].sort((a, b) => a.density - b.density);
     return (sorted.find(c => c.density >= ratio) ?? sorted.at(-1)).url;
   }
-  function context(condition: any, ancestors: Ancestor[]) {
+  function context(condition: RuleContext, ancestors: Ancestor[]) {
     let target;
     if (condition.kind === 'media') target = { inline: width, block: options.viewport.height ? height : null };
     else {
-      const needsBlock = condition.groups.flat().some((atom: any) => !inlineFeature(atom.feature));
+      const needsBlock = condition.groups.flat().some((atom: { feature: string; relation: string; value: Rational; unit?: string }) => !inlineFeature(atom.feature));
       target = ancestors.findLast(ancestor => (!condition.name || ancestor.names!.includes(condition.name)) &&
         (ancestor.type === 'size' || (!needsBlock && ancestor.type === 'inline-size')));
       if (!target) return { groups: [], target: undefined };
     }
-    const groups = condition.groups.map((group: any) => group.map((atom: any) => {
+    const groups = condition.groups.map((group: { feature: string; relation: string; value: Rational; orientation?: string; unit?: string }[]) => group.map((atom: { feature: string; relation: string; value: Rational; orientation?: string; unit?: string }) => {
       // Device resolution: a constant under the analysed device pixel ratio (the devicePixelRatios option).
       if (atom.feature === 'resolution') {
         if (options.$devicePixelRatio === undefined) throw Object.assign(new Error('A resolution media query needs the devicePixelRatios option'), { code: 'U_LAYOUT_QUERY' });
@@ -782,7 +783,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (!ratio || Number(ratio[1]) <= 0 || Number(ratio[2]) <= 0) return style;
     if (!['auto', '0', '0px'].includes(String(style['min-block-size'])) || style['max-block-size'] !== 'none') return style;
     const pxOf = (value: any) => ['0', '0px'].includes(String(value)) ? 0 : /^\d+(?:\.\d+)?px$/.test(String(value)) ? Number(String(value).slice(0, -2)) : null;
-    const sum = (keys: string[]) => keys.reduce((total: any, key: string) => total === null || pxOf(style[key]) === null ? null : total + pxOf(style[key])!, 0);
+    const sum = (keys: string[]) => keys.reduce((total: number | null | undefined, key: string) => total === null || pxOf(style[key]) === null ? null : total! + pxOf(style[key])!, 0);
     const inlineEdges = sum(['padding-left', 'padding-right', 'border-left', 'border-right']), blockEdges = sum(['padding-top', 'padding-bottom', 'border-top', 'border-bottom']);
     if (inlineEdges === null || blockEdges === null) return style;
     const borderBox = style['box-sizing'] === 'border-box';
@@ -793,7 +794,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // 48px makes the img 48px tall, measured), which is not resolved here.
       const parentHeight = pxOf(parentStyle['block-size']);
       if (parentHeight === null || !['auto', '0', '0px'].includes(String(parentStyle['min-block-size'] ?? 'auto')) || (parentStyle['max-block-size'] ?? 'none') !== 'none') return style;
-      const parentEdges = ['padding-top', 'padding-bottom', 'border-top', 'border-bottom'].reduce((total: any, key: string) => total === null || pxOf(parentStyle[key]) === null ? null : total + pxOf(parentStyle[key])!, 0);
+      const parentEdges = ['padding-top', 'padding-bottom', 'border-top', 'border-bottom'].reduce((total: number | null | undefined, key: string) => total === null || pxOf(parentStyle[key]) === null ? null : total! + pxOf(parentStyle[key])!, 0);
       if (parentEdges === null) return style;
       height = Number(percent[1]) / 100 * Math.max(0, parentStyle['box-sizing'] === 'border-box' ? parentHeight - parentEdges : parentHeight);
     }
@@ -816,17 +817,17 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       rules.forEach((rule: any, i: number) => {
         for (const selector of rule.selectors ?? []) {
           const parts = selector.parts ?? [];
-          const id = parts.find((part: any) => part.kind === 'id'), cls = parts.find((part: any) => part.kind === 'class');
+          const id = parts.find((part: SelectorPart) => part.kind === 'id'), cls = parts.find((part: SelectorPart) => part.kind === 'class');
           if (id || cls) {
             add(id ? `#${id.value}` : `.${cls.value}`, i);
             continue;
           }
-          const attr = parts.find((part: any) => part.kind === 'attribute' && part.operator === '=');
+          const attr = parts.find((part: SelectorPart) => part.kind === 'attribute' && part.operator === '=');
           if (attr) {
             attributeNames.add(attr.name);
             add(attributeKey(attr.name, attr.value), i);
           } else {
-            const tag = parts.find((part: any) => part.kind === 'tag' && part.value !== '*');
+            const tag = parts.find((part: SelectorPart) => part.kind === 'tag' && part.value !== '*');
             add(tag ? `<${tag.value}` : '*', i);
           }
         }
@@ -917,13 +918,13 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   };
   // (One view per parent's style: its children share it.)
   const views = new WeakMap();
-  const viewOf = (inherited: any) => {
+  const viewOf = (inherited: Styles | undefined) => {
     if (inherited === null || typeof inherited !== 'object') return inherited;
     let view = views.get(inherited);
     if (!view) views.set(inherited, view = Object.freeze(inheritedView(inherited)));
     return view;
   };
-  function memoStyle(relevant: any[], box: Box, active: any, inherited: any, state: any) {
+  function memoStyle(relevant: Rule[], box: Box, active: (rule: Rule) => boolean, inherited: Styles | undefined, state: Set<string> | undefined) {
     const key = `${relevant.map(rule => active(rule) ? 1 : 0).join('')}|${[...(state ?? [])].join(',')}|${environmentKey()}`;
     const owner = memoBox(box);
     let byKey = styleMemo.get(owner);
@@ -955,7 +956,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     return made;
   };
   function styles(box: Box, ...rest: any[]): StyleState[] { const out = cascadeStyles(box, ...(rest as [Region, any[], any, any])); return box.$collapsed ? out.map(s => ({ ...s, style: { ...s.style, ...box.$collapsed } })) : out; }
-  function cascadeStyles(box: Box, region: Region, ancestors: Ancestor[], inherited: any, emit: any, gridItem = true, state?: any): StyleState[] {
+  function cascadeStyles(box: Box, region: Region, ancestors: Ancestor[], inherited: any, emit: boolean, gridItem = true, state?: Set<string>): StyleState[] {
     // What the input could not model on this box (an element with no size adapter, an attribute that renders here,
     // text mixed with elements): Unknown where the layout reaches it.
     if (box.$unknowns?.length && !readingStyles) { const u = box.$unknowns[0]; throw Object.assign(new Error(u.message), { code: u.code, box }); }
@@ -973,7 +974,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (box.nativeStates?.checked && !state?.has('unchecked')) state = new Set([...(state ?? []), 'checked']);
     // (For the viewport, body's ::-webkit-scrollbar rules too: Chromium draws the page scrollbar from them; computeStyle.)
     const bodyBox = box.documentRoot ? (box.children ?? []).find(child => child.tag === 'body') : null;
-    const relevant = candidates.filter(rule => rule.selectors.some((selector: any) => matches(selector, box, state) || (bodyBox && rule.webkitScrollbar && matches(selector, bodyBox, state))));
+    const relevant = candidates.filter(rule => rule.selectors.some((selector: Selector) => matches(selector, box, state) || (bodyBox && rule.webkitScrollbar && matches(selector, bodyBox, state))));
     const contexts = new Map();
     for (const rule of relevant) for (const condition of rule.contexts) if (!contexts.has(condition)) contexts.set(condition, context(condition, ancestors));
     // An img in a picture: the first earlier source with a srcset whose media matches (and whose type Chromium
@@ -1026,7 +1027,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // The inherited values the body and the boxes standing for a child's root or for children have (ADR 0031): what a
       // component's root inherits where its summary was made, and where a parent puts it. {varied} where they differ.
       if (!state && !box.pseudo && !box.anonymous && (box.tag === 'body' || placeholderTags.has(box.tag))) {
-        let lang; for (let b = box; b; b = b[PARENT]) if (typeof b.lang === 'string' || typeof b.attributes?.lang === 'string') { lang = b.lang ?? b.attributes.lang; break; }
+        let lang; for (let b = box; b; b = b[PARENT]) if (typeof b.lang === 'string' || typeof b.attributes?.lang === 'string') { lang = b.lang ?? b.attributes!.lang; break; }
         const values = Object.fromEntries([...layoutInherited().filter(p => style[p] !== undefined).map(p => [p, typeof style[p] === 'string' ? style[p] : JSON.stringify(style[p])]), ['lang', lang ?? '']]);
         const seen = inheritedContext.get(box.path);
         inheritedContext.set(box.path, seen && (seen.varied || JSON.stringify(seen.values) !== JSON.stringify(values)) ? { path: box.path, tag: box.tag, varied: true } : { path: box.path, tag: box.tag, values });
@@ -1043,7 +1044,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // classes, so that the caller counts it as a text it did not measure (rather than not as a text at all).
       if (options.reportTextFonts && !state && box.text && !box.pseudo && (box.inline ?? []).length && !box.anonymous) textFonts.set(box.path, { varied: true, inline: true, classes: box.classes });
       if (options.reportTextFonts && !state && box.text && !box.pseudo && !(box.inline ?? []).length && !box.anonymous) {
-        const facts = { classes: box.classes, text: box.textContent ?? '', ...(box.authored?.lines === 1 ? { oneLine: true } : {}), ...(box.authored?.maxLength !== undefined ? { maxLength: String(box.authored.maxLength) } : {}), ...(box.authored?.characters !== undefined ? { characters: box.authored.characters } : {}), ...(box.authored?.lines > 1 ? { lines: box.authored.lines } : {}), textWrapStyle: style['text-wrap-style'] ?? 'auto', hyphens: style.hyphens ?? 'manual', family: style['font-family'], size: style['font-size'], lineHeight: style['line-height'], weight: style['font-weight'], style: style['font-style'], whiteSpace: style['white-space'], overflowWrap: style['overflow-wrap'], wordBreak: style['word-break'] ?? 'normal', letterSpacing: style['letter-spacing'], lang: style.$lang, textOverflow: style['text-overflow'], overflowX: style['overflow-x'], label: box.label };
+        const facts = { classes: box.classes, text: box.textContent ?? '', ...(box.authored?.lines === 1 ? { oneLine: true } : {}), ...(box.authored?.maxLength !== undefined ? { maxLength: String(box.authored.maxLength) } : {}), ...(box.authored?.characters !== undefined ? { characters: box.authored.characters } : {}), ...(box.authored?.lines! > 1 ? { lines: box.authored!.lines } : {}), textWrapStyle: style['text-wrap-style'] ?? 'auto', hyphens: style.hyphens ?? 'manual', family: style['font-family'], size: style['font-size'], lineHeight: style['line-height'], weight: style['font-weight'], style: style['font-style'], whiteSpace: style['white-space'], overflowWrap: style['overflow-wrap'], wordBreak: style['word-break'] ?? 'normal', letterSpacing: style['letter-spacing'], lang: style.$lang, textOverflow: style['text-overflow'], overflowX: style['overflow-x'], label: box.label };
         const seen = textFonts.get(box.path);
         // Where it differs across the domain: varied, with its classes (the caller counts it as a text not measured).
         textFonts.set(box.path, seen && (seen.varied || JSON.stringify(seen) !== JSON.stringify(facts)) ? { varied: true, classes: box.classes } : facts);
@@ -1112,7 +1113,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           if (none('left') && none('right')) style = { ...style, [inlineStart]: '0px', $staticPosition: true, $staticInline: true } as any;
           // That edge is where the box sits only when it is not aligned: its align-self, or the grid's align-items, moves
           // the static position (measured: align-items: flex-end on an 80px grid puts a 20px absolute child at 60).
-          const aligned = (value: any) => !['auto', 'normal', 'stretch', 'start', 'flex-start', 'self-start'].includes(String(value ?? 'auto'));
+          const aligned = (value: string | null | undefined) => !['auto', 'normal', 'stretch', 'start', 'flex-start', 'self-start'].includes(String(value ?? 'auto'));
           const blockAlign = String(style['align-self'] ?? 'auto') === 'auto' ? parentStyle['align-items'] : style['align-self'];
           // Unknown in the layout; the style-only walk keeps reading the box (with its declared insets).
           if (none('top') && none('bottom') && aligned(blockAlign)) { if (!readingStyles) throw Object.assign(new Error(`${box.label}: an absolute box with auto top and bottom aligned by ${String(style['align-self'] ?? 'auto') === 'auto' ? `its grid's align-items: ${blockAlign}` : `align-self: ${blockAlign}`} has a static position that is not modeled`), { code: 'U_LAYOUT_CSS', box }); }
@@ -1192,12 +1193,12 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // and set its aspect-ratio to auto w / h (HTML rendering §15.4.3; measured).
       const chosen = pictureSources.find((source: any) => !source.condition || activeContext(contexts.get(source.condition)));
       if (chosen?.undecodable && !readingStyles) throw Object.assign(new Error(`${box.label}: a picture source of type ${chosen.facts.type} may not be decoded`), { code: 'U_LAYOUT_IMAGE' });
-      const declaring = chosen?.undecodable ? pictureSources.find((source: any) => !source.undecodable && (!source.condition || activeContext(contexts.get(source.condition)))) : chosen;
+      const declaring = chosen?.undecodable ? pictureSources.find((source) => !source.undecodable && (!source.condition || activeContext(contexts.get(source.condition)))) : chosen;
       if (emit && pictureSources.length) {
         const use = sourceUse.get(box.path) ?? { box, sources: pictureSources, chosen: new Set(), active: new Set() };
         sourceUse.set(box.path, use);
         if (chosen) use.chosen.add(pictureSources.indexOf(chosen));
-        pictureSources.forEach((source: any, i: number) => { if (!source.condition || activeContext(contexts.get(source.condition))) use.active.add(i); });
+        pictureSources.forEach((source, i: number) => { if (!source.condition || activeContext(contexts.get(source.condition))) use.active.add(i); });
       }
       // A selected source with width or height attributes is the image's dimension source; else the img's own.
       const imageFacts = chosen ? { ...((chosen.facts.width !== undefined || chosen.facts.height !== undefined) ? { width: chosen.facts.width, height: chosen.facts.height } : { width: box.imageSize?.width, height: box.imageSize?.height }), src: chosen.src } : box.imageSize && { ...box.imageSize, src: loadedSource(box.imageSize.srcset, box.imageSize.src) };
@@ -1360,7 +1361,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // integrity rules compare a box with its parent in the same frame only; the frames without the scrollbar have their
   // rows cut to where they hold once all frames are laid out. Without a viewport height (no block axis), every frame
   // holds everywhere (the conservative model).
-  const minus = (regions: any, cuts: any[]) => regions.flatMap((r: any) => cuts.reduce((pieces, cut) => pieces.flatMap((piece: Region) => subtract(piece, cut)), [r]));
+  const minus = (regions: any, cuts: any[]) => regions.flatMap((r: Region) => cuts.reduce((pieces, cut) => pieces.flatMap((piece: Region) => subtract(piece, cut)), [r]));
   const disjoint = (regions: any[] | (Region | null)[]) => regions.reduce((pieces, r) => [...pieces, ...minus([r], pieces)], []);
   const marks = () => ({ geometry: geometry.length, sizes: sizes.length, scrollbars: scrollbars.length });
   const hidden = (row: Row, key: string, value: string) => Object.defineProperty(row, key, { value, enumerable: false, writable: true, configurable: true });
@@ -1368,7 +1369,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const frames = scrollbarFrames(style, scrollbarProfile, box.documentRoot);
     if (!box.documentRoot || !available.root || frames.length < 2) { for (const frame of frames) yield { frame }; return; }
     const conditional = Boolean(emit && available.block && frames.some(frame => frame.inlineSize === 0) && frames.some(frame => frame.inlineSize > 0));
-    const start = marks(), records = new Map(), holds = new Map(), undecided: any[] = [], refits: any[] = [];
+    const start = marks(), records = new Map(), holds = new Map(), undecided: any[] = [], refits: Region[] = [];
     const tag = (key: string, from: { geometry: number; sizes: number; scrollbars: number; }, frameRegion: Region) => {
       for (const row of [...geometry.slice(from.geometry), ...sizes.slice(from.sizes)]) if (!('$frame' in row)) hidden(row, '$frame', key);
       for (const row of scrollbars.slice(from.scrollbars)) if (!('$frame' in row)) { hidden(row, '$frame', key); hidden(row, '$region', frameRegion as any); }
@@ -1410,7 +1411,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       }
       list.splice(from, list.length - from, ...kept);
     };
-    cut(geometry, start.geometry, (row: Row) => row.region, (row: Row, r: any) => Object.assign(row, { region: r }));
+    cut(geometry, start.geometry, (row: Row) => row.region, (row: Row, r: Region) => Object.assign(row, { region: r }));
     cut(sizes, start.sizes, (row: Row) => row.$shown?.region, (row: Row, r: Region) => { Object.assign(row, ranges(r)); row.$shown = { ...row.$shown, region: r }; return row; });
     cut(scrollbars, start.scrollbars, (row: Row) => row.$region, (row: Row, r: Region) => { Object.assign(row, ranges(r)); row.$region = r; return row; });
     const bar = `${scrollbarProfile!.name ?? 'classic'} scrollbar (${scrollbarProfile!.inlineSize}px)`, keepIt = 'set html { overflow-y: scroll } or scrollbar-gutter: stable to keep the scrollbar either way';
@@ -1486,7 +1487,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // on purpose at every font size, and the text of every box inside it (those it clips).
     // (A min-height other than 0 raises the used height: not collapsed.)
     const collapsed = (st: Styles) => ['0', '0px'].includes(String(st['block-size'])) && ['auto', '0', '0px'].includes(String(st['min-block-size'] ?? 'auto')) && ['top', 'bottom'].every(side => ['0', '0px'].includes(String(st[`padding-${side}`]))) && String(st['overflow-y'] ?? 'visible') !== 'visible';
-    const hiddenByCollapse = collapsed(style) || clipChain(parents, style).some((p: any) => p.style && collapsed(p.style));
+    const hiddenByCollapse = collapsed(style) || clipChain(parents, style).some((p: Ancestor) => p.style && collapsed(p.style));
     // Dynamic content alone (the adapters render {expression} and component children as '…') may be text or an icon. An
     // inline icon (an svg or img) sits on the line's baseline under the strut, which grows with the default font size
     // too (measured in Chromium: a 12px inline svg in a 12px box that hides its overflow sits 2px down at a 16px default
@@ -1776,10 +1777,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // Content-sized columns (Grid §12.5–12.7): each starts at its base; the free space (with fr tracks at their
     // minimum) is shared equally among them up to their growth limits (freezing each at its limit); fr tracks then
     // take what is left, or, without fr tracks, auto tracks stretch into it equally.
-    if (definitions.some((t: any) => t.content)) {
-      if (definitions.some((t: any) => t.autoTable || t.auto)) throw new Error('Content-sized columns with automatic table or auto row tracks are not modeled');
-      const content = definitions.map((t: any, i: number) => t.content ? i : -1).filter((i: number) => i >= 0);
-      const frBase = (t: any, i: number) => t.min !== undefined ? scalar(t.min) : t.autoMin ? bases[i] : scalar(0);
+    if (definitions.some((t: TrackDefinition) => t.content)) {
+      if (definitions.some((t: TrackDefinition) => t.autoTable || t.auto)) throw new Error('Content-sized columns with automatic table or auto row tracks are not modeled');
+      const content = definitions.map((t: TrackDefinition, i: number) => t.content ? i : -1).filter((i: number) => i >= 0);
+      const frBase = (t: TrackDefinition, i: number) => t.min !== undefined ? scalar(t.min) : t.autoMin ? bases[i] : scalar(0);
       const fixedTotal = definitions.reduce((acc: Expression, t: any, i: number) => t.content ? sum(acc, scalar(t.content.base)) : t.weight ? sum(acc, frBase(t, i)) : sum(acc, bases[i]), scalar(gap));
       const free0 = diff(available, fixedTotal);
       const out: { region: Region; values: Expression[]; required: Expression }[] = [];
@@ -1819,56 +1820,56 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // With px columns (measured): (1) below every minimum all stay at their minimum; (2) the px columns grow from
     // their content minimum toward px in proportion to (px − min); (3) then the auto columns from min toward max in
     // proportion to (max − min); (4) beyond, the auto columns share the rest in proportion to their max.
-    if (definitions.some((t: any) => t.autoTable?.percent)) {
-      if (!definitions.every((t: any) => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
+    if (definitions.some((t: TrackDefinition) => t.autoTable?.percent)) {
+      if (!definitions.every((t: TrackDefinition) => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
       // Percentage columns: the width distribution of auto-table.ts, piece by piece of the assignable width S.
       const S = diff(available, scalar(gap));
-      const columns = definitions.map((t: any) => ({ min: t.autoTable.min, max: t.autoTable.max, ...(t.autoTable.fixed ? { fixed: t.autoTable.max } : {}), ...(t.autoTable.percent ? { percent: t.autoTable.percent } : {}) }));
+      const columns = definitions.map((t: TrackDefinition) => ({ min: t.autoTable.min, max: t.autoTable.max, ...(t.autoTable.fixed ? { fixed: t.autoTable.max } : {}), ...(t.autoTable.percent ? { percent: t.autoTable.percent } : {}) }));
       const required = scalar(add(columns.map((c: any) => c.min).reduce(add, zero), gap)), out = [];
       for (const piece of autoTableColumns(columns)) {
         let r: any = region;
         if (r && piece.from) r = clip(r, diff(S, scalar(piece.from)));
         if (r && piece.to) r = clip(r, diff(scalar(piece.to), S), true);
         if (!r) continue;
-        if (piece.unknown) out.push({ region: r, values: columns.map((c: any) => scalar(c.min)), required, unknown: `Automatic table with percentage columns: ${piece.unknown}` });
+        if (piece.unknown) out.push({ region: r, values: columns.map((c: TrackDefinition) => scalar(c.min!)), required, unknown: `Automatic table with percentage columns: ${piece.unknown}` });
         else out.push({ region: r, values: piece.values!.map(v => sum(times(S, v.a), scalar(v.b))), required });
       }
       return out;
     }
-    if (definitions.some((t: any) => t.autoTable)) {
-      if (!definitions.every((t: any) => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
-      const mins = definitions.map((t: any) => t.autoTable.min), tops = definitions.map((t: any) => t.autoTable.max), fixed = definitions.map((t: any) => Boolean(t.autoTable.fixed));
-      const S = diff(available, scalar(gap)), total = (list: any) => list.reduce(add, zero);
-      const A = total(mins), B = total(definitions.map((t: any, i: number) => fixed[i] ? tops[i] : mins[i])), C = total(tops);
-      const autoMax = total(tops.filter((_: any, i: number) => !fixed[i])), autoCount = fixed.filter((f: any) => !f).length;
-      const out = [], within = (lo: any, hi: any) => region && clip(clip(region, diff(S, scalar(lo)))!, diff(scalar(hi), S), true);
+    if (definitions.some((t: TrackDefinition) => t.autoTable)) {
+      if (!definitions.every((t: TrackDefinition) => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
+      const mins = definitions.map((t: TrackDefinition) => t.autoTable.min), tops = definitions.map((t: TrackDefinition) => t.autoTable.max), fixed = definitions.map((t: TrackDefinition) => Boolean(t.autoTable.fixed));
+      const S = diff(available, scalar(gap)), total = (list: Rational[]) => list.reduce(add, zero);
+      const A = total(mins), B = total(definitions.map((t: TrackDefinition, i: number) => fixed[i] ? tops[i] : mins[i])), C = total(tops);
+      const autoMax = total(tops.filter((_: Rational, i: number) => !fixed[i])), autoCount = fixed.filter((f: boolean) => !f).length;
+      const out = [], within = (lo: Rational, hi: Rational) => region && clip(clip(region, diff(S, scalar(lo)))!, diff(scalar(hi), S), true);
       const under = clip(region, diff(scalar(A), S), true);
       if (under) out.push({ region: under, values: mins.map(scalar), required: scalar(add(A, gap)) });
       const phase = (lo: Rational, hi: Rational, grows: any) => { const spread = sub(hi, lo); if (cmp(spread, zero) <= 0) return; const r = within(lo, hi); if (!r) return;
-        out.push({ region: r, values: definitions.map((t: any, i: number) => grows(i) ? sum(scalar(mins[i]), times(diff(S, scalar(lo)), div(sub(tops[i], mins[i]), spread))) : scalar(fixed[i] && lo === B ? tops[i] : mins[i])), required: scalar(gap) }); };
+        out.push({ region: r, values: definitions.map((t: TrackDefinition, i: number) => grows(i) ? sum(scalar(mins[i]), times(diff(S, scalar(lo)), div(sub(tops[i], mins[i]), spread))) : scalar(fixed[i] && lo === B ? tops[i] : mins[i])), required: scalar(gap) }); };
       phase(A, B, (i: any) => fixed[i]);
       // Phase 3: px columns at px, auto columns grow.
-      { const spread = sub(C, B), r = cmp(spread, zero) > 0 ? within(B, C) : null; if (r) out.push({ region: r, values: definitions.map((t: any, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(mins[i]), times(diff(S, scalar(B)), div(sub(tops[i], mins[i]), spread)))), required: scalar(gap) }); }
+      { const spread = sub(C, B), r = cmp(spread, zero) > 0 ? within(B, C) : null; if (r) out.push({ region: r, values: definitions.map((t: TrackDefinition, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(mins[i]), times(diff(S, scalar(B)), div(sub(tops[i], mins[i]), spread)))), required: scalar(gap) }); }
       const over = clip(region, diff(S, scalar(C)));
-      if (over) out.push({ region: over, values: definitions.map((t: any, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(tops[i]), times(diff(S, scalar(C)), cmp(autoMax, zero) > 0 ? div(tops[i], autoMax) : div(one, q(autoCount))))), required: scalar(gap) });
+      if (over) out.push({ region: over, values: definitions.map((t: TrackDefinition, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(tops[i]), times(diff(S, scalar(C)), cmp(autoMax, zero) > 0 ? div(tops[i], autoMax) : div(one, q(autoCount))))), required: scalar(gap) });
       return out;
     }
     // minmax(L, fr) tracks (css-grid-1 §12.7.1, find the size of an fr): each flexible track takes its share of the
     // free space unless that is below its minimum L; such tracks are frozen at L and the rest is shared again. Each
     // round is a region split by "share ≥ L". A capped minimum (min(L, 100%)) is the container width below L.
-    if (definitions.some((t: any) => t.min !== undefined || t.autoMin)) {
+    if (definitions.some((t: TrackDefinition) => t.min !== undefined || t.autoMin)) {
       // (Auto tracks keep their measured base: the fr tracks take all the free space, none is left to stretch them.)
-      if (definitions.some((t: any) => t.autoTable) || (definitions.some((t: any) => t.auto) && definitions.some((t: any) => t.min !== undefined))) throw new Error('minmax(px, fr) tracks with auto tracks are not modeled');
+      if (definitions.some((t: TrackDefinition) => t.autoTable) || (definitions.some((t: TrackDefinition) => t.auto) && definitions.some((t: TrackDefinition) => t.min !== undefined))) throw new Error('minmax(px, fr) tracks with auto tracks are not modeled');
       const fixedTotal = sum(definitions.reduce((acc: Expression, t: any, i: any) => t.weight ? acc : sum(acc, bases[i]), scalar(0)), scalar(gap));
       const out: any[] = [];
-      let pieces = [{ region, mins: definitions.map((t: any, i: number) => t.min !== undefined ? scalar(t.min) : t.autoMin ? bases[i] : t.weight ? scalar(0) : null) }];
-      for (const L of [...new Set(definitions.filter((t: any) => t.minCap).map((t: any) => exact(t.min)))]) pieces = pieces.flatMap(piece => {
+      let pieces = [{ region, mins: definitions.map((t: TrackDefinition, i: number) => t.min !== undefined ? scalar(t.min) : t.autoMin ? bases[i] : t.weight ? scalar(0) : null) }];
+      for (const L of [...new Set(definitions.filter((t: TrackDefinition) => t.minCap).map((t: TrackDefinition) => exact(t.min!)))]) pieces = pieces.flatMap(piece => {
         const split = partition(piece.region, diff(available, scalar(q(L))), '>=');
         return [...split.yes.map(r => ({ region: r, mins: piece.mins })), ...split.no.map(r => ({ region: r, mins: piece.mins.map((m: any, i: number) => definitions[i].minCap && exact(definitions[i].min!) === L ? available : m) }))];
       });
       const resolve = (r: Region, mins: any, frozen: Set<number>, depth: number) => {
         if (depth > definitions.length + 1) throw new Error('Grid fr resolution did not converge');
-        const active = definitions.map((t: any, i: number) => t.weight && !frozen.has(i) ? i : -1).filter((i: any) => i >= 0);
+        const active = definitions.map((t: TrackDefinition, i: number) => t.weight && !frozen.has(i) ? i : -1).filter((i: any) => i >= 0);
         const weights = active.map((i: any) => definitions[i].weight!).reduce(add, zero), denominator = cmp(weights!, one) < 0 ? one : weights;
         const free = diff(diff(available, fixedTotal), [...frozen].reduce((acc, i) => sum(acc, mins[i]), scalar(0)));
         const share = (i: any) => times(free, div(definitions[i].weight!, denominator!));
@@ -1876,7 +1877,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         for (const i of active) cells = cells.flatMap((cell: any) => { const p = partition(cell.region, diff(share(i), mins[i]), '>='); return [...p.yes.map(x => ({ region: x, violators: cell.violators })), ...p.no.map(x => ({ region: x, violators: [...cell.violators, i] }))]; });
         for (const cell of cells) {
           if (cell.violators.length) { resolve(cell.region, mins, new Set([...frozen, ...cell.violators]), depth + 1); continue; }
-          const values = definitions.map((t: any, i: number) => !t.weight ? bases[i] : frozen.has(i) ? mins[i] : share(i));
+          const values = definitions.map((t: TrackDefinition, i: number) => !t.weight ? bases[i] : frozen.has(i) ? mins[i] : share(i));
           out.push({ region: cell.region, values, required: sum(fixedTotal, definitions.reduce((acc: Expression, t: any, i: any) => t.weight ? sum(acc, mins[i]) : acc, scalar(0))) });
         }
       };
@@ -1901,22 +1902,22 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // minimum" for each unfrozen item; violators freeze at their minimum and the
   // rest is redistributed. Frozen items never thaw, so it ends within
   // items+1 rounds. Returns outer sizes and the remaining free space.
-  function resolveFlexLine(region: Region, available: Expression, lineItems: FlexItem[], gap: Rational) {
+  function resolveFlexLine(region: Region, available: Expression, lineItems: LineItem[], gap: Rational) {
     // A constant maximum below the constant minimum: the min wins (CSS 2.1 §10.4), so the effective maximum is the
     // minimum. Step 4d–e then clamps (and freezes) a target above the max at the min, not at the max.
-    const items = lineItems.map((item: any) => item.maximum && constantLess(item.maximum, item.minimum) ? { ...item, maximum: item.minimum } : item);
+    const items = lineItems.map((item: LineItem) => item.maximum && constantLess(item.maximum, item.minimum) ? { ...item, maximum: item.minimum } : item);
     // The hypothetical main size: the base clamped by the maximum, then the minimum (min wins over max).
     // (baseAboveMaximum: an affine percentage base already checked to exceed its constant maximum.)
-    const capped = (item: any) => item.maximum && (item.baseAboveMaximum || constantLess(item.maximum, item.base)) ? item.maximum : item.base;
+    const capped = (item: LineItem) => item.maximum && (item.baseAboveMaximum || constantLess(item.maximum, item.base)) ? item.maximum : item.base;
     // (baseAtLeastMinimum: an affine base already checked to be at least the minimum, a percentage flex-basis.)
-    const hypothetical = items.map((item: any) => item.baseBelowMinimum ? item.minimum : (item.minimum === item.base || item.baseAtLeastMinimum) && (!item.maximum || (item.percentItem && !item.baseAboveMaximum)) ? item.base : maximumConstant(capped(item), item.minimum));
+    const hypothetical = items.map((item: LineItem) => item.baseBelowMinimum ? item.minimum : (item.minimum === item.base || item.baseAtLeastMinimum) && (!item.maximum || (item.percentItem && !item.baseAboveMaximum)) ? item.base : maximumConstant(capped(item), item.minimum));
     const sumHypothetical = sum(total(hypothetical), scalar(gap));
     const modes = partition(region, diff(available, sumHypothetical), '>');
     const results = [];
     for (const [mode, regions] of [['grow', modes.yes], ['shrink', modes.no]]) for (const start of regions) {
       // Initially frozen (§9.7 step 2): zero factor; in shrink mode also an item whose base is below its minimum.
       const frozen = new Map();
-      items.forEach((item: any, index: number) => {
+      items.forEach((item: LineItem, index: number) => {
         const factor = mode === 'grow' ? item.grow : item.shrink;
         // Content-sized items cannot shrink below their base (= their minimum). With
         // only minimum violations the result does not depend on the freezing order.
@@ -1927,7 +1928,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const next = [];
         for (const state of states) {
           const unfrozen = items.map((_: any, index: number) => index).filter((index: any) => !state.frozen.has(index));
-          const used = items.map((item: any, index: number) => state.frozen.get(index) ?? item.base);
+          const used = items.map((item: LineItem, index: number) => state.frozen.get(index) ?? item.base);
           const free = diff(available, sum(total(used), scalar(gap)));
           // Shrink mode where the free space is exactly 0 (the line fits as it is): nothing shrinks, every item keeps its
           // size (§9.7 distributes no space), whatever its shrink weight or minimum.
@@ -1940,24 +1941,24 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           const shrinks = mode === 'shrink' && unfrozen.some((index: any) => cmp(items[index].shrink, zero) > 0 && (items[index].percentItem || items[index].innerBase === undefined || cmp(items[index].innerBase, zero) > 0));
           if (unfrozen.length && cmp(factorSum, one) < 0 && (round > 0 || (mode === 'grow' && mayFreeze) || shrinks)) throw flexUnknown('Flex factors summing below 1 with freezing or shrinking are outside the subset');
           let targets;
-          if (mode === 'grow') targets = items.map((item: any, index: number) => state.frozen.has(index) ? used[index] : sum(item.base, times(free, div(item.grow, cmp(factorSum, one) < 0 ? one : factorSum))));
+          if (mode === 'grow') targets = items.map((item: LineItem, index: number) => state.frozen.has(index) ? used[index] : sum(item.base, times(free, div(item.grow, cmp(factorSum, one) < 0 ? one : factorSum))));
           else {
             // Shrinking is proportional to the scaled factor shrink × inner base size.
-            const automatic = unfrozen.find((index: any) => items[index].automaticBelowBase);
+            const automatic = unfrozen.find((index) => items[index].automaticBelowBase);
             if (automatic !== undefined) throw flexUnknown(`An item whose automatic minimum depends on its content would shrink${items[automatic].minimumUnknown ? ` (${items[automatic].minimumUnknown})` : ''}; set an explicit minimum or flex-shrink: 0`);
             // Percentage bases: their inner sizes are affine, so the weights are constant only when every shrinking
             // item's inner size is a share of the same content width (shrink × share); any other mix is Unknown.
             // Inner sizes P·W − e that are all P times the same W − r (one r = e / P, as with the same edges on equal
             // shares) are proportional to P wherever W > r: the weights are again the constants shrink × P.
-            const percent = unfrozen.filter((index: any) => items[index].percentItem && cmp(items[index].shrink, zero) > 0);
-            const shrinking = unfrozen.filter((index: any) => cmp(items[index].shrink, zero) > 0);
-            const offsets = new Set(shrinking.map((index: any) => items[index].innerOffset === undefined || items[index].innerOffset === null ? null : exact(items[index].innerOffset)));
-            const proportional = percent.length && percent.length === shrinking.length && offsets.size === 1 && !offsets.has(null) && !clip(state.region as any, diff(scalar(items[percent[0]].innerOffset), available), false);
-            if (percent.length && !proportional && unfrozen.some((index: any) => cmp(items[index].shrink, zero) > 0 && (!items[index].percentItem || items[index].innerShare === null))) throw flexUnknown('Shrinking items with percentage bases weigh by inner sizes that are not shares of one width (edges, margins or fixed-size items shrinking with them); not modeled');
-            if (unfrozen.some((index: any) => cmp(items[index].shrink, zero) > 0 && !items[index].percentItem && items[index].innerBase === undefined)) throw flexUnknown('A shrinking item whose content size varies with the viewport is outside the subset');
-            const scaled = unfrozen.map((index: any) => mul(items[index].shrink, items[index].percentItem ? (proportional ? items[index].percentBasis : items[index].innerShare) ?? zero : items[index].innerBase));
+            const percent = unfrozen.filter((index) => items[index].percentItem && cmp(items[index].shrink, zero) > 0);
+            const shrinking = unfrozen.filter((index) => cmp(items[index].shrink, zero) > 0);
+            const offsets = new Set(shrinking.map((index) => items[index].innerOffset === undefined || items[index].innerOffset === null ? null : exact(items[index].innerOffset)));
+            const proportional = percent.length && percent.length === shrinking.length && offsets.size === 1 && !offsets.has(null) && !clip(state.region as any, diff(scalar(items[percent[0]].innerOffset!), available), false);
+            if (percent.length && !proportional && unfrozen.some((index) => cmp(items[index].shrink, zero) > 0 && (!items[index].percentItem || items[index].innerShare === null))) throw flexUnknown('Shrinking items with percentage bases weigh by inner sizes that are not shares of one width (edges, margins or fixed-size items shrinking with them); not modeled');
+            if (unfrozen.some((index) => cmp(items[index].shrink, zero) > 0 && !items[index].percentItem && items[index].innerBase === undefined)) throw flexUnknown('A shrinking item whose content size varies with the viewport is outside the subset');
+            const scaled = unfrozen.map((index) => mul(items[index].shrink, items[index].percentItem ? (proportional ? items[index].percentBasis : items[index].innerShare) ?? zero : items[index].innerBase));
             const scaledSum = scaled.reduce(add, zero);
-            targets = items.map((item: any, index: number) => {
+            targets = items.map((item: LineItem, index: number) => {
               if (state.frozen.has(index)) return used[index];
               const k = unfrozen.indexOf(index);
               return cmp(scaledSum, zero) === 0 ? item.base : sum(item.base, times(free, div(scaled[k], scaledSum)));
@@ -1973,7 +1974,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             }));
             if (items[index].maximum) parts = bounded(parts.flatMap((part: any) => {
               if (part.under.includes(index)) return [part];
-              const split = partition(part.region, diff(items[index].maximum, targets[index]), '>=');
+              const split = partition(part.region, diff(items[index].maximum!, targets[index]), '>=');
               return [...split.yes.map(r => ({ ...part, region: r })), ...split.no.map(r => ({ ...part, region: r, over: [...part.over, index] }))];
             }));
           }
@@ -1981,7 +1982,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             if (!part.under.length && !part.over.length) { results.push({ region: part.region, values: targets, free: diff(available, sum(total(targets), scalar(gap))), mode }); continue; }
             const clampOf = (index: any) => part.under.includes(index) ? items[index].minimum : items[index].maximum;
             if (!part.over.length || !part.under.length) { next.push({ region: part.region, frozen: new Map(([...state.frozen, ...[...part.under, ...part.over].map(index => [index, clampOf(index)])] as any)) }); continue; }
-            const violation = [...part.under, ...part.over].map(index => diff(clampOf(index), targets[index])).reduce((a, b) => sum(a, b));
+            const violation = [...part.under, ...part.over].map(index => diff(clampOf(index)!, targets[index])).reduce((a, b) => sum(a, b));
             const positive = partition(part.region, violation, '>');
             for (const r of positive.yes) next.push({ region: r, frozen: new Map([...state.frozen, ...part.under.map((index: any) => [index, items[index].minimum])]) });
             for (const rest of positive.no) {
@@ -2155,18 +2156,18 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // the item's align-self or the container's align-items at the start); otherwise it is not known (Unknown there).
       const outOfFlow = state.children.filter((child: StyledBox) => child.style.position === 'absolute');
       state.children = state.children.filter((child: StyledBox) => child.style.position !== 'absolute');
-      const atStart = (value: any) => ['normal', 'stretch', 'start', 'flex-start', 'self-start'].includes(String(value ?? 'normal'));
-      const startAligned = (item: any) => style.direction !== 'rtl' && ['row', 'column'].includes(String(style['flex-direction'] ?? 'row')) && ['normal', 'start', 'flex-start', ...(main === 'inline' ? ['left'] : [])].includes(String(style['justify-content'] ?? 'normal'))
+      const atStart = (value: string | null | undefined) => ['normal', 'stretch', 'start', 'flex-start', 'self-start'].includes(String(value ?? 'normal'));
+      const startAligned = (item: StyledBox) => style.direction !== 'rtl' && ['row', 'column'].includes(String(style['flex-direction'] ?? 'row')) && ['normal', 'start', 'flex-start', ...(main === 'inline' ? ['left'] : [])].includes(String(style['justify-content'] ?? 'normal'))
         && atStart(style['align-content']) && atStart(String(item.style['align-self'] ?? 'auto') === 'auto' ? style['align-items'] : item.style['align-self'])
         && ['margin-left', 'margin-top'].every(key => ['0', '0px', 'auto', undefined].includes(item.style[key] === undefined ? undefined : String(item.style[key])));
-      const placeOutOfFlow = (endings: any[], contentBlock: any, blockSize: Expression) => {
+      const placeOutOfFlow = (endings: Region[], contentBlock: Expression, blockSize: Expression) => {
         if (!outOfFlow.length) return endings;
         // WebKit lays the absolute children of a flex container that a row flex stretches to a border box of 0 against
         // its unstretched content height (Chromium and Firefox against 0; measured: top 0% / bottom 50% over a 40px
         // child is 20px in WebKit, 0 in the others; 0.5px, padding, a grid parent or display: block agree). A child placed
         // by the containing block's height is Unknown where that size can be 0 (found by the safe-subset fuzzer).
         const stretchedRow = available.flexItem?.main === 'inline' && available.block && available.alignBlock === undefined;
-        const byHeight = (item: any) => String(item.style.bottom ?? 'auto') !== 'auto' || ['top', 'block-size', 'min-block-size', 'max-block-size'].some(key => /%/.test(String(item.style[key] ?? '')));
+        const byHeight = (item: StyledBox) => String(item.style.bottom ?? 'auto') !== 'auto' || ['top', 'block-size', 'min-block-size', 'max-block-size'].some(key => /%/.test(String(item.style[key] ?? '')));
         if (stretchedRow && outOfFlow.some(byHeight) && endings.some(r => clip(r, times(blockSize, minusOne), false))) throw flexUnknown(`${box.label}: a row flex may stretch it to a height of 0, where WebKit places its absolute children by its content height (Chromium and Firefox by 0)`);
         const finalAncestors = [...parents, { ...ancestors.at(-1), block: contentBlock, paddingBlock: diff(blockSize, scalar(add(px(style['border-top']), px(style['border-bottom'])))) }];
         for (const item of outOfFlow) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors as any, style, emit, startAligned(item) ? (contentOrigin ?? null) : undefined))));
@@ -2236,8 +2237,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           return { child, item, align, margins };
         } catch (error: any) { error.box ??= child.box; throw error; }
       });
-      const inheritedOf = (entry: any) => entry.child.inherited ?? style;
-      const itemAvailable = (entry: any, extra: any) => ({ ...extra,
+      const inheritedOf = (entry: { child: StyledBox; item: FlexItem; align: string | Rational; margins: Sides }) => entry.child.inherited ?? style;
+      const itemAvailable = (entry: { child: StyledBox; item: FlexItem; align: string | Rational; margins: Sides }, extra: any) => ({ ...extra,
         ...(entry.margins ? { ...(extra.inline ? { inline: diff(extra.inline, scalar(add(entry.margins.left, entry.margins.right))) } : {}), ...(extra.block ? { block: diff(extra.block, scalar(add(entry.margins.top, entry.margins.bottom))) } : {}),
           ...(extra.origin ? { origin: { inline: sum(extra.origin.inline, scalar(entry.margins.left)), block: sum(extra.origin.block, scalar(entry.margins.top)) } } : {}), marginEnd: { inline: entry.margins.right, block: entry.margins.bottom } } : {}),
         // A percentage height resolves against the container's definite height, not the area left after the item's
@@ -2259,25 +2260,25 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         let parts = [{ region: state.region, below: new Set() }];
         // (A linear basis, checklist D2: its calc() / vw length evaluated against the content width.)
         // A min() / max() / clamp() basis is piecewise: the parts are split where each piece holds (picks).
-        model.forEach((entry: any, index: number) => {
+        model.forEach((entry: FlexEntry, index: number) => {
           if (!entry.item.linearBasis || !/\b(?:min|max|clamp)\(/.test(entry.item.linearBasis)) return;
           parts = bounded(parts.flatMap((part: any) => lengthPieces(entry.item.linearBasis, contentInline, part.region, entry.child.style).filter((piece: any) => piece.region).map((piece: any) => ({ ...part, region: piece.region, picks: new Map([...(part.picks ?? []), [index, piece.value]]) }))));
         });
-        const percentBase = (entry: any, part: any) => sum(sum(entry.item.linearBasis ? (part?.picks?.get(model.indexOf(entry)) ?? lengthPieces(entry.item.linearBasis, contentInline, (null)!, entry.child.style)[0].value) : times(contentInline, entry.item.percentBasis), scalar(entry.item.contentBox ? entry.item.edges : zero)), scalar(entry.item.marginMain ?? zero));
-        model.forEach((entry: any, index: number) => {
+        const percentBase = (entry: FlexEntry, part: any) => sum(sum(entry.item.linearBasis ? (part?.picks?.get(model.indexOf(entry)) ?? lengthPieces(entry.item.linearBasis, contentInline, (null)!, entry.child.style)[0].value) : times(contentInline, entry.item.percentBasis), scalar(entry.item.contentBox ? entry.item.edges : zero)), scalar(entry.item.marginMain ?? zero));
+        model.forEach((entry: FlexEntry, index: number) => {
           if (entry.item.percentBasis === undefined || cmp(entry.item.shrink, zero) === 0) return;
           const minimum = scalar(constantItem(entry.item).minimum.b ?? entry.item.minimum);
           parts = bounded(parts.flatMap((part: any) => { const split = partition(part.region, diff(percentBase(entry, part), minimum), '>='); return [...split.yes.map(r => ({ region: r, below: part.below, picks: part.picks })), ...split.no.map(r => ({ region: r, picks: part.picks, below: new Set([...part.below, index]) }))]; }));
         });
         // A px max-width on a percentage item (§9.7): where its share exceeds the maximum, its hypothetical size is the
         // maximum (it then shrinks from the share, or is frozen there when the line grows); the region is split there.
-        model.forEach((entry: any, index: number) => {
+        model.forEach((entry: FlexEntry, index: number) => {
           if (entry.item.percentBasis === undefined || entry.item.maximum === undefined) return;
           const maximum = scalar(entry.item.maximum);
           parts = bounded(parts.flatMap((part: any) => { const split = partition(part.region, diff(maximum, percentBase(entry, part)), '>='); return [...split.yes.map(r => ({ ...part, region: r })), ...split.no.map(r => ({ ...part, region: r, above: new Set([...(part.above ?? []), index]) }))]; }));
         });
         for (const part of parts) {
-        const items = model.map((entry: any, index: number) => {
+        const items = model.map((entry: FlexEntry, index: number) => {
           const item = constantItem(entry.item);
           if (entry.item.percentBasis === undefined) return item;
           // Its outer size: the share, its edges in content-box, and its main-axis margins.
@@ -2309,10 +2310,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           space: (from: number, to: number) => mul(q(spaceCount(from, to)), q('0.0625')),
           fail: (r: Region) => { throw Object.assign(new Error(`${box.label}'s inline-level boxes break onto a new line near a width where their measured sizes cannot tell whether the next box still fits: that line break is not known`), { code: 'U_LAYOUT_INLINE', box, region: r }); },
         } : null;
-        const sets = wrap ? breakLines(part.region, contentInline, hypothetical, rowGap, band) : [{ region: part.region, lines: model.length ? [model.map((_: any, i: number) => i)] : [] }];
+        const sets = wrap ? breakLines(part.region, contentInline, hypothetical, rowGap, band) : [{ region: part.region, lines: model.length ? [model.map((_: FlexEntry, i: number) => i)] : [] }];
         for (const set of sets) {
           let combos: any = [{ region: set.region, lines: [] }];
-          for (const indices of set.lines) combos = bounded(combos.flatMap((c: any) => resolveFlexLine(c.region, contentInline, indices.map((i: any) => items[i]), lineGap(indices))
+          for (const indices of set.lines) combos = bounded(combos.flatMap((c: { region: Region; lines: { indices: number[]; values: Expression[]; starts: Expression[] }[] }) => resolveFlexLine(c.region, contentInline, indices.map((i: any) => items[i]), lineGap(indices))
             .flatMap(r => inlineRowFits(r))
             // (A box wider than the line, alone on it, starts at the line's start whatever text-align says: CSS Text 3
             // §6.1, measured; flex would center it unsafely.)
@@ -2331,12 +2332,12 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             for (const line of combo.lines) if (emit) obligation(contentInline, diff(sum(total(line.values), scalar(lineGap(line.indices))), scalar(line.indices.length ? model[line.indices.at(-1)].margins.right : zero)), box, combo.region, 'E_LAYOUT_TRACKS', 'inline', mustFit(box, style, 'x'), explainTracks('inline'), () => ({ layout: 'flex' }));
             if (!block) {
               let endings = [combo.region];
-              for (const line of combo.lines) line.indices.forEach((i: any, k: any) => { endings = bounded(endings.flatMap(r => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], fitInline }), r, ancestors, inheritedOf(model[i]), emit).map((result: any) => result.region))); });
+              for (const line of combo.lines) line.indices.forEach((i: any, k: number) => { endings = bounded(endings.flatMap(r => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], fitInline }), r, ancestors, inheritedOf(model[i]), emit).map((result: any) => result.region))); });
               if (outOfFlow.length) throw flexUnknown('Absolute children of a flex container whose height is not known');
               for (const r of endings) out.push(finish(box, style, r, inline, contentInline, null, null, available, parents, emit));
               continue;
             }
-            const lineOffsets = style.$inlineRow ? combo.lines.map((line: any) => inlineRowOffsets(box, line.indices.map((i: any) => model[i].child.box), style.$inlineRow, combo.region)) : null;
+            const lineOffsets = style.$inlineRow ? combo.lines.map((line: { indices: number[]; values: Expression[]; starts: Expression[] }) => inlineRowOffsets(box, line.indices.map((i: any) => model[i].child.box), style.$inlineRow, combo.region)) : null;
             // Cross sizes of the lines: a definite single flex line is the container. An inline line uses its own height.
             let measured = [{ region: combo.region, sizes: combo.lines.map(() => scalar(0)) }];
             if (wrap || !knownBlock || lineOffsets) combo.lines.forEach((line: any, l: any) => line.indices.forEach((i: any, k: any) => {
@@ -2344,7 +2345,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
               // tallest of them, and the item is then stretched to the line (never below that minimum).
               const ms = model[i].child.style, minCross = /^\d+(?:\.\d+)?px$/.test(String(ms['min-block-size'])) ? add(px(ms['min-block-size']), ms['box-sizing'] === 'content-box' ? ['top', 'bottom'].map(side => add(px(ms[`padding-${side}`]), px(ms[`border-${side}`]))).reduce(add, zero) : zero) : null;
               measured = bounded(measured.flatMap(m => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], ...(minCross ? { $crossMeasure: true } : {}) }), m.region, ancestors, inheritedOf(model[i]), false)
-                .flatMap((result: any) => { if (!result.block) throw flexUnknown(`${model[i].child.box.label}'s height is not known, so the height of its flex line is not either`); return result; }).flatMap((result: any) => (minCross ? maximum(result.region, result.block, scalar(minCross)) : [{ region: result.region, value: result.block }]).flatMap(h => maximum(h.region, m.sizes[l], sum(h.value, scalar(add(add(model[i].margins.top, model[i].margins.bottom), lineOffsets?.[l][k] ?? zero)))).map(mx => ({ region: mx.region, sizes: m.sizes.map((v: any, j: number) => j === l ? mx.value : v) }))))));
+                .flatMap((result: any) => { if (!result.block) throw flexUnknown(`${model[i].child.box.label}'s height is not known, so the height of its flex line is not either`); return result; }).flatMap((result: any) => (minCross ? maximum(result.region, result.block, scalar(minCross)) : [{ region: result.region, value: result.block }]).flatMap(h => maximum(h.region, m.sizes[l], sum(h.value, scalar(add(add(model[i].margins.top, model[i].margins.bottom), lineOffsets?.[l][k] ?? zero)))).map(mx => ({ region: mx.region, sizes: m.sizes.map((v: Expression, j: number) => j === l ? mx.value : v) }))))));
             }));
             else measured = [{ region: combo.region, sizes: [knownBlock] }];
             for (const m of measured) {
@@ -2384,7 +2385,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       }
       // Measure content-sized items (their block size is both base and minimum).
       let measured = [{ region: state.region, items: model.map((entry: { child: StyledBox; item: FlexItem; align: string | Rational; margins: Sides }) => entry.item.base === 'content' ? null : constantItem(entry.item)) }];
-      model.forEach((entry: any, i: number) => {
+      model.forEach((entry: FlexEntry, i: number) => {
         if (entry.item.base !== 'content') return;
         measured = bounded(measured.flatMap(m => solve(entry.child.box, itemAvailable(entry, { inline: contentInline }), m.region, ancestors, inheritedOf(entry), false)
           .map((result: Sized) => { const outer = sum(result.block!, scalar(entry.item.marginMain ?? zero));
@@ -2413,7 +2414,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, diff(used, scalar(model.length ? model.at(-1).margins.bottom : zero)), placed.region, mustFit(box, style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
           let endings = [placed.region];
           // (Only measured: the items are laid out when this box is, see the grid's rows.)
-          if (emit) model.forEach((entry: any, i: number) => {
+          if (emit) model.forEach((entry: { child: StyledBox; item: FlexItem; align: string | Rational; margins: Sides }, i: number) => {
             const origin = placed.starts ? offset(contentOrigin, scalar(0), placed.starts[i]) : null;
             endings = bounded(endings.flatMap(r => solve(entry.child.box, itemAvailable(entry, { inline: contentInline, block: line.values[i], origin, fitInline, fitBlock }), r, ancestors, inheritedOf(entry), emit).map((result: any) => result.region)));
           });
@@ -2439,7 +2440,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // leaf's font. It is recorded as the box's generated text (accessible names include it).
   // Generated text (from generatedElsewhere) whose ::before or ::after has its own text-autospace.
   const ownAutospace = new WeakSet();
-  function generatedElsewhere(box: Box, region: Region, parents: Ancestor[], inheritedStyle: any) {
+  function generatedElsewhere(box: Box, region: Region, parents: Ancestor[], inheritedStyle: Styles) {
     if (box.pseudo) return null;
     const generated: Record<string, any> = {};
     let deferred = null; // the first error, raised once both kinds are recorded
@@ -2490,7 +2491,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (!(metrics.kind === 'content' && ['nowrap', 'one-line'].includes(leaf.contract!.wrap!)) && metrics.kind !== 'lines') return null;
     const entry = Object.entries(metrics.inline).find(([selector]) => matches(compileSelector(selector), child));
     if (!entry) return null;
-    const x = sum(leafRow.origin.inline, scalar(leafRow.content.left));
+    const x = sum(leafRow.origin.inline, scalar(leafRow.content!.left));
     // A table cell aligns its lines by vertical-align within its (stretched) content box (measured: middle by default).
     const L = leaf.contract!.font?.lineHeight, align = leaf.tableCell ? leafStyle['vertical-align'] : 'top';
     if (!['top', 'middle', 'bottom'].includes(align) || (align !== 'top' && (!leafRow.block || !L))) return null;
@@ -2498,7 +2499,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const shift = (lines: number) => align === 'top' ? scalar(zero) : times(diff(contentBlock!, scalar(mul(q(String(L)), q(lines)))), align === 'middle' ? div(q(1), q(2)) : q(1));
     // (A button's text starts below its content box's top by its centring lead, $contentLead.)
     if (leafRow.contentLeadUnknown) return null;
-    let y = sum(sum(leafRow.origin.block, scalar(leafRow.content.top)), leafRow.contentLead ?? scalar(zero));
+    let y = sum(sum(leafRow.origin.block, scalar(leafRow.content!.top)), leafRow.contentLead ?? scalar(zero));
     // The inline box's vertical padding and border do not move the line but extend its box (painted and hit) above and
     // below the content area (measured: padding: 4px 0 makes a 19px link 27px tall).
     const vertical = (side: string) => { const v = ['padding', 'border'].map(k => String(childStyle[`${k}-${side}`] ?? '0')); return v.every(x => /^(?:0|\d+(?:\.\d+)?px)$/.test(x)) ? v.map(x => x === '0' ? zero : px(x)).reduce(add, zero) : null; };
@@ -2508,20 +2509,20 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const aligned = cmp(alignFactor, zero) !== 0;
     // An aligned line of width [lo, hi]: the outer bound starts where the widest line puts it and ends where the
     // narrowest does; the inner bound the other way round.
-    const piece = (b: any, r: Region, width: any) => {
-      const lo = aligned ? sixtyfourths(width[0], Math.floor) : zero, hi = aligned ? sixtyfourths(width[1], Math.ceil) : zero, spread = mul(sub(hi, lo), alignFactor);
+    const piece = (b: any, r: Region, width: number[] | undefined) => {
+      const lo = aligned ? sixtyfourths(width![0], Math.floor) : zero, hi = aligned ? sixtyfourths(width![1], Math.ceil) : zero, spread = mul(sub(hi, lo), alignFactor);
       if (rtl) {
         // The line's right edge is C·(1 − f) + w·f from the content's left, w in [lo, hi].
-        const right = times(leafRow.content.inline, sub(q(1), alignFactor)), lf = mul(lo, alignFactor), hf = mul(hi, alignFactor);
+        const right = times(leafRow.content!.inline, sub(q(1), alignFactor)), lf = mul(lo, alignFactor), hf = mul(hi, alignFactor);
         return { region: r, outer: rect(sub(lf, sixtyfourths(b.end[1], Math.ceil)), sub(hf, sixtyfourths(b.start[0], Math.floor)), sub(sixtyfourths(b.top[0], Math.floor), padTop), add(sixtyfourths(b.bottom[1], Math.ceil), padBottom), right),
           inner: rect(sub(hf, sixtyfourths(b.end[0], Math.floor)), sub(lf, sixtyfourths(b.start[1], Math.ceil)), sub(sixtyfourths(b.top[1], Math.ceil), padTop), add(sixtyfourths(b.bottom[0], Math.floor), padBottom), right) };
       }
       // (Both bounds are relative to the widest line's position; spread is how much further the narrowest one goes.)
-      const outerShift = aligned ? times(diff(leafRow.content.inline, scalar(hi)), alignFactor) : null;
+      const outerShift = aligned ? times(diff(leafRow.content!.inline, scalar(hi)), alignFactor) : null;
       return { region: r, outer: rect(sixtyfourths(b.start[0], Math.floor), add(sixtyfourths(b.end[1], Math.ceil), spread), sub(sixtyfourths(b.top[0], Math.floor), padTop), add(sixtyfourths(b.bottom[1], Math.ceil), padBottom), outerShift),
         inner: rect(add(sixtyfourths(b.start[1], Math.ceil), spread), sixtyfourths(b.end[0], Math.floor), sub(sixtyfourths(b.top[1], Math.ceil), padTop), add(sixtyfourths(b.bottom[0], Math.floor), padBottom), outerShift) };
     };
-    const fits = (r: Region, width: any) => !aligned ? r : r && clip(r, diff(leafRow.content.inline, scalar(sixtyfourths(width[1], Math.ceil))));
+    const fits = (r: Region, width: number[] | undefined) => !aligned ? r : r && clip(r, diff(leafRow.content!.inline, scalar(sixtyfourths(width![1], Math.ceil))));
     const base = y;
     if (metrics.kind === 'content') {
       y = sum(base, shift(1));
@@ -2529,7 +2530,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       const r = fits(region, metrics.lineWidth);
       return r ? [piece(entry[1], r, metrics.lineWidth)] : null;
     }
-    const content = leafRow.content.inline, out = [];
+    const content = leafRow.content!.inline, out = [];
     for (const step of entry[1] as any) {
       if (step.split) continue;
       let r = clip(region, diff(content, scalar(sixtyfourths(step.atLeastInlineSize, Math.round))));
@@ -2649,7 +2650,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       }
       return true;
     };
-    const expected = [...metrics.text];
+    const expected = [...metrics.text!];
     if (metrics.kind === 'content') {
       for (const {at} of selectors.toSorted((a, b) => a.at - b.at)) expected.splice(at as any, 0, '\uFFFC');
     }
@@ -2657,7 +2658,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       || content.replace(/[ \t\n\r\f]+/g, ' ').trim() !== expected.join(''))
       throw Object.assign(new Error(`${leaf.label}: the measured atomic inline positions or surrounding text differ from the markup`), { code: 'U_LAYOUT_INLINE', box: leaf });
   }
-  function inlineContent(leaf: Box, leafStyle: Styles, region: Region, parents: Ancestor[], chain: any[], leafRow: null | Row | undefined, hiddenStates: Map<Box, { hidden: boolean; shown: boolean; }> | null | undefined = null) {
+  function inlineContent(leaf: Box, leafStyle: Styles, region: Region, parents: Ancestor[], chain: Paint[], leafRow: null | Row | undefined, hiddenStates: Map<Box, { hidden: boolean; shown: boolean; }> | null | undefined = null) {
     const top = !hiddenStates;
     hiddenStates ??= new Map();
     for (const child of leaf.inline!) for (const state of styles(child, region, parents.map(p => ({ ...p, names: [] })), parents.at(-1)!.style, false, false)) {
@@ -2701,7 +2702,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           && ['visible', 'hidden'].includes(style['overflow-x']) && ['visible', 'hidden'].includes(style['overflow-y'])
           && ['normal', undefined].includes(style['container-type']) && ['visible', undefined].includes(style['content-visibility'])
           && ['auto', undefined].includes(style['aspect-ratio']) && leafStyle.direction === 'ltr'
-          && /^[a-zA-Z0-9 .,:!?'-]+$/.test(metrics.text.replaceAll('\uFFFC', '')));
+          && /^[a-zA-Z0-9 .,:!?'-]+$/.test(metrics.text!.replaceAll('\uFFFC', '')));
         if (!(sized && flat && plain && ['baseline', undefined].includes(style['vertical-align'])))
           throw Object.assign(new Error(`${child.label} inside text is an atomic inline box: its width and height change the line, which the text's size does not count${measured ? ` (the text contract measured it ${measured.join(' × ')}px, with no edges, on the baseline; its CSS differs)` : '; measure it with the text contract (inline {atomic: [width, height], at}) or lay it out beside the text (a flex or grid item)'}`), { code: 'U_LAYOUT_INLINE' });
       }
@@ -2735,7 +2736,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (!atomic && !layoutWarnings.some(w => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === child.path)) {
         const initial: Record<string, any> = { 'inline-size': ['auto'], 'block-size': ['auto'], 'min-inline-size': ['auto', '0', '0px'], 'min-block-size': ['auto', '0', '0px'], 'max-inline-size': ['none'], 'max-block-size': ['none'], 'margin-top': ['0', '0px', 'auto'], 'margin-bottom': ['0', '0px', 'auto'], 'aspect-ratio': ['auto'], transform: ['none'], translate: ['none'], rotate: ['none'], scale: ['none'] };
         // The style stage already drops aspect-ratio on an inline box (css.ts, reason aspect-ratio): it reads auto here.
-        const droppedRatio = droppedOf(style, 'aspect-ratio').some((d: any) => d.where === 'inline');
+        const droppedRatio = droppedOf(style, 'aspect-ratio').some((d: { property: string; value: string; reason: string; where: string }) => d.where === 'inline');
         const written = Object.keys(initial).filter(key => style.$sources?.[key] && (!initial[key].includes(String(style[key])) || (key === 'aspect-ratio' && droppedRatio)));
         if (written.length) layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: child.label, path: child.path, properties: written,
           css: written.map(key => ({ property: key, file: style.$sources[key].file, line: style.$sources[key].line, selector: style.$sources[key].selector })),
@@ -2817,7 +2818,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // hides nothing by itself; where it hangs out is judged by its consequences (judgeOverhangs), as on the block axis.
       if (!hangsOut) obligation(available.marginEnd && cmp(available.marginEnd.inline, zero) > 0 && !available.fitStartsInside ? sum(available.fitArea ?? available.inline, scalar(available.marginEnd.inline)) : available.fitArea ?? available.inline, inline, box, region, 'E_LAYOUT_ITEM_SIZE', 'inline', available.fitInline !== false, item('inline'));
       // A text domain reports how many characters still fit at the witness.
-      const domain = contract.textMetrics?.kind === 'domain' ? (offeredInline: Rational) => ({ text: { maxLength: contract.textMetrics.maxLength, fitsUpTo: fittingLength(contract.textMetrics, offeredInline), widest: contract.textMetrics.widest } }) : undefined;
+      const domain = contract.textMetrics?.kind === 'domain' ? (offeredInline: Rational) => ({ text: { maxLength: contract.textMetrics!.maxLength, fitsUpTo: fittingLength(contract.textMetrics!, offeredInline), widest: contract.textMetrics!.widest } }) : undefined;
       // A one-line text cut with an ellipsis (text-overflow: ellipsis, overflow hidden or clip, nowrap) is intended
       // truncation: where the text needs more than the box, it is a warning, not a content violation.
       const ellipsis = style['text-overflow'] === 'ellipsis' && ['hidden', 'clip'].includes(style['overflow-x']) && ['nowrap', 'pre'].includes(style['white-space']) && box.text;
@@ -2925,7 +2926,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           // A hidden box off the start edge has no content of its own to reach. Its visible descendants are checked separately.
           const start = style.visibility === 'hidden' ? null : clip(region, diff(scalar(0), shown.origin[axis]), true);
           for (const [side, failed] of [['start', start], ['end', clip(region, diff(sum(shown.origin[axis], dimension), containing[axis]), true)]])
-            if (failed) overhangs.push({ box, path: box.path, axis, side, region: failed, containingPath: containing.path, containingLabel: parents.find((p: any) => p.box?.path === containing.path)?.box.label ?? (containing.path === 'initial' ? 'the initial containing block' : containing.path) });
+            if (failed) overhangs.push({ box, path: box.path, axis, side, region: failed, containingPath: containing.path, containingLabel: parents.find((p: Ancestor) => p.box?.path === containing.path)?.box.label ?? (containing.path === 'initial' ? 'the initial containing block' : containing.path) });
         }
         if (origin) positioned = {origin:{inline:affine(origin.inline),block:affine(origin.block)},containingBlock:{path:containing.path,inline:affine(containing.inline),block:affine(containing.block)}};
       }
@@ -2942,7 +2943,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         for (const row of geometry.slice(box.$starts.geometry).filter(row => inside(row) && !kept(row.path))) {
           row.origin = shift(row.origin); row.clipOrigin = shift(row.clipOrigin!);
           // A focused position (a :focus rule that moves it) was placed from the start edge too; unknown with the height.
-          if (row.focusStates) row.focusStates = row.focusStates.map((state: any) => !state.origin ? state : delta ? { ...state, origin: shift(state.origin) } : (({ origin, inline, block, ...rest }) => ({ ...rest, originUnknown: true }))(state));
+          if (row.focusStates) row.focusStates = row.focusStates.map((state: FocusState) => !state.origin ? state : delta ? { ...state, origin: shift(state.origin) } : (({ origin, inline, block, ...rest }) => ({ ...rest, originUnknown: true }))(state));
           if (row.bounds) row.bounds = delta ? row.bounds.map((piece: any) => ({ ...piece, outer: piece.outer && { ...piece.outer, origin: shift(piece.outer.origin) }, inner: piece.inner && { ...piece.inner, origin: shift(piece.inner.origin) } })) : null;
         }
         for (const row of sizes.slice(box.$starts.sizes).filter(row => row.$shown && isDescendant(box.path, row.path) && intersectRegions(row.$shown.region, region) && !kept(row.path))) {
@@ -2973,13 +2974,13 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       const stillY = (p: any) => ['overflow-x', 'overflow-y'].every(key => p.style[key] === 'hidden')
         || (['auto', 'scroll'].includes(p.style['overflow-x']) && ['visible', 'auto', 'hidden'].includes(p.style['overflow-y']) && p.style['block-size'] === 'auto' && ['none', undefined].includes(p.style['max-block-size']) && p.style['overflow-y'] !== 'scroll');
       const horizontalStick = ['left', 'right'].some(side => style[side] !== undefined && style[side] !== 'auto');
-      if (style.$sticky && scroller && !horizontalStick && stillY(scroller) && !parents.some((p: any) => p !== scroller && scrolling(p))) {
+      if (style.$sticky && scroller && !horizontalStick && stillY(scroller) && !parents.some((p) => p !== scroller && scrolling(p))) {
         const how = ['overflow-x', 'overflow-y'].every(key => scroller.style[key] === 'hidden') ? 'overflow: hidden' : `overflow-x: ${scroller.style['overflow-x']} (so its overflow-y is auto) and no height of its own`;
         if (!layoutWarnings.some(w => w.code === 'W_LAYOUT_STICKY_SCROLLER' && w.path === box.path)) layoutWarnings.push({ code: 'W_LAYOUT_STICKY_SCROLLER', severity: 'warning', box: box.label, path: box.path, scroller: scroller.box.label,
           message: `${box.label} is position: sticky inside ${scroller.box.label}, which has ${how}: it sticks to that box, which does not scroll vertically, so it never sticks to the page. Use overflow-x: clip on the ancestor (not a scroll container), or move the sticky box out of it`, ...ranges(region) });
         style = { ...style, $sticky: false } as any;
       }
-      if (style.$sticky && parents.some((p: any) => (p.clipped || p.clipScope || scrolling(p)) && !xClipOnly(p))) throw Object.assign(new Error(`${box.label} is position: sticky inside a scrolling or clipping ancestor, which it would stick to`), { code: 'U_LAYOUT_CSS' });
+      if (style.$sticky && parents.some((p) => (p.clipped || p.clipScope || scrolling(p)) && !xClipOnly(p))) throw Object.assign(new Error(`${box.label} is position: sticky inside a scrolling or clipping ancestor, which it would stick to`), { code: 'U_LAYOUT_CSS' });
       // @starting-style (checklist A1): a starting value that lays out, of a property this box transitions, eases from it
       // to the settled value when the box appears — a two-keyframe animation from the starting values (the settled
       // values are the implicit 100%). Untransitioned starting values are never drawn.
@@ -2987,13 +2988,13 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const won = new Map(), rankCmp = (a: any[], b: any) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
         for (const rule of startingRules) {
           if (rule.contexts?.length) continue; // conditional starting rules: not modeled here (Unknown below)
-          const hit = rule.selectors.filter((sel: any) => matches(sel, box, new Set())).sort((a: any, b: any) => rankCmp(b.specificity, a.specificity))[0];
+          const hit = rule.selectors.filter((sel: Selector) => matches(sel, box, new Set())).sort((a: any, b: any) => rankCmp(b.specificity, a.specificity))[0];
           if (!hit) continue;
           for (const d of rule.declarations) { const prior = won.get(d.property); const rank = [d.important ? 1 : 0, ...hit.specificity, rule.order]; if (!prior || rankCmp(rank, prior.rank) > 0) won.set(d.property, { ...d, rank, rule }); }
         }
-        if (startingRules.some((rule: any) => rule.contexts?.length && rule.selectors.some((sel: any) => matches(sel, box, new Set())))) throw Object.assign(new Error(`${box.label} has a @starting-style rule inside a conditional rule, which is not modeled`), { code: 'U_LAYOUT_CSS' });
+        if (startingRules.some((rule: Rule) => rule.contexts?.length && rule.selectors.some((sel: Selector) => matches(sel, box, new Set())))) throw Object.assign(new Error(`${box.label} has a @starting-style rule inside a conditional rule, which is not modeled`), { code: 'U_LAYOUT_CSS' });
         const transitions = transitionsOf(style), seconds = (v: string) => { const m = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(m?s)$/.exec(String(v)); return m ? Number(m[1]) / (m[2] === 'ms' ? 1000 : 1) : 0; };
-        const covering = (property: string) => transitions.findLast((t: any) => (t.property === 'all' || t.property === property || property.startsWith(`${t.property}-`)) );
+        const covering = (property: string) => transitions.findLast((t: TrackDefinition) => (t.property === 'all' || t.property === property || property.startsWith(`${t.property}-`)) );
         const groups = new Map();
         for (const [property, d] of won) {
           const t = covering(property);
@@ -3037,10 +3038,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       const widthFromFont = parents.at(-1)?.style?.display === 'flex' && !/^\d+(?:\.\d+)?px$/.test(style['inline-size']) && !/^\d+(?:\.\d+)?px$/.test(style['flex-basis']) && style['flex-grow'] === '0';
       if ((box.text || box.inline?.length) && (heightFromFont || widthFromFont) && !layoutWarnings.some(w => w.path === box.path)) {
         const families = String(style['font-family'] ?? '').split(',').map(f => f.trim().replace(/^["']|["']$/g, '').toLowerCase());
-        const faces = fontFaces.filter((face: any) => face.family.toLowerCase() === families[0]);
-        if (faces.length && faces.some((face: any) => face.display !== 'optional')) {
-          const face = faces.find((face: any) => face.display !== 'optional');
-          const fallback = fontFaces.find((other: any) => families.slice(1).includes(other.family.toLowerCase()) && other.overrides.length);
+        const faces = fontFaces.filter((face: FontFace) => face.family.toLowerCase() === families[0]);
+        if (faces.length && faces.some((face: FontFace) => face.display !== 'optional')) {
+          const face = faces.find((face: FontFace) => face.display !== 'optional');
+          const fallback = fontFaces.find((other: FontFace) => families.slice(1).includes(other.family.toLowerCase()) && other.overrides.length);
           layoutWarnings.push({ code: 'W_LAYOUT_FONT_SWAP', severity: 'warning', box: box.label, path: box.path, family: face.family, display: face.display, ...(fallback ? { fallback: fallback.family } : {}),
             message: `${box.label} is set in the web font ${face.family} (font-display: ${face.display}) and takes its ${heightFromFont ? 'height' : 'width'} from its text: when the font file arrives the text is laid out again${fallback ? `; the fallback ${fallback.family} overrides metrics (${fallback.overrides.join(', ')}), which only reduces the change` : ''}. Use font-display: optional, preload the font, match the fallback metrics (size-adjust, ascent-override, descent-override), or reserve the box's height`, ...ranges(region) });
         }
@@ -3056,7 +3057,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const families = value.split(',').map(f => f.trim());
         // Families known to be there: named by the caller (knownFonts, the font files a lint was given), or an @font-face whose sources are all
         // embedded (data: URLs, which cannot fail to load).
-        const known = new Set([...(options.knownFonts ?? []), ...fontFaces.filter((face: any) => face.embedded).map((face: any) => face.family)].map(f => f.toLowerCase()));
+        const known = new Set([...(options.knownFonts ?? []), ...fontFaces.filter((face: FontFace) => face.embedded).map((face: FontFace) => face.family)].map(f => f.toLowerCase()));
         if (source && !/var\(|^(?:inherit|initial|unset|revert|revert-layer|ua-default|ua-control)$/i.test(value.trim()) && !families.some(f => generic.test(f) || known.has(f.replace(/^["']|["']$/g, '').toLowerCase()))
           && !layoutWarnings.some(w => w.code === 'W_CSS_FONT_NO_GENERIC' && w.css[0].file === source.file && w.css[0].line === source.line && w.css[0].selector === source.selector))
           layoutWarnings.push({ code: 'W_CSS_FONT_NO_GENERIC', severity: 'warning', box: box.label, path: box.path, value, css: [{ property: 'font-family', file: source.file, line: source.line, selector: source.selector }],
@@ -3129,7 +3130,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         textAlign: style['text-align'], lineHeight: style['line-height'], whiteSpace: style['white-space'], direction: style.direction, overflowX: style['overflow-x'], overflowY: style['overflow-y'], painted: paints(style),
         // z-index applies to positioned boxes and to grid/flex items.
         zIndex: style['z-index'] !== 'auto' && (style.position !== 'static' || ['grid', 'flex'].includes(parents.at(-1)?.style.display!)) ? Number(style['z-index']) : null,
-        paint: paintFacts(style), chain: [...ancestorPaint, ...parents.map((parent: any, i: number) => captionBackdrop(parent, parents[i + 1]?.box ?? box, paintFacts(parent.style))), paintFacts(style)],
+        paint: paintFacts(style), chain: [...ancestorPaint, ...parents.map((parent: Ancestor, i: number) => captionBackdrop(parent, parents[i + 1]?.box ?? box, paintFacts(parent.style))), paintFacts(style)],
         contentBlockSize: contentBlock ?? null, fontSize: style['font-size'],
         // The focused paint (paint-only :focus/:focus-visible/:focus-within rules) of focusable boxes.
         ...(focusableBox(box) || box.tag === 'a' ? { hoverStates: styles(box, region, parents.map((p: any) => ({ ...p, names: p.names ?? [] })), parents.at(-1)?.style, false, false, hoverState).map(s => ({ region: s.region, paint: paintFacts(s.style) })) } : {}),
@@ -3149,7 +3150,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         })) } : {}),
         // The placeholder text's paint (::placeholder rules; Chromium's UA color is rgb(117, 117, 117), measured).
         ...(box.placeholder && ['input', 'textarea'].includes(box.tag) ? { placeholderPaint: styles({ ...box, pseudo: 'placeholder' }, region, [...parents, { box, style, names: [] }], style, false, false, new Set(['::placeholder'])).map(s => ({ region: s.region, color: s.style.$sources.color ? s.style.color : '#757575', opacity: s.style.opacity })) } : {}),
-        ...(focusableBox(box) ? { focusStates: styles(box, region, parents.map((p: Ancestor) => ({ ...p, names: p.names ?? [] })), parents.at(-1)?.style, false, false, focusState).map(s => ({ region: s.region, paint: paintFacts(s.style), authorOutline: Boolean(s.style.$sources['outline-style']), ...focusMove(box, style, s.style, available, inline, blockSize, parents), ...(s.style['z-index'] !== style['z-index'] ? { zIndex: s.style['z-index'] !== 'auto' && (style.position !== 'static' || ['grid', 'flex'].includes(parents.at(-1)?.style.display!)) ? Number(s.style['z-index']) : null } : {}) })) } : {}) });
+        ...(focusableBox(box) ? { focusStates: styles(box, region, parents.map((p: Ancestor) => ({ ...p, names: p.names ?? [] })), parents.at(-1)?.style, false, false, focusState).map(s => ({ region: s.region, paint: paintFacts(s.style), authorOutline: Boolean(s.style.$sources['outline-style']), ...focusMove(box, style, s.style, available, inline, blockSize, parents), ...(s.style['z-index'] !== style['z-index'] ? { zIndex: s.style['z-index'] !== 'auto' && (style.position !== 'static' || ['grid', 'flex'].includes(parents.at(-1)?.style.display!)) ? Number(s.style['z-index']) : null } : {}) })) } : {}) } as any);
       if (box.inline?.length) inlineContent(box, style, region, [...parents, { box, style }], geometry.at(-1)!.chain, geometry.at(-1));
       else if (box.contract?.textMetrics?.inlineAtomicPositions) checkInlineAtomicPositions(box, []);
       const shown = scaled(style, underClip ? null : origin, inline, blockSize);
@@ -3177,15 +3178,15 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         for (const child of rows.filter(row => childOf(row.path) && row.position !== 'absolute' && intersectRegions(row.region, region) && (row.origin || row.clipOrigin))) {
           const at = child.origin ?? child.clipOrigin, dx = diff(diff(sum(L, R), times(at!.inline, q(2))), child.inline!);
           // An absolute box keeps its physical place unless its containing block moves with this child.
-          const within = (path: any) => path === child.path || isDescendant(child.path, path);
+          const within = (path: string) => path === child.path || isDescendant(child.path, path);
           const stays = rows.filter(row => row.position === 'absolute' && row !== child && isDescendant(child.path, row.path) && !(row.containingPath && within(row.containingPath))).map(row => row.path);
           const moved = (row: Row) => (row === child || (isDescendant(child.path, row.path) && intersectRegions(row.region, child.region))) && !stays.some(path => row.path === path || isDescendant(path, row.path));
           const shift = (o: any) => o ? { inline: sum(o.inline, dx), block: o.block } : o;
           for (const row of rows.filter(row => moved(row) && !row.$mirrored?.has(box.path))) {
             row.origin = shift(row.origin); row.clipOrigin = shift(row.clipOrigin);
             // A focused position (a :focus rule moving the box by its insets) was laid out with the box: it moves with it.
-            if (row.focusStates) row.focusStates = row.focusStates.map((state: any) => state.origin ? { ...state, origin: shift(state.origin) } : state);
-            if (row.bounds) row.bounds = row.bounds.map((piece: any) => ({ ...piece, outer: piece.outer && { ...piece.outer, origin: shift(piece.outer.origin) }, inner: piece.inner && { ...piece.inner, origin: shift(piece.inner.origin) } }));
+            if (row.focusStates) row.focusStates = row.focusStates.map((state: FocusState) => state.origin ? { ...state, origin: shift(state.origin) } : state);
+            if (row.bounds) row.bounds = row.bounds.map((piece: BoundsPiece) => ({ ...piece, outer: piece.outer && { ...piece.outer, origin: shift(piece.outer.origin) }, inner: piece.inner && { ...piece.inner, origin: shift(piece.inner.origin) } }));
             (row.$mirrored ??= new Set()).add(box.path);
           }
           for (const row of sizeRows.filter(row => row.$shown && (row.path === child.path || isDescendant(child.path, row.path)) && !stays.some(path => row.path === path || isDescendant(path, row.path)) && intersectRegions(row.$shown.region, child.region))) {
@@ -3212,7 +3213,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // (A focused position goes with them: unknown, as the descendant's own.)
         if (box.$starts) for (const row of geometry.slice(box.$starts.geometry).filter(row => isDescendant(box.path, row.path) && intersectRegions(row.region, region))) {
           row.origin = null; row.clipOrigin = null; row.rotatedBy = box.path;
-          if (row.focusStates) row.focusStates = row.focusStates.map((state: any) => state.origin ? (({ origin, inline, block, ...rest }) => ({ ...rest, originUnknown: true }))(state) : state);
+          if (row.focusStates) row.focusStates = row.focusStates.map((state: FocusState) => state.origin ? (({ origin, inline, block, ...rest }) => ({ ...rest, originUnknown: true }))(state) : state);
         }
       }
       // A scale maps the painted descendants too: r ↦ C + s·(r − C) about the box's centre C (affine, s constant).
@@ -3223,7 +3224,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const inside = (row: Row) => isDescendant(box.path, row.path) && intersectRegions(row.region, region);
         for (const row of geometry.slice(box.$starts.geometry).filter(inside)) {
           // A focused position (a :focus rule moving the box by its insets) is painted through the same transform.
-          if (row.focusStates) row.focusStates = row.focusStates.map((state: any) => {
+          if (row.focusStates) row.focusStates = row.focusStates.map((state: FocusState) => {
             if (!state.origin) return state;
             const focused = map({ origin: state.origin, inline: state.inline ?? row.inline, block: state.block ?? row.block });
             return focused?.origin ? { ...state, origin: focused.origin, inline: focused.inline, block: focused.block } : (({ origin, inline, block, ...rest }) => ({ ...rest, originUnknown: true }))(state);
@@ -3280,7 +3281,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       return { origin: { inline: sum(centre.inline, out[0].lo), block: sum(centre.block, out[1].lo) }, inline: out[0].size, block: out[1].size };
     };
   }
-  function scaled(style: Styles, origin: any, inline: Expression, blockSize: Expression | null) {
+  function scaled(style: Styles, origin: Axes | null, inline: Expression, blockSize: Expression | null) {
     // An arbitrary rotation leaves no axis-aligned painted box: no position (its circumscribed rectangle is recorded).
     if (/^(?:rotate|linear)-any\(/.test(String(style.transform))) return { origin: null, inline, block: blockSize };
     const matrix = linearOf(style);
@@ -3288,7 +3289,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const half = div(one, q(2)), centre = { inline: sum(origin.inline, times(inline, half)), block: sum(origin.block, times(blockSize, half)) };
     return mapper(matrix, centre)({ origin, inline, block: blockSize });
   }
-  function translated(style: Styles, origin: any, size: any) {
+  function translated(style: Styles, origin: Axes | null, size: { inline: Expression; block: Expression; } | { inline: Expression; block: Expression | null; }) {
     const m = affineOf(style);
     if (!origin || !m) return origin;
     // Percentages scale with the box's own size: t0 + W·u + H·v.
@@ -3302,7 +3303,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const needsRem = cmp(m[12], zero) !== 0 || cmp(m[13], zero) !== 0;
     if (needsRem && !rootFontSize) throw Object.assign(new Error('A rem translation needs the html root with a px font-size in the analysed tree'), { code: 'U_LAYOUT_CSS' });
     const rem = needsRem ? rootFontSize : zero;
-    const along = (k: number) => sum(sum(sum(scalar(m[4 + k]), times(size.inline, m[6 + k])), needsH ? times(size.block, m[8 + k]) : scalar(zero)), scalar(add(mul(em, m[10 + k]), mul(rem!, m[12 + k]))));
+    const along = (k: number) => sum(sum(sum(scalar(m[4 + k]), times(size.inline, m[6 + k])), needsH ? times(size.block!, m[8 + k]) : scalar(zero)), scalar(add(mul(em, m[10 + k]), mul(rem!, m[12 + k]))));
     return offset(origin, along(0), along(1));
   }
   function resolvedOrigin(style: Styles,available: Available,inline: Expression,blockSize: Expression | null,parents: Ancestor[]) {
@@ -3311,9 +3312,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // position: relative (checklist D1): the box and its contents move by its offsets, nothing else is laid out again
   // (CSS 2 §9.4.3: top over bottom; left over right in ltr). The offsets are px here; an inline offset in an rtl box is
   // refused before (its children are placed mirrored).
-  function relativelyOffset(style: Styles, origin: any) {
+  function relativelyOffset(style: Styles, origin: Axes | null) {
     if (!origin || style.position !== 'relative') return origin;
-    const v = (key: any) => { const m = /^(-?(?:\d+(?:\.\d+)?|\.\d+))px$|^(0)$/.exec(String(style[key] ?? 'auto')); return m ? q(m[1] ?? '0') : null; };
+    const v = (key: string) => { const m = /^(-?(?:\d+(?:\.\d+)?|\.\d+))px$|^(0)$/.exec(String(style[key] ?? 'auto')); return m ? q(m[1] ?? '0') : null; };
     const [top, bottom, left, right] = ['top', 'bottom', 'left', 'right'].map(v);
     const dy = top ?? (bottom === null ? zero : mul(bottom, minusOne));
     const dx = left ?? (right === null ? zero : mul(right, minusOne));
@@ -3439,7 +3440,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         if (table.children?.[0]?.tag === 'caption') fail('border-collapse: collapse with borders and a caption is not modeled');
         // (Right to left, the first cell is the right one: with outer lines wider than the inner ones, its halves differ.)
         if (style.direction === 'rtl' && cmp(outer!, inner) !== 0) fail('border-collapse: collapse with a table border wider than the cells\' in a right-to-left table is not modeled');
-        if (placedRows.some(row => (row.children ?? []).some(cell => (cell.colSpan ?? 1) > 1 || (cell.rowSpan ?? 1) > 1))) fail('border-collapse: collapse with borders and colspan or rowspan is not modeled');
+        if (placedRows.some(row => (row.children ?? []).some(cell => ((cell.colSpan ?? 1) as number) > 1 || ((cell.rowSpan ?? 1) as number) > 1))) fail('border-collapse: collapse with borders and colspan or rowspan is not modeled');
         for (const [r, row] of placedRows.entries()) for (const cell of row.children ?? []) {
           if (!['td', 'th'].includes(cell.tag)) continue;
           // The first and last cells of a row, and the first and last rows, touch the outer lines.
@@ -3457,7 +3458,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (sections.findIndex(s => s.tag === 'tfoot') >= 0 && sections.findIndex(s => s.tag === 'tfoot') !== sections.length - 1) fail('tfoot must come last (it renders after the bodies)');
     const rows = sections.flatMap(section => section.children ?? []);
     if (!rows.length || rows.some(row => row.tag !== 'tr' || !(row.children ?? []).length || row.children.some(cell => !['td', 'th'].includes(cell.tag)))) fail('Every row is a tr of td/th cells');
-    const spanOf = (cell: Box) => { if (cell.colSpan === 'dynamic' || cell.rowSpan === 'dynamic') fail('A dynamic colspan/rowspan decides the cells'); return cell.colSpan ?? 1; };
+    const spanOf = (cell: Box) => { if (cell.colSpan === 'dynamic' || cell.rowSpan === 'dynamic') fail('A dynamic colspan/rowspan decides the cells'); return (cell.colSpan as number | undefined) ?? 1; };
     const columns = rows[0].children.map(spanOf).reduce((a, b) => a + b, 0);
     // Occupancy: a rowspan cell takes its columns in the following rows of its row group.
     const taken = new Map();
@@ -3468,7 +3469,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const busy = (c: number) => taken.get(`${row.path}:${c}`);
         for (const cell of row.children) {
           while (busy(column)) column++;
-          const n = spanOf(cell), down = cell.rowSpan ?? 1;
+          const n = spanOf(cell), down = (cell.rowSpan as number | undefined) ?? 1;
           if (r + down > groupRows.length) fail('A rowspan past the end of its row group is not modeled');
           for (let k = 0; k < down; k++) for (let c = column; c < column + n; c++) taken.set(`${groupRows[r + k].path}:${c}`, true);
           if (down > 1) cell.tableRowSpan = down;
@@ -3485,7 +3486,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // A cell with block-level children lays them out in block flow: with zero margins that is one start-aligned
     // column (a 1-column grid with align-content: start). The cell's vertical-align must not move it: top, or the
     // cell decides its row's height (the row's other cells are empty with an auto height, no rowspan in the table).
-    const spanning = rows.some(row => row.children.some(cell => (cell.rowSpan ?? 1) > 1));
+    const spanning = rows.some(row => row.children.some(cell => ((cell.rowSpan ?? 1) as number) > 1));
     for (const [r, row] of rows.entries()) for (const cell of row.children.filter(cell => (cell.children ?? []).length)) {
       const rowStyle = one(styles(row, region, parents, one(styles(sections.find(sec => sec.children.includes(row))!, region, parents, style, false, false)), false, false));
       const cs = one(styles(cell, region, parents, rowStyle, false, false));
@@ -3521,9 +3522,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         if (cs['vertical-align'] !== 'baseline') continue;
         const metrics = cell.contract?.textMetrics, L = cell.contract?.font?.lineHeight;
         if (spanning || !metrics?.baseline || !L) fail(`${cell.label}: a baseline-aligned text cell needs font-derived text metrics (its first baseline)`);
-        const leading = L! - metrics.baseline.ascent - metrics.baseline.descent;
+        const leading = L! - metrics!.baseline!.ascent - metrics!.baseline!.descent;
         if (leading < 0 && leading % 2) fail(`${cell.label}: an odd negative leading rounds the baseline ambiguously`);
-        cell.tableBaselineGroup = { row: rows.indexOf(row), style: cs, text: q(String(Math.floor(leading / 2) + metrics.baseline.ascent)) };
+        cell.tableBaselineGroup = { row: rows.indexOf(row), style: cs, text: q(String(Math.floor(leading / 2) + metrics!.baseline!.ascent)) };
       }
     }
     for (const [r, row] of rows.entries()) {
@@ -3595,12 +3596,12 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             if (child.text && !(child.children ?? []).length && child.contract?.intrinsicBlockSize !== undefined) {
               // A line-count profile depends on the cell's width: measured later, with the column widths.
               if (typeof child.contract.intrinsicBlockSize === 'number') total = add(total, add(q(String(child.contract.intrinsicBlockSize)), edges));
-              else cell.stackedProfiles.push({ profile: child.contract.intrinsicBlockSize, edges, sideEdges });
+              else cell.stackedProfiles!.push({ profile: child.contract.intrinsicBlockSize, edges, sideEdges });
               continue;
             }
             // A row flex (nowrap, items stretched): as tall as its tallest item, each a px height or a constant
             // measured text leaf.
-            const itemHeight = (item: Box, itemStyle: any) => {
+            const itemHeight = (item: Box, itemStyle: Styles) => {
               const e = ['top', 'bottom'].map(key => add(px(itemStyle[`padding-${key}`]), px(itemStyle[`border-${key}`]))).reduce(add, zero);
               if (/^\d+(?:\.\d+)?px$/.test(itemStyle['block-size']) && !(item.children ?? []).length) return itemStyle['box-sizing'] === 'content-box' ? add(px(itemStyle['block-size']), e) : px(itemStyle['block-size']);
               if (itemStyle['block-size'] === 'auto' && item.text && !(item.children ?? []).length && typeof item.contract?.intrinsicBlockSize === 'number') return add(q(String(item.contract.intrinsicBlockSize)), e);
@@ -3617,9 +3618,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             if (cs.display === 'grid' && cs['grid-template-rows'] !== 'none' && !child.text && !child.contract) {
               let rowList, columnCount;
               try { rowList = gridTracks(cs['grid-template-rows']); columnCount = cs['grid-template-columns'] === 'none' ? 1 : gridTracks(cs['grid-template-columns']).length; } catch { return null; }
-              if (rowList.some((t: any) => t.fixed === undefined) || items.length > rowList.length * columnCount || items.some(({ style: itemStyle }) => itemStyle['grid-row'] !== 'auto' || itemStyle['grid-column'] !== 'auto')) return null;
+              if (rowList.some((t: TrackDefinition) => t.fixed === undefined) || items.length > rowList.length * columnCount || items.some(({ style: itemStyle }) => itemStyle['grid-row'] !== 'auto' || itemStyle['grid-column'] !== 'auto')) return null;
               const gap = ['0', 'normal'].includes(cs['row-gap']) ? zero : px(cs['row-gap']);
-              total = add(total, add(add(rowList.map((t: any) => t.fixed).reduce(add, zero), mul(gap, q(rowList.length - 1))), edges));
+              total = add(total, add(add(rowList.map((t: TrackDefinition) => t.fixed).reduce(add, zero), mul(gap, q(rowList.length - 1))), edges));
               continue;
             }
             // One-column grids (implicit auto rows) and column flexes (nowrap, stretched items) of auto height stack their
@@ -3655,7 +3656,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (automatic && /^\d+(?:\.\d+)?%$/.test(cs['inline-size'])) return Array(n).fill(null);
       // A % width (fixed layout, border-box, one column) is resolved below, as a share of the columns' width.
       if (!automatic && n === 1 && cs['box-sizing'] === 'border-box' && /^\d+(?:\.\d+)?%$/.test(cs['inline-size'])) {
-        percents.set(cell.tableAt.column, q(cs['inline-size'].slice(0, -1)));
+        percents.set(cell.tableAt!.column, q(cs['inline-size'].slice(0, -1)));
         return [null];
       }
       if (!/^\d+(?:\.\d+)?px$/.test(cs['inline-size'])) fail(automatic ? 'Automatic table column widths must be px, a percentage or auto' : 'Fixed table column widths must be px or auto');
@@ -3702,8 +3703,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       return widths.every(Boolean) ? widths.map(w => times(content, div(w, fixed))) : widths.map(w => w ? scalar(w) : times(diff(content, scalar(fixed)), div(q(1), q(autos))));
     };
     function cellInner(cell: Box, cs: any) {
-      const at = cell.tableAt, cols = columnWidths().slice(at.column, at.column + at.span).reduce((a, b) => sum(a, b));
-      return diff(sum(cols, scalar(mul(h, q(at.span - 1)))), scalar(['left', 'right'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero)));
+      const at = cell.tableAt, cols = columnWidths().slice(at!.column, at!.column + at!.span).reduce((a, b) => sum(a, b));
+      return diff(sum(cols, scalar(mul(h, q(at!.span - 1)))), scalar(['left', 'right'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero)));
     }
     // The height of a line-count profile at an inner width (the caller splits the region at the profile's widths).
     function profileHeight(profile: any, inner: Expression) {
@@ -3714,10 +3715,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (!entry || entry.blockSize === null) fail('The measured rowspan cell has no known height at its width');
       return q(String(entry.blockSize));
     }
-    const stackedMin = (cell: Box, cs: any) => (cell.stackedProfiles ?? []).reduce((total: Rational, child: Box) => add(total, add(profileHeight(child.profile, diff(cellInner(cell, cs), scalar(child.sideEdges))), child.edges)), cell.tableStackedSpan);
+    const stackedMin = (cell: Box, cs: Styles) => (cell.stackedProfiles ?? []).reduce((total: Rational, child: Box) => add(total, add(profileHeight(child.profile, diff(cellInner(cell, cs), scalar(child.sideEdges))), child.edges)), cell.tableStackedSpan);
     function measuredHeight(cell: Box, cs: any, r: number) {
-      const at = cell.tableAt, cols = columnWidths().slice(at.column, at.column + at.span).reduce((a, b) => sum(a, b));
-      const inner = diff(sum(cols, scalar(mul(h, q(at.span - 1)))), scalar(['left', 'right'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero)));
+      const at = cell.tableAt, cols = columnWidths().slice(at!.column, at!.column + at!.span).reduce((a, b) => sum(a, b));
+      const inner = diff(sum(cols, scalar(mul(h, q(at!.span - 1)))), scalar(['left', 'right'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero)));
       const profile = cell.contract!.intrinsicBlockSize;
       if (typeof profile === 'number') return q(String(profile));
       // The caller splits the region at the profile's widths, so the entry is the same everywhere in it.
@@ -3750,7 +3751,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const cs = one(styles(cell, region, parents, one(styles(row, region, parents, style, false, false)), false, false));
         const edges = ['top', 'bottom'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero);
         const min = cs['block-size'] !== 'auto' ? (cs['box-sizing'] === 'content-box' ? add(px(cs['block-size']), edges) : px(cs['block-size'])) : cell.tableMeasuredSpan ? add(measuredHeight(cell, cs, r), edges) : cell.tableStackedSpan !== undefined ? add(stackedMin(cell, cs), edges) : zero;
-        return { cell, row, r, n: cell.tableRowSpan, min };
+        return { cell, row, r, n: cell.tableRowSpan!, min };
       }));
       const inside = (a: { cell: Box; row: Box; r: number; n: number; min: Rational }, b: { cell: Box; row: Box; r: number; n: number; min: Rational }) => a.r >= b.r && a.r + a.n <= b.r + b.n;
       const before = (a: { cell: Box; row: Box; r: number; n: number; min: Rational }, b: { cell: Box; row: Box; r: number; n: number; min: Rational }) => a.r === b.r && a.n === b.n ? cmp(a.min, b.min) > 0 : inside(a, b) ? true : inside(b, a) ? false : a.r < b.r;
@@ -3795,11 +3796,11 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     }
     let autoWidth = null, autoMinimum = null, contentTracks = null, contentShrink = null;
     if (automatic) {
-      if (caption || rows.some(row => row.children.some(cell => (cell.colSpan ?? 1) > 1 || cell.tableRowSpan))) fail('Automatic table layout is modeled without captions, colspan or rowspan');
+      if (caption || rows.some(row => row.children.some(cell => ((cell.colSpan ?? 1) as number) > 1 || cell.tableRowSpan))) fail('Automatic table layout is modeled without captions, colspan or rowspan');
       const rowStyles = rows.map(row => one(styles(row, region, parents, one(styles(sections.find(sec => sec.children.includes(row))!, region, parents, style, false, false)), false, false)));
       // Percentage columns (CSS Tables 3 §3.10, as Chromium distributes them; measured equal in Firefox): a column's
       // percentage is its cells' largest, of the assignable width, for the column's border box whatever the box-sizing.
-      const percentOf = (cs: any) => /^\d+(?:\.\d+)?%$/.test(String(cs['inline-size'])) ? q(String(cs['inline-size']).slice(0, -1)) : null;
+      const percentOf = (cs: Styles) => /^\d+(?:\.\d+)?%$/.test(String(cs['inline-size'])) ? q(String(cs['inline-size']).slice(0, -1)) : null;
       const rawPercents = Array(columns).fill(null);
       rows.forEach((row, r) => row.children.forEach((cell, c) => {
         const p = percentOf(one(styles(cell, region, parents, rowStyles[r], false, false)));
@@ -3915,7 +3916,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       const columnTemplate = [track(add(edge('left'), h)), ...tracks.flatMap((t, i) => [t, i === tracks.length - 1 ? track(add(edge('right'), h)) : gapH])];
       const noEdges = Object.fromEntries(['left', 'right', 'top', 'bottom'].flatMap(side => [[`padding-${side}`, '0'], [`border-${side}`, '0']]));
       caption.tableCaption = { ...caption.tableCaption, interleaved: { columns: 2 * columns + 1, row: top ? 1 : rowTemplate.length + 1 } };
-      for (const row of rows) for (const cell of row.children) cell.tableArea = { column: 2 * cell.tableAt.column + 2, span: 2 * cell.tableAt.span - 1, row: (top ? 3 : 2) + 2 * cell.tableAt.row, down: 2 * cell.tableAt.down - 1 };
+      for (const row of rows) for (const cell of row.children) cell.tableArea = { column: 2 * cell.tableAt!.column + 2, span: 2 * cell.tableAt!.span - 1, row: (top ? 3 : 2) + 2 * cell.tableAt!.row, down: 2 * cell.tableAt!.down - 1 };
       return { ...style, ...noEdges, 'box-sizing': 'border-box', 'inline-size': width, display: 'grid', 'grid-template-columns': columnTemplate.join(' '), 'grid-template-rows': (top ? ['auto', ...rowTemplate] : [...rowTemplate, 'auto']).join(' '),
         'grid-auto-rows': 'auto', 'column-gap': '0px', 'row-gap': '0px', tableColumns: automatic ? null : widths.every(Boolean) ? widths.reduce(add, zero) : null,
         tableGaps: add(mul(h, q(columns + 1)), add(edge('left'), edge('right'))) };
@@ -3928,10 +3929,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // The table's background paints the table box only, not its caption (measured): content of the
   // caption sees through the table's background.
   // The paint of a layer that a text's contrast reads (rules/contrast.ts, color/index.ts backdrop).
-  function paintLayer(p: any) {
+  function paintLayer(p: Paint) {
     return { color: p.color, backgroundColor: p.backgroundColor, backgroundImage: p.backgroundImage, opacity: p.opacity, filter: p.filter ?? 'none', position: p.position, ...(p.paintUnmodeled ? { paintUnmodeled: true } : {}) };
   }
-  function captionBackdrop(parent: any, next: Box, paint: any) {
+  function captionBackdrop(parent: Ancestor, next: Box, paint: Paint) {
     return parent.box.tag === 'table' && next?.tableCaption ? { ...paint, backgroundColor: 'transparent', backgroundImage: 'none' } : paint;
   }
   // Cells fill their column (and span colspan columns); a caption is a full-width first or last row.
@@ -3988,7 +3989,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // A ::before / ::after generated in flow adds its content to the box's (measured: an empty item with ::before
     // "Hello" is as wide as the text in Chromium, Firefox and WebKit); its width is not known here. Out of flow it adds
     // nothing. (A text leaf's measured contract may hold its generated text; the final layout checks that.)
-    const generatesInFlow = (target: Box, st: Styles, at: any[]) => ['before', 'after'].some(kind => styles({ ...target, path: `${target.path}/${kind === 'before' ? -1 : (target.children ?? []).length}`, label: `${target.label}::${kind}`, children: [], pseudo: kind }, region, at, st, false, false, new Set([`::${kind}`]))
+    const generatesInFlow = (target: Box, st: Styles, at: Ancestor[]) => ['before', 'after'].some(kind => styles({ ...target, path: `${target.path}/${kind === 'before' ? -1 : (target.children ?? []).length}`, label: `${target.label}::${kind}`, children: [], pseudo: kind }, region, at, st, false, false, new Set([`::${kind}`]))
       .some(c => !['none', 'normal', undefined].includes(c.style.content) && c.style.display !== 'none' && !['absolute', 'fixed'].includes(c.style.position)));
     const cyclicPercentage = (st: Readonly<Record<string, string>>) => String(st['inline-size']).includes('%');
     // (A button is not replaced: its content is laid out like a block's.)
@@ -4099,8 +4100,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // of its items; its min-content width the widest minimum contribution (Grid §6.6: an auto width with a
         // min-width is that min-width, a scroll container's automatic minimum is 0, otherwise the min-content
         // contribution). Measured in Chromium, Firefox and WebKit (e2e/layout-grid-implicit-column.spec.mjs).
-        if (String((own as any)['grid-template-columns']) === 'none') {
-          if ((own as any)['grid-template-areas'] !== 'none' || String((own as any)['grid-auto-columns'] ?? 'auto') !== 'auto' || (own as any)['grid-auto-flow'] !== 'row') unknown(`has a nested grid (${target.label}) whose implicit columns are not modeled`);
+        if (String(own['grid-template-columns']) === 'none') {
+          if (own['grid-template-areas'] !== 'none' || String(own['grid-auto-columns'] ?? 'auto') !== 'auto' || own['grid-auto-flow'] !== 'row') unknown(`has a nested grid (${target.label}) whose implicit columns are not modeled`);
           let widest = zero;
           for (const kid of kids) {
             const ks = single(kid, inner, st); if (ks.display === 'none' || ['absolute', 'fixed'].includes(ks.position)) continue;
@@ -4222,8 +4223,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (box.tableFlow && style.display === 'table-cell') style = { ...style, display: 'grid', 'grid-template-columns': 'minmax(0, 1fr)', 'grid-template-rows': 'none', 'grid-auto-rows': 'auto', ...(box.tableBaselineShift ? { 'padding-top': `${lengthText(add(px(style['padding-top']), box.tableBaselineShift))}px` } : {}), 'align-content': box.tableBaselineTop || box.tableBaselineShift ? 'start' : ({ middle: 'center', bottom: 'end' } as Record<string, any>)[style['vertical-align']] ?? 'start', 'row-gap': '0', 'column-gap': '0', 'grid-auto-flow': 'row', $fromCell: true } as any;
     if (box.tableCell && (style.display === 'table-cell' || style.$fromCell) && box.tableArea) return { ...style, display: style.$fromCell ? style.display : 'block', 'inline-size': 'auto', ...(box.tableStretch ? { 'block-size': 'auto' } : {}), 'grid-column': `${box.tableArea.column} / span ${box.tableArea.span}`, 'grid-row': `${box.tableArea.row} / span ${box.tableArea.down}` };
     if (box.tableCaption?.interleaved && style.display === 'table-caption') return { ...style, display: 'block', 'grid-column': `1 / span ${box.tableCaption.interleaved.columns}`, 'grid-row': String(box.tableCaption.interleaved.row) };
-    if (box.tableCell && style.$fromCell) return { ...style, 'inline-size': 'auto', ...(box.tableStretch ? { 'block-size': 'auto' } : {}), ...(box.colSpan > 1 ? { 'grid-column': `span ${box.colSpan}` } : {}), ...(box.tableRowSpan ? { 'grid-row': `span ${box.tableRowSpan}` } : {}) };
-    if (box.tableCell && style.display === 'table-cell') return { ...style, display: 'block', 'inline-size': 'auto', ...(box.tableStretch ? { 'block-size': 'auto' } : {}), ...(box.colSpan > 1 ? { 'grid-column': `span ${box.colSpan}` } : {}), ...(box.tableRowSpan ? { 'grid-row': `span ${box.tableRowSpan}` } : {}) };
+    if (box.tableCell && style.$fromCell) return { ...style, 'inline-size': 'auto', ...(box.tableStretch ? { 'block-size': 'auto' } : {}), ...((box.colSpan as number) > 1 ? { 'grid-column': `span ${box.colSpan}` } : {}), ...(box.tableRowSpan ? { 'grid-row': `span ${box.tableRowSpan}` } : {}) };
+    if (box.tableCell && style.display === 'table-cell') return { ...style, display: 'block', 'inline-size': 'auto', ...(box.tableStretch ? { 'block-size': 'auto' } : {}), ...((box.colSpan as number) > 1 ? { 'grid-column': `span ${box.colSpan}` } : {}), ...(box.tableRowSpan ? { 'grid-row': `span ${box.tableRowSpan}` } : {}) };
     if (box.tableCaption && style.display === 'table-caption') return { ...style, display: 'block', 'grid-column': `1 / span ${box.tableCaption.columns}`, 'grid-row': String(box.tableCaption.side === 'bottom' ? box.tableCaption.rows + 1 : 1) };
     return style;
   }
@@ -4450,7 +4451,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // An absolutely positioned or fixed child of a grid or flex container, laid out against its containing block once the
   // container's size is known (finalAncestors: the ancestors with the container's final size). staticOrigin: where it
   // sits on an axis whose insets are both auto (its static position, page coordinates), when the container knows it.
-  function solveOutOfFlow(item: StyledBox, r: Region, finalAncestors: Ancestor[], style: Styles, emit: boolean, staticOrigin: any) {
+  function solveOutOfFlow(item: StyledBox, r: Region, finalAncestors: Ancestor[], style: Styles, emit: boolean, staticOrigin: Axes | { inline: Expression; block: Expression; } | null | undefined | null | undefined) {
     // position: fixed: the viewport is the containing block, unless an ancestor transform (or a clip or
     // scroll that would move it relative to the page) intervenes, which is not modeled.
     if (item.style.$fixed) {
@@ -4538,11 +4539,11 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       const verticalAlign = String(ks['vertical-align'] ?? 'baseline');
       if (!detail && verticalAlign !== 'baseline') reject(`vertical-align: ${verticalAlign} is not modeled`);
       if (['margin-top', 'margin-bottom'].some(k => !['0', '0px'].includes(String(ks[k])))) reject('its vertical margins are part of its line, which is not modeled');
-      const len = (st: any, k: string, label: any) => { const v = String(st[k] ?? '0'); if (v === '0') return zero; if (!/^\d+(?:\.\d+)?px$/.test(v)) reject(`${label}'s ${k} ${v} is not a px length`); return px(v); };
-      const edge = (st: any, side: string, label: any) => add(len(st, `padding-${side}`, label), len(st, `border-${side}`, label));
+      const len = (st: any, k: string, label: string) => { const v = String(st[k] ?? '0'); if (v === '0') return zero; if (!/^\d+(?:\.\d+)?px$/.test(v)) reject(`${label}'s ${k} ${v} is not a px length`); return px(v); };
+      const edge = (st: any, side: string, label: string) => add(len(st, `padding-${side}`, label), len(st, `border-${side}`, label));
       const autoHeight = (st: any) => String(st['block-size']) === 'auto' && ['auto', '0', '0px'].includes(String(st['min-block-size'])) && String(st['max-block-size']) === 'none';
       // A px height (border box) with no min or max height, or null for an auto one.
-      const fixedHeight = (st: any, label: any) => {
+      const fixedHeight = (st: any, label: string) => {
         if (autoHeight(st)) return null;
         if (!/^\d+(?:\.\d+)?px$/.test(String(st['block-size'])) || !['auto', '0', '0px'].includes(String(st['min-block-size'])) || String(st['max-block-size']) !== 'none') reject(`${label}'s height (${st['block-size']}, min ${st['min-block-size']}, max ${st['max-block-size']}) is not modeled for its baseline`);
         const h = px(st['block-size']);
@@ -4643,9 +4644,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (!metrics || !font) reject(`the baseline of ${text.label}'s text is not known (measure it with a font file)`);
       // (Its recorded ascent and descent hold only for the weights listed: a variable font whose metrics vary by
       // instance records its default instance.)
-      if (metrics.weights && ((font!.weight ?? 400) < metrics.weights[0] || (font!.weight ?? 400) > metrics.weights[1])) reject(`the recorded font metrics of ${text.label}'s text hold for weights ${metrics.weights.join('–')}, not its ${font!.weight ?? 400}`);
+      if (metrics!.weights && ((font!.weight ?? 400) < metrics!.weights[0] || (font!.weight ?? 400) > metrics!.weights[1])) reject(`the recorded font metrics of ${text.label}'s text hold for weights ${metrics!.weights.join('–')}, not its ${font!.weight ?? 400}`);
       const strut = strutFromText(style, text.contract, options.defaultFontSize);
-      const textAbove = lineAscent(font!.lineHeight, metrics.ascent, metrics.descent), textBelow = sub(q(String(font!.lineHeight)), textAbove);
+      const textAbove = lineAscent(font!.lineHeight, metrics!.ascent, metrics!.descent), textBelow = sub(q(String(font!.lineHeight)), textAbove);
       if (detail) {
         if (display === 'inline-block' && !oneLine(text.contract)) reject(`its baseline is its last line's, and ${text.label} may wrap: next to other boxes on its line that is not modeled (give its text a one-line contract)`);
         const edgeAlign = ['top', 'bottom'].includes(verticalAlign) ? verticalAlign : null;
@@ -4655,12 +4656,12 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           : length?.[2] === 'px' ? q(length[1])
           : length && /^\d+(?:\.\d+)?px$/.test(lineHeight) ? div(mul(q(length[1]), px(lineHeight)), q(100)) : null;
         if (shift === null || !Number.isInteger(number(shift)) || (edgeAlign && !oneLine(text.contract))) reject(`vertical-align: ${verticalAlign} is not modeled for this box`);
-        const file = text.contract!.textMetrics.font?.sha256;
+        const file = text.contract!.textMetrics!.font?.sha256;
         const fontIdentity = file ?? [font!.family, font!.weight ?? 400];
-        const fontShape = JSON.stringify([fontIdentity, font!.size, font!.style ?? 'normal', metrics.ascent, metrics.descent, metrics.unitsPerEm, metrics.ascender, metrics.descender]);
+        const fontShape = JSON.stringify([fontIdentity, font!.size, font!.style ?? 'normal', metrics!.ascent, metrics!.descent, metrics!.unitsPerEm, metrics!.ascender, metrics!.descender]);
         // If both raw font metrics and the half-leading are whole pixels there is no per-engine rounding to cancel.
-        const integral = metrics.unitsPerEm !== undefined && [metrics.ascender, metrics.descender].every(v => Number.isInteger(v * font!.size / metrics.unitsPerEm))
-          && Number.isInteger((font!.lineHeight - metrics.ascent - metrics.descent) / 2);
+        const integral = metrics!.unitsPerEm !== undefined && [metrics!.ascender, metrics!.descender].every(v => Number.isInteger(v! * font!.size / metrics!.unitsPerEm!))
+          && Number.isInteger((font!.lineHeight - metrics!.ascent - metrics!.descent) / 2);
         Object.assign(detail, { top, bottom, textAbove, textBelow, fontShape, integral, edgeAlign, shift,
           oneLine: oneLine(text.contract), textMetrics: text.contract!.textMetrics, textWeight: font!.weight ?? 400, strut });
         return null;
@@ -4714,7 +4715,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (hasSpaces) noteInlineGap(box, items, region);
     const unknown = (item: StyledBox, why: string) => Object.assign(new Error(`${item.box.label} is inline-level inside the block container ${box.label}, on one line with ${items.length - 1} other box${items.length > 2 ? 'es' : ''}: ${why}`), { code: 'U_LAYOUT_INLINE', box: item.box, region });
     const details = items.map(item => {
-      const detail = {}, why = loneInlineLevel(box, style, item as any, region, ancestors, detail);
+      const detail = {}, why = loneInlineLevel(box, style, item, region, ancestors, detail);
       if (why) throw unknown(item, why);
       return detail;
     });
@@ -4825,7 +4826,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // WebKit; a grid area resolves it, differently in WebKit, so only block flow).
         // The parent's auto height is indefinite only where the parent is itself in block flow (a stretched grid or flex
         // item has a definite height, against which Chromium and Firefox resolve the percentage: measured).
-        const grand: any = parents.at(-2), parentInBlockFlow = !!grand && (grand.style?.$blockFlow || (grand.style?.display === 'block' && !grand.box?.text)) && !['absolute', 'fixed'].includes(String(parents.at(-1)?.style?.position)) && !parents.at(-1)?.style?.$fixed;
+        const grand = parents.at(-2), parentInBlockFlow = !!grand && (grand.style?.$blockFlow || (grand.style?.display === 'block' && !grand.box?.text)) && !['absolute', 'fixed'].includes(String(parents.at(-1)?.style?.position)) && !parents.at(-1)?.style?.$fixed;
         if (inherited?.$blockFlow && parentInBlockFlow && !available.root && style.position === 'relative' && String(inherited['block-size'] ?? 'auto') === 'auto') {
           const pct = ['top', 'bottom'].filter(key => /%$/.test(String(style[key] ?? '')));
           if (pct.length) {
@@ -4901,12 +4902,12 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // A percentage height against a parent whose height depends on its content (block flow in block flow, auto
         // height) computes to auto (CSS 2.2 §10.5; measured: height: 100% changes nothing there).
         {
-          const parent: any = parents.at(-1), grand: any = parents.at(-2);
+          const parent = parents.at(-1), grand = parents.at(-2);
           const blockish = (st: any) => st && ['block', 'list-item'].includes(String(st.display)) && !st.$blockFlowGrid;
           // (Also in a grid item, or the item of a row flex container, that is aligned rather than stretched: its auto
           // height depends on its content too — measured in Chromium, Firefox and WebKit, checklist D2.)
           const alignedItem = grand && !grand.style.$blockFlow && String(parent?.style['block-size']) === 'auto' && (['grid', 'inline-grid'].includes(String(grand.style.display)) || (['flex', 'inline-flex'].includes(String(grand.style.display)) && !String(grand.style['flex-direction']).startsWith('column')))
-            && crossAlignment(grand.style['align-items'], parent.style['align-self']) !== 'stretch';
+            && crossAlignment(grand.style['align-items'], parent!.style['align-self']) !== 'stretch';
           if (/^\d+(?:\.\d+)?%$/.test(String(style['block-size'])) && style.position === 'static' && parent && grand && blockish(parent.style) && (blockish(grand.style) || alignedItem) && String(parent.style['block-size']) === 'auto' && !['html', 'body'].includes(parent.box.tag) && !available.percentBlock && !box.pseudo) {
             if (!layoutWarnings.some(w => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('block-size')))
               layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: ['block-size'], ...(style.$sources?.['block-size'] ? { css: [{ property: 'block-size', file: style.$sources['block-size'].file, line: style.$sources['block-size'].line, selector: style.$sources['block-size'].selector }] } : {}),
@@ -5099,7 +5100,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           };
           const atMost = bound('max-inline-size'), atLeast = bound('min-inline-size');
           const lower = (a: Rational, b: Rational) => cmp(a, b) < 0 ? a : b, upper = (a: Rational, b: Rational) => cmp(a, b) > 0 ? a : b;
-          const clampBounds = (v: any) => { let w = atMost ? lower(v, atMost) : v; if (atLeast) w = upper(w, atLeast); return w; };
+          const clampBounds = (v: Rational) => { let w = atMost ? lower(v, atMost) : v; if (atLeast) w = upper(w, atLeast); return w; };
           const max = upper(sizes.max, sizes.min);
           if (intrinsicKeyword === 'fit-content') {
             const high = atMost ? lower(max, atMost) : max;
@@ -5146,7 +5147,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const preferredStates = capped.flatMap((c: Piece) => cmp(minimum, zero) > 0 ? maximum(c.region, c.value, minimumBorderBox) : [c]);
         const edgeExplanation = (axis: string) => () => explanation(sizeChain([...parents, { box, style }], axis, { hostInset: options.hostInset }), sizeProperties(axis).filter(property => /^(?:padding|border)-/.test(property)).map(property => fact(box, style, property)));
         for (const proposal of preferredStates) if (emit) obligation(proposal.value, inlineEdges, box, proposal.region, 'E_LAYOUT_BOX_EDGES', 'inline', true, edgeExplanation('inline'));
-        const contentStates = preferredStates.flatMap((proposal: any) => clamp(proposal.region, diff(proposal.value, inlineEdges)));
+        const contentStates = preferredStates.flatMap((proposal: Piece) => clamp(proposal.region, diff(proposal.value, inlineEdges)));
         for (const content of contentStates) {
           const inline = sum(content.value, inlineEdges), contentInline = content.value;
           // A text field's placeholder measured with its font (placeholderInlineSize): wider than the field's content
@@ -5204,7 +5205,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           const minBlock = block && !['auto', '0', '0px'].includes(String(style['min-block-size'])) && !available.flexBlockMinimum && !available.$minNatural
             ? (region: Region) => lengthPieces(style['min-block-size'], available.percentBlock ?? available.block, region, style).map((m: any) => ({ region: m.region, value: diff(sum(m.value, contentEdges), blockEdges) })) : null;
           const raisedPieces = !minBlock ? fixedPieces : fixedPieces.flatMap((piece: Piece<Expression | null>) => !piece.value ? [piece] : minBlock(piece.region).flatMap((m: any) => maximum(m.region, piece.value!, sum(m.value, blockEdges))));
-          const blockStates = raisedPieces.flatMap((piece: any) => piece.value ? clamp(piece.region, diff(piece.value, blockEdges)) : [{ region: piece.region, value: null }]);
+          const blockStates = raisedPieces.flatMap((piece: Piece<Expression | null>): Piece<Expression | null>[] => piece.value ? clamp(piece.region, diff(piece.value, blockEdges)) : [{ region: piece.region, value: null }]);
           for (const piece of fixedPieces) if (piece.value && emit) obligation(piece.value, blockEdges, box, piece.region, 'E_LAYOUT_BOX_EDGES', 'block', true, edgeExplanation('block'));
           for (const bs of blockStates) {
             // An aligned (not stretched) box whose height is its content's: the content is laid out from the start edge,
@@ -5227,7 +5228,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
               paddingBlock:knownBlock ? diff(sum(knownBlock,blockEdges),scalar(add(px(style['border-top']),px(style['border-bottom'])))) : null,
               type: style['container-type'], names: style['container-name'] === 'none' ? [] : style['container-name'].split(/\s+/) };
             const ancestors = [...parents, own];
-            if (rendered) placeLegend(rendered, origin, bs.region, ancestors, emit);
+            if (rendered) placeLegend(rendered, origin!, bs.region, ancestors, emit);
             // A fixed table narrower than its px columns grows past its width; the grid cannot follow that.
             // An automatic table shares a width below its px columns by content (not modeled), and one with an auto
             // width shrinks to a narrower container: Unknown there.
@@ -5463,13 +5464,13 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                 const childStates: ChildrenState[] = collect(cs.region);
                 for (const children of childStates) {
                   if (!block && children.children.some((child: any)=>child.style.position==='absolute')) throw new Error('Absolute boxes require both-axis analysis');
-                  if (!columns.length && children.children.some((child: any)=>child.style.position!=='absolute')) throw implicitColumnUnknowns.get(box) ?? new Error('In-flow Grid children require explicit supported columns');
+                  if (!columns.length && children.children.some((child: StyledBox)=>child.style.position!=='absolute')) throw implicitColumnUnknowns.get(box) ?? new Error('In-flow Grid children require explicit supported columns');
                   if (style.$blockFlow) {
                     const flow: StyledBox[] = children.children.filter((child: any) => child.style.position !== 'absolute');
                     // Two classic inline-level bugs, seen from the DOM and the computed styles alone (the line layout
                     // itself stays Unknown below): whitespace between inline-blocks in the source is a space between
                     // them, and an inline image sits on the baseline with the descender's room under it (measured).
-                    const inlineKids: any = flow.filter((child: any) => child.style.$inlineLevel);
+                    const inlineKids = flow.filter((child: any) => child.style.$inlineLevel);
                     const fontless = ['0', '0px'].includes(String(style['font-size']));
                     // (Recorded from any pass: the line layout throws before the emitting one.)
                     if (inlineKids.length >= 2 && box.whitespace && !fontless && ['normal', 'nowrap', 'pre-line'].includes(String(style['white-space'])))
@@ -5889,7 +5890,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                   const gridAlign = (item: any) => { if (style.$blockFlow) return {}; const a = crossAlignment(style['align-items'], item.style['align-self']); return a === 'stretch' ? (item.style['block-size'] === 'auto' ? { definiteBlock: true } : {}) : { alignBlock: a }; };
                   if (!block) {
                     let endings = [children.region];
-                    for (const item of placed) endings = bounded(endings.flatMap(r => solve(item.box as any, { inline: itemInline(item), percentInline: areaInline(item), tracks: { inline: childColumns(item) }, gridItem: true, ...(style.$blockFlow && blockFlowPercent ? { percentBlock: blockFlowPercent } : {}), ...(style.$blockFlow ? { blockFlowChild: true, ...(item.style.$collapsedTop ? { collapsedTop: true } : {}), ...(item.style.$collapsedBottom ? { collapsedBottom: true } : {}) } : {}), autoMargins: autoMargins(item), marginEnd: { inline: marginOf(item, 'right'), block: marginOf(item, 'bottom') }, fitInline: (box.contract?.overflow ?? 'fit') === 'fit' }, r, ancestors, item.inherited ?? style, emit).map((result: any) => result.region)));
+                    for (const item of placed) endings = bounded(endings.flatMap(r => solve(item.box, { inline: itemInline(item), percentInline: areaInline(item), tracks: { inline: childColumns(item) }, gridItem: true, ...(style.$blockFlow && blockFlowPercent ? { percentBlock: blockFlowPercent } : {}), ...(style.$blockFlow ? { blockFlowChild: true, ...(item.style.$collapsedTop ? { collapsedTop: true } : {}), ...(item.style.$collapsedBottom ? { collapsedBottom: true } : {}) } : {}), autoMargins: autoMargins(item), marginEnd: { inline: marginOf(item, 'right'), block: marginOf(item, 'bottom') }, fitInline: (box.contract?.overflow ?? 'fit') === 'fit' }, r, ancestors, item.inherited ?? style, emit).map((result: any) => result.region)));
                     for (const r of endings) results.push(finish(box, style, r, inline, contentInline, null, null, available, parents, emit));
                     continue;
                   }
@@ -6052,7 +6053,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   if ((laidOut || diagnostics.some((d: any) => d.severity === 'unknown')) && relayout === undefined && !options.$animationFrame && !options.$slideVariant && !untransformed) {
     // With accessibility on, it also keeps a row per box and state that is shown (not in a closed details): its paint
     // facts and its ancestors' chain, for the rules that need no geometry (rules/contrast.ts) where the layout is Unknown.
-    const chainOf = (environment: any, ancestors: Ancestor[], next: Box, style: Styles) => [...environment.paint, ...ancestors.map((a, i) => captionBackdrop(a, ancestors[i + 1]?.box ?? next, paintFacts(a.style))), paintFacts(style)];
+    const chainOf = (environment: { region: Region; style: Styles | undefined; paint: Paint[]; }, ancestors: Ancestor[], next: Box, style: Styles) => [...environment.paint, ...ancestors.map((a, i) => captionBackdrop(a, ancestors[i + 1]?.box ?? next, paintFacts(a.style))), paintFacts(style)];
     const keepRow = (box: Box, region: Region, environment: { region: Region; style: Styles | undefined; paint: Paint[]; }, ancestors: Ancestor[], style: Styles, shown: boolean) => { if (shown && options.accessibility && box.popover !== true && !ancestors.some(a => a.style['content-visibility'] === 'hidden')) styleRows.push({ box, path: box.path, region, paint: paintFacts(style), chain: chainOf(environment, ancestors, box, style) }); };
     // E_LAYOUT_IMAGE_SIZE_UNDECLARED (rules/image-size-declared.ts), on every rendered state of an img or video. A box
     // that E_LAYOUT_IMAGE_UNRESERVED already reports (its file is known and its load moves the layout) is not reported
@@ -6128,7 +6129,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // F37: a ::first-letter / ::first-line that may apply (a block container it selects, not shown to have none) restyles
   // text in a way that is not modeled.
   for (const note of firstPseudo) {
-    const open = boxes.find(box => !box.pseudo && note.selectors.some((sel: any) => matches(sel, box, new Set([`::${sel.pseudoElement}`, ...(sel.state ? [sel.state] : [])])) && !firstInert.has(`${box.path}|${sel.source}`)));
+    const open = boxes.find(box => !box.pseudo && note.selectors.some((sel: Selector) => matches(sel, box, new Set([`::${sel.pseudoElement}`, ...(sel.state ? [sel.state] : [])])) && !firstInert.has(`${box.path}|${sel.source}`)));
     if (open) unknown('U_LAYOUT_SELECTOR', `${note.selector} restyles the first letter or line of ${open.label}, which is not modeled`, note.line, open, note.file);
   }
   // Absolute boxes hanging out of their containing blocks: errors only where that is clipped, scrolls or leaves the page.
@@ -6170,7 +6171,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   }
   // The UA canvas and text colors when the caller states them (defaultColors), unless a dark scheme may apply. The UA
   // link colors too, unless a :visited rule (never applied: links are taken as unvisited) may repaint a visited link.
-  const uaDefaultColors = options.defaultColors && !preferences.includes('prefers-color-scheme:dark') && !rules.some((rule: any) => rule.declarations.some((d: any) => d.property === 'color-scheme' && /dark/.test(String(d.value)))) ? { canvas: '#ffffff', canvastext: '#000000', ...(rules.some((rule: any) => (rule.selectors ?? []).some((sel: any) => JSON.stringify(sel).includes('"state":"visited"'))) ? {} : { links: ['#0000ee', '#551a8b'] }) } : null;
+  const uaDefaultColors = options.defaultColors && !preferences.includes('prefers-color-scheme:dark') && !rules.some((rule: Rule) => rule.declarations.some((d: any) => d.property === 'color-scheme' && /dark/.test(String(d.value)))) ? { canvas: '#ffffff', canvastext: '#000000', ...(rules.some((rule: Rule) => (rule.selectors ?? []).some((sel: Selector) => JSON.stringify(sel).includes('"state":"visited"'))) ? {} : { links: ['#0000ee', '#551a8b'] }) } : null;
   const accessibilityRuns = options.accessibility && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant;
   const placedAccessibility = accessibilityRuns && !diagnostics.some((d: any) => d.severity === 'unknown');
   // ADR-0016 M7: where the layout is Unknown, the rules that read paint facts only run on the style stage's rows
@@ -6200,16 +6201,16 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const variants = [
       { when: rules.some((rule: Rule) => rule.preferences?.some((p: { feature: string; value: string }) => p.feature === 'prefers-color-scheme' && p.value === 'dark') || rule.declarations.some((d: any) => d.property === 'color-scheme' && /\bdark\b/.test(d.value) && /\blight\b/.test(d.value))),
         preferences: ['prefers-color-scheme:dark'], label: 'prefers-color-scheme: dark' },
-      { when: rules.some((rule: any) => rule.preferences?.some((p: any) => ['hover', 'any-hover', 'pointer', 'any-pointer'].includes(p.feature) && p.value !== preferenceValues[p.feature][0])),
+      { when: rules.some((rule: Rule) => rule.preferences?.some((p: any) => ['hover', 'any-hover', 'pointer', 'any-pointer'].includes(p.feature) && p.value !== preferenceValues[p.feature][0])),
         preferences: touchInput, label: 'hover: none, pointer: coarse' },
     ];
     const contrastCodes = new Set(['E_A11Y_CONTRAST', 'U_A11Y_CONTRAST', 'E_A11Y_STATE_CONTRAST', 'E_A11Y_LINK_IN_TEXT', 'U_A11Y_LINK_IN_TEXT', 'E_A11Y_FOCUS_VISIBLE']);
     // A finding that holds in the default and a variant is reported once, with `alsoUnder`.
-    const same = (a: any, b: any) => a.code === b.code && a.path === b.path && a.message === b.message && JSON.stringify([a.range, a.heightRange, a.regionConstraints, a.state]) === JSON.stringify([b.range, b.heightRange, b.regionConstraints, b.state]);
+    const same = (a: Finding, b: any) => a.code === b.code && a.path === b.path && a.message === b.message && JSON.stringify([a.range, a.heightRange, a.regionConstraints, a.state]) === JSON.stringify([b.range, b.heightRange, b.regionConstraints, b.state]);
     if (pristine) for (const variant of variants.filter(v => v.when)) {
       const painted = relayoutTree(structuredClone(pristine), { ...options, integrity: undefined }, scrollbarProfile, budget, inlineSheets, [], variant.preferences);
       for (const d of painted.diagnostics.filter((d: any) => contrastCodes.has(d.code))) {
-        const base: any = diagnostics.find((l: any) => !l.preference && same(l, d));
+        const base = diagnostics.find((l) => !l.preference && same(l, d));
         if (base) base.alsoUnder = [...(base.alsoUnder ?? []), variant.label];
         else diagnostics.push({ ...d, preference: variant.label, message: `${d.message} (${variant.label})` });
       }
@@ -6312,7 +6313,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // only when no CSS rule could hide it (display: none, visibility hidden/collapse, content-visibility: hidden) or
   // give it generated text (content), and no ancestor hides it from the accessibility tree.
   else if (options.accessibility && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant
-    && !rules.some((rule: any) => rule.declarations.some((d: any) => d.property === 'content' || (d.property === 'display' && String(d.value) === 'none') || (d.property === 'visibility' && /hidden|collapse/.test(String(d.value))) || (d.property === 'content-visibility' && String(d.value) === 'hidden')))) {
+    && !rules.some((rule: Rule) => rule.declarations.some((d: any) => d.property === 'content' || (d.property === 'display' && String(d.value) === 'none') || (d.property === 'visibility' && /hidden|collapse/.test(String(d.value))) || (d.property === 'content-visibility' && String(d.value) === 'hidden')))) {
     const speaks = (box: Box) => box.text || box.inline?.length || (box.textContent ?? '').trim() || (box.tag === 'img' && (box.alt ?? '').trim()) || box.alt === undefined && box.tag === 'img' || (box.tag === 'svg' && box.named) || (box.children ?? []).some(speaks) || (box.inline ?? []).some(speaks);
     // label elements by for= (a field is labelled by a wrapping label or label[for=id] whose text is present).
     const labelsFor = new Map(); (function collect(box) { if (box.tag === 'label' && box.labelFor) labelsFor.set(box.labelFor, [...(labelsFor.get(box.labelFor) ?? []), box]); for (const child of [...(box.children ?? []), ...(box.inline ?? [])]) collect(child); })(root);
@@ -6366,9 +6367,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // Layout shifts from :hover rules that change layout: each box such a rule matches is hovered in a re-layout, and
   // every box's layout start position (inlineStart, blockStart) is compared on the same condition region. An affine
   // difference vanishes on a convex region exactly when it vanishes at its vertices, so the check is exact.
-  if (pristine && relayout === undefined && !options.$animationFrame && !options.$slideVariant && rules.some((rule: any) => rule.hoverLayout) && !diagnostics.some((d: any) => d.severity === 'unknown')) {
-    const hoverRules = rules.filter((rule: any) => rule.hoverLayout);
-    const targets = []; (function walk(box) { if (hoverRules.some((rule: any) => rule.selectors.some((selector: any) => matches(selector, box, new Set(['hover']))))) targets.push(box); for (const child of box.children ?? []) walk(child); })(root);
+  if (pristine && relayout === undefined && !options.$animationFrame && !options.$slideVariant && rules.some((rule: Rule) => rule.hoverLayout) && !diagnostics.some((d: any) => d.severity === 'unknown')) {
+    const hoverRules = rules.filter((rule: Rule) => rule.hoverLayout);
+    const targets = []; (function walk(box) { if (hoverRules.some((rule: Rule) => rule.selectors.some((selector) => matches(selector, box, new Set(['hover']))))) targets.push(box); for (const child of box.children ?? []) walk(child); })(root);
     // Rows correspond by path and condition polygon (its vertices; constraints may repeat redundant bounds).
     const key = (row: Row) => JSON.stringify([row.path, row.range, row.heightRange, row.region?.vertices]);
     const rect = (row: Row) => row.layoutRect !== undefined ? row.layoutRect : row.rect;
@@ -6401,9 +6402,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // :hover) and by a key (:active alone), and that layout is checked like the base one. A shift is not reported: it follows
   // a pointer or key press, which Chromium excuses from layout shifts (hadRecentInput). Findings of the pressed layout that
   // the base layout does not have are reported for the pressed state; an undecided pressed layout is Unknown.
-  if (pristine && relayout === undefined && !options.$animationFrame && !options.$slideVariant && rules.some((rule: any) => rule.activeLayout) && !diagnostics.some((d: any) => d.severity === 'unknown')) {
-    const activeRules = rules.filter((rule: any) => rule.activeLayout);
-    const targets = []; (function walk(box) { if (activeRules.some((rule: any) => rule.selectors.some((selector: any) => matches(selector, box, new Set(['active', 'hover'])) || matches(selector, box, new Set(['active']))))) targets.push(box); for (const child of box.children ?? []) walk(child); })(root);
+  if (pristine && relayout === undefined && !options.$animationFrame && !options.$slideVariant && rules.some((rule: Rule) => rule.activeLayout) && !diagnostics.some((d: any) => d.severity === 'unknown')) {
+    const activeRules = rules.filter((rule: Rule) => rule.activeLayout);
+    const targets = []; (function walk(box) { if (activeRules.some((rule: Rule) => rule.selectors.some((selector: any) => matches(selector, box, new Set(['active', 'hover'])) || matches(selector, box, new Set(['active']))))) targets.push(box); for (const child of box.children ?? []) walk(child); })(root);
     const seen = new Set(diagnostics.map((d: any) => `${d.code}|${d.path}|${d.message}`));
     for (const target of targets.slice(0, 64)) for (const press of [[`hover-at:${target.path}`, `active-at:${target.path}`], [`active-at:${target.path}`]]) {
       const active = relayoutTree(structuredClone(pristine), options, scrollbarProfile, budget, inlineSheets, [], press);
@@ -6437,7 +6438,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       const states = []; let complete = true; // keyframe layouts for the score bound
       // The keyframes and the frames at the easing's extremes (an overshoot carries a value past its keyframes).
       const logical: Record<string, any> = { width: 'inline-size', height: 'block-size', 'min-width': 'min-inline-size', 'min-height': 'min-block-size', 'max-width': 'max-inline-size', 'max-height': 'max-block-size' };
-      const eased = easedFrames(keyframeFrames.get(entry.name), { easing: entry.easing, rem: unitContext.rootFontSize ? number(unitContext.rootFontSize) : undefined, base: new Proxy({}, { get: (_, property) => { const v = entry.style[logical[property as any] ?? property]; return entry.position === 'relative' && ['top', 'bottom', 'left', 'right'].includes(property as any) && v === 'auto' ? '0px' : v; } }) });
+      const eased = easedFrames(keyframeFrames.get(entry.name)!, { easing: entry.easing, rem: unitContext.rootFontSize ? number(unitContext.rootFontSize) : undefined, base: new Proxy({}, { get: (_, property) => { const v = entry.style[logical[property as any] ?? property]; return entry.position === 'relative' && ['top', 'bottom', 'left', 'right'].includes(property as any) && v === 'auto' ? '0px' : v; } }) });
       if (eased.unknown) { diagnostics.push({ code: 'U_LAYOUT_ANIMATION_SHIFT', severity: 'unknown', message: `${entry.box.label}: animation ${entry.name}: ${eased.unknown}`, box: entry.box.label, path: entry.box.path }); continue; }
       for (const frame of eased.frames) {
         const label = frame.extreme ? `${entry.name} between ${frame.extreme.from} and ${frame.extreme.to} (the easing ${frame.extreme.easing} ${frame.extreme.y > 1 || frame.extreme.y < 0 ? 'overshoots' : 'turns'} to ${frame.extreme.value})` : `${entry.name} at ${number(q(String(Math.round(frame.offset * 1e4) / 100)))}%`;
@@ -6552,7 +6553,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   if (block && relayout === undefined && !options.$animationFrame && !options.$slideVariant) for (const row of geometry.filter(row => row.sticky?.parent && row.origin && row.block)) {
     const parent = geometry.find(other => other.path === row.sticky!.parent && other.origin && other.contentBlockSize && intersect(other.region, row.region));
     if (!parent || layoutWarnings.some(w => w.code === 'W_LAYOUT_STICKY_INERT' && w.path === row.path)) continue;
-    const room = diff(sum(sum(parent.origin!.block, scalar(parent.content.top)), parent.contentBlockSize!), sum(row.origin!.block, row.block!));
+    const room = diff(sum(sum(parent.origin!.block, scalar(parent.content!.top)), parent.contentBlockSize!), sum(row.origin!.block, row.block!));
     const shared = intersect(row.region, parent.region);
     if (!shared || clip(shared, room, true)) continue;
     layoutWarnings.push({ code: 'W_LAYOUT_STICKY_INERT', severity: 'warning', box: row.box.label, path: row.path, parent: parent.box.label,
@@ -6652,16 +6653,16 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // differs from the picture's (by more than 2%) draws it stretched. Boxes with padding or borders are not judged.
   if (relayout === undefined && !options.$animationFrame && !options.$slideVariant) for (const row of geometry.filter(row => row.imageRatio && !row.imageRatio.follows && row.paint?.objectFit === 'fill' && row.inline && row.block && !row.box.pseudo)) {
     if (layoutWarnings.some(w => w.code === 'W_LAYOUT_IMAGE_DISTORTED' && w.path === row.path)) continue;
-    if ((['left', 'right', 'top', 'bottom'] as (keyof Sides)[]).some(side => cmp(row.borders?.[side] ?? zero, zero) !== 0) || cmp(row.content.left, zero) !== 0 || cmp(row.content.top, zero) !== 0) continue;
-    const { width: w, height: h } = row.imageRatio;
+    if ((['left', 'right', 'top', 'bottom'] as (keyof Sides)[]).some(side => cmp(row.borders?.[side] ?? zero, zero) !== 0) || cmp(row.content!.left, zero) !== 0 || cmp(row.content!.top, zero) !== 0) continue;
+    const { width: w, height: h } = row.imageRatio!;
     // inline·h vs block·w: wider when inline·h·50 > block·w·51, taller when inline·h·51 < block·w·50.
     const wide = clip(row.region, diff(times(row.inline!, q(String(h * 50))), times(row.block!, q(String(w * 51)))), true);
     const tall = clip(row.region, diff(times(row.block!, q(String(w * 50))), times(row.inline!, q(String(h * 51)))), true);
     for (const [found, way] of [[wide, 'wider'], [tall, 'taller']] as [Region | null, string][]) {
       if (!found) continue;
       const p = sample(found), iw = number(evaluate(row.inline!, p)), ih = number(evaluate(row.block!, p));
-      layoutWarnings.push({ code: 'W_LAYOUT_IMAGE_DISTORTED', severity: 'warning', box: row.box.label, path: row.path, natural: `${w}/${h}`, basis: row.imageRatio.basis, stretched: way,
-        message: `${row.box.label} is drawn ${iw}×${ih}px at viewport ${number(p.x)}px, but its picture is ${w}×${h} (${row.imageRatio.basis === 'file' ? 'the file' : 'its width/height attributes'}): object-fit: fill stretches it ${way}. Use object-fit: cover (or contain), or let one size be auto`, ...ranges(found) });
+      layoutWarnings.push({ code: 'W_LAYOUT_IMAGE_DISTORTED', severity: 'warning', box: row.box.label, path: row.path, natural: `${w}/${h}`, basis: row.imageRatio!.basis, stretched: way,
+        message: `${row.box.label} is drawn ${iw}×${ih}px at viewport ${number(p.x)}px, but its picture is ${w}×${h} (${row.imageRatio!.basis === 'file' ? 'the file' : 'its width/height attributes'}): object-fit: fill stretches it ${way}. Use object-fit: cover (or contain), or let one size be auto`, ...ranges(found) });
     }
   }
   // A grid whose columns are all px tracks does not shrink: where they (and the gaps) are wider than the container
@@ -6694,7 +6695,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const failed = diagnostics.find((d: any) => d.code === 'E_LAYOUT_ITEM_SIZE' && d.path === row.path && d.axis === 'inline');
     if (!failed || layoutWarnings.some(w => w.code === 'W_LAYOUT_FULL_WIDTH_MARGIN' && w.path === row.path)) continue;
     layoutWarnings.push({ code: 'W_LAYOUT_FULL_WIDTH_MARGIN', severity: 'warning', box: row.box.label, path: row.path, properties: row.fullWidthMargins,
-      message: `${row.box.label} has width: 100% and ${row.fullWidthMargins.join(', ')}; the 100% is the whole area, so the margin pushes the box out of it. Drop width: 100% (a grid or flex item stretches to the area less its margins) or use calc(100% - the margins)`, range: failed.range, ...(failed.heightRange ? { heightRange: failed.heightRange } : {}) });
+      message: `${row.box.label} has width: 100% and ${row.fullWidthMargins!.join(', ')}; the 100% is the whole area, so the margin pushes the box out of it. Drop width: 100% (a grid or flex item stretches to the area less its margins) or use calc(100% - the margins)`, range: failed.range, ...(failed.heightRange ? { heightRange: failed.heightRange } : {}) });
   }
   // width: 100% under box-sizing: content-box is the content width: the padding and border come on top, so the box
   // is wider than its container (the content-box pitfall, the default for most boxes and for text inputs).
@@ -6702,7 +6703,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const failed: Finding | undefined = diagnostics.find((d: Finding) => d.code === 'E_LAYOUT_ITEM_SIZE' && d.path === row.path && d.axis === 'inline');
     if (!failed || layoutWarnings.some(w => w.code === 'W_LAYOUT_CONTENT_BOX_FULL' && w.path === row.path)) continue;
     layoutWarnings.push({ code: 'W_LAYOUT_CONTENT_BOX_FULL', severity: 'warning', box: row.box.label, path: row.path, properties: row.contentBoxFull,
-      message: `${row.box.label} is width: 100% with box-sizing: content-box, so its ${row.contentBoxFull.join(', ')} come on top of the container's width and it overflows. Use box-sizing: border-box (or width: auto in a grid or flex parent)`, range: failed.range, ...(failed.heightRange ? { heightRange: failed.heightRange } : {}) });
+      message: `${row.box.label} is width: 100% with box-sizing: content-box, so its ${row.contentBoxFull!.join(', ')} come on top of the container's width and it overflows. Use box-sizing: border-box (or width: auto in a grid or flex parent)`, range: failed.range, ...(failed.heightRange ? { heightRange: failed.heightRange } : {}) });
   }
   // A vw width is a share of the whole viewport, the classic scrollbar included: on a scrolling page it is wider
   // than the space beside the scrollbar (100vw → a horizontal scrollbar). Explains the inline E_LAYOUT_ITEM_SIZE.
@@ -6813,7 +6814,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       'Only horizontal-tb/ltr in-flow and explicitly sized local absolute geometry is checked; ink overflow and browser pixel rounding are outside the contract.',
       ...(trustedImageAttributes.size ? [`trustImageAttributes: the width/height attributes of ${[...trustedImageAttributes].slice(0, 3).join(', ')}${trustedImageAttributes.size > 3 ? ` and ${trustedImageAttributes.size - 3} more` : ''} are taken as their files' sizes (the layout before the files load); a file of another ratio changes the height when it loads.`] : []),
       ...(pageRuleSelectors.length ? [`A fragment is checked as the content of a body with no margin under the UA's html (overflow visible: the viewport scrolls past the fragment); the stylesheet's html/body rules (${pageRuleSelectors.slice(0, 3).join(', ')}${pageRuleSelectors.length > 3 ? ` and ${pageRuleSelectors.length - 3} more` : ''}) are not applied to it: pass the whole document to apply them.`] : []),
-      ...(rules.some((rule: any)=>rule.declarations.some((d: any)=>d.expression || d.pending)) ? ['Custom properties are unregistered; unknown external inheritance and cycles through fallback references prevent verification when used by geometry.'] : [])],
+      ...(rules.some((rule)=>rule.declarations.some((d: any)=>d.expression || d.pending)) ? ['Custom properties are unregistered; unknown external inheritance and cycles through fallback references prevent verification when used by geometry.'] : [])],
     styleSources: styleSources.map(({ kind, file }) => ({ kind, file })), diagnostics, policies, checks, sizes, queries, subgrids,
     ...(options.reportHiddenBoxes ? {hiddenBoxes} : {}),
     ...(boxes.some(box=>placeholderTags.has(box.tag)) ? {placeholderRules:placeholderRules(rules,boxes)} : {}),
@@ -6823,7 +6824,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     ...(boxes.some(box=>box.layoutContracts?.length) ? {layoutBindings:boxes.flatMap(box=>(box.layoutContracts ?? []).map((declaration: any)=>({path:box.path,declaration})))} : {}),
     ...(geometry.some(row => row.bounds) ? { inlineBounds: geometry.filter(row => row.bounds).flatMap(row => row.bounds.map((piece: any) => ({ box: row.box.label, path: row.path, ...ranges(piece.region), ...(block ? { regionConstraints: serialize(piece.region).constraints } : {}),
       ...Object.fromEntries(['outer', 'inner'].map(key => [key, piece[key] ? { inlineStart: affine(piece[key].origin.inline), blockStart: affine(piece[key].origin.block), inlineSize: affine(piece[key].inline), blockSize: affine(piece[key].block) } : null])) }))) } : {}),
-    ...(scrollbars.length ? {scrollbars} : {}), ...(invalidSubstitutions.length ? {invalidSubstitutions} : {}), ...(layoutWarnings.length ? { layoutWarnings } : {}), ...(pageScroll ? { pageScroll } : {}), ...(transitionSizes.length ? { transitionSizes } : {}), ...(options.reportTextFonts ? { textFonts: [...textFonts].map(([path, facts]) => ({ path, ...facts })) } : {}), ...((options.selectors || options.scope) && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant ? { selectors: (() => { const usage = options.selectors ? selectorUsage(rules, boxes, options.scope) : { rows: [], warnings: [] }; return options.scope ? { ...usage, warnings: [...usage.warnings, ...selectorScope(rules.filter((rule: any) => !(options.reset ?? []).some((sheet: any, i: number) => rule.file === (sheet.file ?? `<reset:${i}>`))), boxes, options.scope).warnings] } : usage; })() } : {}), ...(generatedTexts.length ? { generatedText: generatedTexts } : {}),
+    ...(scrollbars.length ? {scrollbars} : {}), ...(invalidSubstitutions.length ? {invalidSubstitutions} : {}), ...(layoutWarnings.length ? { layoutWarnings } : {}), ...(pageScroll ? { pageScroll } : {}), ...(transitionSizes.length ? { transitionSizes } : {}), ...(options.reportTextFonts ? { textFonts: [...textFonts].map(([path, facts]) => ({ path, ...facts })) } : {}), ...((options.selectors || options.scope) && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant ? { selectors: (() => { const usage = options.selectors ? selectorUsage(rules, boxes, options.scope) : { rows: [], warnings: [] }; return options.scope ? { ...usage, warnings: [...usage.warnings, ...selectorScope(rules.filter((rule: Rule) => !(options.reset ?? []).some((sheet: any, i: number) => rule.file === (sheet.file ?? `<reset:${i}>`))), boxes, options.scope).warnings] } : usage; })() } : {}), ...(generatedTexts.length ? { generatedText: generatedTexts } : {}),
     ...(options.accessibility ? { accessibility: { rules: accessibilityRules.filter(accessibilityProfiles[options.accessibility.profile ?? 'all']), profile: options.accessibility.profile ?? 'all', contrast: options.accessibility.contrast ?? 'AA', targetLevel: options.accessibility.targetLevel ?? 'AA', targetSize: options.accessibility.targetSize ?? (options.accessibility.targetLevel === 'AAA' ? 44 : 24), warnings: accessibilityWarnings, exempted: accessibilityExempted, notes: accessibilityNotes } } : {}),
     ...(options.integrity ? { integrity: { rules: ['page-overflow-x', 'container-protrusion', 'text-collision', 'target-undersized', 'clipped-content', 'nested-scroll'], targetSize: options.integrity.targetSize ?? 24, protrusion: options.integrity.protrusion ?? 'all', warnings: integrityWarnings, exempted: integrityExempted } } : {}) };
   Object.defineProperty(report, '$intrinsicDepends', { value: intrinsicDepends });

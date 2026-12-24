@@ -144,7 +144,7 @@ export function diffLayout(html: string, {before, after, targets, viewport, boxe
       }
     }
     return {...result,status:changes.length ? 'changed' : 'equal',changes,
-      shots:[...widths].sort((x: any,y: any) => x-y).map(width => ({width,height:viewport.height}))};
+      shots:[...widths].sort((x: number,y: number) => x-y).map(width => ({width,height:viewport.height}))};
   } catch (error: any) {
     return {...result,status:'unknown',reasons:[error.message]};
   }

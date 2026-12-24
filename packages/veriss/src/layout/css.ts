@@ -23,7 +23,7 @@ import { authoredNames, readDeclarations } from '../authored.ts';
 import { compileSelector, matches, greaterRank, scopeProximity, inTreeScope, currentTreeScope, hostSubject } from './selectors.ts';
 import type {Rational} from './linear.ts';
 import type {Styles, Box, RuleContext} from './types.ts';
-import type { Rule, Selector } from './types.ts';
+import type { Decl, Rule, Selector, Source } from './types.ts';
 export { matches, simpleSelector } from './selectors.ts';
 // (A margin may be negative: its rem / em resolves the same way.)
 const remPattern = /^(\d+(?:\.\d{1,20})?)rem$/, signedRemPattern = /^(-?\d+(?:\.\d{1,20})?)rem$/, emPattern = /^(\d+(?:\.\d{1,20})?)em$/, signedEmPattern = /^(-?\d+(?:\.\d{1,20})?)em$/;
@@ -51,8 +51,8 @@ export function foldScrollLengths(values: Styles, root: Rational | null): Styles
   return values;
 }
 // The form-control UA profile of the analysis (layout option ua), or null for the historical Chromium defaults.
-let uaProfile: any = null;
-export function setUAProfile(profile: any): void { uaProfile = profile; }
+let uaProfile: Record<string, any> | null = null;
+export function setUAProfile(profile: Record<string, any> | null): void { uaProfile = profile; }
 // @property registrations (name → {inherits, initial, syntax}), set by the analysis from the parsed sheets.
 let registeredProperties = new Map();
 export function setRegisteredProperties(registry: Map<string, { syntax: string; inherits: boolean; initial: string | null }> | null | undefined): void { registeredProperties = registry ?? new Map(); }
@@ -81,7 +81,7 @@ export function styleEnvironment(): any { return { rootFontSize, uaProfile, regi
 const aliases: Record<string, any> = { '-webkit-appearance': 'appearance', '-webkit-box-sizing': 'box-sizing', '-webkit-border-radius': 'border-radius', width: 'inline-size', 'min-width': 'min-inline-size', 'max-width': 'max-inline-size', height: 'block-size', 'min-height': 'min-block-size', 'max-height': 'max-block-size' };
 const insets: Record<string, any> = { 'inset-inline-start':'left', 'inset-inline-end':'right', 'inset-block-start':'top', 'inset-block-end':'bottom' };
 // Why a grid-template-areas value is invalid, or null (a list of strings with equal cell counts, each name a rectangle).
-function invalidAreas(value: any) {
+function invalidAreas(value: string) {
   const strings = [...String(value).matchAll(/"([^"]*)"|'([^']*)'/g)].map(m => (m[1] ?? m[2]).trim());
   if (!strings.length || String(value).replace(/"[^"]*"|'[^']*'/g, '').trim()) return null; // none, a keyword or a var(): not judged here
   const grid = strings.map(row => row.match(/\.+|[^\s.]+/g) ?? []);
@@ -193,17 +193,17 @@ function candidateSelector(text: string): any {
 }
 // The rule that stands for one the analysis cannot read: on the boxes its candidate selectors match, the layout is
 // Unknown ($unmodeled), or only the paint when its declarations only repaint ($paintUnmodeled).
-function markRule(candidates: any[], message: string, node: any, contexts: any, layer: any, file: any, preferences: any, kind = paintsOnly(node) ? 'paint' : 'layout') {
-  const line = node.source.start.line;
+function markRule(candidates: Selector[], message: string, node: import('postcss').Rule, contexts: RuleContext[], layer: number | null, file: string, preferences: any, kind = paintsOnly(node) ? 'paint' : 'layout') {
+  const line = node.source!.start!.line;
   // kind 'hide': the rule only takes the box out of the rendering (display: none); on an out-of-flow box that moves no
   // other box, so the engine waives it there (the box itself is then simply not rendered in that state).
   const declaration = kind === 'paint' ? { property: '$paintUnmodeled', paintUnmodeled: message, file, line } : { property: '$unmodeled', unmodeled: message, code: 'U_LAYOUT_SELECTOR', file, line, ...(kind === 'hide' ? { outOfFlowHide: true } : {}) };
   return { selectors: candidates.map(c => ({ ...c, specificity: [0, 0, 0] })), contexts, declarations: [declaration], layer, file, line, ...(preferences.length ? { preferences } : {}), marker: kind };
 }
 // Declarations that only repaint (the state paint list, and custom properties).
-const paintsOnly = (node: any) => (node.nodes ?? []).every((d: any) => d.type !== 'decl' || d.prop.startsWith('--') || statePaint.test(d.prop.toLowerCase()));
+const paintsOnly = (node: import('postcss').Rule) => (node.nodes ?? []).every((d: any) => d.type !== 'decl' || d.prop.startsWith('--') || statePaint.test(d.prop.toLowerCase()));
 // Declarations that only repaint or take the box out of the rendering (display: none).
-const hidesOnly = (node: any) => (node.nodes ?? []).every((d: any) => d.type !== 'decl' || d.prop.startsWith('--') || statePaint.test(d.prop.toLowerCase()) || (d.prop.toLowerCase() === 'display' && /^none(?:\s*!important)?$/i.test(d.value.trim())));
+const hidesOnly = (node: import('postcss').Rule) => (node.nodes ?? []).every((d: any) => d.type !== 'decl' || d.prop.startsWith('--') || statePaint.test(d.prop.toLowerCase()) || (d.prop.toLowerCase() === 'display' && /^none(?:\s*!important)?$/i.test(d.value.trim())));
 const statePaint = /^(?:z-index|color|clip|clip-path|background(?:-.*)?|border-(?:(?:top|right|bottom|left)-)?color|border-radius|outline(?:-.*)?|box-shadow|text-shadow|text-decoration(?:-.*)?|text-underline-offset|cursor|opacity|visibility|pointer-events|animation(?:-.*)?|transition(?:-.*)?|interpolate-size|color-scheme)$/;
 // Paint and hit-testing facts for the accessibility rules (never geometry).
 // An element that is the containing block of its fixed (and absolute) descendants: a transform, a backdrop filter,
@@ -958,7 +958,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
   sheets = sheets.map((sheet: { css: string; file: string; kind?: string; treeScope?: number }) => { const { css, repaired } = repairStrayColons(sheet.css); return { ...sheet, css, repaired }; });
   let repairedOffsets: any[] = [];
   // A reset stylesheet is CSS this rule was not written for: its shorthand conflicts warn (the later declaration wins).
-  const resetFiles = new Set(sheets.filter((sheet: any) => sheet.kind === 'reset').map((sheet: any) => sheet.file));
+  const resetFiles = new Set(sheets.filter((sheet: { css: string; file: string; kind?: string; repaired: number[]; treeScope?: number }) => sheet.kind === 'reset').map((sheet: any) => sheet.file));
   // Findings of the syntax stage, one shape: { code, ...data } (ADR-0016 M3). The rules/syntax-notes.ts catalog words them.
   const notes: any[] = [], note = (code: string, data: any) => { notes.push({ code, ...data }); }, notesOf = (code: string) => notes.filter(n => n.code === code);
   const dependentDeclarations: any[] = [], markerSizing: any[] = [], firstPseudo: any[] = [], radiusRules: any[] = [], contentRules: Selector[][] = [], userSelectNone: any[] = [], rules: any[] = [], layers: string[] = [], keyframes = new Set<string>(), keyframeRules = new Map<string, any[]>(), declaredProperties = new Set<string>(), transitionedCustom: any[] = [], keyframeFrames = new Map<string, { easing?: string; layout?: string; offset: number; props: Record<string, any>; }[]>(), fontFaces: any[] = [], registered = new Map<string, { syntax: string | undefined; inherits: boolean; initial: string | null; }>(), defaultNamespace: any[] = [], startingRules: any[] = [], unreadContainers: any[] = [], authoredRules: any[] = [];
@@ -967,7 +967,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
   let count = 0, scope: any = null;
   const reportedMediaEm = new Set<string>();
   const visit = (nodes: postcss.ChildNode[], contexts: RuleContext[], layer: number | null, filename: string, depth = 0, preferences: any[] = []) => {
-    const problem = (code: string, message: string, line?: any) => diagnostic(code, message, line, filename);
+    const problem = (code: string, message: string, line?: number) => diagnostic(code, message, line, filename);
     if (depth > 32) { problem('U_LAYOUT_LIMIT', 'Conditional nesting limit exceeded'); return; }
     // @import loads another sheet only before every other rule of its sheet (after @charset and @layer statements);
     // anywhere else (after a rule, or inside @media) it is invalid and ignored (CSS Cascade 5 §2).
@@ -988,7 +988,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
         // Restrict this case to ordinary style rules; conditional definitions need their own model.
         if (layer !== null || contexts.length) {
           const reopen = layer === null && depth === 1 && (node.parent as any)?.name?.toLowerCase() === 'media' &&
-            names.length === 1 && topLevelLayers.has(names[0]) && node.nodes?.every((n: any) =>
+            names.length === 1 && topLevelLayers.has(names[0]) && node.nodes?.every((n) =>
               n.type === 'comment' || (n.type === 'rule' && n.nodes.every((d: any) => d.type === 'decl' || d.type === 'comment')));
           if (!reopen) { problem('U_LAYOUT_LAYER', 'Nested or conditional layer declarations are outside the subset', node.source!.start!.line); continue; }
         }
@@ -1063,15 +1063,15 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
       // value that lays out animates the layout in (a shift), which is not modeled.
       if (node.type === 'atrule' && node.name.toLowerCase() === 'starting-style') {
         const paintOnly = /^(?:opacity|color|background-color|background|border-color|outline-color|box-shadow|filter|visibility|transform|translate|rotate|scale|text-decoration-color|fill|stroke)$/;
-        const declarations: any[] = []; node.walkDecls((d: any) => { declarations.push(d.prop.toLowerCase()); });
+        const declarations: string[] = []; node.walkDecls((d: import('postcss').Declaration) => { declarations.push(d.prop.toLowerCase()); });
         const layout = declarations.filter(p => !paintOnly.test(p));
         // A starting value that lays out: a transition of that property animates the layout in when the box appears.
         // The rules are kept (selector, declarations, order) for the analysis to apply to each box it matches.
         if (layout.length) {
-          if ((node.nodes ?? []).some((n: any) => n.type !== 'rule' && n.type !== 'comment')) { problem('U_LAYOUT_CSS', '@starting-style with conditional rules inside is not modeled', node.source!.start!.line); continue; }
+          if ((node.nodes ?? []).some((n) => n.type !== 'rule' && n.type !== 'comment')) { problem('U_LAYOUT_CSS', '@starting-style with conditional rules inside is not modeled', node.source!.start!.line); continue; }
           for (const rule of node.nodes!.filter((n): n is postcss.Rule => n.type === 'rule')) {
             let selectors;
-            try { selectors = rule.selectors.map((selector: any) => compileSelector(selector)); if (selectors.some((s: any) => s.state || s.pseudoElement)) throw new Error('a state or pseudo-element selector'); }
+            try { selectors = rule.selectors.map((selector: string) => compileSelector(selector)); if (selectors.some((s: Selector) => s.state || s.pseudoElement)) throw new Error('a state or pseudo-element selector'); }
             catch (error: any) { problem('U_LAYOUT_SELECTOR', `@starting-style ${rule.selector}: ${error.message}`, rule.source!.start!.line); continue; }
             startingRules.push({ selectors, declarations: (rule.nodes ?? []).filter((d: any) => d.type === 'decl' && !paintOnly.test(d.prop.toLowerCase())).map((d: any) => ({ property: d.prop.toLowerCase(), value: d.value.trim(), important: Boolean(d.important) })), order: startingRules.length, file: filename, line: rule.source!.start!.line, contexts });
           }
@@ -1186,7 +1186,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
           const condition = parseCondition(node.params, node.name.toLowerCase());
           const wanted = condition.groups.flat().filter((atom: any) => atom.preference);
           if (wanted.length) {
-            if (condition.groups.length !== 1 || wanted.length !== condition.groups[0].length || new Set(wanted.map((atom: any) => atom.feature)).size !== wanted.length) throw new Error('Preference media queries (prefers-*, forced-colors, hover, pointer) must be a single group of distinct preferences, without size features');
+            if (condition.groups.length !== 1 || wanted.length !== condition.groups[0].length || new Set(wanted.map((atom: { feature: string; preference: string }) => atom.feature)).size !== wanted.length) throw new Error('Preference media queries (prefers-*, forced-colors, hover, pointer) must be a single group of distinct preferences, without size features');
             visit(node.nodes, contexts, layer, filename, depth + 1, [...preferences, ...wanted.map(({ feature, preference }: { feature: string; preference: string }) => ({ feature, value: preference }))]);
             continue;
           }
@@ -1247,8 +1247,8 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
           if (m && !m[2]) return { ...scope, source: text, specificity: lead, scope, scopeMode: 'self' };
           const rest = compileSelector(m ? m[3] : text);
           if (rest.chain || /:scope\b|&/.test(rest.source)) throw new Error(`${text} inside @scope: a selector with more combinators, or :scope / & further in, is not modeled there`);
-          return { ...rest, source: text, specificity: rest.specificity.map((v: any, i: number) => v + lead[i]), scope, scopeMode: m && m[2].trim() === '>' ? 'child' : 'descendant' };
-        }) : node.selectors.map((selector: any) => compileSelector(selector));
+          return { ...rest, source: text, specificity: rest.specificity.map((v: number, i: number) => v + lead[i]), scope, scopeMode: m && m[2].trim() === '>' ? 'child' : 'descendant' };
+        }) : node.selectors.map((selector: string) => compileSelector(selector));
       } catch (error: any) {
         // A rule the analysis cannot match that may make a query container (F133 then cannot tell there is none).
         if ((node.nodes ?? []).some((d: any) => d.type === 'decl' && /^container(?:-type)?$/i.test(d.prop) && /\b(?:inline-)?size\b/i.test(d.value))) unreadContainers.push({ selector: node.selector, file: filename, line: node.source!.start!.line });
@@ -1267,7 +1267,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
       }
       // Checklist F20: in a :visited rule browsers apply only color properties (CSS Selectors 4 §8.2, privacy): every other
       // declaration is ignored — reported, and dropped as the browser does.
-      if (selectors.some((sel: any) => sel.state === 'visited')) {
+      if (selectors.some((sel: Selector) => sel.state === 'visited')) {
         const visitedColor = /^(?:color|background-color|border-(?:(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-)?color|column-rule-color|outline-color|text-decoration-color|text-emphasis-color|caret-color|fill|stroke|--.*)$/;
         for (const d of [...(node.nodes ?? [])]) if (d.type === 'decl' && !visitedColor.test(d.prop.toLowerCase())) {
           note('W_CSS_VISITED_IGNORED', { selector: node.selector, property: d.prop.toLowerCase(), file: filename, line: d.source!.start!.line });
@@ -1329,7 +1329,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
       }
       // F47: in ::placeholder, margin, height, display and position are ignored by Chromium, Firefox and WebKit (measured
       // against a ::placeholder rule without them: same pixels, same field size) — reported and dropped.
-      if (selectors.length && selectors.every((sel: any) => sel.pseudoElement === 'placeholder'))
+      if (selectors.length && selectors.every((sel: Selector) => sel.pseudoElement === 'placeholder'))
         for (const d of [...(node.nodes ?? [])]) if (d.type === 'decl' && /^(?:margin(?:-(?:top|right|bottom|left))?|height|display|position)$/i.test(d.prop)) { note('W_CSS_PLACEHOLDER_IGNORED', { selector: node.selector, property: d.prop.toLowerCase(), file: filename, line: d.source!.start!.line }); d.remove(); }
       // Checklist F6: one property declared twice in a rule — the earlier declaration never applies (the later wins, or
       // the !important one). A later value the browser may not support (a newer function, unit or keyword, or a
@@ -1339,7 +1339,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
         const seenProps = new Map<string, any>();
         // A declaration the browser drops (an image that is not an <image>, a stray ':' — both dropped below) overrides
         // nothing: the earlier one still applies.
-        const droppedLater = (d: any, prop: any) => {
+        const droppedLater = (d: import('postcss').Declaration, prop: string) => {
           if (prop === 'background-image' && imageProblem(d.value.trim())) return true;
           if (prop === 'background' && shorthandImageToken(d.value.trim())) return true;
           const start = d.source?.start?.offset, end = d.source?.end?.offset;
@@ -1366,7 +1366,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
       // A state rule (:hover, :focus, …) may only repaint: the layout is proved for the base state.
       // Preference rules (prefers-reduced-motion, prefers-color-scheme, …) likewise: layout is proved under the default preferences.
       // They may also turn smooth scrolling on or off (the reduced-motion pattern): it animates a jump, never lays out.
-      if (preferences.length && node.nodes.some((d: any) => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase()) && d.prop.toLowerCase() !== 'scroll-behavior')) { problem('U_LAYOUT_QUERY', `Preference media rules may only change paint and animation; ${node.selector} changes layout`, node.source!.start!.line); continue; }
+      if (preferences.length && node.nodes.some((d) => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase()) && d.prop.toLowerCase() !== 'scroll-behavior')) { problem('U_LAYOUT_QUERY', `Preference media rules may only change paint and animation; ${node.selector} changes layout`, node.source!.start!.line); continue; }
       // A :focus/:focus-visible rule may also move an absolutely positioned box by its insets (the skip-link pattern);
       // the engine models that for the accessibility checks only and keeps every other proof Unknown.
       const insetMove = /^(?:left|right|top|bottom|inset(?:-inline|-block)?)$/;
@@ -1415,14 +1415,14 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
           const word = d.prop.toLowerCase() === 'transition-property' ? item.trim() : postcss.list.space(item).find(t => /^(?:--|-?[a-z_])[\w-]*$/i.test(t) && !transitionKeywords.has(t.toLowerCase()));
           if (!word || ['all', 'none'].includes(word.toLowerCase()) || wide.has(word.toLowerCase())) continue;
           // With allow-discrete (in the item, or a transition-behavior of the rule) it does transition, discretely (measured).
-          if (word.startsWith('--') && (/(?:^|\s)allow-discrete(?:\s|$)/i.test(item) || authored.some((b: any) => /^transition-behavior$/i.test(b.prop) && /allow-discrete/i.test(b.value)))) continue;
+          if (word.startsWith('--') && (/(?:^|\s)allow-discrete(?:\s|$)/i.test(item) || authored.some((b: import('postcss').Declaration) => /^transition-behavior$/i.test(b.prop) && /allow-discrete/i.test(b.value)))) continue;
           if (word.startsWith('--')) { transitionedCustom.push({ property: word, selector: node.selector, file: filename, line: d.source!.start!.line }); continue; }
           const suggestion = propertyTypo(word);
           if (suggestion) note('W_CSS_TRANSITION_PROPERTY_UNKNOWN', { property: word, suggestion, selector: node.selector, file: filename, line: d.source!.start!.line });
         }
-      const conflicts=findCSSWriteConflicts(authored.map((declaration: any)=>declaration.prop));
+      const conflicts=findCSSWriteConflicts(authored.map((declaration: import('postcss').Declaration)=>declaration.prop));
       for(const conflict of conflicts) {
-        const location=(index: any)=>({file:filename,line:authored[index].source!.start!.line,column:authored[index].source!.start!.column});
+        const location=(index: number)=>({file:filename,line:authored[index].source!.start!.line,column:authored[index].source!.start!.column});
         const css=location(conflict.later);
         // 'warning' (CSS this rule was not written for, such as an adapter's CSS-in-JS): reported, and the rule is kept
         // (within one rule the later declaration wins)
@@ -1434,7 +1434,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
       if(conflicts.length && shorthandConflicts!=='warning' && !resetFiles.has(filename)) continue;
       // F123: isolation: isolate next to mix-blend-mode on the same element isolates its descendants, not the element: it
       // still blends with what is behind it (measured in Chromium, Firefox and WebKit). The parent needs the isolation.
-      { const decls = node.nodes.filter((d): d is postcss.Declaration => d.type === 'decl'), last = (prop: string) => decls.findLast((d: any) => d.prop.toLowerCase() === prop);
+      { const decls = node.nodes.filter((d): d is postcss.Declaration => d.type === 'decl'), last = (prop: string) => decls.findLast((d: import('postcss').Declaration) => d.prop.toLowerCase() === prop);
         const blend = last('mix-blend-mode'), iso = last('isolation');
         if (blend && iso && iso.value.trim().toLowerCase() === 'isolate' && !/^(?:normal|initial|unset|inherit|revert|revert-layer)$/i.test(blend.value.trim()) && !/var\(/i.test(blend.value))
           note('W_CSS_ISOLATION_SELF', { blend: blend.value.trim(), selector: node.selector, file: filename, line: iso.source!.start!.line }); }
@@ -1518,7 +1518,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
         // mode, in WebKit, takes it as px).
         { const prop = declaration.prop.toLowerCase(), value = declaration.value.trim();
           if (lengthOnly.test(prop) && !/[(]/.test(value)) {
-            const bare = value.split(/[\s/]+/).find((t: any) => /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(t) && Number(t) !== 0);
+            const bare = value.split(/[\s/]+/).find((t: string) => /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(t) && Number(t) !== 0);
             if (bare) { note('W_CSS_UNITLESS_LENGTH', { property: prop, value, bare, selector: node.selector, file: filename, line: declaration.source!.start!.line }); continue; }
           } }
         // F89: + or - without white space on both sides in calc() / min() / max() / clamp() makes the value invalid: the
@@ -1696,7 +1696,7 @@ const initialConstants: Record<string, any> = { ...textInitial, 'text-autospace'
 export const layoutInherited = (): string[] => [...inheritedProperties].filter(p => !['color', 'fill', 'stroke', 'caret-color', 'pointer-events', 'cursor', 'color-scheme'].includes(p));
 const inheritedProperties = new Set(['text-autospace', 'text-rendering', 'font-kerning', 'font-synthesis-weight', 'font-synthesis-style', 'font-synthesis-small-caps', 'tab-size', '-moz-tab-size', 'white-space', 'overflow-wrap', 'word-break', 'line-break', 'writing-mode', 'direction', 'border-collapse', 'border-spacing', 'caption-side', 'empty-cells', ...textProperties, ...inheritedPaint]);
 // The style before the UA's tag rules and the cascade: what a box takes from its kind and its parent.
-function baseStyle(box: Box, inherited: any) {
+function baseStyle(box: Box, inherited: Styles) {
   const values: Record<string, any> = {
     // Media: track/source never render; audio renders only with controls.
     // ::before/::after are inline by default (CSS Pseudo-Elements 4), whatever their element's tag.
@@ -1747,7 +1747,7 @@ export function inheritedView(inherited: any): any {
   return view;
 }
 
-export function computeStyle(rules: any[], box: Box, active: any, inherited: any = {}, {spend, state, rtl = false}: any={}): any {
+export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => boolean, inherited: Styles = {}, {spend, state, rtl = false}: any={}): any {
   let flipped = false;
   const values = baseStyle(box, inherited);
   // initial and revert are rare: their values are found when asked for, not copied from the whole style per call (#56).
@@ -1808,7 +1808,7 @@ export function computeStyle(rules: any[], box: Box, active: any, inherited: any
       const edges = uaProfile && (box.tag === 'textarea' ? uaProfile.textarea : box.inputType === 'number' ? uaProfile.numberField : uaProfile.textField);
       if (edges) ['top', 'right', 'bottom', 'left'].forEach((side, i) => { values[`padding-${side}`] = edges.padding[i]; values[`border-${side}`] = edges.border[i]; });
     }
-    if (uaProfile && box.tag === 'select') ['top', 'right', 'bottom', 'left'].forEach((side, i) => { values[`padding-${side}`] = uaProfile.select.padding[i]; values[`border-${side}`] = uaProfile.select.border[i]; });
+    if (uaProfile && box.tag === 'select') ['top', 'right', 'bottom', 'left'].forEach((side, i) => { values[`padding-${side}`] = uaProfile!.select.padding[i]; values[`border-${side}`] = uaProfile!.select.border[i]; });
     // A range slider: Chromium's UA box is inline-block, content-box, no padding or border, a 2px margin on every side,
     // and it takes its author width and height whatever they are (measured: 160×24, 20×4; 296px wide in a 300px column
     // with the UA margin).
@@ -1861,7 +1861,7 @@ export function computeStyle(rules: any[], box: Box, active: any, inherited: any
   // A property's UA value is what values held before the cascade first wrote it.
   const uaWritten = new Map<string, any>(), uaValue = (property: string) => uaWritten.has(property) ? uaWritten.get(property) : values[property];
   const cascadeWrite = (property: string, value: string) => { if (!uaWritten.has(property)) uaWritten.set(property, values[property]); values[property] = value; };
-  const priorities = new Map(), sources: Record<string, any> = {},custom=new Map(),dormant: Record<string, any>={},overridden: Record<string, any>={}, candidates: Record<string, any> = {};
+  const priorities = new Map(), sources: Record<string, Source> = {},custom=new Map<string, Decl>(),dormant: Record<string, Source[]>={},overridden: Record<string, Source[]>={}, candidates: Record<string, { rank: number[]; value: any; origin: Source; important: number | undefined }[]> = {};
   // The declarations not modeled that apply here (kept apart from values, whose objects are pending substitutions), and
   // whether a rule the analysis cannot read may repaint the box.
   const unmodeled: any[] = [];
@@ -1870,9 +1870,9 @@ export function computeStyle(rules: any[], box: Box, active: any, inherited: any
   const applied = [], written = new Map(), contested = contestedProperties(rules);
   const droppedImages = [];
   let paintUnmodeled = false;
-  const conditions = (rule: any) => rule.contexts.length ? {conditions: rule.contexts.map((c: any) => ({kind: c.kind, ...(c.name ? {name: c.name} : {}), params: c.params, css: c.css}))} : {};
+  const conditions = (rule: Rule) => rule.contexts.length ? {conditions: rule.contexts.map((c: RuleContext) => ({kind: c.kind, ...(c.name ? {name: c.name} : {}), params: c.params, css: c.css}))} : {};
   // A preference rule holds when the state names its value, or the value is the default.
-  const preferred = (rule: any) => (rule.preferences ?? []).every(({ feature, value }: { feature: string; value: string }) => ([...(state ?? [])].find(s => s.startsWith(`${feature}:`))?.slice(feature.length + 1) ?? preferenceValues[feature][0]) === value);
+  const preferred = (rule: Rule) => (rule.preferences ?? []).every(({ feature, value }: { feature: string; value: string }) => ([...(state ?? [])].find(s => s.startsWith(`${feature}:`))?.slice(feature.length + 1) ?? preferenceValues[feature][0]) === value);
   for (const rule of rules) {
     if (!active(rule) || !preferred(rule)) {
       // Matching declarations whose conditions are false here: explanation data.
@@ -1899,7 +1899,7 @@ export function computeStyle(rules: any[], box: Box, active: any, inherited: any
         // Scope proximity (Cascade 6 §6.6): after specificity, the nearer scope root wins; unscoped is farthest.
         // Context (Cascade 5 §6.1): a :host rule, from inside the host's shadow tree, loses to the document's rules on the
         // host, and wins with !important.
-        const rank = [declaration.important, hostSubject(selector) ? (declaration.important ? 1 : -1) : 0, rule.attached ? 1 : 0, layer, ...selector.specificity, selector.scope ? -scopeProximity(selector, box, state)! : -Infinity];
+        const rank = [declaration.important!, hostSubject(selector) ? (declaration.important ? 1 : -1) : 0, rule.attached ? 1 : 0, layer, ...selector.specificity, selector.scope ? -scopeProximity(selector, box, state)! : -Infinity];
         const origin = { file: declaration.file, line: declaration.line, selector: selector.source, layer: rule.layerName, specified: declaration.specified ?? declaration.value, ...(declaration.dynamic ? { dynamic: declaration.dynamic } : {}), ...(declaration.wrapShorthand ? { wrapShorthand: declaration.wrapShorthand } : {}), ...(declaration.pending ? { written: declaration.pending.property } : {}), ...conditions(rule), ...(declaration.flip ? { logical: true } : {}) };
         // A logical side resolves by the box's direction (an rtl pass when the first one finds rtl; CSS Logical 1).
         if (declaration.flip) flipped = true;
@@ -1911,7 +1911,7 @@ export function computeStyle(rules: any[], box: Box, active: any, inherited: any
         if (loser) (overridden[property] ??= []).push(loser);
         if (wins) {
           if(declaration.expression) custom.set(property,declaration);
-          else cascadeWrite(property, declaration.pending ? declaration : declaration.value);
+          else cascadeWrite(property, declaration.pending ? declaration as any : declaration.value);
           priorities.set(property, rank);
           sources[property] = origin;
         }
@@ -1928,9 +1928,9 @@ export function computeStyle(rules: any[], box: Box, active: any, inherited: any
     while (values[property] === 'revert-layer' && guard++ < 64) {
       const current = priorities.get(property);
       if (current[0]) throw Object.assign(new Error(`${property}: revert-layer !important is not modeled`), { code: 'U_LAYOUT_CSS' });
-      const earlier = (candidates[property] ?? []).filter((c: any) => !c.important && c.rank[1] === current[1] && c.rank[3] < current[3]);
+      const earlier = (candidates[property] ?? []).filter((c) => !c.important && c.rank[1] === current[1] && c.rank[3] < current[3]);
       if (!earlier.length) { cascadeWrite(property, 'revert'); break; }
-      const best = earlier.reduce((a: any, b: any) => greaterRank(b.rank, a.rank) ? b : a);
+      const best = earlier.reduce((a, b) => greaterRank(b.rank, a.rank) ? b : a);
       cascadeWrite(property, best.value); priorities.set(property, best.rank); sources[property] = best.origin;
     }
   }
@@ -2113,7 +2113,7 @@ export function computeStyle(rules: any[], box: Box, active: any, inherited: any
     if (sources[bw] && !['0', 'none-implied'].includes(String(values[bw])) && !wide.has(String(values[bw]))) (values.$borderWidthSet ??= []).push(side);
     if (sources[bs] && ['none', 'hidden'].includes(style)) (values.$borderNone ??= []).push(side);
     const later = [sources[bw], sources[bs]].filter(Boolean).at(-1);
-    sources[`border-${side}`] = later;
+    sources[`border-${side}`] = later!;
     delete values[bw]; delete values[bs];
   }
   // The used transform: translate · rotate · scale · transform (CSS Transforms 2 §6), each an affine map

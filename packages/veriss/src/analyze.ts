@@ -1,4 +1,5 @@
 import {experimentalRules,applyExperimentalRules} from './experimental-rules.ts';
+import type { Report } from './layout/types.ts';
 import {normalizeTree} from './tree.ts';
 import {analyzeBoxTree,reportStatus} from './layout/engine.ts';
 import {validateOptions,lightCustomElements} from './layout/input.ts';
@@ -23,10 +24,10 @@ const lowered=(contract: unknown): any=>{
 };
 // A finding's identity across analyses, and a report's findings, warnings and notes by kind.
 const keyOf=(d: Finding)=>JSON.stringify([d.code,d.path ?? d.box ?? null,d.severity ?? null,d.axis ?? null]);
-const lists=(r: LayoutSummary | null | undefined)=>({diagnostics:r?.diagnostics ?? [],layoutWarnings:r?.layoutWarnings ?? [],integrity:r?.integrity?.warnings ?? [],accessibility:[...(r?.accessibility?.warnings ?? []),...(r?.accessibility?.notes ?? [])]});
+const lists=(r: Report | null | undefined): Record<string, Finding[]>=>({diagnostics:r?.diagnostics ?? [],layoutWarnings:r?.layoutWarnings ?? [],integrity:r?.integrity?.warnings ?? [],accessibility:[...(r?.accessibility?.warnings ?? []),...(r?.accessibility?.notes ?? [])]});
 // Marks every path whose geometry or findings differ between a report and its re-analysis at least sizes (low: null when
 // that failed, and then everything the report decides).
-function compared(report: any,low: any,mark: any,widths: Map<any, any>,keys: unknown[] | null) {
+function compared(report: Report,low: Report | null,mark: (path: string,box: string | null,what: string,row?: SizeRow) => void,widths: Map<any, any>,keys: unknown[] | null) {
   for(const row of low?.sizes ?? []) if(row.rect && row.contentInlineSize) { if(!widths.has(row.path)) widths.set(row.path,[]); widths.get(row.path).push({range:JSON.stringify(row.range),width:row.contentInlineSize,keys}); }
   const group=(rows: (SizeRow | BoundsPiece)[] | undefined,key: any)=>{ const m=new Map<any, any[]>(); for(const row of rows ?? []) { const k=key(row); m.set(k,[...(m.get(k) ?? []),row]); } return m; };
   const same=(a: string[] | { fits: boolean; overflows: boolean; stable: boolean } | null,b: string[] | { fits: boolean; overflows: boolean; stable: boolean } | null)=>JSON.stringify(a)===JSON.stringify(b);
@@ -41,7 +42,7 @@ function compared(report: any,low: any,mark: any,widths: Map<any, any>,keys: unk
   const lowBounds=group(low?.inlineBounds,(row: BoundsPiece)=>row.path);
   for(const [path,rows] of group(report.inlineBounds,(row: BoundsPiece)=>row.path)) if(!low || !same(boundOf(rows),boundOf(lowBounds.get(path) ?? []))) mark(path,rows[0].box,'its inline bounds');
   // Findings, warnings and notes (layout, integrity, accessibility): any that only one of the two has.
-  const ours: any=lists(report),theirs: any=lists(low);
+  const ours: Record<string, Finding[]>=lists(report),theirs: Record<string, Finding[]>=lists(low);
   for(const kind of Object.keys(ours)) {
     const mine=new Set(ours[kind].map(keyOf)),other=new Set(theirs[kind].map(keyOf));
     // (A finding on both sides must agree in everything but its message: its region and its amount, a hover shift of
@@ -54,7 +55,7 @@ function compared(report: any,low: any,mark: any,widths: Map<any, any>,keys: unk
   for(const key of ['transitionSizes','pageScroll']) if(!low || !same(report[key] ?? null,low[key] ?? null)) if(report[key] || low?.[key]) mark('document',null,key);
 }
 function intrinsicChecked(root: Box,options: any,profile: { name: string; inlineSize: number; blockSize: number; $customScrollbar?: boolean } | undefined,budget: { remaining: number; },inputDiagnostics: Finding[]) {
-  const report: any=analyzeBoxTree(structuredClone(root),options,profile,budget,[],inputDiagnostics);
+  const report: Report=analyzeBoxTree(structuredClone(root),options,profile,budget,[],inputDiagnostics);
   // $textFontsOnly marks a styling pass: its callers (adapter-core, critical.ts) read only each text's computed font,
   // which the analysis below does not change. Its geometry is not checked at the texts' corners, which took most of a
   // composed component's time (each pass re-laid the page out once per corner). Not reportTextFonts itself: a report
@@ -71,7 +72,7 @@ function intrinsicChecked(root: Box,options: any,profile: { name: string; inline
   const lowerOnly=(keys: unknown[] | null)=>Object.fromEntries(Object.entries(options.boxes ?? {}).map(([k,c])=>[k,!keys || keys.includes(k) ? lowered(c) : c]));
   const corners=taken.length>1 && taken.length<=CORNERS ? Array.from({length:2**taken.length-1},(_,i)=>taken.filter((_,k)=>(i+1)&(1<<k))) : [null];
   const unsure=new Map(); // path -> {box, what, row}
-  const mark=(path: string,box: string,what: string,row: SizeRow | undefined)=>{ if(!unsure.has(path)) unsure.set(path,{box,what:new Set(),row}); unsure.get(path).what.add(what); };
+  const mark=(path: string,box: string | null,what: string,row?: SizeRow)=>{ if(!unsure.has(path)) unsure.set(path,{box,what:new Set(),row}); unsure.get(path).what.add(what); };
   if(taken.length>CORNERS) for(const row of report.sizes) if(row.rect) mark(row.path,row.box,`its box (more than ${CORNERS} texts' ranges, not laid out at every corner)`,row);
   const widths=new Map(); // path -> its content width at each corner
   for(const keys of corners) {
@@ -154,7 +155,7 @@ function intrinsicChecked(root: Box,options: any,profile: { name: string; inline
 // experimental_rules (unstable) is taken off before the layout options are validated, and applied to the finished report.
 export function analyzeInput(tree: any,options: LayoutOptions,adapterDiagnostics: Finding[]=[]): LayoutSummary {
   if(options && Object.hasOwn(options,'experimental_rules')) { const {experimental_rules,...rest}=options; const off=experimentalRules(experimental_rules); return applyExperimentalRules(analyzeCases(tree,rest,adapterDiagnostics),off); }
-  return analyzeCases(tree,options,adapterDiagnostics);
+  return analyzeCases(tree,options,adapterDiagnostics) as any;
 }
 function analyzeCases(tree: any,options: any,adapterDiagnostics: Finding[]) {
   if(!options || Object.hasOwn(options,'component') || Object.hasOwn(options,'props')) throw new TypeError('Invalid CSS verifier options: use name and a finite box tree');
@@ -163,7 +164,7 @@ function analyzeCases(tree: any,options: any,adapterDiagnostics: Finding[]) {
   validateOptions({...configuration,name});
   const {root,diagnostics}=normalizeTree(tree,name,{lightElements:lightCustomElements(configuration.experimental_plugin)});
   const inputDiagnostics=[...diagnostics,...adapterDiagnostics],budget={remaining:2_000_000};
-  const reports: any[]=[];
+  const reports: Report[]=[];
   const ratios=configuration.devicePixelRatios ?? [undefined];
   // ::-webkit-scrollbar: Chromium and WebKit draw a custom scrollbar for it (always taking space), Firefox does not, so
   // each declared profile is also checked as a browser that draws it (scrollbars.ts). A case of its own, not more
@@ -179,21 +180,21 @@ function analyzeCases(tree: any,options: any,adapterDiagnostics: Finding[]) {
   if(!configuration.scrollbars && !configuration.devicePixelRatios) return report;
   // Each device pixel ratio is a case like a scrollbar profile: rows carry it, and a finding in every case is kept per case.
   const tag=(row: any,i: number)=>({...row,...(profiles ? {scrollbarProfile:profiles[Math.floor(i/ratios.length)].name} : {}),...(configuration.devicePixelRatios ? {devicePixelRatio:ratios[i%ratios.length]} : {})});
-  const mergeRows=(rows: any)=>reports.flatMap((r,i)=>(rows(r) ?? []).map((row: any)=>tag(row,i)));
+  const mergeRows=(rows: (report: Report) => any[] | undefined)=>reports.flatMap((r,i)=>(rows(r) ?? []).map((row: any)=>tag(row,i)));
   for(const key of ['diagnostics','policies','checks','sizes','queries','subgrids','elements','hiddenBoxes','scrollbars','layoutBindings','layoutWarnings']) {
     if(!reports.some(r=>r[key])) continue;
-    report[key]=mergeRows((r: any)=>r[key]);
+    report[key]=mergeRows((r: Report)=>r[key]);
   }
   for (const key of ['integrity','accessibility']) {
     if (!report[key]) continue;
-    report[key].warnings=mergeRows((r: any)=>r[key]?.warnings);
-    report[key].exempted=mergeRows((r: any)=>r[key]?.exempted);
+    report[key].warnings=mergeRows((r: Report)=>r[key]?.warnings);
+    report[key].exempted=mergeRows((r: Report)=>r[key]?.exempted);
   }
   if (report.accessibility) {
     report.accessibility.notes=[...new Set(reports.flatMap(r=>r.accessibility?.notes ?? []))];
   }
   // transitionSizes (checklist F8): the same in every case (computed values, not layout).
-  if(reports.some(r=>r.transitionSizes)) report.transitionSizes=reports.find(r=>r.transitionSizes).transitionSizes;
+  if(reports.some(r=>r.transitionSizes)) report.transitionSizes=reports.find(r=>r.transitionSizes)!.transitionSizes!;
   // pageScroll (checklist E1): fits or overflows in any case.
   if(reports.some(r=>r.pageScroll)) report.pageScroll={fits:reports.some(r=>r.pageScroll?.fits),overflows:reports.some(r=>r.pageScroll?.overflows),stable:reports.every(r=>r.pageScroll?.stable ?? true)};
   if(configuration.devicePixelRatios) report.scope={...report.scope,devicePixelRatios:ratios};

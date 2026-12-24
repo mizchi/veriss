@@ -53,7 +53,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
     if (box.pseudo || !/^inline(?:-block|-flex|-grid|-table)?$/.test(display)) return;
     if (parentStyle && ['flex', 'inline-flex', 'grid', 'inline-grid'].includes(String(parentStyle.display)) && !parentStyle.$blockFlow) return;
     const keys = ['margin-left', 'margin-right'].filter(key => style.$sources?.[key] && String(style[key]) === 'auto');
-    if (!keys.length || layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(keys[0]))) return;
+    if (!keys.length || layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(keys[0]))) return;
     layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: keys, css: keys.map(key => ({ property: key, file: style.$sources[key].file, line: style.$sources[key].line, selector: style.$sources[key].selector })),
       message: `${box.label}: ${keys.join(' and ')}: auto ${keys.length === 1 ? 'is' : 'are'} 0 on a display: ${display} box in a line of text, so it is not centred or pushed aside. Centre it with text-align: center on its parent, or make it display: block (or the parent a flex container)` });
   }
@@ -61,7 +61,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
   // auto width) in Chromium and WebKit but do nothing in Firefox (measured, every value but normal, stretch and auto): the
   // page differs by browser. The layout stays Unknown there; this says why it matters.
   function alignBrowserDependent(box: Box, property: string, value: string) {
-    if (layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_ALIGN_BROWSER_DEPENDENT' && w.path === box.path && w.property === property)) return;
+    if (layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_ALIGN_BROWSER_DEPENDENT' && w.path === box.path && w.property === property)) return;
     layoutWarnings.push({ code: 'W_LAYOUT_ALIGN_BROWSER_DEPENDENT', severity: 'warning', box: box.label, path: box.path, property, browsers: { aligns: ['chromium', 'webkit'], ignores: ['firefox'] },
       message: `${box.label}: ${property}: ${value} in block layout aligns ${property === 'justify-items' ? 'the children' : 'the box'} (and shrinks an auto width to fit) in Chromium and Safari, but Firefox ignores it, so the page differs by browser. Use margin-inline: auto (with a width) to centre, or make the parent display: grid` });
   }
@@ -150,7 +150,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
           const moves = (rule.declarations ?? []).filter((d: Decl) => ['transform', 'translate', 'rotate', 'scale'].includes(d.property) && !['none', 'initial', 'unset', 'revert', 'revert-layer', 'inherit'].includes(String(d.value)));
           if (!moves.length || (rule.declarations ?? []).some((d: Decl) => d.property === 'display')) continue;
           for (const sel of rule.selectors ?? []) {
-            if (!['hover', 'focus', 'focus-visible', 'focus-within', 'active'].includes(sel.state!) || sel.pseudoElement || !matches(sel, box, new Set([sel.state]) as any) || layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.state === sel.state)) continue;
+            if (!['hover', 'focus', 'focus-visible', 'focus-within', 'active'].includes(sel.state!) || sel.pseudoElement || !matches(sel, box, new Set([sel.state]) as any) || layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.state === sel.state)) continue;
             const keys = [...new Set(moves.map((d: Decl) => d.property))];
             layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: keys, state: sel.state, selector: sel.source, css: moves.map((d: Decl) => ({ property: d.property, file: d.file ?? rule.file, line: d.line ?? rule.line, selector: sel.source })),
               message: `${sel.source}: ${keys.join(', ')} ${keys.length === 1 ? 'has' : 'have'} no effect on ${box.label}, a display: inline box (transforms apply only to block-level and inline-block boxes), so the :${sel.state} effect never shows. Add display: inline-block to ${box.label}` });
@@ -185,7 +185,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
   function layerShadowed(box: Box, style: Styles) {
     for (const s of style.$layerShadowed ?? []) {
       const at = (o: any) => `${o.file}:${o.line}`;
-      if (box.pseudo || layoutWarnings.some((w: any) => w.code === 'W_CSS_LAYER_OVERRIDDEN' && w.loserAt === at(s.loser) && w.winnerAt === at(s.winner) && w.property === s.property)) continue;
+      if (box.pseudo || layoutWarnings.some((w: Finding) => w.code === 'W_CSS_LAYER_OVERRIDDEN' && w.loserAt === at(s.loser) && w.winnerAt === at(s.winner) && w.property === s.property)) continue;
       const where = (o: any) => o.layer ? `@layer ${o.layer}` : 'no layer';
       layoutWarnings.push({ code: 'W_CSS_LAYER_OVERRIDDEN', severity: 'warning', box: box.label, path: box.path, property: s.property, selector: s.loser.selector, winner: s.winner.selector, loserAt: at(s.loser), winnerAt: at(s.winner),
         css: [{ property: s.property, file: s.loser.file, line: s.loser.line, selector: s.loser.selector }, { property: s.property, file: s.winner.file, line: s.winner.line, selector: s.winner.selector }],
@@ -231,7 +231,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
     if (box.pseudo || !['absolute', 'fixed'].includes(String(style.position)) && !style.$fixed) return;
     const idle: Record<string, any> = { 'flex-grow': ['0'], 'flex-shrink': ['1'], 'flex-basis': ['auto'], order: ['0'] };
     const found = Object.keys(idle).filter(key => style.$sources?.[key] && !idle[key].includes(String(style[key])) && !['initial', 'unset', 'inherit', 'revert', 'revert-layer'].includes(String(style[key])));
-    if (!found.length || layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(found[0]))) return;
+    if (!found.length || layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(found[0]))) return;
     const position = style.$fixed ? 'fixed' : style.position;
     layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: found, css: found.map(key => ({ property: key, file: style.$sources[key].file, line: style.$sources[key].line, selector: style.$sources[key].selector })),
       message: `${box.label}: ${found.map(key => `${key}: ${style[key]}`).join(', ')} ${found.length === 1 ? 'has' : 'have'} no effect: it is position: ${position}, so it is not a flex item and is placed by its insets (top / left / right / bottom), width and height. Size it with width, or take position: ${position} off to make it an item` });
@@ -307,7 +307,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
   // layout is Unknown.
   function overflowPromoted(box: Box, style: Styles) {
     for (const p of style.$overflowPromoted ?? []) {
-      if (layoutWarnings.some((w: any) => w.code === 'W_CSS_OVERFLOW_PROMOTED' && w.path === box.path && w.property === p.property)) continue;
+      if (layoutWarnings.some((w) => w.code === 'W_CSS_OVERFLOW_PROMOTED' && w.path === box.path && w.property === p.property)) continue;
       const axis = p.property.slice(-1), otherAxis = axis === 'x' ? 'y' : 'x';
       const css = [{ property: p.property, file: p.source.file, line: p.source.line, selector: p.source.selector }];
       if (p.written === 'clip') {
@@ -415,7 +415,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
   function stateShadowed(box: Box, style: Styles, ancestors: Ancestor[], inherited: Styles | undefined, r: Region | null | undefined) {
     if (box.pseudo || r === undefined) return;
     for (const st of ['hover', 'focus', 'focus-visible', 'active']) {
-      const own = featured('shadowState').filter(([, sel]: any) => sel.state === st && matches(sel, box, new Set([st]))).map(([rule, sel]: any) => ({ rule, sel }));
+      const own = featured('shadowState').filter(([, sel]) => sel.state === st && matches(sel, box, new Set([st]))).map(([rule, sel]) => ({ rule, sel }));
       if (!own.length || !mayBeShadowed(box, own, new RegExp(`:${st}(?![\\w-])`, 'i'))) continue;
       let on; try { [on] = styles(box, r, ancestors, inherited, false, false, new Set([st])); } catch { continue; }
       if (!on) continue;
@@ -434,7 +434,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
         if (layoutWarnings.some((w: Finding) => w.code === 'W_CSS_STATE_SHADOWED' && w.path === box.path && w.selector === sel.source && w.property === d.property)) continue;
         // One warning per declaration as written, naming every rule that beats one of its longhands.
         const same = layoutWarnings.find((w: Finding) => w.code === 'W_CSS_STATE_SHADOWED' && w.path === box.path && w.selector === sel.source && w.written === written && w.line === d.line && w.file === d.file);
-        const shadowed = (w: any, by: any) => `${box.label}: ${sel.source} { ${written}: ${value} } never shows: ${by.map((b: any) => `${b.selector} { ${b.written}: ${b.specified} }`).join(' and ')} also ${by.length > 1 ? 'apply' : 'applies'} while it is :${st} and ${by.length > 1 ? 'win' : 'wins'} (later or more specific). Put the :${st} rule after ${by.length > 1 ? 'them' : 'it'} (for links: :link, :visited, :hover, :active), or make it more specific`;
+        const shadowed = (w: Finding, by: any) => `${box.label}: ${sel.source} { ${written}: ${value} } never shows: ${by.map((b: any) => `${b.selector} { ${b.written}: ${b.specified} }`).join(' and ')} also ${by.length > 1 ? 'apply' : 'applies'} while it is :${st} and ${by.length > 1 ? 'win' : 'wins'} (later or more specific). Put the :${st} rule after ${by.length > 1 ? 'them' : 'it'} (for links: :link, :visited, :hover, :active), or make it more specific`;
         if (same) {
           // One winning declaration is one entry however many longhands it sets; two declarations of one selector are two.
           if (!same.beatenBy.some((b: any) => b.selector === beatenBy.selector && b.written === beatenBy.written && b.file === beatenBy.file && b.line === beatenBy.line && b.specified === beatenBy.specified)) {
@@ -470,17 +470,17 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
   };
   // The rules that set a property to something other than its idle value (F15, F16): one pass over the rules per
   // property, not per box and note. Rules are only appended (style attributes), so their count says when to rebuild.
-  let settingIndex: any = null;
-  const rulesSetting = (needed: string, idle: string) => {
+  let settingIndex: { size: number; lists: Map<string, Rule[]> } | null = null;
+  const rulesSetting = (needed: string, idle: string): Rule[] => {
     if (settingIndex?.size !== rules.length) settingIndex = { size: rules.length, lists: new Map() };
     const key = `${needed}\u0000${idle}`;
     let list = settingIndex.lists.get(key);
     if (!list) settingIndex.lists.set(key, list = rules.filter((rule: Rule) => rule.declarations.some((d) => d.property === needed && String(d.value) !== idle)));
     return list;
   };
-  const featured = (key: string) => {
+  const featured = (key: string): [Rule, Selector][] => {
     if (featureIndex?.size !== rules.length) {
-      const lists: any = Object.fromEntries(Object.keys(featureTests).map(k => [k, []]));
+      const lists: Record<string, [Rule, Selector][]> = Object.fromEntries(Object.keys(featureTests).map(k => [k, []]));
       for (const rule of rules) for (const sel of rule.selectors ?? []) {
         const text = { parts: JSON.stringify(sel.parts ?? []), chained: JSON.stringify([sel.parts, sel.chain ?? []]) };
         for (const k in featureTests) if (featureTests[k](text, sel)) lists[k].push([rule, sel]);
@@ -505,7 +505,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
     columnInert(box, style);
     inlineAutoMargin(box, style, ancestors?.at(-1)?.style);
     percentImageBrowserDependent(box, style, ancestors?.at(-1));
-    if (droppedValue(style, 'float-absolute') && !box.pseudo && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('float')))
+    if (droppedValue(style, 'float-absolute') && !box.pseudo && !layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('float')))
       layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: ['float'], ...(style.$sources?.float ? { css: [{ property: 'float', file: style.$sources.float.file, line: style.$sources.float.line, selector: style.$sources.float.selector }] } : {}),
         message: `${box.label}: float: ${droppedValue(style, 'float-absolute')} has no effect on an absolutely positioned box (its float computes to none). Place it with left / right instead` });
     // F106: word-break / line-break (dropped in css.ts), hyphens and text-wrap-style where white-space keeps one line.
@@ -531,14 +531,14 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
     if (!box.pseudo && style.position === 'relative' && !style.$sticky) {
       const set = (key: string) => style.$sources?.[key] && !['auto', undefined].includes(String(style[key]));
       const ignored = [...(set('left') && set('right') ? [style.direction === 'rtl' ? 'left' : 'right'] : []), ...(set('top') && set('bottom') ? ['bottom'] : [])];
-      for (const key of ignored) if (!layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(key)))
+      for (const key of ignored) if (!layoutWarnings.some((w) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(key)))
         layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: [key], css: [{ property: key, file: style.$sources[key].file, line: style.$sources[key].line, selector: style.$sources[key].selector }],
           message: `${box.label}: ${key}: ${style[key]} has no effect — a position: relative box with both ${key === 'bottom' ? 'top and bottom' : 'left and right'} moves by ${key === 'bottom' ? 'top' : key === 'right' ? 'left' : 'right (rtl)'} only. Remove one, or use position: absolute to stretch between them` });
     }
     // F72: a positioned box with a negative z-index is painted below its stacking context's in-flow boxes. With no
     // stacking context in its parent, every ancestor up to the nearest one paints over it (a background hides it) and is hit first,
     // so it cannot be clicked (measured in Chromium, Firefox and WebKit). Not where an ancestor might make one.
-    if (!box.pseudo && ['relative', 'absolute', 'sticky'].includes(String(style.position)) && /^-\d+$/.test(String(style['z-index'])) && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_NEGATIVE_Z_BEHIND' && w.path === box.path)) {
+    if (!box.pseudo && ['relative', 'absolute', 'sticky'].includes(String(style.position)) && /^-\d+$/.test(String(style['z-index'])) && !layoutWarnings.some((w) => w.code === 'W_LAYOUT_NEGATIVE_Z_BEHIND' && w.path === box.path)) {
       const chain = (ancestors ?? []).filter(a => a.box && a.style);
       const stacks = (a: Ancestor, i: number) => {
         const st = a.style, parent = chain[i - 1]?.style;
@@ -565,7 +565,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
     }
     // F71: a canvas draws its bitmap (width × height attributes, 300×150 by default) into its box with object-fit (fill
     // by default): a box of another shape stretches the drawing (measured in Chromium, Firefox and WebKit).
-    if (!box.pseudo && box.tag === 'canvas' && String(style['object-fit'] ?? 'fill') === 'fill' && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_IMAGE_DISTORTED' && w.path === box.path)) {
+    if (!box.pseudo && box.tag === 'canvas' && String(style['object-fit'] ?? 'fill') === 'fill' && !layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_IMAGE_DISTORTED' && w.path === box.path)) {
       const bw = box.canvasSize?.width ?? 300, bh = box.canvasSize?.height ?? 150, px1 = (v: string) => /^\d+(?:\.\d+)?px$/.test(String(v)) ? Number(String(v).slice(0, -2)) : null;
       const cw = px1(style['inline-size']), ch = px1(style['block-size']);
       if (typeof bw === 'number' && typeof bh === 'number' && bw > 0 && bh > 0 && cw && ch && Math.abs(cw / ch - bw / bh) > 1e-6)
@@ -577,7 +577,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
     // F59: in the collapsing border model the table's border is not rounded by border-radius (measured in Chromium,
     // Firefox and WebKit: same pixels without a background; a background is clipped to the curve, the border is not).
     if (!box.pseudo && (box.tag === 'table' || ['table', 'inline-table'].includes(String(style.display))) && String(style['border-collapse']) === 'collapse'
-      && ['top', 'right', 'bottom', 'left'].some(side => !['0', '0px', 'ua', undefined].includes(String(style[`border-${side}`]))) && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('border-radius'))) {
+      && ['top', 'right', 'bottom', 'left'].some(side => !['0', '0px', 'ua', undefined].includes(String(style[`border-${side}`]))) && !layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('border-radius'))) {
       const hits = radiusRules.filter((r: any) => r.selectors.some((sel: Selector) => matches(sel, box, state))), rule = hits.find((r: any) => !r.zero);
       if (rule && !hits.some((r: any) => r.zero))
         layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: ['border-radius'], css: [{ property: 'border-radius', file: rule.file, line: rule.line, selector: rule.selector }],
@@ -621,13 +621,13 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
       const scrolls = (st: Styles | null | undefined) => st && !(st['overflow-x'] === 'clip' && st['overflow-y'] === 'visible') && ['overflow-x', 'overflow-y'].some(key => !['visible', 'clip'].includes(String(st[key])));
       const others = (ancestors ?? []).filter(a => a !== html && a !== body && scrolls(a.style));
       const still = (st: Styles) => ['overflow-x', 'overflow-y'].every(key => st[key] === 'hidden') || (st['block-size'] === 'auto' && ['none', undefined].includes(st['max-block-size']) && st['overflow-y'] !== 'scroll');
-      if (html && body && !others.length && ['overflow-x', 'overflow-y'].some(key => String(html.style?.[key] ?? 'visible') !== 'visible') && scrolls(body.style) && still(body.style) && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_STICKY_SCROLLER' && w.path === box.path))
+      if (html && body && !others.length && ['overflow-x', 'overflow-y'].some(key => String(html.style?.[key] ?? 'visible') !== 'visible') && scrolls(body.style) && still(body.style) && !layoutWarnings.some((w) => w.code === 'W_LAYOUT_STICKY_SCROLLER' && w.path === box.path))
         layoutWarnings.push({ code: 'W_LAYOUT_STICKY_SCROLLER', severity: 'warning', box: box.label, path: box.path, scroller: body.box.label,
           message: `${box.label} is position: sticky, but html and body both set overflow (html: ${html.style['overflow-x']} / ${html.style['overflow-y']}, body: ${body.style['overflow-x']} / ${body.style['overflow-y']}): body's overflow then does not go to the viewport, body becomes a scroll container as tall as the page, and the sticky box sticks to it and scrolls away. Set the overflow on html only, or use overflow-x: clip` });
     }
     // F44: the cursor shown is that of the element under the pointer; one with pointer-events: none is never hit (and,
     // with no child element that could take pointer-events back, nothing of it is), so its cursor never shows.
-    if (!box.pseudo && String(style['pointer-events']) === 'none' && style.$sources?.cursor && !['auto', 'initial', 'unset', 'inherit', 'revert', 'revert-layer'].includes(String(style.cursor)) && !(box.children ?? []).some(c => !c.anonymous) && !(box.inline ?? []).length && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('cursor')))
+    if (!box.pseudo && String(style['pointer-events']) === 'none' && style.$sources?.cursor && !['auto', 'initial', 'unset', 'inherit', 'revert', 'revert-layer'].includes(String(style.cursor)) && !(box.children ?? []).some(c => !c.anonymous) && !(box.inline ?? []).length && !layoutWarnings.some((w) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('cursor')))
       layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: ['cursor'], css: [{ property: 'cursor', file: style.$sources.cursor.file, line: style.$sources.cursor.line, selector: style.$sources.cursor.selector }],
         message: `${box.label}: cursor: ${style.cursor} never shows: the element is pointer-events: none${style.$sources?.['pointer-events'] ? '' : ' (inherited)'}, so the pointer passes through it and shows the cursor of what is beneath. Remove pointer-events: none, or put the cursor on the element that takes the pointer` });
     // F43: min-width / max-width on a cell of a fixed table (table-layout: fixed with a width) do nothing (measured in
@@ -670,7 +670,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
       const paint = box.svgSize?.paint ?? {};
       const shapeRule = (key: string) => rules.some((rule: Rule) => (rule.declarations ?? []).some((d: Decl) => d.property === key) && (rule.selectors ?? []).some((sel: Selector) => /(?:^|[\s>+~(,])(?:path|circle|rect|g|use|polygon|polyline|line|ellipse|text|tspan|symbol)\b|\*/.test(sel.source)));
       const keys = ['fill', 'stroke'].filter(key => style.$sources?.[key] && paint[`${key}Set`] && !shapeRule(key));
-      if (keys.length && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(keys[0])))
+      if (keys.length && !layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(keys[0])))
         layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: keys, css: keys.map(key => ({ property: key, file: style.$sources[key].file, line: style.$sources[key].line, selector: style.$sources[key].selector })),
           message: `${box.label}: ${keys.join(' and ')} on the svg ${keys.length === 1 ? 'has' : 'have'} no effect: every shape in it sets its own ${keys.join(' / ')} attribute, which wins over an inherited value. Remove the attribute${keys.length === 1 ? '' : 's'} (or set it to currentColor and use color), or style the shapes (.icon path { ${keys[0]}: … })` });
     }
@@ -750,7 +750,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
         // F29: :empty does not match an element with whitespace in it (measured in Chromium, Firefox and WebKit: a space or
         // a line break is content; a comment is not): a rule that would match it but for that whitespace never applies.
         if (box.whitespace) for (const [rule, sel] of featured('empty')) {
-          if (!JSON.stringify(sel.parts ?? []).includes('"name":"empty"') || matches(sel, box, state) || !matches(sel, { ...box, whitespace: false }, state) || layoutWarnings.some((w: any) => w.code === 'W_CSS_EMPTY_WHITESPACE' && w.path === box.path && w.selector === sel.source)) continue;
+          if (!JSON.stringify(sel.parts ?? []).includes('"name":"empty"') || matches(sel, box, state) || !matches(sel, { ...box, whitespace: false }, state) || layoutWarnings.some((w: Finding) => w.code === 'W_CSS_EMPTY_WHITESPACE' && w.path === box.path && w.selector === sel.source)) continue;
           layoutWarnings.push({ code: 'W_CSS_EMPTY_WHITESPACE', severity: 'warning', box: box.label, path: box.path, selector: sel.source, css: [{ property: ':empty', file: rule.file, line: rule.line, selector: sel.source }],
             message: `${sel.source} does not match ${box.label}: it holds only whitespace (a space or a line break), and whitespace is content to :empty. Remove the whitespace in the markup, or use :not(:has(*)) for "no child elements"` });
         }
@@ -759,13 +759,13 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
         // WebKit): a rule that would match without such a sibling silently misses.
         const hiddenSiblings = (box[PARENT]?.children ?? []).filter((c: Box) => neverRendered.has(c.tag));
         if (hiddenSiblings.length && !box.pseudo) for (const [rule, sel] of featured('childIndex')) {
-          if (!/"name":"(?:first-child|last-child|only-child|nth-child|nth-last-child)"/.test(JSON.stringify(sel.parts ?? [])) || matches(sel, box, state) || !ignoringSiblings(neverRendered, () => matches(sel, box, state)) || layoutWarnings.some((w: any) => w.code === 'W_CSS_CHILD_INDEX_HIDDEN_SIBLING' && w.path === box.path && w.selector === sel.source)) continue;
+          if (!/"name":"(?:first-child|last-child|only-child|nth-child|nth-last-child)"/.test(JSON.stringify(sel.parts ?? [])) || matches(sel, box, state) || !ignoringSiblings(neverRendered, () => matches(sel, box, state)) || layoutWarnings.some((w: Finding) => w.code === 'W_CSS_CHILD_INDEX_HIDDEN_SIBLING' && w.path === box.path && w.selector === sel.source)) continue;
           const tags = [...new Set(hiddenSiblings.map((c: Box) => `<${c.tag}>`))].join(', ');
           layoutWarnings.push({ code: 'W_CSS_CHILD_INDEX_HIDDEN_SIBLING', severity: 'warning', box: box.label, path: box.path, selector: sel.source, css: [{ property: 'selector', file: rule.file, line: rule.line, selector: sel.source }],
             message: `${sel.source} does not match ${box.label}: its parent also holds ${tags}, which is never shown but still counts as a child for :first-child, :last-child and :nth-child. Use :first-of-type / :last-of-type / :nth-of-type, or move the ${tags} out of the list` });
         }
         // F34: columns / column-count / column-width on a flex or grid container (css.ts resets them to auto).
-        if (droppedPairs(style, 'multicol-item').length && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(droppedPairs(style, 'multicol-item')[0][0]))) {
+        if (droppedPairs(style, 'multicol-item').length && !layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(droppedPairs(style, 'multicol-item')[0][0]))) {
           const keys = droppedPairs(style, 'multicol-item').map(([key]: any) => key), src = style.$sources?.[keys[0]];
           layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: keys, ...(src ? { css: [{ property: keys[0], file: src.file, line: src.line, selector: src.selector }] } : {}),
             message: `${box.label}: ${droppedPairs(style, 'multicol-item').map(([key, value]: any) => `${key}: ${value}`).join(', ')} has no effect (it is display: ${style.display}; multi-column layout applies only to a block container). Use grid-template-columns (or flex-wrap with a flex-basis) for columns, or display: block for flowing columns` });
@@ -778,7 +778,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
           if (!rest) continue;
           const d = directionality(box);
           if (d === 'unknown') { unknown('U_LAYOUT_SELECTOR', `${sel.source}: the directionality of ${box.label} is not known here (dir=auto or no dir in the tree)`, rule.line, box, rule.file); continue; }
-          if (d !== part.value && String(style.direction) === part.value && !layoutWarnings.some((w: any) => w.code === 'W_CSS_STATE_UNREACHABLE' && w.path === box.path && w.selector === sel.source))
+          if (d !== part.value && String(style.direction) === part.value && !layoutWarnings.some((w: Finding) => w.code === 'W_CSS_STATE_UNREACHABLE' && w.path === box.path && w.selector === sel.source))
             layoutWarnings.push({ code: 'W_CSS_STATE_UNREACHABLE', severity: 'warning', box: box.label, path: box.path, selector: sel.source, state: ':dir', css: [{ property: ':dir', file: rule.file, line: rule.line, selector: sel.source }],
               message: `${sel.source} does not apply to ${box.label}: :dir(${part.value}) follows the dir attribute, and ${box.label} is direction: ${part.value} only by CSS. Set dir="${part.value}" on it (or an ancestor) instead of the CSS direction` });
         }
@@ -823,7 +823,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
           const st = sel.pseudoElement ? new Set([...(state ?? []), `::${sel.pseudoElement}`]) : state;
           if (matches(sel, box, st) || !matches(sel, empty, st)) continue;
           if (box.placeholderAttr && (box.value === 'dynamic' || (box.tag === 'textarea' && box.whitespace))) { unknown('U_LAYOUT_SELECTOR', `${sel.source}: whether ${box.label} shows its placeholder depends on its value, which is not known`, rule.line, box, rule.file); continue; }
-          if (box.placeholderAttr || layoutWarnings.some((w: any) => w.code === 'W_CSS_STATE_UNREACHABLE' && w.path === box.path && w.selector === sel.source)) continue;
+          if (box.placeholderAttr || layoutWarnings.some((w: Finding) => w.code === 'W_CSS_STATE_UNREACHABLE' && w.path === box.path && w.selector === sel.source)) continue;
           layoutWarnings.push({ code: 'W_CSS_STATE_UNREACHABLE', severity: 'warning', box: box.label, path: box.path, selector: sel.source, state: ':placeholder-shown', css: [{ property: ':placeholder-shown', file: rule.file, line: rule.line, selector: sel.source }],
             message: `${sel.source} never applies to ${box.label}: it has no placeholder attribute, so no placeholder is ever shown. Add placeholder=" " (a floating label needs one), or select the empty field another way` });
         }
@@ -842,7 +842,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
         for (const [rule, sel] of featured('unreachable')) {
           // F22: ::marker on an element that is not a list item has no marker.
           if (sel.pseudoElement === 'marker' && !sel.state) {
-            if (!matches(sel, box, new Set(['::marker'])) || style.display === 'list-item' || style.$listItem || layoutWarnings.some((w: any) => w.code === 'W_CSS_STATE_UNREACHABLE' && w.path === box.path && w.selector === sel.source)) continue;
+            if (!matches(sel, box, new Set(['::marker'])) || style.display === 'list-item' || style.$listItem || layoutWarnings.some((w: Finding) => w.code === 'W_CSS_STATE_UNREACHABLE' && w.path === box.path && w.selector === sel.source)) continue;
             layoutWarnings.push({ code: 'W_CSS_STATE_UNREACHABLE', severity: 'warning', box: box.label, path: box.path, selector: sel.source, state: '::marker', css: [{ property: '::marker', file: rule.file, line: rule.line, selector: sel.source }],
               message: `${sel.source} never applies to ${box.label}: it is display: ${style.display}, not a list item, so it has no marker` });
             continue;
@@ -856,7 +856,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
               message: `${sel.source} never applies to ${box.label}: ${field ? 'it has no placeholder attribute' : 'it is not a text field or textarea'}, so there is no placeholder to style` });
             continue;
           }
-          if (!['focus', 'focus-visible', 'focus-within', 'hover', 'active', 'checked'].includes(sel.state) || sel.pseudoElement || !matches(sel, box, new Set([sel.state]))) continue;
+          if (!['focus', 'focus-visible', 'focus-within', 'hover', 'active', 'checked'].includes(sel.state!) || sel.pseudoElement || !matches(sel, box, new Set([sel.state]) as any)) continue;
           // A subject that is anything (:focus-visible, *:focus, main :focus): written for whatever can take the state on the
           // page, so it is not a mistake on the elements that cannot.
           if ((sel.parts ?? []).every((p: SelectorPart) => p.kind === 'tag' && p.value === '*')) continue;
@@ -875,7 +875,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
           if (sel.state === 'focus-within') {
             // Each state's own viewport range goes down with its style: what a child inherits holds there only.
             const inside = (b: Box, chain: Ancestor[], inh: Styles, region: Region, own?: Styles): boolean => {
-              if (takesFocus(b) || (b.boundaries ?? []).some((x: any) => ['slot', 'children', 'component'].includes(x.kind))) return true;
+              if (takesFocus(b) || (b.boundaries ?? []).some((x) => ['slot', 'children', 'component'].includes(x.kind))) return true;
               let states; if (own) states = [{ style: own, region }]; else try { states = styles(b, region, chain, inh, false, false); } catch { return true; }
               return states.some((st: { region: Region; style: Styles }) => scrolls(st.style) || [...(b.children ?? []), ...(b.inline ?? [])].some(c => inside(c, [...chain, { box: b, style: st.style, names: [] }], st.style, st.region ?? region)));
             };
@@ -886,15 +886,15 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
           }
           // F19: :checked holds only for a checkbox, a radio button or an option.
           const checkable = (box.tag === 'input' && ['checkbox', 'radio', 'dynamic'].includes(box.inputType!)) || box.tag === 'option';
-          const never = ['hover', 'active'].includes(sel.state) ? style['pointer-events'] === 'none' && !(box.children ?? []).length && !box.inline?.length : sel.state === 'checked' ? !checkable : !takesFocus(box) && !unrecorded;
+          const never = ['hover', 'active'].includes(sel.state!) ? style['pointer-events'] === 'none' && !(box.children ?? []).length && !box.inline?.length : sel.state === 'checked' ? !checkable : !takesFocus(box) && !unrecorded;
           if (!never || layoutWarnings.some((w: Finding) => w.code === 'W_CSS_STATE_UNREACHABLE' && w.path === box.path && w.selector === sel.source)) continue;
           layoutWarnings.push({ code: 'W_CSS_STATE_UNREACHABLE', severity: 'warning', box: box.label, path: box.path, selector: sel.source, state: sel.state, css: [{ property: `:${sel.state}`, file: rule.file, line: rule.line, selector: sel.source }],
-            message: sel.state === 'checked' ? `${sel.source} never applies to ${box.label}: only a checkbox, a radio button or an option is ever :checked. Use a class or an aria-checked / aria-pressed attribute selector for a custom control` : ['hover', 'active'].includes(sel.state) ? `${sel.source} never applies to ${box.label}: it has pointer-events: none, so the pointer never ${sel.state === 'hover' ? 'hovers' : 'activates'} it. Remove pointer-events: none, or put the :hover on an element the pointer reaches` : `${sel.source} never applies to ${box.label}: it cannot take focus (no tabindex, and it is not a link, button or form control). Make it focusable (a button, or tabindex="0"), or use :focus-within on its container` });
+            message: sel.state === 'checked' ? `${sel.source} never applies to ${box.label}: only a checkbox, a radio button or an option is ever :checked. Use a class or an aria-checked / aria-pressed attribute selector for a custom control` : ['hover', 'active'].includes(sel.state!) ? `${sel.source} never applies to ${box.label}: it has pointer-events: none, so the pointer never ${sel.state === 'hover' ? 'hovers' : 'activates'} it. Remove pointer-events: none, or put the :hover on an element the pointer reaches` : `${sel.source} never applies to ${box.label}: it cannot take focus (no tabindex, and it is not a link, button or form control). Make it focusable (a button, or tabindex="0"), or use :focus-within on its container` });
         }
         // F23: user-select: none on a text field does nothing — its text is still selected and edited (measured in Chromium,
         // Firefox and WebKit).
         const selectNone = userSelectNone.find((note: any) => note.selectors.some((sel: Selector) => matches(sel, box, state)));
-        if (selectNone && (box.tag === 'textarea' || (box.tag === 'input' && !['checkbox', 'radio', 'range', 'color', 'file', 'hidden', 'submit', 'reset', 'button', 'image'].includes(box.inputType!))) && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('user-select')))
+        if (selectNone && (box.tag === 'textarea' || (box.tag === 'input' && !['checkbox', 'radio', 'range', 'color', 'file', 'hidden', 'submit', 'reset', 'button', 'image'].includes(box.inputType!))) && !layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('user-select')))
           layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: ['user-select'], css: [{ property: 'user-select', file: selectNone.file, line: selectNone.line, selector: selectNone.selector }], message: `${box.label}: user-select: none has no effect on a text field: its text is still selected and edited`, ...ranges(r!) });
         // G1: a summary that is no longer a list item (display changed, or list-style: none) loses its disclosure triangle
         // (measured in Chromium, Firefox and WebKit); with no indicator of its own (a ::before / ::after, or a child element
@@ -914,7 +914,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
           // F31: overflow: auto or scroll on a table is visible (measured in Chromium, Firefox and WebKit): the table
           // grows to its content (its width is a minimum) and never scrolls; hidden and clip do clip.
           const keys = Object.keys(style.$tableOverflow ?? {}), name = keys.length === 2 ? 'overflow' : keys[0];
-          if (keys.length && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(keys[0])))
+          if (keys.length && !layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes(keys[0])))
             layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: keys, css: at(keys[0]),
               message: `${box.label}: ${name}: ${style.$tableOverflow[keys[0]]} has no effect on a table (it grows to fit its content and never scrolls). Wrap the table in a div with ${name === 'overflow-y' ? 'overflow-y' : 'overflow-x'}: auto to scroll it`, ...ranges(r!) });
           // F60: gap does not space table cells (measured in Chromium, Firefox and WebKit: border-spacing does).
@@ -953,7 +953,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
               const toggled = st.startsWith('class:') ? st.slice(6).split(' ') : null;
               let alt; try { alt = toggled ? styles({ ...box, classes: [...box.classes, ...toggled] }, r, ancestors, inherited, false, gridItem) : styles(box, r, ancestors, inherited, false, gridItem, new Set([st])); } catch { continue; }
               for (const a of alt) for (const key of [...new Set(covered)]) {
-                if (String(a.style[key! as any]) === String(style[key! as any]) || keyword(a.style[key! as any]) === keyword(style[key! as any]) || layoutWarnings.some((w: any) => w.code === 'W_CSS_TRANSITION_AUTO' && w.path === box.path && w.property === key)) continue;
+                if (String(a.style[key! as any]) === String(style[key! as any]) || keyword(a.style[key! as any]) === keyword(style[key! as any]) || layoutWarnings.some((w) => w.code === 'W_CSS_TRANSITION_AUTO' && w.path === box.path && w.property === key)) continue;
                 const [from, to] = keyword(style[key! as any]) ? [style[key! as any], a.style[key! as any]] : [a.style[key! as any], style[key! as any]];
                 layoutWarnings.push({ code: 'W_CSS_TRANSITION_AUTO', severity: 'warning', box: box.label, path: box.path, property: key, css: at('transition-property'),
                   message: `${box.label} transitions ${key} between ${from} and ${to} (${st.startsWith('class:') ? `when it gets the class ${st.slice(6).split(' ').map(c => '.' + c).join('')}` : `on :${st}`}), but a keyword size like ${keyword(style[key! as any]) ? style[key! as any] : a.style[key! as any]} does not interpolate: the box jumps instead of animating (only Chromium animates it, with interpolate-size: allow-keywords). Animate a length (max-height, or grid-template-rows: 0fr → 1fr)`, ...ranges(r!) });
@@ -981,7 +981,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
     layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: box.label, path: box.path, properties: ['aspect-ratio'], ...(src ? { css: [{ property: 'aspect-ratio', file: src.file, line: src.line, selector: src.selector }] } : {}),
       message: where === 'table' ? `${box.label}: aspect-ratio: ${value} has no effect on a table cell, row or column (the table sizes it). Put the ratio on a block inside the cell` : `${box.label}: aspect-ratio: ${value} has no effect on a display: inline element. Make it display: inline-block (or block)` });
   }
-  function tableRowRadius(box: Box, style: Styles, state: any) {
+  function tableRowRadius(box: Box, style: Styles, state: Set<string> | undefined) {
     // F94: a table row or row group is not rounded by border-radius, in either border model (measured in Chromium, Firefox
     // and WebKit: same pixels with a row background and without the radius). Round the first and last cells instead.
     if (!box.pseudo && (['tr', 'thead', 'tbody', 'tfoot'].includes(box.tag) || /^table-(?:row|row-group|header-group|footer-group)$/.test(String(style.display))) && !layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path && w.properties.includes('border-radius'))) {

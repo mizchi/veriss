@@ -56,7 +56,7 @@ function flattenRule(rule: import('postcss').Rule): any {
   return out.filter(n => n.type !== 'rule' || n.nodes.length);
 }
 
-export function flattenNesting(container: any): any {
+export function flattenNesting(container: import('postcss').AtRule | import('postcss').Root): any {
   for (const node of [...(container.nodes ?? [])]) {
     if (node.type === 'rule' && node.nodes?.some((n: import('postcss').AtRule | import('postcss').Comment | import('postcss').Declaration | import('postcss').Rule) => n.type !== 'decl' && n.type !== 'comment')) node.replaceWith(...flattenRule(node));
     else if (node.type === 'atrule' && node.nodes && conditional.has(node.name.toLowerCase())) flattenNesting(node);

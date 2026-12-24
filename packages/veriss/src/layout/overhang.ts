@@ -54,7 +54,7 @@ export function judgeOverhangs({ geometry, overhangs }: { geometry: Row[]; overh
   const clipsOn = (row: Row, axis: string) => Boolean(row.overflowClips?.[axis]);
   // Between `top` (exclusive) and `path` (exclusive), a box that clips on the axis: its content's extent is clipped.
   const clippedBetween = (top: string, path: string, axis: string) => { for (let p = parentOf(path); p && p !== top; p = parentOf(p)) if ((byPath.get(p) ?? []).some((r: Row) => clipsOn(r, axis))) return true; return false; };
-  const strutText = (entry: Row) => `${entry.box.label}'s line keeps the font's descent (${exact(entry.strut)}px of empty space) under its image, past the box's bottom edge and`;
+  const strutText = (entry: Row) => `${entry.box.label}'s line keeps the font's descent (${exact(entry.strut!)}px of empty space) under its image, past the box's bottom edge and`;
   const witness = (region: Region) => { const p = sample(region); return { viewport: number(p.x), viewportExact: exact(p.x), ...(block ? { viewportHeight: number(p.y), viewportHeightExact: exact(p.y) } : {}) }; };
   const where = (p: Point) => `viewport ${exact(p.x)}px${block ? ` × ${exact(p.y)}px` : ''}`;
   const seen = new Set<string>();
@@ -145,8 +145,8 @@ export function judgeOverhangs({ geometry, overhangs }: { geometry: Row[]; overh
       return;
     }
     const padding = axis === 'inline' ? owner.paddingInlineEnd : owner.paddingBlockEnd;
-    const grows = pastContent([below(region, padEnd, e)].filter(Boolean), owner.path, e, axis, padding);
-    graded(entry, grows, owner, owner.path, e, axis, padding, padEnd, entry.strut !== undefined ? (p: Point, n: string, fits: boolean) => `${strutText(entry)} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} at ${where(p)}` : (p: Point, n: string, fits: boolean) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} on the ${axis} axis at ${where(p)}`);
+    const grows = pastContent([below(region, padEnd, e)].filter(Boolean), owner.path, e, axis, padding as any);
+    graded(entry, grows, owner, owner.path, e, axis, padding as any, padEnd, entry.strut !== undefined ? (p: Point, n: string, fits: boolean) => `${strutText(entry)} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} at ${where(p)}` : (p: Point, n: string, fits: boolean) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} on the ${axis} axis at ${where(p)}`);
     if (!grows.length) exempt(entry, region);
   }
 

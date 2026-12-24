@@ -6,6 +6,7 @@ import {q, cmp} from './linear.ts';
 import {fontShorthand} from './css.ts';
 import type {Styles} from './types.ts';
 import type { Rational } from './linear.ts';
+import type { BoxContract, TextMeasure } from './types.ts';
 
 // ascent / descent: the font's ascent and descent in px as Chromium rounds them (what /text derives as baseline), for
 // the strut of a line box that holds no text (an inline iframe alone in its block).
@@ -135,7 +136,7 @@ export function textFontMismatch(style: Styles, font: any, defaultFontSize: any)
  * text's own size the ascent and descent are the text's (exact: rounded the same way), at
  * another size they are derived from the font's units and rounded as Chromium does.
  */
-export function strutFromText(style: Styles, contract: any, defaultFontSize: any): any {
+export function strutFromText(style: Styles, contract: BoxContract | null | undefined, defaultFontSize: any): any {
   const b = contract?.textMetrics?.baseline, font = contract?.font;
   if (!b || !font) return {reason: 'no text measured with a font file sets the box\'s baseline'};
   for (const key of ['font-family', 'font-size', 'line-height', 'font-weight', 'font-style']) if (style[key] === fontShorthand) return {reason: 'the font shorthand is not modeled'};
@@ -150,7 +151,7 @@ export function strutFromText(style: Styles, contract: any, defaultFontSize: any
   if (style['font-style'] !== 'normal' || (style['font-stretch'] ?? 'normal') !== 'normal' || (style['font-variant'] ?? 'normal') !== 'normal') return {reason: 'its font-style, font-stretch and font-variant must be normal'};
   if (size === font.size) return {ascent: b.ascent, descent: b.descent, lineHeight, size, weight, exact: true};
   if (b.unitsPerEm === undefined) return {reason: `its font-size ${size}px differs from the measured ${font.size}px, and the contract has no font units`};
-  return {ascent: Math.round(b.ascender / b.unitsPerEm * size), descent: Math.round(b.descender / b.unitsPerEm * size), lineHeight, size, weight, exact: false};
+  return {ascent: Math.round(b.ascender! / b.unitsPerEm * size), descent: Math.round(b.descender! / b.unitsPerEm * size), lineHeight, size, weight, exact: false};
 }
 
 /**
@@ -162,7 +163,7 @@ export function strutFromText(style: Styles, contract: any, defaultFontSize: any
  */
 const rightToLeft = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u;
 const cjkPunctuation = /[\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65\u30FB]/u;
-export function textBrowserMismatch(engine: any, style: Styles, contract: any): string | null {
+export function textBrowserMismatch(engine: string | undefined, style: Styles, contract: any): string | null {
   if (!engine || engine === 'chromium') return null;
   const metrics = contract.textMetrics, text = metrics?.text ?? '';
   const about = `text is modeled as Chromium lays it out; ${engine} differs`;
@@ -212,9 +213,9 @@ export function fittingLines(lineHeight: number, offered: Rational, limit: numbe
 }
 
 /** Largest domain length whose bound fits `offered` (an exact rational). */
-export function fittingLength(metrics: any, offered: Rational): number {
+export function fittingLength(metrics: TextMeasure, offered: Rational): number {
   let n = 0;
-  for (let i = 1; i < metrics.bounds.length; i++) if (cmp(q(metrics.bounds[i]), offered) <= 0) n = i;
+  for (let i = 1; i < metrics.bounds!.length; i++) if (cmp(q(metrics.bounds![i]), offered) <= 0) n = i;
   return n;
 }
 
@@ -222,7 +223,7 @@ export function fittingLength(metrics: any, offered: Rational): number {
  * The contract as the ua's engine lays the text out: under Firefox, a measured contract's Firefox width replaces the
  * Chromium bound (textMetrics.engines.firefox, docs/adr/0010). Other engines and contracts are returned unchanged.
  */
-export function contractForEngine(contract: any, engine: string | undefined): unknown {
+export function contractForEngine(contract: BoxContract | null | undefined, engine: string | undefined): unknown {
   if (!contract || typeof contract !== 'object' || engine !== 'firefox') return contract;
   if (Array.isArray(contract.textRuns)) return {...contract, textRuns: contract.textRuns.map((run: any) => contractForEngine(run, engine))};
   const metrics = contract.textMetrics, firefox = metrics?.engines?.firefox;

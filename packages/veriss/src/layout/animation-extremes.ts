@@ -39,36 +39,43 @@ function mixedValue(property: unknown, a: any, b: any, y: number | undefined, ou
   return nonNegative.test(property as any) && parts.some(([, v]) => v < 0) ? `max(0px, ${sum})` : sum;
 }
 
-export function easedFrames(frames: any, { easing = 'ease', base = {}, rem }: any = {}): any {
-  const layoutFrames = frames.filter((f: any) => f.layout);
-  const properties = [...new Set(layoutFrames.flatMap((f: any) => declarations(f.layout).map(([p]) => p)))];
+/** A keyframe: its offset (0 to 1), its layout declarations and the easing it starts. */
+interface Frame { offset: number; layout?: string; easing?: string; [fact: string]: any }
+/** What a property does between two of its keyframes, and the easings that may ease it. */
+interface KeyPoint { offset: number; value: any; easing?: string | undefined; implicit?: boolean }
+interface EasedInterval { from: KeyPoint; to: KeyPoint; candidates: (string | undefined)[]; moves: boolean }
+interface EasedTrack { property: string; intervals: EasedInterval[] }
+
+export function easedFrames(frames: Frame[], { easing = 'ease', base = {}, rem }: any = {}): any {
+  const layoutFrames = frames.filter((f: Frame) => f.layout);
+  const properties = [...new Set(layoutFrames.flatMap((f: Frame) => declarations(f.layout).map(([p]) => p)))];
   // Each property's keyframes (implicit 0% / 100% from the box's own value) and the easings of each interval.
   const tracks = properties.map(property => {
-    const points = frames.filter((f: any) => declarations(f.layout).some(([p]) => p === property)).map((f: any) => ({ offset: f.offset, value: declarations(f.layout).findLast(([p]) => p === property)![1], easing: f.easing }));
-    if (!points.length || points[0].offset > 0) points.unshift({ offset: 0, value: base[property! as any], easing: frames.find((f: any) => f.offset === 0)?.easing, implicit: true });
-    if (points.at(-1).offset < 1) points.push({ offset: 1, value: base[property! as any] });
-    const intervals = points.slice(0, -1).map((from: { offset: number; value: string; easing: string | undefined; implicit?: boolean }, i: number) => {
+    const points: KeyPoint[] = frames.filter((f: Frame) => declarations(f.layout).some(([p]) => p === property)).map((f: Frame) => ({ offset: f.offset, value: declarations(f.layout).findLast(([p]) => p === property)![1], easing: f.easing }));
+    if (!points.length || points[0].offset > 0) points.unshift({ offset: 0, value: base[property!], easing: frames.find((f: Frame) => f.offset === 0)?.easing, implicit: true });
+    if (points.at(-1)!.offset < 1) points.push({ offset: 1, value: base[property!] });
+    const intervals = points.slice(0, -1).map((from, i) => {
       const to = points[i + 1];
       // The easings that may ease this interval: its start keyframe's (or the box's), and — browsers differ here
       // (measured: Chromium uses the easing of a keyframe that does not set the property, Firefox and WebKit do not) —
       // that of any keyframe inside it that does not set the property, and the box's own.
       // A keyframe that sets the property eases its interval in every browser; the box's own easing is a candidate only
       // where the interval starts at an implicit keyframe (one that does not set the property).
-      const candidates = [...new Set([from.easing ?? easing, ...(from.implicit ? [easing] : []), ...frames.filter((f: any) => f.easing && f.offset > from.offset && f.offset < to.offset && !declarations(f.layout).some(([p]) => p === property)).map((f: any) => f.easing)])];
+      const candidates = [...new Set([from.easing ?? easing, ...(from.implicit ? [easing] : []), ...frames.filter((f: Frame) => f.easing && f.offset > from.offset && f.offset < to.offset && !declarations(f.layout).some(([p]) => p === property)).map((f: Frame) => f.easing)])];
       return { from, to, candidates, moves: String(from.value) !== String(to.value) };
     });
     return { property, intervals };
   });
   const extra = [];
-  const shape = (t: any) => t.intervals.map((i: any) => `${i.from.offset}-${i.to.offset}:${i.candidates.join('|')}`).join(',');
-  const moving = tracks.filter(t => t.intervals.some((i: any) => i.moves));
+  const shape = (t: EasedTrack) => t.intervals.map((i: EasedInterval) => `${i.from.offset}-${i.to.offset}:${i.candidates.join('|')}`).join(',');
+  const moving = tracks.filter(t => t.intervals.some((i: EasedInterval) => i.moves));
   // Checklist A4: properties whose keyframes or easings differ do not share their progress. Every moment that matters
   // — the keyframe offsets of every property and each property's easing extremes — gets a frame with every property at
   // its value at that moment; between two such moments every property moves one way.
   if (moving.length > 1 && moving.some(t => shape(t) !== shape(moving[0]))) {
     const joint = jointFrames(tracks, rem);
     if (joint.frames) return joint;
-    if (joint.unknown && tracks.some(t => t.intervals.some((i: any) => i.moves && i.candidates.some((c: string | null | undefined) => easingRange(c)?.extremes.length)))) return joint;
+    if (joint.unknown && tracks.some(t => t.intervals.some((i: EasedInterval) => i.moves && i.candidates.some((c: string | null | undefined) => easingRange(c)?.extremes.length)))) return joint;
     return { frames: layoutFrames }; // no extremes: the keyframes alone, as before
   }
   for (const track of tracks) for (const interval of track.intervals) {
@@ -79,21 +86,21 @@ export function easedFrames(frames: any, { easing = 'ease', base = {}, rem }: an
       if (!range) return { unknown: `the easing ${text} of ${track.property} between ${percent(from.offset)} and ${percent(to.offset)} is not modeled` };
       if (!range.extremes.length) continue;
       // Properties eased together: the ones whose intervals and easings are this one's share its progress y.
-      const together = tracks.filter(t => t.intervals.some((i: any) => i.moves));
+      const together = tracks.filter(t => t.intervals.some((i: EasedInterval) => i.moves));
       if (together.some(t => shape(t) !== shape(track))) return { unknown: `the easing ${text} carries ${track.property} past its keyframes while ${together.filter(t => t !== track).map(t => t.property).join(', ')} change${together.length > 2 ? '' : 's'} between other keyframes or easings: their extremes together are not modeled` };
-      if (tracks.indexOf(track) !== tracks.findIndex(t => t.intervals.some((i: any) => i.moves))) continue; // one frame for all of them
+      if (tracks.indexOf(track) !== tracks.findIndex(t => t.intervals.some((i: EasedInterval) => i.moves))) continue; // one frame for all of them
       for (const e of range.extremes) {
         const y = Number(e.kind === 'max' ? e.high : e.low), parts = [], values = [];
         for (const t of tracks) {
-          const i = t.intervals.find((x: any) => x.from.offset === from.offset);
-          const [a, b] = [lengthValue(i.from.value, rem), lengthValue(i.to.value, rem)];
-          if (!i.moves) { parts.push(`${t.property}:${i.from.value}`); continue; }
+          const i = t.intervals.find((x: EasedInterval) => x.from.offset === from.offset);
+          const [a, b] = [lengthValue(i!.from.value, rem), lengthValue(i!.to.value, rem)];
+          if (!i!.moves) { parts.push(`${t.property}:${i!.from.value}`); continue; }
           const unit = a?.unit ?? b?.unit ?? 'px';
           const mixed = a && b && a.unit && b.unit && a.unit !== b.unit ? mixedValue(t.property, a, b, y, e.kind === 'max' ? 1 : -1) : undefined;
           if (mixed) { parts.push(`${t.property}:${mixed}`); values.push(`${t.property} ${mixed}`); continue; }
-          if (!a || !b || mixed === null) return { unknown: `the easing ${text} carries ${t.property} past its keyframes between ${percent(from.offset)} and ${percent(to.offset)}, and ${!a ? i.from.value ?? 'its own value' : !b ? i.to.value ?? 'its own value' : `${i.from.value} and ${i.to.value}`} ${!a || !b ? 'is not a length' : 'are in units that are not combined (px, %, vw, vh are)'} to extrapolate` };
+          if (!a || !b || mixed === null) return { unknown: `the easing ${text} carries ${t.property} past its keyframes between ${percent(from.offset)} and ${percent(to.offset)}, and ${!a ? i!.from.value ?? 'its own value' : !b ? i!.to.value ?? 'its own value' : `${i!.from.value} and ${i!.to.value}`} ${!a || !b ? 'is not a length' : 'are in units that are not combined (px, %, vw, vh are)'} to extrapolate` };
           let value = a.n + (b.n - a.n) * y;
-          if (nonNegative.test(t.property as any)) value = Math.max(0, value);
+          if (nonNegative.test(t.property)) value = Math.max(0, value);
           // Rounded outward: away from the nearer keyframe value, so the frame is at least as far as the browser goes.
           const away = value >= Math.max(a.n, b.n) ? 1 : value <= Math.min(a.n, b.n) ? -1 : (e.kind === 'max') === (b.n >= a.n) ? 1 : -1;
           const rounded = (away > 0 ? Math.ceil(value * 1e4) : Math.floor(value * 1e4)) / 1e4;
@@ -109,26 +116,26 @@ export function easedFrames(frames: any, { easing = 'ease', base = {}, rem }: an
 // The whole state at each moment that matters, for properties whose keyframes differ (see easedFrames). Every value is a
 // length interpolated in its unit; an interval eased by more than one candidate (browsers differ), or a value that is
 // not a length, is reported as unknown.
-function jointFrames(tracks: any, rem: number | undefined): any {
+function jointFrames(tracks: EasedTrack[], rem: number | undefined): any {
   // An interval that browsers ease differently (several candidates): each choice is a scenario, and the frames of all
   // scenarios together cover every browser (at most 8 scenarios).
-  const choices = tracks.flatMap((t: any) => t.intervals.filter((i: any) => i.moves && i.candidates.length > 1));
-  const count = choices.reduce((n: number, i: any) => n * i.candidates.length, 1);
+  const choices = tracks.flatMap((t: EasedTrack) => t.intervals.filter((i: EasedInterval) => i.moves && i.candidates.length > 1));
+  const count = choices.reduce((n: number, i: EasedInterval) => n * i.candidates.length, 1);
   if (count > 8) return { unknown: `${count} combinations of easings that browsers choose differently: not modeled` };
   if (choices.length) {
     const all = [];
     for (let k = 0; k < count; k++) {
       let rest = k;
-      const pick = new Map(choices.map((i: any) => { const c = i.candidates[rest % i.candidates.length]; rest = Math.floor(rest / i.candidates.length); return [i, c]; }));
-      const scenario = tracks.map((t: any) => ({ ...t, intervals: t.intervals.map((i: any) => pick.has(i) ? { ...i, candidates: [pick.get(i)] } : i) }));
+      const pick = new Map(choices.map((i: EasedInterval) => { const c = i.candidates[rest % i.candidates.length]; rest = Math.floor(rest / i.candidates.length); return [i, c]; }));
+      const scenario = tracks.map((t: EasedTrack) => ({ ...t, intervals: t.intervals.map((i: EasedInterval) => pick.has(i) ? { ...i, candidates: [pick.get(i)] } : i) }));
       const result: any = jointFrames(scenario, rem);
       if (!result.frames) return result;
       all.push(...result.frames);
     }
     return { frames: all.sort((a, b) => a.offset - b.offset) };
   }
-  const moments = new Map(); // offset → the property at its extreme there (if any)
-  const intervalAt = (t: any, offset: number) => t.intervals.find((i: any) => offset >= i.from.offset && offset <= i.to.offset) ?? t.intervals.at(-1);
+  const moments = new Map<number, any>(); // offset → the property at its extreme there (if any)
+  const intervalAt = (t: EasedTrack, offset: number) => t.intervals.find((i: EasedInterval) => offset >= i.from.offset && offset <= i.to.offset) ?? t.intervals.at(-1);
   for (const t of tracks) for (const i of t.intervals) {
     moments.set(i.from.offset, moments.get(i.from.offset) ?? null); moments.set(i.to.offset, moments.get(i.to.offset) ?? null);
     if (!i.moves) continue;

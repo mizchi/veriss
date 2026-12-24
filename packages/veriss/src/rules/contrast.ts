@@ -97,7 +97,7 @@ export function createContrast({ report: { report, findings, warnings, unknowns 
     // widget's hidden input that only takes key presses hides its caret on purpose.
     const unseen = (row: Row) => row.paint?.hiddenVisually || (row.chain ?? []).some((layer: Paint | null | undefined) => /^(?:0|0?\.0+|0%)$/.test(String(layer?.opacity ?? '1').trim()));
     for (const row of rows.filter(row => textEntry(row.box) && visible(row) && !unseen(row) && row.chain?.at(-1)?.caretColor && row.chain.at(-1)!.caretColor !== 'auto')) {
-      const layer = row.chain.at(-1), caret = parseColor(String(layer!.caretColor).toLowerCase() === 'currentcolor' ? layer!.color : layer!.caretColor), bg = parseColor(layer!.backgroundColor);
+      const layer = row.chain.at(-1), caret = parseColor((String(layer!.caretColor).toLowerCase() === 'currentcolor' ? layer!.color : layer!.caretColor)!), bg = parseColor(layer!.backgroundColor);
       if (!caret) continue;
       const same = bg && bg.a >= 1 && caret.a >= 1 && caret.r === bg.r && caret.g === bg.g && caret.b === bg.b;
       if ((caret.a === 0 || same) && !warnings.some((w) => w.code === 'W_A11Y_CARET_HIDDEN' && w.path === row.path))

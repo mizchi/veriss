@@ -107,6 +107,7 @@
 //   label-pointer    → W_A11Y_LABEL_POINTER     a field's label with pointer-events: none (clicks pass through it)
 //   caret-hidden     → W_A11Y_CARET_HIDDEN      a text field whose caret is transparent or its background color
 //   contents-focus   → E_A11Y_CONTENTS_FOCUS    a link, button or tabindex element with display: contents (drawn by its children; Tab skips it)
+import type { Listener } from './types.ts';
 import type { LayoutOptions } from '../layout-contracts.ts';
 import type { PxSides, Located, Sides } from './types.ts';
 import { parseColor, over, luminance, contrastRatio, opaqueValue, backdrop as backdropOf } from '../color/index.ts';
@@ -137,7 +138,7 @@ const tierLists = {
   heuristic: ['scroll-blocked', 'color-only-state', 'visual-order', 'p-as-heading', 'link-text', 'link-purpose', 'new-window', 'redundant-alt', 'title-only', 'form-submit', 'clickable-look', 'list-style-semantics', 'small-text', 'region', 'bypass', 'page-h1', 'page-main', 'landmark-name', 'landmark-top-level', 'duplicate-landmark', 'radio-group', 'fieldset-name', 'motion', 'autoplay-audio'],
   legacy: ['blink', 'server-side-image-map', 'accesskeys', 'aria-hidden-body'],
 };
-export const ruleTier = (rule: any): string => Object.entries(tierLists).find(([, list]) => list.includes(rule))?.[0] ?? 'dom';
+export const ruleTier = (rule: string): string => Object.entries(tierLists).find(([, list]) => list.includes(rule))?.[0] ?? 'dom';
 export const accessibilityProfiles: Record<string, any> = { all: () => true, core: (rule: string) => ['core', 'dom'].includes(ruleTier(rule)) };
 
 /** The paint facts of one computed style, kept on each geometry row. */
@@ -176,7 +177,7 @@ function computePaintFacts(style: Styles) {
 // defaultColors (a caller-stated assumption, judgeAccessibility sets it): the UA canvas and its text color; see color/.
 let uaColors: null = null;
 // A filter on the box or an ancestor repaints its colors (brightness, invert, a drop shadow behind the glyphs): not modeled.
-const backdrop = (chain: any[]) => chain.some(layer => layer?.paintUnmodeled) ? { unknown: 'a rule the analysis cannot read (its selector) may repaint it or an ancestor' } : chain.some(layer => (layer?.filter ?? 'none') !== 'none') ? { unknown: 'a filter on it or an ancestor changes the painted colors, which is not modeled' } : backdropOf(chain, uaColors);
+const backdrop = (chain: (Partial<Paint> | null | undefined)[]) => chain.some(layer => layer?.paintUnmodeled) ? { unknown: 'a rule the analysis cannot read (its selector) may repaint it or an ancestor' } : chain.some(layer => (layer?.filter ?? 'none') !== 'none') ? { unknown: 'a filter on it or an ancestor changes the painted colors, which is not modeled' } : backdropOf(chain, uaColors);
 const px = (value: string) => { const m = /^(\d+(?:\.\d+)?)px$/.exec(String(value)); return m ? Number(m[1]) : undefined; };
 const weight = (value: string) => value === 'bold' ? 700 : /^\d+$/.test(String(value)) ? Number(value) : 400;
 
@@ -190,6 +191,8 @@ import type {Region, Expression} from './region.ts';
 import type {Styles, Row, Box, Finding} from './types.ts';
 import type { Paint } from './types.ts';
 import type { Cover } from './types.ts';
+import type { FocusState } from './types.ts';
+import type { BoundsPiece } from './types.ts';
 const right = (row: Row) => sum(row.origin!.inline, row.inline!), bottom = (row: Row) => sum(row.origin!.block, row.block!);
 const below = (region: Region | null, value: Expression, limit: Expression) => region && clip(region, diff(limit, value), true); // value < limit
 const atMost = (region: Region | null, value: Expression, limit: Expression) => region && clip(region, diff(limit, value)); // value <= limit
@@ -215,7 +218,7 @@ const apart = (a: Row, b: Row) => {
 };
 // The rows of a list whose block bounds may meet a block span, in list order (spanIndex): a superset of the rows that
 // `apart` and `missesProbe` keep, so the callers still test those. Rows `loose` names are always returned.
-const blockIndex = (rows: any[], loose: (row: Row) => boolean = () => false) => {
+const blockIndex = (rows: Row[], loose: (row: Row) => boolean = () => false) => {
   const near = spanIndex(rows.map(row => loose(row) ? null : boundsOf(row)?.block ?? null));
   return (span: number[]) => near(span).map(i => rows[i]);
 };
@@ -340,18 +343,18 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   const placed = everything.filter((row: Row) => row.origin && row.block);
   // Rows by path, in list order, and a path's ancestors (every path isAncestor holds for, nearest first): the lookups
   // below take one path's rows from these instead of scanning every row for every target.
-  const rowsByPath = (rows: any[]) => { const m = new Map<any, any[]>(); for (const row of rows) { const l = m.get(row.path); if (l) l.push(row); else m.set(row.path, [row]); } return m; };
+  const rowsByPath = (rows: Row[]) => { const m = new Map<any, any[]>(); for (const row of rows) { const l = m.get(row.path); if (l) l.push(row); else m.set(row.path, [row]); } return m; };
   const everythingAt = rowsByPath(everything), geometryAt = rowsByPath(geometry);
   // The geometry rows of a box and of everything inside it, in list order: the paths from P to P/… are one range of
   // the paths in code-unit order ('/' is followed by '0', so they lie in [P/, P0)).
   const geometryPaths = geometry.map((row: Row, i: number) => [row.path, i]).sort(((x: [string, number], y: [string, number]) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]) as any);
   const firstAtLeast = (key: string) => { let lo = 0, hi = geometryPaths.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (geometryPaths[mid][0] < key) lo = mid + 1; else hi = mid; } return lo; };
-  const geometryWithin = (path: any) => {
+  const geometryWithin = (path: string) => {
     const picked = [];
     for (const [from, to] of [[path, path + '\u0000'], [path + '/', path + '0']]) for (let k = firstAtLeast(from); k < geometryPaths.length && geometryPaths[k][0] < to; k++) if (geometryPaths[k][0] === path || from !== path) picked.push(geometryPaths[k][1]);
     return picked.sort((a: any, b: any) => a - b).map(i => (geometry as any)[i]);
   };
-  const ancestorPaths = (path: any) => { const out = []; for (let p = path; p.includes('/');) out.push(p = p.slice(0, p.lastIndexOf('/'))); return out; };
+  const ancestorPaths = (path: string) => { const out = []; for (let p = path; p.includes('/');) out.push(p = p.slice(0, p.lastIndexOf('/'))); return out; };
   // Hit testing (occluded-target, invisible-blocker, click-trap). Boxes inside an overflow: hidden box have no position
   // in the first pass (it is a scroll container); the engine lays the page out again at scroll offset 0 (scrollZero)
   // when a blocker or a trap may depend on them, and takes these findings from there. A user cannot scroll an
@@ -461,7 +464,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // (Built on first use, per list: what the cover scans below walk instead of the whole list.)
   const clipped = (row: Row) => !!row.paint?.clip;
   let hitIndex, occlusionIndex, paintingIndex, placedIndex, placedPiecesIndex;
-  const paintsOverSeen = (cover: any, target: any) => target.box.text ? paintsOverText(cover, target) : paintsAbove(cover, layer(cover), target, layer(target));
+  const paintsOverSeen = (cover: Row, target: Row) => target.box.text ? paintsOverText(cover, target) : paintsAbove(cover, layer(cover), target, layer(target));
   // The page does not scroll for the user: overflow hidden / clip on html (both axes; it goes to the viewport) with a
   // body that does not clip. Measured with the wheel and PageDown in Chromium, Firefox and WebKit (html hidden or clip
   // never scrolls; a body that clips under a visible html does not either, but the layout leaves that Unknown).
@@ -499,7 +502,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   const located = (row: Row): Row | null => at(row) && row.block ? (row.origin ? row : { ...row, origin: row.clipOrigin! }) : null;
   const clippingRows = everything.filter((row: Row) => row.overflowClips);
   const paddingBox = (c: Row | null) => ({ ...c, origin: { inline: sum(c!.origin!.inline, scalar(c!.borders!.left)), block: sum(c!.origin!.block, scalar(c!.borders!.top)) }, inline: diff(diff(c!.inline!, scalar(c!.borders!.left)), scalar(c!.borders!.right)), block: diff(diff(c!.block!, scalar(c!.borders!.top)), scalar(c!.borders!.bottom)) });
-  const meetOn = (region: Region, a: any, b: any, axes: any) => {
+  const meetOn = (region: Region, a: any, b: any, axes: { inline: boolean; block: boolean }) => {
     if (axes.inline) { region = below(region, a.origin.inline, right(b)) as any; region = below(region, b.origin.inline, right(a)) as any; }
     if (axes.block) { region = below(region, a.origin.block, bottom(b)) as any; region = below(region, b.origin.block, bottom(a)) as any; }
     return region;
@@ -509,16 +512,16 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   const visibleOverlap = (a: any, b: any) => {
     const base = overlap(a, b);
     if (!base) return [];
-    const paths = [...new Set(clippingRows.filter((c: any) => clipsIt(c, a) || clipsIt(c, b)).map((c: any) => c.path))];
+    const paths = [...new Set(clippingRows.filter((c: Row) => clipsIt(c, a) || clipsIt(c, b)).map((c: Row) => c.path))];
     let pieces: { region: Region; boxes: any[] }[] = [{ region: base, boxes: [] }];
     for (const path of paths) {
       // (Only the rows of the viewport ranges the overlap is in: a range where the ancestor has no position but the
       // overlap does not reach leaves it decided.)
-      const rows = clippingRows.filter((c: any) => c.path === path && intersect(c.region, base));
+      const rows = clippingRows.filter((c: Row) => c.path === path && intersect(c.region, base));
       if (rows.some((c: Row) => !located(c))) return null;
       // Each row bounds the overlap only in its own region; where the ancestor does not clip (no row: overflow visible
       // in that viewport range), the piece stays as it was.
-      pieces = pieces.flatMap((piece: any) => [...rows.map((c: any) => {
+      pieces = pieces.flatMap((piece) => [...rows.map((c: any) => {
         const k: any = paddingBox(located(c)), axes = c.overflowClips;
         let region = intersect(piece.region, c.region);
         for (const axis of ['inline', 'block']) if (axes[axis]) region = below(region, scalar(0), k[axis]);
@@ -632,7 +635,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     // split the region until the order of every pair (of xs, and of ys) is fixed: a <= b or b < a
     let cells: any = [{ region: row.region, before: new Map() }];
     for (const list of [xs, ys]) for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
-      cells = cells.flatMap((cell: any) => {
+      cells = cells.flatMap((cell: { region: Region; before: Map<string, boolean> }) => {
         const le = atMost(cell.region, list[a], list[b]), gt = below(cell.region, list[b], list[a]);
         return [le && { region: le, before: new Map([...cell.before, [`${list === xs ? 'x' : 'y'}${a}:${b}`, true]]) }, gt && { region: gt, before: new Map([...cell.before, [`${list === xs ? 'x' : 'y'}${a}:${b}`, false]]) }].filter(Boolean);
       });
@@ -640,7 +643,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     }
     const pieces = [];
     for (const cell of cells) {
-      const order = (list: Expression[], axis: string) => list.map((e: any, k: any) => k).sort((a: any, b: any) => a === b ? 0 : a < b ? (cell.before.get(`${axis}${a}:${b}`) ? -1 : 1) : (cell.before.get(`${axis}${b}:${a}`) ? 1 : -1));
+      const order = (list: Expression[], axis: string) => list.map((e: Expression, k: number) => k).sort((a: number, b: number) => a === b ? 0 : a < b ? (cell.before.get(`${axis}${a}:${b}`) ? -1 : 1) : (cell.before.get(`${axis}${b}:${a}`) ? 1 : -1));
       const ox = order(xs, 'x'), oy = order(ys, 'y');
       const rank = (list: Expression[], sorted: number[], e: Expression) => sorted.indexOf(list.findIndex((o: Expression) => same(o, e)));
       for (let j = 0; j + 1 < oy.length; j++) for (let i = 0; i + 1 < ox.length; i++) {
@@ -748,14 +751,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   };
   // The topmost of boxes that all cover one target (paint order, as hit testing goes).
   const topmost = (rows: any[]) => rows.reduce((a, b) => paintsAbove(b, layer(b), a, layer(a)) ? b : a);
-  const blockerMessage = (target: any, cover: Row) => `${target.box.label} shows, but ${cover.box.label} ${invisible(cover) ? 'is invisible (opacity 0)' : 'paints nothing'} and lies over it, painted later: clicks land on ${cover.box.label}, which the user cannot see. Give ${cover.box.label} pointer-events: none, or display: none while it is not shown`;
+  const blockerMessage = (target: Row, cover: Row) => `${target.box.label} shows, but ${cover.box.label} ${invisible(cover) ? 'is invisible (opacity 0)' : 'paints nothing'} and lies over it, painted later: clicks land on ${cover.box.label}, which the user cannot see. Give ${cover.box.label} pointer-events: none, or display: none while it is not shown`;
   // Every (target, cover, region) pair: what the click-trap rule reads.
   const coverPairs = [];
   // The hit-testable boxes painted over a box, each with the region where it overlaps it.
   const coversOf = (target: Row) => {
     const own = layer(target);
     return (hitIndex ??= blockIndex(hitPlaced, clipped))(blockOf(target)).filter((cover: Row) => !related(cover.path, target.path) && visible(cover) && cover.paint.pointerEvents !== 'none' && !inertAt(cover) && near(cover, target) && paintsAbove(cover, layer(cover), target, own))
-      .flatMap(coverPieces).map((cover: any) => ({ cover, region: overlap(target, cover) })).filter((c: any) => c.region);
+      .flatMap(coverPieces).map((cover: Row) => ({ cover, region: overlap(target, cover) })).filter((c: Cover) => c.region);
   };
   // The regions where a box that paints lies over the target (any box: what it shows, not what takes the click; one with
   // pointer-events: none or inert too), each where both are under the pointer. Where a clipping ancestor has no known
@@ -763,7 +766,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // The boxes that paint something: what does not depend on the target, found once for every target.
   let painting = null;
   const paintingRows = () => painting ??= occlusionRows.filter((c: Row) => visible(c) && !paintsNothing(c));
-  const paintedOver = (target: Row) => { const own = layer(target); return (paintingIndex ??= blockIndex(paintingRows(), clipped))(blockOf(target)).filter((c: Row) => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap((c: any) => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
+  const paintedOver = (target: Row) => { const own = layer(target); return (paintingIndex ??= blockIndex(paintingRows(), clipped))(blockOf(target)).filter((c: Row) => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap((c: Row) => visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)); };
   // click-shadowed (#47): the boxes that paint over the target, each with where (what paintedOver unions).
   const paintersOver = (target: Row) => { const own = layer(target); return (paintingIndex ??= blockIndex(paintingRows(), clipped))(blockOf(target)).filter((c: Row) => !related(c.path, target.path) && near(c, target) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).flatMap((c: any) => (visibleOverlap(target, c) ?? [overlap(target, c)].filter(Boolean)).map(((region: Region) => ({ row: c, region })) as any)); };
   // See-through: a box whose own paint is only a background color, seen through (its opacity with its ancestors', or the
@@ -794,7 +797,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   const hitTargets = new Set(targets);
   // occluded-target and invisible-blocker: every located box (inside an overflow: clip box too, and at scroll offset 0
   // inside a scroll container), each cover counted only where both are under the pointer (visibleOverlap).
-  for (const target of occlusionRows.filter(((row: Row) => (interactive(row) || looksClickable(row) || frameTarget(row)) && visible(row) && !inertAt(row)) as any)) {
+  for (const target of occlusionRows.filter((row: Row) => (interactive(row) || looksClickable(row) || frameTarget(row)) && visible(row) && !inertAt(row))) {
     const own = layer(target);
     const isFrame = !interactive(target) && frameTarget(target);
     // A box that only looks clickable is named so in the finding (its click handler is not in the tree).
@@ -841,14 +844,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
         // the whole of each part.
         const parts = ghost.flatMap(piece => covers.reduce((list: Region[], c: Cover) => list.flatMap((p: Region) => { const inside = intersect(p, c.region); return inside ? [inside, ...subtract(p, c.region)] : [p]; }), [piece]));
         for (const piece of parts) {
-          const over = [...new Set(covers.filter((c: any) => intersect(c.region, piece)).map((c: any) => c.cover))];
+          const over = [...new Set(covers.filter((c: any) => intersect(c.region, piece)).map((c: Cover) => c.cover))];
           const top = topmost(over);
           if (!ownStretch(top, target) && !unplacedPaint(top)) { report(list, blockerCode, severity, blockerMessage(target, top) + lookNote, target!, piece, { rule: 'invisible-blocker', cover: top.path, why: paintsNothing(top), ...look }); continue; }
           occluded.push(piece);
         }
         for (const whole of occluded) {
           // The other boxes over the target in the same viewport range: removing this cover alone does not free it.
-          const others = [...new Set(covers.filter((c: any) => c.cover !== cover && intersect(c.region, whole)).map((c: any) => c.cover))];
+          const others = [...new Set(covers.filter((c: Cover) => c.cover !== cover && intersect(c.region, whole)).map((c: Cover) => c.cover))];
           // Seen through the cover, which takes the tap (#47): click-shadowed there instead.
           const shadowed = !isFrame && !others.length ? shadowedPart(target, cover, whole, painters) : null;
           if (shadowed) report(list, 'E_A11Y_CLICK_SHADOWED', severity, `${target!.box.label} shows through ${cover.box.label}, which is see-through and lies over all of it, painted later: taps land on ${cover.box.label}, not on what the user sees. Keep ${target!.box.label} above ${cover.box.label} (z-index), or give ${cover.box.label} pointer-events: none${lookNote}`, target!, shadowed, { rule: 'click-shadowed', cover: cover.path, ...look });
@@ -880,12 +883,12 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       const port = paddingBox(located(s));
       for (const cover of occlusionRows) {
         if (cover!.path === s.path || clipsIt(s, cover) || !visible(cover) || cover!.paint.pointerEvents === 'none' || inertAt(cover)) continue;
-        const candidates = inside.filter((target: any) => !related(cover!.path, target.path) && paintsAbove(cover, layer(cover), target, layer(target)));
+        const candidates = inside.filter((target: Row) => !related(cover!.path, target.path) && paintsAbove(cover, layer(cover), target, layer(target)));
         if (!candidates.length) continue;
         const pieces = visibleOverlap(port, cover);
         for (const region of pieces ?? [overlap(port, cover)].filter(Boolean)) {
           // Only the controls that exist in this piece's viewport range (one row per range: each path once).
-          const under = [...new Map(candidates.filter((target: any) => intersect(target.region, region!)).map((target: any) => [target.path, target])).values()];
+          const under = [...new Map(candidates.filter((target: Row) => intersect(target.region, region!)).map((target: Row) => [target.path, target])).values()];
           if (under.length) report(unknowns, 'U_A11Y_SCROLLED_COVER', 'unknown', `${cover!.box.label} paints over part of ${s.box.label}, which scrolls (overflow: ${s.overflowValue}) the controls under it (${under.map((t: any) => t.box.label).join(', ')}): whether it covers them is not checked at every scroll offset, as positions there depend on it. Keep the covering box off the scrolling area, or give the content room beside it`, s, region!, { rule: 'occluded-target', cover: cover!.path, targets: under.map((t: any) => t.path) });
         }
       }
@@ -996,7 +999,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   }
 
   // DOM-only facts hold at every width: duplicate ids, dangling references, positive tabindex.
-  const all: any[] = [];
+  const all: Box[] = [];
   (function walk(box) { all.push(box); for (const child of box.children ?? []) walk(child); })(root);
   const ids = new Map<any, any[]>();
   for (const box of all) if (box.id) ids.set(box.id, [...(ids.get(box.id) ?? []), box]);
@@ -1006,7 +1009,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     if (box.labelledBy === 'dynamic' && box.references === undefined) report(unknowns, 'U_A11Y_REFERENCE', 'unknown', `${box.label}: a dynamic aria-labelledby may name a missing id`, whole(box) as any, domain, { rule: 'aria-reference' });
     if (box.references === 'dynamic') { report(unknowns, 'U_A11Y_REFERENCE', 'unknown', `${box.label}: a dynamic aria reference may name a missing id`, whole(box) as any, domain, { rule: 'aria-reference' }); continue; }
     for (const reference of box.references ?? []) if (!ids.has(reference)) report(findings, 'E_A11Y_REFERENCE', 'error', `${box.label} references the missing id ${JSON.stringify(reference)}`, whole(box) as any, domain, { rule: 'aria-reference', reference });
-    if (box.tabIndex > 0) report(warnings, 'W_A11Y_POSITIVE_TABINDEX', 'warning', `${box.label} has tabindex ${box.tabIndex}, which moves it ahead of the DOM focus order`, whole(box) as any, domain, { rule: 'positive-tabindex' });
+    if (box.tabIndex! > 0) report(warnings, 'W_A11Y_POSITIVE_TABINDEX', 'warning', `${box.label} has tabindex ${box.tabIndex}, which moves it ahead of the DOM focus order`, whole(box) as any, domain, { rule: 'positive-tabindex' });
   }
 
   // multiple-main: two main elements render at the same viewport.
@@ -1020,7 +1023,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // scrollable-region-focusable: where content overflows a scroll container, keyboard users need a focusable way in.
   const focusable = (row: Row) => (row.box.focusable === true || (row.box.focusable ?? row.box.tag === 'button') === true || row.box.tabIndex! >= 0) && visible(row);
   const byPath = new Map(geometry.map((row: Row) => [row.path, row]));
-  const scroller = (path: any) => { for (let p = path; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') for (const row of geometry) if (row.path === p && row.overflow === 'scroll') return row; return null; };
+  const scroller = (path: string) => { for (let p = path; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '') for (const row of geometry) if (row.path === p && row.overflow === 'scroll') return row; return null; };
   // Only overflow of the container's own content box is a proved scroll range; an item
   // overflowing its track inside it may still fit the container (Unknown).
   const overflowing = new Map<string, any[]>();
@@ -1062,11 +1065,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
 
   // Inline targets (links in one line of measured text): the outer bounds hold every fragment, the
   // inner bounds are always covered. Covering the inner box occludes; touching only the outer is Unknown.
-  for (const target of geometry.filter((row: Row) => row.inlineFlow && row.bounds && interactive(row) && visible(row) && !hiddenFrom(row.path)).flatMap((row: Row) => row.bounds.filter((piece: any) => piece.outer).map((piece: any) => ({ ...row, region: piece.region, bounds: piece })))) {
+  for (const target of geometry.filter((row: Row) => row.inlineFlow && row.bounds && interactive(row) && visible(row) && !hiddenFrom(row.path)).flatMap((row: Row) => row.bounds.filter((piece: BoundsPiece) => piece.outer).map((piece: BoundsPiece) => ({ ...row, region: piece.region, bounds: piece })))) {
     const own = layer(target), inner = target.bounds.inner && { ...target, ...target.bounds.inner }, outer = { ...target, ...target.bounds.outer };
     // Where a box that paints is over the link, it is not seen as it is (an occlusion); elsewhere a cover that paints
     // nothing is an invisible blocker (see invisible-blocker above).
-    const seenOver = hitPlaced.filter((c: Row) => !related(c.path, target.path) && c.path !== target.parentText && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).map((c: any) => overlap(outer, c)).filter(Boolean);
+    const seenOver = hitPlaced.filter((c: Row) => !related(c.path, target.path) && c.path !== target.parentText && visible(c) && !paintsNothing(c) && paintsAbove(c, layer(c), target, own)).flatMap(coverPieces).map((c: Row) => overlap(outer, c)).filter(Boolean);
     for (const cover of hitPlaced.flatMap(coverPieces)) {
       if (related(cover.path, target.path) || cover.path === target.parentText || !visible(cover)) continue;
       if (!paintsAbove(cover, layer(cover), target, own)) continue;
@@ -1110,13 +1113,13 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // focus-clipped: overflow: clip does not scroll a focused descendant into view (hidden does; measured), so a
   // focusable box entirely outside the clip edge (its padding box) on a clipped axis can never be seen focused.
   const clipPlaced = everything.filter((row: Row) => row.clipOrigin && row.block).map((row: Row) => ({ ...row, origin: row.clipOrigin! }));
-  for (const target of focusedRows(clipPlaced.filter(((row: Row) => focusable(row) && !hiddenFrom(row.path) && !row.box.pseudo) as any))) {
-    for (const clipper of clipPlaced.filter(((row: Row) => clipsIt(row, target) && (row.clipAxes?.inline || row.clipAxes?.block)) as any)) {
+  for (const target of focusedRows(clipPlaced.filter((row: Row) => focusable(row) && !hiddenFrom(row.path) && !row.box.pseudo))) {
+    for (const clipper of clipPlaced.filter((row: Row) => clipsIt(row, target) && (row.clipAxes?.inline || row.clipAxes?.block))) {
       const edges = { left: sum(clipper.origin!.inline, scalar(clipper.borders!.left)), right: diff(right(clipper), scalar(clipper.borders!.right)), top: sum(clipper.origin!.block, scalar(clipper.borders!.top)), bottom: diff(bottom(clipper), scalar(clipper.borders!.bottom)) };
       const base = intersect(target.region, clipper.region);
       const outside = [
-        ...(clipper.clipAxes.inline ? [atMost(base, right(target), edges.left), atMost(base, edges.right, target.origin.inline)] : []),
-        ...(clipper.clipAxes.block ? [atMost(base, bottom(target), edges.top), atMost(base, edges.bottom, target.origin.block)] : []),
+        ...(clipper.clipAxes!.inline ? [atMost(base, right(target), edges.left), atMost(base, edges.right, target.origin.inline)] : []),
+        ...(clipper.clipAxes!.block ? [atMost(base, bottom(target), edges.top), atMost(base, edges.bottom, target.origin.block)] : []),
       ].filter(Boolean);
       for (const region of outside) report(findings, 'E_A11Y_FOCUS_CLIPPED', 'error', `${target.box.label} lies outside ${clipper.box.label}, whose overflow: clip never scrolls it into view when focused`, target, region!, { rule: 'focus-clipped', clipper: clipper.path });
       if (outside.length) break;
@@ -1129,9 +1132,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   for (const target of clipPlaced.filter((row: Row) => focusable(row) && !hiddenFrom(row.path) && !row.box.pseudo && row.focusStates?.length)) {
     if (findings.some(f => f.code === 'E_A11Y_FOCUS_CLIPPED' && f.path === target.path)) continue;
     const paint = target.focusStates![0].paint, author = target.focusStates![0].authorOutline;
-    if (author && ['none', 'hidden'].includes(paint.outlineStyle)) continue;
+    if (author && ['none', 'hidden'].includes(paint.outlineStyle!)) continue;
     const px = (v: string) => /^-?\d+(?:\.\d+)?px$/.test(String(v)) ? Number.parseFloat(v) : /^0$/.test(String(v)) ? 0 : null;
-    const width = author ? ({ thin: 1, medium: 3, thick: 5 })[String(paint.outlineWidth)] ?? px(paint.outlineWidth) : 1;
+    const width = author ? ({ thin: 1, medium: 3, thick: 5 })[String(paint.outlineWidth)] ?? px(paint.outlineWidth!) : 1;
     const offset = author ? px(paint.outlineOffset ?? '0') ?? 0 : 0;
     if (width === null || width + offset <= 0) continue;
     const reach = q(String(width + offset));
@@ -1154,7 +1157,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // focus-clipped-away (SC 2.4.7): the visually-hidden pattern (clip: rect(0 0 0 0) on an absolute box, clip-path:
   // inset(50%)) on a focusable box or an ancestor, with no :focus rule that lifts it: focused, nothing of it shows.
   for (const row of geometry.filter((row: Row) => row.focusStates && visible(row) && !hiddenFrom(row.path) && row.chain)) {
-    const ancestorsClip = row.chain.slice(0, -1).some((layer: any) => layer.clippedAway);
+    const ancestorsClip = row.chain.slice(0, -1).some((layer: Paint) => layer.clippedAway);
     for (const state of row.focusStates!) {
       const region = intersect(row.region, state.region);
       if (region && (ancestorsClip || state.paint.clippedAway)) report(findings, 'E_A11Y_FOCUS_CLIPPED_AWAY', 'error', `${row.box.label} takes focus but is clipped away (visually hidden) even when focused; reveal it on :focus`, row, region, { rule: 'focus-clipped-away' });
@@ -1203,8 +1206,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     for (const target of placed.filter((row: Row) => (interactive(row) || row.box.text) && visible(row) && !hiddenFrom(row.path) && !related(row.path, rotated.path))) {
       if (!paintsAbove(rotated, layer(rotated), target, layer(target))) continue;
       let region = intersect(target.region, rotated.region);
-      region = below(region, bounds.origin.inline, right(target)); region = below(region, target.origin!.inline, right(bounds));
-      region = below(region, bounds.origin.block, bottom(target)); region = below(region, target.origin!.block, bottom(bounds));
+      region = below(region, bounds.origin!.inline, right(target)); region = below(region, target.origin!.inline, right(bounds));
+      region = below(region, bounds.origin!.block, bottom(target)); region = below(region, target.origin!.block, bottom(bounds));
       if (region) report(unknowns, 'U_A11Y_ROTATED_COVER', 'unknown', `${target.box.label} lies under the circumscribed rectangle of the rotated ${rotated.box.label}; whether it is covered is not decided`, target, region, { rule: 'occluded-target', cover: rotated.path });
     }
   }
@@ -1255,7 +1258,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     // start: a cover there is Unknown, not an error.
     const aligned = !['start', 'left'].includes(String(target.textAlign)) ? overflowWidth(target) : null, unplaced = aligned === null && centredUnmeasured(target);
     const own = layer(target), half = Number(String(target.lineHeight).slice(0, -2)) / 2;
-    const x = sum(target.origin!.inline, scalar(target.content.left)), y = sum(textTop(target), scalar(q(String(half))));
+    const x = sum(target.origin!.inline, scalar(target.content!.left)), y = sum(textTop(target), scalar(q(String(half))));
     // Where a cover was already reported: the next covers are looked at only in the rest (another cover may hide the text
     // start at other widths).
     const done = [];
@@ -1264,10 +1267,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
       if (missesProbe(cover, ...(probe as [any, any])) || !paintsOverText(cover, target)) continue;
       let region = intersect(target.region, cover.region);
-      if (aligned !== null) region = atMost(region, target.content.inline, scalar(aligned));
+      if (aligned !== null) region = atMost(region, target.content!.inline, scalar(aligned));
       // (Unmeasured: where its content box is wider than its widest line (maxInlineSize) by at least the 4px the probe
       // needs, its centred text starts at least 2px past the probe: not covered there.)
-      if (unplaced && typeof target.box.contract?.maxInlineSize === 'number') region = below(region, target.content.inline, scalar(q(String(target.box.contract.maxInlineSize + 4))));
+      if (unplaced && typeof target.box.contract?.maxInlineSize === 'number') region = below(region, target.content!.inline, scalar(q(String(target.box.contract.maxInlineSize + 4))));
       region = below(below(region, scalar(0), target.inline!)!, scalar(0), target.block!);
       // The cover holds [x, x + 2] × [y − 1, y + 1].
       region = atMost(region, cover.origin.inline, x); region = atMost(region, sum(x, scalar(2)), right(cover));
@@ -1300,11 +1303,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     for (const target of placed.filter((row: Row) => row.box.text && visible(row) && !hiddenFrom(row.path) && !row.box.pseudo && row.content && !row.contentLeadUnknown && row.box.contract?.textMetrics?.kind && ['start', 'left'].includes(String(row.textAlign)) && row.direction !== 'rtl' && /^\d+(?:\.\d+)?px$/.test(String(row.lineHeight)))) {
       if (findings.some(f => ['E_A11Y_TEXT_START_OBSCURED', 'E_A11Y_TEXT_OBSCURED'].includes(f.code) && f.path === target.path)) continue;
       const metrics = target.box.contract!.textMetrics, lineHeight = q(String(target.lineHeight).slice(0, -2)), fontSize = px(target.paint.fontSize);
-      const advance = metrics.kind === 'domain' ? null : metrics.width;
+      const advance = metrics!.kind === 'domain' ? null : metrics!.width;
       if (advance === undefined || advance === null || fontSize === undefined) continue;
-      const x = sum(target.origin!.inline, scalar(target.content.left)), y = textTop(target);
+      const x = sum(target.origin!.inline, scalar(target.content!.left)), y = textTop(target);
       const oneLine = target.box.contract!.maxInlineSize !== undefined ? q(String(target.box.contract!.maxInlineSize)) : null;
-      const word = metrics.minContent !== undefined ? q(String(Math.ceil(metrics.minContent * 1e6) / 1e6)) : null;
+      const word = metrics!.minContent !== undefined ? q(String(Math.ceil(metrics!.minContent * 1e6) / 1e6)) : null;
       const start = span(target.region, x), probe = [start && [start[0], Infinity], span(target.region, y, sum(y, scalar(lineHeight)))];
       for (const cover of (placedIndex ??= blockIndex(placed))(probe[1])) {
         if (related(cover.path, target.path) || !visible(cover) || !cover.painted || !opaque(cover)) continue;
@@ -1316,13 +1319,13 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
         if (!base) continue;
         const pieces = [];
         // One line (the content holds the whole text): the glyphs reach x + advance.
-        const single = oneLine === null ? null : atMost(base, scalar(oneLine), target.content.inline);
+        const single = oneLine === null ? null : atMost(base, scalar(oneLine), target.content!.inline);
         // (rounded down to 6 decimals: a shorter reach is the conservative side)
         if (single) pieces.push(atMost(single, sum(cover.origin.inline, scalar(onePx)), sum(x, scalar(q(String(Math.floor(advance * 1e6) / 1e6))))));
         // Wrapped (narrower than one line): the first line reaches past x + content − longest word − 0.5em.
         if (oneLine !== null && word !== null) {
-          const wrapped = atMost(base, sum(target.content.inline, scalar(onePx)), scalar(oneLine));
-          if (wrapped) pieces.push(atMost(wrapped, sum(sum(cover.origin.inline, scalar(onePx)), sum(scalar(word), scalar(div(q(String(fontSize)), q(2))))), sum(x, target.content.inline)));
+          const wrapped = atMost(base, sum(target.content!.inline, scalar(onePx)), scalar(oneLine));
+          if (wrapped) pieces.push(atMost(wrapped, sum(sum(cover.origin.inline, scalar(onePx)), sum(scalar(word), scalar(div(q(String(fontSize)), q(2))))), sum(x, target.content!.inline)));
         }
         let region = pieces.find(Boolean);
         // At scroll offset 0, only the part of the first line inside its scroll containers' boxes is seen.
@@ -1386,7 +1389,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
         let base: Region | null = target.region;
         // Nothing overflows the other axis (it does not scroll there).
         let crossOk: Region | null = target.region;
-        for (const other of inside) { crossOk = atMost(crossOk, sum(a.crossEnd(other), scalar(a.crossPad(s))), crossInnerEnd); if (!crossOk) break; }
+        for (const other of inside) { crossOk = atMost(crossOk, sum(a.crossEnd(other), scalar(a.crossPad(s)!)), crossInnerEnd); if (!crossOk) break; }
         if (!crossOk) continue;
         // A box anywhere in the content (not only its end): scrolled to the end, the content moves by its end minus the
         // scrollport's end, so a box whose start is at or past the cover's start at offset 0, with no more than the
@@ -1395,14 +1398,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
         const middle = (cover: Row) => {
           let r = atMost(atMost(atMost(crossOk, a.crossStart(cover), a.crossStart(target))!, a.crossEnd(target), a.crossEnd(cover))!, a.start(cover), a.start(target));
           if (r) r = atMost(r, innerEnd, a.end(cover));
-          for (const other of inside) { if (!r) break; r = atMost(r, sum(a.end(other), scalar(a.pad(s))), sum(a.start(target), diff(innerEnd, a.start(cover)))); }
+          for (const other of inside) { if (!r) break; r = atMost(r, sum(a.end(other), scalar(a.pad(s)!)), sum(a.start(target), diff(innerEnd, a.start(cover)))); }
           return r;
         };
         // The target is the content's end on this axis.
         for (const other of inside) {
           if (!base) break;
-          if (other !== target && !isAncestor(other.path, target.path)) base = atMost(base, a.end(other), a.end(target)) as any;
-          if (base) base = atMost(base, sum(a.crossEnd(other), scalar(a.crossPad(s))), crossInnerEnd) as any;
+          if (other !== target && !isAncestor(other.path, target.path)) base = atMost(base, a.end(other), a.end(target));
+          if (base) base = atMost(base, sum(a.crossEnd(other), scalar(a.crossPad(s)!)), crossInnerEnd);
         }
         if (!base) {
           for (const cover of placed) {
@@ -1412,7 +1415,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
           }
           continue;
         }
-        const contentEnd = sum(a.end(target), scalar(a.pad(s)));
+        const contentEnd = sum(a.end(target), scalar(a.pad(s)!));
         for (const cover of placed) {
           if (related(cover.path, s.path) || !visible(cover) || !cover.painted || !opaque(cover) || !cover.origin) continue;
           // What it hides is the target (its text, or its box), not the scroll container's box.
@@ -1422,7 +1425,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
           // No overflow: the target stays where it is.
           const still = region && atMost(atMost(atMost(region, contentEnd, innerEnd)!, a.start(cover), a.start(target))!, a.end(target), a.end(cover));
           // Overflow: scrolled to the end, the target ends at innerEnd − padding.
-          const lifted = diff(innerEnd, scalar(a.pad(s)));
+          const lifted = diff(innerEnd, scalar(a.pad(s)!));
           const scrolled = region && atMost(atMost(atMost(region, innerEnd, contentEnd)!, a.start(cover), diff(lifted, a.size(target)!))!, lifted, a.end(cover));
           // Partly covered: the start of the first line of text (its first glyph) stays under a cover that reaches the
           // end of the scrollport, at the end of the scroll range and so at every offset (earlier offsets put the text
@@ -1430,11 +1433,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
           if (!still && !scrolled && axisName === 'block' && target.box.text && target.content && /^\d+(?:\.\d+)?px$/.test(String(target.lineHeight)) && ['start', 'left'].includes(String(target.textAlign)) && target.direction !== 'rtl') {
             const half = scalar(div(q(String(target.lineHeight).slice(0, -2)), q(2))), x = sum(target.origin!.inline, scalar(target.content.left));
             const coversStart = (r0: Region | null) => atMost(atMost(atMost(r0!, cover.origin!.inline, x)!, sum(x, scalar(sliver)), right(cover))!, innerEnd, a.end(cover));
-            const startAt = (top: Expression) => sum(sum(sum(top, scalar(target.content.top)), target.contentLead ?? scalar(0)), half);
+            const startAt = (top: Expression) => sum(sum(sum(top, scalar(target.content!.top)), target.contentLead ?? scalar(0)), half);
             // (A button whose text has an unknown centring lead: where its first line starts is not known.)
             if (target.contentLeadUnknown) { const r = coversStart(base); if (r) report(unknowns, 'U_A11Y_TEXT_UNPLACED', 'unknown', `${cover.box.label} covers the bottom of ${s.box.label}'s scrolling content, where ${target.box.label} is, a button whose text is centred by a lead that is not known (its text height is not: give it an intrinsicBlockSize contract): whether its first words can be read is not checked`, target, r, { rule: 'scroll-end-covered', cover: cover.path }); continue; }
             const stillStart = coversStart(atMost(atMost(base, contentEnd, innerEnd)!, cover.origin.block, startAt(target.origin!.block)));
-            const scrolledStart = coversStart(atMost(atMost(base, innerEnd, contentEnd)!, cover.origin.block, startAt(diff(diff(innerEnd, scalar(a.pad(s))), target.block!))));
+            const scrolledStart = coversStart(atMost(atMost(base, innerEnd, contentEnd)!, cover.origin.block, startAt(diff(diff(innerEnd, scalar(a.pad(s)!)), target.block!))));
             for (const r of [stillStart, scrolledStart].filter(Boolean))
               report(findings, 'E_A11Y_SCROLL_END_COVERED', 'error', `the start of ${target.box.label}'s text, at the bottom of ${s.box.label}'s scrolling content, stays under ${cover.box.label} at every scroll offset, even scrolled to the bottom: its first words can never be read. Give ${s.box.label} a padding-bottom at least as tall as ${cover.box.label}`, target, r!, { rule: 'scroll-end-covered', cover: cover.path, coverBox: cover.box.label, scroller: s.box.label, axis: axisName, part: 'text-start' });
           }
@@ -1529,7 +1532,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     const color = parseColor(bar.paint.backgroundColor);
     if (bar.paint.backgroundImage !== 'none' || (color && color.a >= 1) || warnings.some(w => w.code === 'W_A11Y_BAR_TRANSPARENT' && w.path === bar.path)) continue;
     // Opaque descendants paint their own backdrop; only text over the bar's see-through part counts.
-    const text = everything.filter((row: Row) => isAncestor(bar.path, row.path) && speaks(row) && !everything.some((b: any) => b.path !== bar.path && (isAncestor(b.path, row.path) || b.path === row.path) && isAncestor(bar.path, b.path) && (parseColor(b.paint.backgroundColor)?.a ?? 0) >= 1));
+    const text = everything.filter((row: Row) => isAncestor(bar.path, row.path) && speaks(row) && !everything.some((b: Row) => b.path !== bar.path && (isAncestor(b.path, row.path) || b.path === row.path) && isAncestor(bar.path, b.path) && (parseColor(b.paint.backgroundColor)?.a ?? 0) >= 1));
     if (!text.length) continue;
     const scope = bar.sticky?.parent;
     const under = placed.some((c: Row) => c.path !== bar.path && !related(c.path, bar.path) && visible(c) && (c.painted || speaks(c)) && (!scope || isAncestor(scope, c.path)));
@@ -1592,8 +1595,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       // average characters (its measured width over its length), has lines longer than 80 characters there (one long
       // line or wrapped ones).
       const measured = row.box.contract?.textMetrics;
-      if (['content', 'lines'].includes(measured?.kind) && typeof measured.text === 'string' && [...measured.text].length > 80 && measured.width > 0) {
-        const chars = [...measured.text].length, average = measured.width / chars;
+      if (['content', 'lines'].includes(measured?.kind!) && typeof measured!.text === 'string' && [...measured!.text].length > 80 && measured!.width! > 0) {
+        const chars = [...measured!.text].length, average = measured!.width! / chars;
         const long = below(row.region, scalar(Math.round(80 * average * 64) / 64), row.inline!);
         if (long && !warnings.some(w => w.code === 'W_A11Y_LINE_LENGTH' && w.path === row.path)) report(warnings, 'W_A11Y_LINE_LENGTH', 'warning', `${row.box.label} has lines longer than 80 characters (its box is wider than 80 × its average character width, ${Math.round(80 * average)}px) (SC 1.4.8)`, row, long, { rule: 'visual-presentation' });
       }
@@ -1662,7 +1665,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
         let rightEdge = atMost(tall, viewportInline, right(bar)); rightEdge = atMost(rightEdge!, right(rootRow!), viewportInline);
         rightEdge = atMost(rightEdge!, sum(bar.origin!.inline, scalar(1)), right(target));
         const whole = atMost(rightEdge!, bar.origin!.inline, target.origin!.inline), part = below(rightEdge!, target.origin!.inline, bar.origin!.inline);
-        for (const [region, entirely] of [[left, false], [whole, true], [part, false]] as [Region | null, boolean][]) for (const piece of (region ? hidden.reduce((rest: Region[], done: any) => rest.flatMap((r: Region) => subtract(r, done)), [region]) : [])) {
+        for (const [region, entirely] of [[left, false], [whole, true], [part, false]] as [Region | null, boolean][]) for (const piece of (region ? hidden.reduce((rest: Region[], done) => rest.flatMap((r: Region) => subtract(r, done!)), [region]) : [])) {
           if (entirely) report(findings, 'E_A11Y_FIXED_HIDES', 'error', `${target.box.label} stays entirely behind the fixed ${bar.box.label}, which spans the viewport's height at its right edge; offset the page by the bar's width`, target, piece, { rule: 'fixed-hides-content', cover: bar.path });
           else report(findings, 'E_A11Y_FIXED_HIDES_PART', 'error', `${target.box.label} runs under the fixed ${bar.box.label}, which spans the viewport's height at its ${region === left ? 'left' : 'right'} edge: the part under it is hidden at every scroll position (the text is cut off). Offset this content by the bar's width, as the rest of the page is`, target, piece, { rule: 'fixed-covers-part', cover: bar.path });
           hidden.push(piece);
@@ -1682,7 +1685,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
         // Bottom edge, at the largest scroll s (0 when the page is no taller than the viewport): in viewport
         // coordinates the content ends below the bar's top and starts above it.
         let edge = atMost(across, viewportBlock, bottom(bar));
-        const at = (region: Region | null, shift: Expression) => { region = atMost(region, sum(bar.origin!.block, scalar(1)), diff(bottom(target), shift)) as any; return below(region, diff(target.origin!.block, shift), bar.origin!.block); };
+        const at = (region: Region | null, shift: Expression) => { region = atMost(region, sum(bar.origin!.block, scalar(1)), diff(bottom(target), shift)); return below(region, diff(target.origin!.block, shift), bar.origin!.block); };
         const short = at(atMost(edge!, bottom(rootRow!), viewportBlock)!, scalar(0));
         const tall = at(atMost(edge!, viewportBlock, bottom(rootRow!))!, diff(bottom(rootRow!), viewportBlock));
         for (const [region, side] of [[top, 'top'], [short, 'bottom'], [tall, 'bottom']] as [Region | null, string][]) for (const piece of region ? hidden.reduce((rest: Region[], done) => rest.flatMap((r: Region) => subtract(r, done!)), [region]) : []) {
@@ -1741,7 +1744,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   if (block && viewportBlock) {
     // (A control that a :focus rule moves, the skip link at top: -40px that slides in, is hidden until focused on
     // purpose: focus-offscreen checks that it does show then.)
-    for (const target of placed.filter((row: Row) => interactive(row) && visible(row) && !inertAt(row) && !hiddenFrom(row.path) && !(row.focusStates ?? []).some((state: any) => state.origin || state.originUnknown))) for (const piece of pinnedPieces(target, (r: any) => r.fixed)) {
+    for (const target of placed.filter((row: Row) => interactive(row) && visible(row) && !inertAt(row) && !hiddenFrom(row.path) && !(row.focusStates ?? []).some((state: FocusState) => state.origin || state.originUnknown))) for (const piece of pinnedPieces(target, (r: Row) => r.fixed)) {
       const zero = scalar(0);
       const entirely = [atMost(piece, right(target), zero), atMost(piece, domainWidth, target.origin!.inline), atMost(piece, bottom(target), zero), atMost(piece, viewportBlock, target.origin!.block)];
       const partly = [['top', below(piece, target.origin!.block, zero)], ['left', below(piece, target.origin!.inline, zero)], ['right', below(piece, domainWidth, right(target))], ['bottom', below(piece, viewportBlock, bottom(target))]];
@@ -2003,7 +2006,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     if (t === 'input') return ({ checkbox: 'checkbox', radio: 'radio', button: 'button', submit: 'button', reset: 'button', image: 'button', range: 'slider', search: 'searchbox' } as Record<string, any>)[box.inputType!] ?? 'textbox';
     return { button: 'button', nav: 'navigation', main: 'main', aside: 'complementary', article: 'article', ul: 'list', ol: 'list', li: 'listitem', table: 'table', thead: 'rowgroup', tbody: 'rowgroup', tfoot: 'rowgroup', tr: 'row', th: 'columnheader', td: 'cell', img: box.alt === '' ? 'presentation' : 'img', select: 'combobox', textarea: 'textbox', p: 'paragraph', fieldset: 'group', output: 'status' }[t] ?? 'generic';
   };
-  const transparent = (role: any) => ['generic', 'none', 'presentation'].includes(role);
+  const transparent = (role: string) => ['generic', 'none', 'presentation'].includes(role);
   const requiredParent: Record<string, any> = { listitem: ['list', 'directory'], option: ['listbox', 'group'], tab: ['tablist'], menuitem: ['menu', 'menubar', 'group'], menuitemcheckbox: ['menu', 'menubar', 'group'], menuitemradio: ['menu', 'menubar', 'group'], treeitem: ['tree', 'group'], row: ['table', 'grid', 'treegrid', 'rowgroup'], cell: ['row'], gridcell: ['row'], columnheader: ['row'], rowheader: ['row'], rowgroup: ['table', 'grid', 'treegrid'] };
   const requiredChildren: Record<string, any> = { list: ['listitem'], listbox: ['option', 'group'], tablist: ['tab'], menu: ['menuitem', 'menuitemcheckbox', 'menuitemradio', 'group', 'separator'], menubar: ['menuitem', 'menuitemcheckbox', 'menuitemradio', 'group', 'separator'], tree: ['treeitem', 'group'], grid: ['row', 'rowgroup'], treegrid: ['row', 'rowgroup'], rowgroup: ['row'], feed: ['article'], table: ['row', 'rowgroup', 'caption'], row: ['cell', 'gridcell', 'columnheader', 'rowheader'] };
   const parentRole = (box: Box) => { for (const a of ancestorsOf(box.path)) { const r = implicitRole(a); if (!transparent(r)) return r; } return null; };
@@ -2032,7 +2035,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     let hidden = rootRows.length ? rootRows.map((row: Row) => row.region) : [domain];
     if (!hiddenFrom(box.path)) for (const row of geometry.filter((row: Row) => row.path === box.path && visible(row))) hidden = hidden.flatMap((region: Region) => subtract(region, row.region));
     const at = hidden.find(Boolean);
-    if (at) report(warnings, 'W_A11Y_LIVE_HIDDEN', 'warning', `${box.label} is a live region (${roleOf(box) ?? `aria-live ${box.aria['aria-live']}`}) but is ${hiddenFrom(box.path) ? 'aria-hidden' : 'not rendered (display: none or visibility: hidden)'} here: what is written into it is not announced. Keep the region rendered and empty, and hide it visually if needed`, whole(box) as any, at, { rule: 'live-hidden' });
+    if (at) report(warnings, 'W_A11Y_LIVE_HIDDEN', 'warning', `${box.label} is a live region (${roleOf(box) ?? `aria-live ${box.aria!['aria-live']}`}) but is ${hiddenFrom(box.path) ? 'aria-hidden' : 'not rendered (display: none or visibility: hidden)'} here: what is written into it is not announced. Keep the region rendered and empty, and hide it visually if needed`, whole(box) as any, at, { rule: 'live-hidden' });
   }
   const optionals = new Set(['aria-expanded', 'aria-selected']), tristates = new Set(['aria-checked', 'aria-pressed']);
   for (const box of all) {
@@ -2046,7 +2049,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       if (!ok) report(findings, 'E_A11Y_ARIA_VALUE', 'error', `${box.label} has ${attribute}=${JSON.stringify(raw)}, not a valid value`, whole(box) as any, domain, { rule: 'aria-value', attribute });
     }
     const global = ['aria-label', 'aria-labelledby', 'aria-describedby', 'aria-live', 'aria-owns', 'aria-controls'].some(a => a in aria) || (box.named === true && box.nameSource !== 'title');
-    if (['none', 'presentation'].includes(role!) && (box.focusable === true || box.tabIndex >= 0 || ['button', 'input', 'select', 'textarea'].includes(box.tag) || global))
+    if (['none', 'presentation'].includes(role!) && (box.focusable === true || box.tabIndex! >= 0 || ['button', 'input', 'select', 'textarea'].includes(box.tag) || global))
       report(findings, 'E_A11Y_PRESENTATION_CONFLICT', 'error', `${box.label} has role ${role} but is focusable or labelled, so the role is ignored`, whole(box) as any, domain, { rule: 'presentation-conflict' });
   }
 
@@ -2058,13 +2061,13 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   }
   for (const row of geometry.filter((row: Row) => row.box.tag === 'img' && row.inlineFlow && typeof row.box.alt === 'string' && row.box.alt && row.box.alt !== 'dynamic')) {
     const leaf = treeBoxes.get(row.parentText);
-    if (leaf?.textContent && leaf.textContent !== 'dynamic' && normalize(leaf.textContent) === normalize(row.box.alt)) report(warnings, 'W_A11Y_REDUNDANT_ALT', 'warning', `${row.box.label} has alt ${JSON.stringify(row.box.alt)}, which repeats the text beside it`, row, row.region, { rule: 'redundant-alt' });
+    if (leaf?.textContent && leaf.textContent !== 'dynamic' && normalize(leaf.textContent) === normalize(row.box.alt!)) report(warnings, 'W_A11Y_REDUNDANT_ALT', 'warning', `${row.box.label} has alt ${JSON.stringify(row.box.alt)}, which repeats the text beside it`, row, row.region, { rule: 'redundant-alt' });
   }
   // A block image whose next or previous rendered sibling is text with the same words (an image and its caption).
   for (const row of geometry.filter((row: Row) => row.box.tag === 'img' && !row.inlineFlow && typeof row.box.alt === 'string' && row.box.alt.trim() && row.box.alt !== 'dynamic' && visible(row))) {
     const parent = treeBoxes.get(row.path.slice(0, row.path.lastIndexOf('/')));
     const siblings = parent?.children ?? [], at = siblings.findIndex((child: Box) => child.path === row.path);
-    const caption = [siblings[at - 1], siblings[at + 1]].find(sibling => sibling?.textContent && sibling.textContent !== 'dynamic' && normalize(sibling.textContent) === normalize(row.box.alt) && geometry.some((other: Row) => other.path === sibling.path && visible(other)));
+    const caption = [siblings[at - 1], siblings[at + 1]].find(sibling => sibling?.textContent && sibling.textContent !== 'dynamic' && normalize(sibling.textContent) === normalize(row.box.alt!) && geometry.some((other: Row) => other.path === sibling.path && visible(other)));
     if (caption && !warnings.some(w => w.code === 'W_A11Y_REDUNDANT_ALT' && w.path === row.path)) report(warnings, 'W_A11Y_REDUNDANT_ALT', 'warning', `${row.box.label} has alt ${JSON.stringify(row.box.alt)}, which repeats the caption ${caption.label} beside it: screen readers read it twice (use alt="" when the caption says it)`, row, row.region, { rule: 'redundant-alt', caption: caption.path });
   }
   for (const row of geometry.filter((row: Row) => row.box.tag === 'input' && visible(row) && !hiddenFrom(row.path))) {
@@ -2082,9 +2085,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     return t.length === 1 && fieldNames.has(t[0]);
   };
   for (const box of all.filter(b => typeof b.autocomplete === 'string' && b.autocomplete !== 'dynamic' && ['input', 'select', 'textarea'].includes(b.tag)))
-    if (!autofill(box.autocomplete)) report(findings, 'E_A11Y_AUTOCOMPLETE', 'error', `${box.label} has autocomplete=${JSON.stringify(box.autocomplete)}, outside the HTML autofill tokens`, whole(box) as any, domain, { rule: 'autocomplete', value: box.autocomplete });
+    if (!autofill(box.autocomplete!)) report(findings, 'E_A11Y_AUTOCOMPLETE', 'error', `${box.label} has autocomplete=${JSON.stringify(box.autocomplete)}, outside the HTML autofill tokens`, whole(box) as any, domain, { rule: 'autocomplete', value: box.autocomplete });
   for (const box of all.filter(b => b.scope !== undefined && b.scope !== 'dynamic'))
-    if (box.tag !== 'th' || !['row', 'col', 'rowgroup', 'colgroup'].includes(box.scope.trim().toLowerCase())) report(findings, 'E_A11Y_SCOPE', 'error', `${box.label} has scope=${JSON.stringify(box.scope)}${box.tag !== 'th' ? ' on a non-header cell' : ''}`, whole(box) as any, domain, { rule: 'scope' });
+    if (box.tag !== 'th' || !['row', 'col', 'rowgroup', 'colgroup'].includes(box.scope!.trim().toLowerCase())) report(findings, 'E_A11Y_SCOPE', 'error', `${box.label} has scope=${JSON.stringify(box.scope)}${box.tag !== 'th' ? ' on a non-header cell' : ''}`, whole(box) as any, domain, { rule: 'scope' });
 
   // --- language ---
   if (root.tag === 'html' && (root.lang === undefined || !String(root.lang).trim())) report(findings, 'E_A11Y_HTML_LANG', 'error', `${root.label} has no lang attribute`, whole(root) as any, domain, { rule: 'html-lang' });
@@ -2093,7 +2096,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // is not painted, so nothing shows where it is (unless the page styles @media (forced-colors: active) itself).
   if (!forcedColorsHandled) for (const row of geometry.filter((row: Row) => !row.box.pseudo && visible(row) && (['button', 'select', 'textarea'].includes(row.box.tag) || (row.box.tag === 'input' && !['hidden', 'checkbox', 'radio'].includes(row.box.inputType ?? 'text'))))) {
     const paint = row.paint ?? {};
-    const noBorder = (['left', 'right', 'top', 'bottom'] as (keyof Sides)[]).every(side => !(row.borders as any)?.[side] || cmp((row.borders as any)[side], q(0)) === 0);
+    const noBorder = (['left', 'right', 'top', 'bottom'] as (keyof Sides)[]).every(side => !row.borders?.[side] || cmp(row.borders[side], q(0)) === 0);
     const noOutline = !paint.outlineStyle || paint.outlineStyle === 'none';
     const drawn = (paint.boxShadow && paint.boxShadow !== 'none') || (paint.backgroundColor && !['transparent', 'rgba(0, 0, 0, 0)', 'initial'].includes(String(paint.backgroundColor)));
     if (noBorder && noOutline && drawn && !warnings.some(w => w.code === 'W_A11Y_FORCED_COLORS' && w.path === row.path))
@@ -2139,18 +2142,18 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // cancel every swipe or wheel turn that starts in that document (a scratch ad's touchmove handler left on after the
   // reveal). On the page itself, the whole page; in a frame, where the frame is (scrolling does not chain out of a
   // gesture the frame cancels). A warning unless the capture step saw it cancel (prevents: true).
-  const blocking = listeners.filter((l: any) => !l.passive);
+  const blocking = listeners.filter((l: Listener) => !l.passive);
   if (blocking.length && pageBox && root.tag === 'html' && !stillPage && viewportBlock) {
     const scrolls = (row: Row) => below(row.region, viewportBlock, bottom(pageBox));
-    const say = (group: any) => [...new Set(group.map((l: any) => `${l.type} on ${l.target}`))].join(', ');
-    const emit = (group: any, row: Row, region: Region, where: string) => {
-      const sure = group.some((l: any) => l.prevents);
-      report(sure ? findings : warnings, sure ? 'E_A11Y_SCROLL_BLOCKED' : 'W_A11Y_SCROLL_BLOCKED', sure ? 'error' : 'warning', `${where} has a non-passive ${say(group)} listener${group.length > 1 ? 's' : ''}${sure ? ' that cancels the gesture' : ', which may cancel the gesture'}: a swipe or wheel turn that starts ${row === pageBox ? 'anywhere on the page' : `on ${row.box.label}`} does not scroll the page. Register it with { passive: true }, or remove it once it is no longer needed`, row, region, { rule: 'scroll-blocked', listeners: group.map((l: any) => ({ ...l })) });
+    const say = (group: Listener[]) => [...new Set(group.map((l: Listener) => `${l.type} on ${l.target}`))].join(', ');
+    const emit = (group: Listener[], row: Row, region: Region, where: string) => {
+      const sure = group.some((l: Listener) => l.prevents);
+      report(sure ? findings : warnings, sure ? 'E_A11Y_SCROLL_BLOCKED' : 'W_A11Y_SCROLL_BLOCKED', sure ? 'error' : 'warning', `${where} has a non-passive ${say(group)} listener${group.length > 1 ? 's' : ''}${sure ? ' that cancels the gesture' : ', which may cancel the gesture'}: a swipe or wheel turn that starts ${row === pageBox ? 'anywhere on the page' : `on ${row.box.label}`} does not scroll the page. Register it with { passive: true }, or remove it once it is no longer needed`, row, region, { rule: 'scroll-blocked', listeners: group.map((l: Listener) => ({ ...l })) });
     };
-    const own = blocking.filter((l: any) => l.frame === undefined);
+    const own = blocking.filter((l: Listener) => l.frame === undefined);
     const region = own.length && scrolls(pageBox);
     if (region) emit(own, pageBox, region, 'The page');
-    for (const frame of new Set(blocking.filter((l: any) => l.frame !== undefined).map(((l: { frame: string; target: string; type: string; passive: boolean }) => l.frame) as any))) {
+    for (const frame of new Set(blocking.filter((l: Listener) => l.frame !== undefined).map(((l: { frame: string; target: string; type: string; passive: boolean }) => l.frame) as any))) {
       const group = blocking.filter(((l: { frame: string; target: string; type: string; passive: boolean }) => l.frame === frame) as any);
       const rows = placed.filter((row: Row) => row.box.tag === 'iframe' && !row.box.pseudo && matches(frame, row.box));
       if (!rows.length) { notes.push(`scroll-blocked: no placed iframe matches the listeners' frame ${frame}`); continue; }
@@ -2238,7 +2241,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       const region = intersect(row.region, state.region);
       if (!region) continue;
       const f = state.paint, b = row.paint;
-      const outline = !state.authorOutline || (!['none', 'hidden'].includes(f.outlineStyle) && !['0', '0px'].includes(String(f.outlineWidth)));
+      const outline = !state.authorOutline || (!['none', 'hidden'].includes(f.outlineStyle!) && !['0', '0px'].includes(String(f.outlineWidth)));
       const changed = (f.boxShadow !== 'none' && f.boxShadow !== b.boxShadow) || f.color !== b.color || f.backgroundColor !== b.backgroundColor || f.backgroundImage !== b.backgroundImage || f.decoration !== b.decoration;
       if (!outline && !changed) report(findings, 'E_A11Y_FOCUS_VISIBLE', 'error', `${row.box.label} shows no focus indicator: the outline is removed and nothing else changes on focus`, row, region, { rule: 'focus-visible' });
       // In forced colors the box-shadow is not painted and colours are the system ones for both states: a focus shown
@@ -2247,7 +2250,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
         report(warnings, 'W_A11Y_FORCED_COLORS_FOCUS', 'warning', `${row.box.label} shows focus only by ${f.boxShadow !== 'none' && f.boxShadow !== b.boxShadow ? 'a box-shadow' : 'a colour change'} with the outline removed: forced colors (Windows high contrast) drop both, so the focus disappears. Keep an outline (outline: 2px solid transparent shows in forced colors) or style @media (forced-colors: active)`, row, region, { rule: 'forced-colors' });
       // focus-contrast (SC 1.4.11): an author outline that is the only indicator needs 3:1 against what it is drawn over
       // (the ancestors' backdrop; its own background as well when outline-offset is negative).
-      if (state.authorOutline && outline && !changed && !['auto'].includes(f.outlineStyle)) {
+      if (state.authorOutline && outline && !changed && !['auto'].includes(f.outlineStyle!)) {
         const offset = String(f.outlineOffset ?? '0'), inward = /^-/.test(offset);
         const raw = String(f.outlineColor ?? 'currentcolor').toLowerCase(), ink = raw === 'currentcolor' ? f.color : raw;
         const result = backdrop([...row.chain.slice(0, -1), ...(inward ? [{ ...row.chain.at(-1), color: ink }] : [{ color: ink, backgroundColor: 'transparent', backgroundImage: 'none', opacity: '1' }])]);
@@ -2258,13 +2261,13 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
           else if (ratio < 3) report(findings, 'E_A11Y_FOCUS_CONTRAST', 'error', `${row.box.label}'s focus outline has contrast ${ratio.toFixed(2)}:1 against its backdrop, below 3:1`, row, region, { rule: 'focus-contrast', ratio });
         }
         // focus-appearance (SC 2.4.13, AAA only): the indicator is at least a 2 CSS px thick perimeter.
-        const thickness = { thin: 1, medium: 3, thick: 5 }[String(f.outlineWidth)] ?? (/^\d+(?:\.\d+)?px$/.test(String(f.outlineWidth)) ? parseFloat(f.outlineWidth) : null);
+        const thickness = { thin: 1, medium: 3, thick: 5 }[String(f.outlineWidth)] ?? (/^\d+(?:\.\d+)?px$/.test(String(f.outlineWidth)) ? parseFloat(f.outlineWidth!) : null);
         if ((contrast === 'AAA' || targetLevel === 'AAA') && thickness !== null && thickness < 2) report(warnings, 'W_A11Y_FOCUS_APPEARANCE', 'warning', `${row.box.label}'s focus outline is ${thickness}px thick; SC 2.4.13 asks for at least 2px around it`, row, region, { rule: 'focus-appearance' });
       }
       // focus-transparent: at opacity 0 (itself when focused, or an ancestor) the box's own indicator is invisible.
       // A sibling may still show focus (input:focus + label), which is not checked: a warning.
       const zero = (value: string) => /^(?:0|0?\.0+|0%)$/.test(String(value).trim());
-      if (zero(f.opacity) || row.chain.slice(0, -1).some((layer: any) => zero(layer.opacity)))
+      if (zero(f.opacity) || row.chain.slice(0, -1).some((layer: Paint) => zero(layer.opacity)))
         report(warnings, 'W_A11Y_FOCUS_TRANSPARENT', 'warning', `${row.box.label} stays at opacity 0 when focused, so its own focus indicator is invisible; another element must show where focus is`, row, region, { rule: 'focus-transparent' });
     }
   }
@@ -2272,7 +2275,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // checked-indicator (SC 1.4.11, 1.4.1): a custom checkbox/radio (appearance: none) must look different when checked.
   // Nothing changing is an error; a change only of the fill needs 3:1 between the two fills. A ::before/::after generated
   // only in one state (:checked::before, absolutely positioned) is an indicator too.
-  for (const row of geometry.filter((row: Row) => row.checkedStates && !row.uaControl && visible(row) && !hiddenFrom(row.path) && row.chain && !row.chain.some((layer: any) => /^(?:0|0?\.0+|0%)$/.test(String(layer.opacity).trim())))) {
+  for (const row of geometry.filter((row: Row) => row.checkedStates && !row.uaControl && visible(row) && !hiddenFrom(row.path) && row.chain && !row.chain.some((layer: Paint) => /^(?:0|0?\.0+|0%)$/.test(String(layer.opacity).trim())))) {
     const [checked, unchecked] = row.checkedStates!;
     for (const on of checked) for (const off of unchecked) {
       const region = intersect(intersect(row.region, on.region)!, off.region);
@@ -2340,7 +2343,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       const revealed = intersect(row.region, hover.region);
       if (!revealed) continue;
       let hidden = [revealed];
-      for (const focus of (row.focusStates ?? []).filter((state: { region: Region; paint: Paint; authorOutline: boolean }) => shown(state.paint))) hidden = hidden.flatMap(region => subtract(region, focus.region));
+      for (const focus of (row.focusStates ?? []).filter((state: { region: Region; paint: Paint; authorOutline?: boolean }) => shown(state.paint))) hidden = hidden.flatMap(region => subtract(region, focus.region));
       for (const region of hidden) report(findings, 'E_A11Y_HOVER_ONLY', 'error', `${row.box.label} appears on :hover but stays hidden when focused, so keyboard users cannot see it`, row, region, { rule: 'hover-only' });
     }
   }
@@ -2362,11 +2365,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // and word-spacing 0.16em per space; a clipping box narrower than that cuts it. Only where the text fits at normal
   // spacing: where the box already cuts it (W_LAYOUT_TRUNCATED, clipped-content), SC 1.4.12 loses nothing more.
   for (const row of geometry.filter((row: Row) => row.box.contract?.font && row.box.contract.textMetrics?.kind === 'content' && row.box.contract.wrap === 'nowrap' && row.overflow === 'clip' && visible(row))) {
-    const text = row.box.contract!.textMetrics.text ?? '', size = row.box.contract!.font!.size;
+    const text = row.box.contract!.textMetrics!.text ?? '', size = row.box.contract!.font!.size;
     const extra = 0.12 * size * [...text].length + 0.16 * size * (text.match(/ /g) ?? []).length;
     const needed = Math.ceil((row.box.contract!.minInlineSize! + extra) * 64) / 64;
-    const fits = atMost(row.region, scalar(q(row.box.contract!.minInlineSize!)), row.content.inline);
-    const failed = below(fits!, row.content.inline, scalar(q(needed)));
+    const fits = atMost(row.region, scalar(q(row.box.contract!.minInlineSize!)), row.content!.inline);
+    const failed = below(fits!, row.content!.inline, scalar(q(needed)));
     if (failed) report(findings, 'E_A11Y_TEXT_SPACING', 'error', `${row.box.label} clips its text with letter-spacing 0.12em and word-spacing 0.16em (needs ${needed}px)`, row, failed, { rule: 'text-spacing', axis: 'inline', required: needed });
   }
 
@@ -2377,12 +2380,12 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     const spaced = Math.max(font!.lineHeight, 1.5 * font!.size);
     // With a measured spaced profile (letter 0.12em, word 0.16em), the line count under all of SC 1.4.12.
     const steps = metrics?.kind === 'lines' ? (metrics.spacedProfile ?? metrics.profile) : [{ atLeastInlineSize: 0, lines: 1 }];
-    for (let i = 0; i < steps.length; i++) {
-      if (steps[i].lines === null) continue;
-      let region = clip(row.region, diff(row.content.inline, scalar(steps[i].atLeastInlineSize)));
-      if (steps[i + 1]) region = below(region!, row.content.inline, scalar(steps[i + 1].atLeastInlineSize));
-      const failed = below(region!, row.contentBlockSize!, scalar(q(Math.round(steps[i].lines * spaced * 1e6) / 1e6)));
-      if (failed) report(findings, 'E_A11Y_TEXT_SPACING', 'error', `${row.box.label} clips its ${steps[i].lines} line(s) when line-height is 1.5 × ${font!.size}px (${steps[i].lines * spaced}px)`, row, failed, { rule: 'text-spacing', axis: 'block', lines: steps[i].lines, required: steps[i].lines * spaced });
+    for (let i = 0; i < steps!.length; i++) {
+      if (steps![i].lines === null) continue;
+      let region = clip(row.region, diff(row.content!.inline, scalar(steps![i].atLeastInlineSize)));
+      if (steps![i + 1]) region = below(region!, row.content!.inline, scalar(steps![i + 1].atLeastInlineSize));
+      const failed = below(region!, row.contentBlockSize!, scalar(q(Math.round(steps![i].lines! * spaced * 1e6) / 1e6)));
+      if (failed) report(findings, 'E_A11Y_TEXT_SPACING', 'error', `${row.box.label} clips its ${steps![i].lines} line(s) when line-height is 1.5 × ${font!.size}px (${steps![i].lines! * spaced}px)`, row, failed, { rule: 'text-spacing', axis: 'block', lines: steps![i].lines, required: steps![i].lines! * spaced });
     }
   }
 
@@ -2413,13 +2416,13 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // Inline targets (in a sentence) are exempt from SC 2.5.8 and 2.5.5.
   // A ::before/::after of the target that receives the pointer and contains its border box (the hit-area expansion,
   // inset: -10px) is the target's area where it holds.
-  const parentOf = (path: any) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+  const parentOf = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
   // (Generated boxes by the path of their element, in list order.)
   let pseudoAt;
-  const byParent = (rows: any[]) => { const m = new Map<any, any[]>(); for (const row of rows) { const k = parentOf(row.path); const l = m.get(k); if (l) l.push(row); else m.set(k, [row]); } return m; };
+  const byParent = (rows: Row[]) => { const m = new Map<any, any[]>(); for (const row of rows) { const k = parentOf(row.path); const l = m.get(k); if (l) l.push(row); else m.set(k, [row]); } return m; };
   const exposed: Row[] = geometry.filter((row: Row) => interactive(row) && visible(row) && !hiddenFrom(row.path) && !row.inlineFlow).flatMap((row: Row) => {
     if (!row.origin) return [row];
-    const pads = (pseudoAt ??= byParent(everything.filter((p: any) => p.box.pseudo))).get(row.path)?.filter((p: Row) => p.origin && p.block && visible(p) && p.paint.pointerEvents !== 'none') ?? [];
+    const pads = (pseudoAt ??= byParent(everything.filter((p: Row) => p.box.pseudo))).get(row.path)?.filter((p: Row) => p.origin && p.block && visible(p) && p.paint.pointerEvents !== 'none') ?? [];
     let rest = [row.region]; const out = [];
     for (const pad of pads) {
       let holds = intersect(row.region, pad.region);
@@ -2430,7 +2433,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       rest = rest.flatMap(r => subtract(r, holds));
     }
     return out.length ? [...out, ...rest.map(region => ({ ...row, region }))] : [row];
-  }).flatMap(((target: Row, _: any, all: any) => {
+  }).flatMap(((target: Row, _: number, all: Row[]) => {
     // Where a target painted later overlaps the enlarged area, hit testing gives it that part: the area left is not a
     // box, so the size there is not decided (Unknown), and is dropped from the enlarged piece.
     if (!target.pad) return [target];
@@ -2487,7 +2490,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     if (!kept.length) for (const piece of doubtful) note(undecided, target, { ...piece, reason: `its circle's distance to ${piece.other.box.label} is not decided here` });
   }
   // Exceptions: an equivalent control that renders and passes where the violation holds, or an essential presentation.
-  const rowsOf = (path: any) => { const rows = exposed.filter(((row: Row) => row.path === path) as any); return rows.length ? rows : geometry.filter((row: Row) => row.path === path); };
+  const rowsOf = (path: any) => { const rows = exposed.filter((row: Row) => row.path === path); return rows.length ? rows : geometry.filter((row: Row) => row.path === path); };
   for (const target of new Set([...violations.keys(), ...undecided.keys()])) {
     const row: any = rowsOf(target)[0], box = row.box;
     // The user-agent control exception (SC 2.5.8 and 2.5.5): its size is the browser's, not the author's.
@@ -2531,16 +2534,16 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   }
   // list-style-semantics: WebKit (VoiceOver) exposes a list without markers as no list, unless role=list (outside nav).
   for (const row of geometry.filter((row: Row) => ['ul', 'ol'].includes(row.box.tag) && visible(row) && !hiddenFrom(row.path) && row.box.role === undefined && !ancestorsOf(row.path).some(a => a.tag === 'nav'))) {
-    const items = geometry.filter((item: any) => item.box.tag === 'li' && item.path.slice(0, item.path.lastIndexOf('/')) === row.path && intersect(item.region, row.region));
-    if (items.length && items.every((item: any) => item.paint.listStyleType === 'none'))
+    const items = geometry.filter((item: Row) => item.box.tag === 'li' && item.path.slice(0, item.path.lastIndexOf('/')) === row.path && intersect(item.region, row.region));
+    if (items.length && items.every((item: Row) => item.paint.listStyleType === 'none'))
       report(warnings, 'W_A11Y_LIST_STYLE', 'warning', `${row.box.label} has list-style-type: none; Safari/VoiceOver then drops its list semantics unless it has role="list"`, row, row.region, { rule: 'list-style-semantics' });
   }
   // motion: an animation longer than 5s (or infinite) needs a way to stop; prefers-reduced-motion: reduce should stop it.
-  const seconds = (value: any) => { const m = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(m?s)$/.exec(String(value)); return m ? Number(m[1]) / (m[2] === 'ms' ? 1000 : 1) : null; };
-  const lasting = (a: any) => a && a.playState !== 'paused' && seconds(a.duration)! > 0 && (a.count === 'infinite' || seconds(a.duration)! * Number(a.count) > 5);
-  const running = (a: any) => a.playState !== 'paused' && seconds(a.duration)! > 0 && a.count === 'infinite';
+  const seconds = (value: string) => { const m = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(m?s)$/.exec(String(value)); return m ? Number(m[1]) / (m[2] === 'ms' ? 1000 : 1) : null; };
+  const lasting = (a: { name: string; duration: string; count: string; playState: string; direction: string } | null | undefined) => a && a.playState !== 'paused' && seconds(a.duration)! > 0 && (a.count === 'infinite' || seconds(a.duration)! * Number(a.count) > 5);
+  const running = (a: { name: string; duration: string; count: string; playState: string; direction: string }) => a.playState !== 'paused' && seconds(a.duration)! > 0 && a.count === 'infinite';
   for (const row of geometry.filter((row: Row) => (row.paint.animations ?? []).some(lasting) && visible(row) && !hiddenFrom(row.path))) {
-    const a = row.paint.animations.find(lasting);
+    const a = row.paint.animations!.find(lasting);
     const still = (row.reducedMotion ?? []).filter((s: { region: Region; paint: Paint }) => (s.paint.animations ?? []).some((b: { name: string; duration: string; count: string; playState: string; direction: string }) => lasting(b) || running(b)));
     for (const s of still) report(warnings, 'W_A11Y_MOTION', 'warning', `${row.box.label} runs animation ${a.name} (${a.duration} × ${a.count}) and prefers-reduced-motion: reduce does not stop it; moving content over 5s needs a pause mechanism`, row, s.region, { rule: 'motion', animation: a });
   }
@@ -2549,9 +2552,9 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   const moving = (property: string) => /^(?:all|transform|translate|rotate|scale|inset(?:-.*)?|top|right|bottom|left|margin(?:-.*)?|padding(?:-.*)?|(?:min-|max-)?(?:width|height|inline-size|block-size)|offset(?:-.*)?|perspective|flex(?:-basis|-grow|-shrink)?|gap|row-gap|column-gap|grid-template-(?:rows|columns)|font-size|letter-spacing|line-height)$/.test(property);
   const longMove = (t: { property: string; duration: string }) => moving(t.property) && seconds(t.duration)! > 5;
   for (const row of geometry.filter((row: Row) => (row.paint.transitions ?? []).some(longMove) && visible(row) && !hiddenFrom(row.path))) {
-    const t = row.paint.transitions.find(longMove);
+    const t = row.paint.transitions!.find(longMove);
     for (const s of (row.reducedMotion ?? []).filter((s: { region: Region; paint: Paint }) => (s.paint.transitions ?? []).some(longMove)))
-      report(warnings, 'W_A11Y_TRANSITION_MOTION', 'warning', `${row.box.label} transitions ${t.property} over ${t.duration} and prefers-reduced-motion: reduce does not shorten it; a change of state then moves the box for over 5s, also for people who asked for less motion. Set transition: none (or a short duration) under @media (prefers-reduced-motion: reduce)`, row, s.region, { rule: 'motion', transition: t });
+      report(warnings, 'W_A11Y_TRANSITION_MOTION', 'warning', `${row.box.label} transitions ${t!.property} over ${t!.duration} and prefers-reduced-motion: reduce does not shorten it; a change of state then moves the box for over 5s, also for people who asked for less motion. Set transition: none (or a short duration) under @media (prefers-reduced-motion: reduce)`, row, s.region, { rule: 'motion', transition: t });
   }
   // flash (SC 2.3.1): an animation whose frames swing the box's composited luminance by 0.1 or more (the darker side
   // below 0.8) is a pair of opposing changes per flash. Over three flashes in a second, on a box of at least the WCAG
@@ -2559,7 +2562,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   const flashSeconds = (value: string) => { const m = /^(\d+(?:\.\d+)?|\.\d+)(ms|s)$/.exec(String(value)); return m ? Number(m[1]) / (m[2] === 'ms' ? 1000 : 1) : null; };
   const constant = (a: Expression | null | undefined) => a && a.x.n === 0n && a.y.n === 0n ? number(a.b) : null;
   // Each animation of the list.
-  for (const row of placed.filter((row: Row) => (row.paint.animations ?? []).length && visible(row) && !hiddenFrom(row.path) && row.chain)) for (const a of row.paint.animations.filter((a: { name: string; duration: string; count: string; playState: string; direction: string }) => keyframeFrames?.get(a.name)?.length)) {
+  for (const row of placed.filter((row: Row) => (row.paint.animations ?? []).length && visible(row) && !hiddenFrom(row.path) && row.chain)) for (const a of row.paint.animations!.filter((a: { name: string; duration: string; count: string; playState: string; direction: string }) => keyframeFrames?.get(a.name)?.length)) {
     const duration = flashSeconds(a.duration), count = a.count === 'infinite' ? Infinity : Number(a.count);
     if (!(duration! > 0) || a.playState === 'paused' || !(count > 0)) continue;
     const frames = keyframeFrames.get(a.name), own = row.chain.at(-1);
@@ -2674,10 +2677,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   const treeDescendants = (box: Box): any => (box.children ?? []).concat(box.inline ?? []).flatMap((child): any => [child, ...treeDescendants(child)]);
   const renderedRows = (box: Box) => geometry.filter((row: Row) => (row.path === box.path || isAncestor(box.path, row.path)) && visible(row) && !row.box.pseudo);
   for (const row of geometry.filter((row: Row) => row.box.aria && visible(row) && !hiddenFrom(row.path))) {
-    const aria = row.box.aria, state = aria['aria-expanded'] ?? (roleOf(row.box) === 'tab' ? aria['aria-selected'] : undefined);
-    const controls = aria['aria-controls'];
+    const aria = row.box.aria, state = aria!['aria-expanded'] ?? (roleOf(row.box) === 'tab' ? aria!['aria-selected'] : undefined);
+    const controls = aria!['aria-controls'];
     if (!['true', 'false'].includes(state?.trim()) || !controls || controls === 'dynamic') continue;
-    const what = aria['aria-expanded'] !== undefined ? 'aria-expanded' : 'aria-selected';
+    const what = aria!['aria-expanded'] !== undefined ? 'aria-expanded' : 'aria-selected';
     for (const id of controls.trim().split(/\s+/)) {
       const target = byId.get(id);
       if (!target) continue; // aria-reference reports missing ids
@@ -2691,10 +2694,10 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
 
   // error-message (SC 3.3.1): an invalid field points at a message that renders where the field does.
   for (const row of geometry.filter((row: Row) => row.box.aria?.['aria-invalid']?.trim() === 'true' && visible(row) && !hiddenFrom(row.path))) {
-    const aria = row.box.aria, ids = [aria['aria-errormessage'], aria['aria-describedby']].filter(v => v && v !== 'dynamic').flatMap(v => v.trim().split(/\s+/));
-    if (!ids.length) { if (aria['aria-errormessage'] !== 'dynamic' && aria['aria-describedby'] !== 'dynamic') report(warnings, 'W_A11Y_INVALID_NO_MESSAGE', 'warning', `${row.box.label} is aria-invalid="true" with no aria-errormessage or aria-describedby saying what is wrong`, row, row.region, { rule: 'error-message' }); continue; }
-    if (!aria['aria-errormessage'] || aria['aria-errormessage'] === 'dynamic') continue;
-    for (const id of aria['aria-errormessage'].trim().split(/\s+/)) {
+    const aria = row.box.aria, ids = [aria!['aria-errormessage'], aria!['aria-describedby']].filter(v => v && v !== 'dynamic').flatMap(v => v.trim().split(/\s+/));
+    if (!ids.length) { if (aria!['aria-errormessage'] !== 'dynamic' && aria!['aria-describedby'] !== 'dynamic') report(warnings, 'W_A11Y_INVALID_NO_MESSAGE', 'warning', `${row.box.label} is aria-invalid="true" with no aria-errormessage or aria-describedby saying what is wrong`, row, row.region, { rule: 'error-message' }); continue; }
+    if (!aria!['aria-errormessage'] || aria!['aria-errormessage'] === 'dynamic') continue;
+    for (const id of aria!['aria-errormessage'].trim().split(/\s+/)) {
       const target = byId.get(id);
       if (!target) continue;
       let missing = [row.region];
@@ -2724,8 +2727,8 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // form-submit (SC 3.2.2): a form with fields needs a way to submit that is not a change of context.
   for (const row of geometry.filter((row: Row) => row.box.tag === 'form' && visible(row) && !hiddenFrom(row.path))) {
     const inside = treeDescendants(row.box);
-    const fields = inside.filter((b: any) => ['input', 'select', 'textarea'].includes(b.tag) && !['hidden', 'submit', 'image', 'button', 'reset'].includes(b.inputType));
-    const submit = inside.some((b: any) => (b.tag === 'button' && !['button', 'reset'].includes(b.buttonType ?? 'submit')) || (b.tag === 'input' && ['submit', 'image', 'dynamic'].includes(b.inputType)));
+    const fields = inside.filter((b: Box) => ['input', 'select', 'textarea'].includes(b.tag) && !['hidden', 'submit', 'image', 'button', 'reset'].includes(b.inputType!));
+    const submit = inside.some((b: Box) => (b.tag === 'button' && !['button', 'reset'].includes(b.buttonType ?? 'submit')) || (b.tag === 'input' && ['submit', 'image', 'dynamic'].includes(b.inputType!)));
     if (fields.length && !submit) report(warnings, 'W_A11Y_FORM_SUBMIT', 'warning', `${row.box.label} has fields but no submit button`, row, row.region, { rule: 'form-submit' });
   }
 
@@ -2936,12 +2939,12 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
         // Every hit-testable cover takes the click where it covers the candidate, whether or not it paints (a
         // transparent link over the close button takes it).
         // (Every candidate, not only the controls: a painted div with tabindex=0 under a box of its own layer is covered too.)
-        const over = coversOf(row).map((p: any) => ({ cover: p.cover, region: contains(p.cover, row, p.region) })).filter((p: any) => p.region);
+        const over = coversOf(row).map((p: Cover) => ({ cover: p.cover, region: contains(p.cover, row, p.region) })).filter((p: Cover) => p.region);
         const placedAt = (() => { let r = sized(row, row.region); r = r && onScreen(row, r); r = r && unclipped(row, r); return r ? [r] : []; })();
-        const where = meet(minus(placedAt, over.map((p: any) => p.region)), shown);
+        const where = meet(minus(placedAt, over.map((p: Cover) => p.region)), shown);
         if (isFrame(row) && !hard.length) { frames.push({ row, where }); if (!dark) continue; }
         else if (!hard.length && where.length) exits.push({ row, where });
-        const covers = [...new Map(over.filter((p: any) => meet(placedAt, [p.region]).length).map((p: any) => [p.cover.path, p.cover])).values()];
+        const covers = [...new Map(over.filter((p: Cover) => meet(placedAt, [p.region]).length).map((p: Cover) => [p.cover.path, p.cover])).values()];
         const coveredWhy = covers.length ? `is covered by ${covers.map((c: any) => `${c.box.label}${paintsNothing(c) ? ', which paints nothing' : ''}`).join(' and ')}` : '';
         failing.push({ box: row.box.label, path: row.path, why: why.length ? [...why, ...(coveredWhy ? [coveredWhy] : [])].join(' and ') : coveredWhy ? `${coveredWhy} (or has no size or is off-screen here)` : 'has no size or is off-screen here' });
       }
@@ -3024,7 +3027,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       // (A cover whose own inset() clip is modeled was judged on the clipped rectangle: #49.)
       if (clipper.path === culprit && culprit === f.cover && !f.scrolled && ['occluded-target', 'invisible-blocker', 'click-shadowed', 'focus-obscured'].includes(f.rule) && modeledClip(clipper) && !clipperOf(parentPath(culprit))) continue;
       list.splice(i, 1);
-      const label = everything.find((g: any) => g.path === culprit)?.box.label ?? culprit;
+      const label = everything.find((g: Row) => g.path === culprit)?.box.label ?? culprit;
       unknowns.push({ ...f, code: 'U_A11Y_CLIPPED', severity: 'unknown', was: f.code, message: `${f.message}; but ${clippedNote(label, clipper)}: ${f.rule === 'target-overlap' ? 'whether their hit areas meet' : f.rule === 'click-trap' ? 'what it covers' : `whether it covers ${f.box}`} there is not decided` });
     }
     const sized = new Set(findings.filter(f => f.rule === 'target-size').map(f => f.path));

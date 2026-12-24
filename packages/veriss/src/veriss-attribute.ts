@@ -73,7 +73,7 @@ export const retiredAttributes: Record<string, (value: string) => string> = {
 const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Read declarations ({prop, value}) into values by key, with a problem string for each that does not parse. */
-export function readDeclarations(declarations: any): any {
+export function readDeclarations(declarations: (import('postcss').Declaration | { prop: string; value: string })[]): any {
   const values: Record<string, unknown> = {}, problems = [];
   for (const { prop, value } of declarations) {
     const key = prop.toLowerCase(), known = Object.hasOwn(authoredNames, key) ? authoredNames[key] : undefined;

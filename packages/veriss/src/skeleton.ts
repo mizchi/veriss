@@ -91,7 +91,7 @@ function changedShellSelector(html: string, path: string, css: string) {
   const checks = [];
   for (const source of sources) {
     // SVG descendants and conditional scope roots are not represented by this match comparison.
-    if ((source as any).startsWith('@scope ') || (svg && /:has\(/i.test(source as any))) return source;
+    if (source.startsWith('@scope ') || (svg && /:has\(/i.test(source))) return source;
     let sel;
     try { sel = compileSelector(source); } catch { return source; }
     const state = new Set([sel.state, sel.pseudoElement && '::' + sel.pseudoElement].filter(Boolean));

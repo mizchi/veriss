@@ -13,6 +13,7 @@
 import {languageTag, breakingLanguages, breaksModeled} from './layout/text-font.ts';
 import {breakAllCharacters, breakAllPairs} from './text-break-all.ts';
 import type { TextFontSpec } from './layout/types.ts';
+import type { BoxContract } from './layout/types.ts';
 
 
 /** Font settings a text contract was measured with; the core checks the computed CSS against them. */
@@ -38,6 +39,9 @@ export interface TextMetrics {
   resolveBoxes<T extends Record<string, object>>(boxes?: T): Record<string, object>;
   resolveOptions<T extends { boxes?: Record<string, object> }>(options: T): T;
 }
+
+/** A font file the shaper has parsed, at the axes a weight selects. */
+interface LoadedFont { family: string; entry: FontEntry; handle: number; info: any; axes: Record<string, number> }
 
 const UNIT = 64; // Chromium LayoutUnit: 1/64 CSS px
 const contentLanguages = ['ja', 'zh-Hans', 'zh-Hant', 'ko'];
@@ -366,7 +370,7 @@ const codepoints = (text: string) => [...text];
  * The value tags of a font's MVAR table (OpenType: metrics that vary by instance), or [] without one. A table the
  * file does not hold in full counts as varying everything (unreadable: not assumed constant).
  */
-export function mvarTags(data: any): string[] {
+export function mvarTags(data: Uint8Array<ArrayBufferLike>): string[] {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data ?? []);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), tag = (o: number) => String.fromCharCode(...bytes.subarray(o, o + 4));
   if (bytes.length < 12) return [];
@@ -389,7 +393,7 @@ export function mvarTags(data: any): string[] {
 // Latin text too (measured: PingFang, Hoefler Text, Apple Chancery, Skia); the shaping here does not read them.
 // Unreadable data counts as carrying them.
 const aatCache = new WeakMap();
-export function aatLayout(data: any): any {
+export function aatLayout(data: Uint8Array<ArrayBufferLike>): any {
   if (!(data instanceof Uint8Array)) return true;
   if (aatCache.has(data)) return aatCache.get(data);
   let found = true;
@@ -414,7 +418,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     if (handle < 0) fail(`Font ${family} could not be parsed`);
     loaded.set(family.trim().toLowerCase(), {family, entry, handle, info: shaper.info(handle)});
   }
-  const lookup = (font: TextFontSpec): any => {
+  const lookup = (font: TextFontSpec): LoadedFont => {
     const found = loaded.get(String(font?.family ?? '').trim().toLowerCase());
     if (!found) fail(`No font file is mapped to family ${font?.family}`);
     const weight = font.weight ?? 400, axis = found.info.axes.find((a: { tag: string; min: number; default: number; max: number }) => a.tag === 'wght');
@@ -720,7 +724,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
       const k = pairKerning(language, last), space = chars[last] === ' ';
       if (reading === 'high') return Math.max(0, k);
       if (reading === 'low') return space ? Math.min(0, k) : pairKerning(language, start) !== 0 ? 0 : Math.max(0, k);
-      const {pos, neg} = prefixOf(language), inside = (from: any) => last - 1 > start ? from[last - 1] - from[start] : 0; // pairs start+1..last-1
+      const {pos, neg} = prefixOf(language), inside = (from: number[]) => last - 1 > start ? from[last - 1] - from[start] : 0; // pairs start+1..last-1
       return reading === 'widest' ? inside(neg) + Math.max(0, k) : -inside(pos) + Math.min(0, k);
     };
     // The exact fit rule (exactFit, test/text-exact-fit.test.mjs) where its conditions hold (exactFont): a line's width
@@ -845,7 +849,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         values.set([upper, low, fit, may], used); memo.set(key, used); used += 4;
       };
       const get = (key: number, k: number) => values[memo.get(key) + k];
-      const bound = (start: number, end: any) => {
+      const bound = (start: number, end: number) => {
         const key = start * (n + 1) + end;
         if (!memo.has(key)) {
           let last = end; while (last > start && chars[last - 1] === ' ') last--; // trailing spaces hang
@@ -937,7 +941,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
       let start = 0, count = 0, widest = 0, reach = Infinity;
       while (start < n) {
         const ends = endsFrom(start);
-        let next = ends.findIndex((e: any) => e > start), best = -1;
+        let next = ends.findIndex((e: number) => e > start), best = -1;
         for (let k = next; k < ends.length && size(start, ends[k]) <= w; k++) best = k;
         let end;
         if (best >= 0) { end = ends[best]; widest = Math.max(widest, size(start, end)); if (best + 1 < ends.length) reach = Math.min(reach, size.lower(start, ends[best + 1])); }
@@ -1337,7 +1341,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         // 43.078125px alone, up to 44.046875px in items); where none differ the plain contract says so (textMetrics.edges:
         // 'same'), and the engine takes it for a box with inline elements too, unlike a contract resolved before edges
         // were measured.
-        const sizes = (c: any) => JSON.stringify([c.minInlineSize, c.maxInlineSize, c.intrinsicLow ?? null, c.intrinsicBlockSize, c.textMetrics.profile, c.textMetrics.spacedProfile]);
+        const sizes = (c: BoxContract) => JSON.stringify([c.minInlineSize, c.maxInlineSize, c.intrinsicLow ?? null, c.intrinsicBlockSize, c.textMetrics!.profile, c.textMetrics!.spacedProfile]);
         out[selector] = !edged ? plain.contract : sizes(edged.contract) !== sizes(plain.contract) ? {...plain.contract, edgeContract: edged.contract}
           : {...plain.contract, textMetrics: {...plain.contract.textMetrics, edges: 'same'}};
         continue;

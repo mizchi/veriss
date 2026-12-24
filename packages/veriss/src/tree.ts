@@ -3,6 +3,7 @@ import {placeholderTags} from './layout/placeholders.ts';
 import {validateTargetMetadata} from './layout/target-metadata.ts';
 import {readVerissAttribute} from './veriss-attribute.ts';
 import type {Box} from './layout/types.ts';
+import type { SelectorPart } from './layout/types.ts';
 
 /**
  * DOM facts for the accessibility rules from an element's attributes
@@ -10,8 +11,8 @@ import type {Box} from './layout/types.ts';
  * aria-label, aria-labelledby or title ('dynamic' when only a dynamic value
  * names it); focusable: a link with href, an enabled button, or tabindex >= 0.
  */
-export function accessibilityFacts(tag: string, attributes: { [k: string]: any; }): any {
-  const has = (name: any) => Object.hasOwn(attributes, name), value = (name: string) => attributes[name];
+export function accessibilityFacts(tag: string, attributes: { [k: string]: string; }): any {
+  const has = (name: string) => Object.hasOwn(attributes, name), value = (name: string) => attributes[name];
   // aria-labelledby names through the referenced elements' text (resolved by the rules).
   const names = ['aria-label', 'title'].filter(has);
   const labelledBy = has('aria-labelledby') ? (value('aria-labelledby') === undefined ? 'dynamic' : value('aria-labelledby').trim().split(/\s+/).filter(Boolean)) : undefined;
@@ -64,7 +65,7 @@ export function accessibilityFacts(tag: string, attributes: { [k: string]: any; 
   // Native states that ARIA must not contradict (Chromium announces the native one).
   // disabled (for :disabled / :enabled): a form control's own attribute ('dynamic' where the adapter cannot tell).
   const disabledAttr = ['button', 'input', 'select', 'textarea', 'fieldset', 'option', 'optgroup'].includes(tag) && has('disabled') ? (value('disabled') === undefined ? 'dynamic' : true) : undefined;
-  const nativeStates = Object.fromEntries([['required', ['input', 'select', 'textarea']], ['disabled', ['button', 'input', 'select', 'textarea', 'fieldset']], ['checked', ['input']], ['readonly', ['input', 'textarea']]].filter(([name, tags]) => tags.includes(tag) && has(name)).map(([name]) => [name, true]));
+  const nativeStates = Object.fromEntries([['required', ['input', 'select', 'textarea']], ['disabled', ['button', 'input', 'select', 'textarea', 'fieldset']], ['checked', ['input']], ['readonly', ['input', 'textarea']]].filter(([name, tags]) => tags.includes(tag) && has(name as string)).map(([name]) => [name, true]));
   // A button submits unless its type is button or reset (the default type is submit).
   const buttonType = tag === 'button' ? (has('type') ? (value('type') === undefined ? 'dynamic' : value('type').trim().toLowerCase()) : 'submit') : undefined;
   const target = ['a', 'form'].includes(tag) && has('target') ? (value('target') === undefined ? 'dynamic' : value('target').trim().toLowerCase()) : undefined;
@@ -144,7 +145,7 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
     if(input.children!==undefined && !Array.isArray(input.children)) throw new TypeError('Invalid box children');
     if(input.source!==undefined && (!object(input.source) || !Number.isSafeInteger(input.source.start) || !Number.isSafeInteger(input.source.end) || input.source.start<0 || input.source.end<input.source.start)) throw new TypeError('Invalid box source span');
     if(input.layoutContracts!==undefined && !Array.isArray(input.layoutContracts)) throw new TypeError('Invalid layout declarations');
-    if(input.boundaries!==undefined && (!Array.isArray(input.boundaries) || input.boundaries.length>256 || input.boundaries.some((b: any)=>!object(b) || !['component','slot','children','html'].includes(b.kind) || (b.name!==undefined && (typeof b.name!=='string' || b.name.length>256)) || (b.rootClasses!==undefined && (!Array.isArray(b.rootClasses) || b.rootClasses.length>64 || b.rootClasses.some((c: any)=>typeof c!=='string' || c.length>256)))))) throw new TypeError('Invalid box boundaries');
+    if(input.boundaries!==undefined && (!Array.isArray(input.boundaries) || input.boundaries.length>256 || input.boundaries.some((b: SelectorPart)=>!object(b) || !['component','slot','children','html'].includes(b.kind) || (b.name!==undefined && (typeof b.name!=='string' || b.name.length>256)) || (b.rootClasses!==undefined && (!Array.isArray(b.rootClasses) || b.rootClasses.length>64 || b.rootClasses.some((c: any)=>typeof c!=='string' || c.length>256)))))) throw new TypeError('Invalid box boundaries');
     // the elements inside an inline svg (not laid out; read by selector checks): {tag, classes, id?, attributes?, children}
     const svgTreeValid=(nodes: Box[],depth=0,count={n:0}): boolean=>Array.isArray(nodes) && depth<=64 && nodes.every(n=>object(n) && ++count.n<=2048 && typeof n.tag==='string' && Array.isArray(n.classes) && n.classes.every((c: string)=>typeof c==='string') && (n.id===undefined || typeof n.id==='string') && (n.attributes===undefined || object(n.attributes)) && svgTreeValid(n.children ?? [],depth+1,count));
     if(input.svgTree!==undefined && !svgTreeValid(input.svgTree)) throw new TypeError('Invalid svg tree');
@@ -219,10 +220,10 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
     if(kids.includes('ambiguous') || (own && kids.length)) return 'ambiguous';
     return own ?? kids[0] ?? null;
   };
-  (function resolve(box: any) {
+  (function resolve(box: Box) {
     if(box.dirAttr==='auto') { const found=first(box,true); if(found!=='ambiguous') box.dirAttr=found ?? 'ltr'; }
     for(const child of [...(box.children ?? []),...(box.inline ?? [])]) resolve(child);
-  })(root);
+  })(root as Box);
   // disabled (for :disabled / :enabled): a form control with its own disabled attribute, or inside a disabled fieldset
   // (but not inside that fieldset's first legend), HTML §4.10.18.2. 'dynamic' propagates likewise.
   // (An option or optgroup is not disabled by a fieldset: an option is by its own attribute or its optgroup's —
@@ -231,7 +232,7 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
   const join=(a: any,b: boolean)=>a===true || b===true ? true : a==='dynamic' || (b==='dynamic' as any) ? 'dynamic' : false;
   // In a disabled select (its own attribute or a disabled fieldset), Chromium and WebKit match :disabled on its options
   // and optgroups and Firefox does not (measured): 'dynamic' there, which keeps a rule that depends on it Unknown.
-  (function walk(box: any,inherited,group,select=false) {
+  (function walk(box: Box,inherited,group,select=false) {
     const own=box.disabledAttr;
     if(formTags.includes(box.tag)) box.disabled=join(own,inherited);
     else if(box.tag==='optgroup') box.disabled=join(own,false);
@@ -241,14 +242,14 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
     const children=[...(box.children ?? []),...(box.inline ?? [])];
     const legend=box.tag==='fieldset' ? children.find(c=>c.tag==='legend') : undefined;
     const inSelect=box.tag==='select' ? box.disabled!==false : select;
-    for(const child of children) walk(child,child===legend && box.tag==='fieldset' ? inherited : passes as any,box.tag==='optgroup' ? box.disabled : false,inSelect);
-  })(root,false,false,false);
+    for(const child of children) walk(child,child===legend && box.tag==='fieldset' ? inherited : passes as any,box.tag==='optgroup' ? box.disabled : false as any,inSelect);
+  })(root as Box,false,false,false);
   // inert: the subtree takes no focus and is hidden from assistive technology (Chromium: skipped by Tab, ignored in the AX tree).
-  (function walk(box: any,inert) {
+  (function walk(box: Box,inert) {
     if(box.inert==='dynamic') diagnostics.push({code:'U_LAYOUT_ELEMENT',severity:'unknown',message:`${box.tag}: a dynamic inert attribute decides focus and exposure`});
     const now=inert || box.inert===true;
     if(now) { box.focusable=false; delete box.tabIndex; box.inertSubtree=true; if(box.inert===true) box.ariaHidden=true; }
     for(const child of [...(box.children ?? []),...(box.inline ?? [])]) walk(child,now);
-  })(root,false);
+  })(root as Box,false);
   return {root,diagnostics};
 }

@@ -50,7 +50,7 @@ const box = (row: Row) => ({ inline: [[row.origin!.inline, right(row)]], block: 
 const pxValue = (value: string) => /^\d+(?:\.\d+)?px$/.test(String(value)) ? q(String(value).slice(0, -2)) : null;
 /** Where a text leaf's first line starts: its content box's top, lowered by a button's centring lead (contentLead). */
 export function textTop(row: Row): Expression {
-  const top = sum(row.origin!.block, scalar(row.content.top));
+  const top = sum(row.origin!.block, scalar(row.content!.top));
   return row.contentLead ? sum(top, row.contentLead) : top;
 }
 /**
@@ -61,7 +61,7 @@ export function textTop(row: Row): Expression {
  */
 function contentExtent(row: Row) {
   // (A button's text starts below the content box's top by its centring lead: textTop.)
-  const left = sum(row.origin!.inline, scalar(row.content.left)), top = textTop(row);
+  const left = sum(row.origin!.inline, scalar(row.content!.left)), top = textTop(row);
   const end = row.paddingInlineEnd !== undefined ? diff(diff(right(row), scalar(row.borders!.right)), scalar(row.paddingInlineEnd)) : right(row);
   const lineHeight = pxValue(row.lineHeight!);
   // (A button's text with an unknown centring lead (contentLeadUnknown) may sit anywhere in its content box.)
@@ -83,7 +83,7 @@ function textExtents(row: Row) {
   const contract = row.box.contract, factor = alignments[row.textAlign!];
   // Wrapped lines (kind 'lines') are bounded by the content box.
   if (!contract?.textMetrics || row.contentLeadUnknown || contract.textMetrics.kind === 'lines' || !contract.font || factor === undefined) return [{ region: row.region, extent: row.content ? contentExtent(row) : box(row) }];
-  const start = sum(row.origin!.inline, scalar(row.content.left)), top = textTop(row);
+  const start = sum(row.origin!.inline, scalar(row.content!.left)), top = textTop(row);
   const width = scalar(contract.minInlineSize!), block = [[top, sum(top, scalar(contract.font.lineHeight))]];
   const place = (left: Expression) => {
     const extent = { inline: [[left, sum(left, width)]], block: [...block], basis: 'text' };
@@ -91,8 +91,8 @@ function textExtents(row: Row) {
     return extent;
   };
   if (factor === 0) return [{ region: row.region, extent: place(start) }];
-  const fits = partition(row.region, diff(row.content.inline, width), '>=');
-  return [...fits.yes.map(region => ({ region, extent: place(sum(start, times(diff(row.content.inline, width), q(factor)))) })),
+  const fits = partition(row.region, diff(row.content!.inline, width), '>=');
+  return [...fits.yes.map(region => ({ region, extent: place(sum(start, times(diff(row.content!.inline, width), q(factor)))) })),
     ...fits.no.map(region => ({ region, extent: place(start) }))];
 }
 
@@ -172,7 +172,7 @@ export function judgeIntegrity({ geometry, waived }: { geometry: Row[]; waived: 
   for (let i = 0; i < texts.length; i++) for (const j of nearTexts(textSpans[i])) {
     if (j <= i) continue;
     const a = texts[i], b = texts[j];
-    const pairs = extentsOf.get(a)!.flatMap((pa: any) => extentsOf.get(b)!.filter((pb: any) => !spansApart(pa.spans.inline, pb.spans.inline) && !spansApart(pa.spans.block, pb.spans.block)).map((pb: any) => [pa, pb]));
+    const pairs = extentsOf.get(a)!.flatMap((pa) => extentsOf.get(b)!.filter((pb: any) => !spansApart(pa.spans.inline, pb.spans.inline) && !spansApart(pa.spans.block, pb.spans.block)).map((pb: any) => [pa, pb]));
     if (!pairs.length) continue;
     const aAbove = paintsAbove(a, layer(a), b, layer(b));
     for (const [pa, pb] of pairs) {

@@ -29,7 +29,7 @@ function slottedChildren(host: Box) {
   const out = [];
   (function walk(box) { for (const c of [...(box.children ?? []), ...(box.inline ?? [])]) { if (c.slotIndex !== undefined && domParent(c) === host) out.push(c); else walk(c); } })(host);
   if (out.length !== (host.lightElements ?? 0)) throw Object.assign(new Error(`${host.label ?? host.tag} has children that no slot of its shadow root takes: selectors that count them are not modeled`), { code: 'U_LAYOUT_SELECTOR' });
-  return out.sort((a, b) => a.slotIndex - b.slotIndex);
+  return out.sort((a, b) => a.slotIndex! - b.slotIndex!);
 }
 // Split a complex selector at its top-level combinators: [{ combinator, text }], combinator joining it to the left.
 function splitComplex(source: string) {
@@ -48,7 +48,7 @@ function splitComplex(source: string) {
   return out;
 }
 // complex: a selector argument of :is() / :where() / :not(), which may hold combinators (each is matched as a whole).
-export function compileSelector(source: any, depth = 0, complex = false): any {
+export function compileSelector(source: string, depth = 0, complex = false): any {
   const compounds = splitComplex(String(source));
   if (compounds.length <= 1) return compileCompound(source, depth);
   // Combinators inside :is()/:where() are not modeled.
@@ -207,23 +207,23 @@ function compileCompound(source: string, depth = 0): any {
  * @scope: the number of generations from box up to the nearest ancestor matching the scope root, or null when none
  * does. Without the whole ancestor chain (a component root whose page is not known) the answer is not known.
  */
-export function scopeProximity(selector: any, box: Box, state: any): number | null {
+export function scopeProximity(selector: Selector, box: Box, state: Set<string> | undefined): number | null {
   // :scope / & alone: the root itself (matches() has checked box against the root's selector).
   if (selector.scopeMode === 'self') return 0;
   // :scope > x / & > x: the parent is a root, and x is not a limit.
   if (selector.scopeMode === 'child') {
     const p = box[PARENT];
-    if (!p) { if (!box.documentRoot) throw Object.assign(new Error(`@scope (${selector.scope.source}): whether the parent of ${box.label ?? box.tag} is a scope root is not known`), { code: 'U_LAYOUT_SELECTOR' }); return null; }
-    if (p.anonymous || !matches(selector.scope, p, new Set())) return null;
-    return selector.scope.limit && matches(selector.scope.limit, box, new Set()) ? null : 1;
+    if (!p) { if (!box.documentRoot) throw Object.assign(new Error(`@scope (${selector.scope!.source}): whether the parent of ${box.label ?? box.tag} is a scope root is not known`), { code: 'U_LAYOUT_SELECTOR' }); return null; }
+    if (p.anonymous || !matches(selector.scope!, p, new Set())) return null;
+    return selector.scope!.limit && matches(selector.scope!.limit, box, new Set()) ? null : 1;
   }
   // The elements from box up to (not including) the candidate root: a limit among them puts box outside that root's
   // scope (and outside every root above it, which the limit is also below).
   const path = [box];
   let distance = 1, p = box[PARENT], last = box;
-  const limited = () => selector.scope.limit && path.some(e => !e.anonymous && matches(selector.scope.limit, e, new Set()));
-  for (; p; p = p[PARENT], distance++) { if (!p.anonymous && matches(selector.scope, p, new Set())) { if (!limited()) return distance; } path.push(p); last = p; }
-  if (!last.documentRoot) throw Object.assign(new Error(`@scope (${selector.scope.source}): whether ${box.label ?? box.tag} is inside a scope root depends on ancestors that are not known`), { code: 'U_LAYOUT_SELECTOR' });
+  const limited = () => selector.scope!.limit && path.some(e => !e.anonymous && matches(selector.scope!.limit!, e, new Set()));
+  for (; p; p = p[PARENT], distance++) { if (!p.anonymous && matches(selector.scope!, p, new Set())) { if (!limited()) return distance; } path.push(p); last = p; }
+  if (!last.documentRoot) throw Object.assign(new Error(`@scope (${selector.scope!.source}): whether ${box.label ?? box.tag} is inside a scope root depends on ancestors that are not known`), { code: 'U_LAYOUT_SELECTOR' });
   return null;
 }
 export function matches(selector: any, box: Box, state?: any): any {
@@ -320,11 +320,11 @@ export const isLink = (box: Box): boolean => (box.tag === 'a' && box.href !== un
 export function compoundMatches(selector: any, box: Box): any {
   if (box.anonymous) return false;
   if (selector.treeScope !== undefined && scopeOf(box) !== selector.treeScope) return false;
-  return selector.parts.every((part: any) => part.kind === 'never' ? false : part.kind === 'host' ? box.shadowScope === part.scope && (!part.compound || compoundMatches(part.compound, box)) : part.kind === 'tag' ? part.value === '*' || box.tag === part.value :
+  return selector.parts.every((part: SelectorPart) => part.kind === 'never' ? false : part.kind === 'host' ? box.shadowScope === part.scope && (!part.compound || compoundMatches(part.compound, box)) : part.kind === 'tag' ? part.value === '*' || box.tag === part.value :
     part.kind === 'class' ? box.classes.includes(part.value) : part.kind === 'id' ? box.id === part.value :
     part.kind === 'root' ? box.documentRoot === true : part.kind === 'link' ? isLink(box) : part.kind === 'placeholder-shown' ? placeholderShown(box) : part.kind === 'required' ? requiredMatches(box, part.value) : part.kind === 'read-write' ? readWrite(box) === part.value : part.kind === 'lang' ? langMatches(box, part.value) === true : part.kind === 'dir' ? directionality(box) === part.value : part.kind === 'disabled' ? ['button', 'input', 'select', 'textarea', 'fieldset', 'option', 'optgroup'].includes(box.tag) && (box.disabled === true) === part.value : part.kind === 'path' ? box.path === part.value :
-    part.kind === 'attribute' ? attributeMatches(part, box) : part.kind === 'structural' ? structuralMatches(part, box) : part.kind === 'has' ? hasMatches(part, box) : part.kind === 'not' ? !part.choices.some((choice: Selector) => matches(choice, box)) :
-    part.choices.some((choice: Selector) => matches(choice, box)));
+    part.kind === 'attribute' ? attributeMatches(part as any, box) : part.kind === 'structural' ? structuralMatches(part, box) : part.kind === 'has' ? hasMatches(part, box) : part.kind === 'not' ? !part.choices!.some((choice: Selector) => matches(choice, box)) :
+    part.choices!.some((choice: Selector) => matches(choice, box)));
 }
 // An+B: odd, even, An+B, B (no "of S").
 function parseNth(text: string) {
@@ -345,7 +345,7 @@ function siblingsOf(box: Box) {
   const list = (parent.children ?? []).some((c: Box) => c === box || c.path === box.path) ? parent.children : (parent.inline ?? []);
   return list.filter(kept);
 }
-function structuralMatches(part: any, box: Box) {
+function structuralMatches(part: SelectorPart, box: Box) {
   if (part.name === 'empty') return !box.text && !box.whitespace && !box.svgHasContent && !box.svgTree?.length && !(box.children ?? []).some(c => !c.pseudo) && !(box.inline ?? []).length;
   const all = siblingsOf(box);
   if (!all) return false; // reported by unknownMatches
@@ -356,14 +356,14 @@ function structuralMatches(part: any, box: Box) {
     case 'first-child': case 'first-of-type': return from === 1;
     case 'last-child': case 'last-of-type': return fromEnd === 1;
     case 'only-child': case 'only-of-type': return list.length === 1;
-    case 'nth-child': case 'nth-of-type': return nthHolds(part, from);
-    default: return nthHolds(part, fromEnd);
+    case 'nth-child': case 'nth-of-type': return nthHolds(part as any, from);
+    default: return nthHolds(part as any, fromEnd);
   }
 }
 // (A host's children are its own, slotted ones; a slot's, its own content only where nothing is assigned to it.)
 const elementChildren = (box: Box) => (box.shadowScope ? slottedChildren(box) : [...(box.children ?? []), ...(box.inline ?? [])].filter(child => scopeOf(child) === scopeOf(box))).filter(child => !child.anonymous && !child.pseudo);
 const descendants = (box: Box): any => elementChildren(box).flatMap((child): any => [child, ...descendants(child)]);
-function hasMatches(part: any, box: Box) {
+function hasMatches(part: SelectorPart, box: Box) {
   // The rest of an argument below an element it matched: each step a child (>) or a descendant of the one before.
   const below = (element: Box, steps: { combinator: string; selector: Selector }[]) => !steps.length || (steps[0].combinator === '>' ? elementChildren(element) : descendants(element)).some((d: Box) => matches(steps[0].selector, d) && below(d, steps.slice(1)));
   return part.relative.some(({ combinator, selector, steps = [] }: { combinator: string; selector: Selector; steps?: { combinator: string; selector: Selector }[] }) => {
@@ -401,19 +401,19 @@ function attributeMatches(part: { kind: string; name: string; operator?: string;
  * box, where the compound's other parts match it: whether the rule applies is not known. */
 export function dynamicAttributeTests(selector: Selector, box: Box): any[] {
   const root = !box[PARENT] && !box.documentRoot;
-  const attributeTest = (part: any) => part.kind === 'attribute' && part.operator && Object.hasOwn(box.attributes ?? {}, part.name) && isDynamicAttributeValue(box.attributes[part.name]);
+  const attributeTest = (part: SelectorPart) => part.kind === 'attribute' && part.operator && Object.hasOwn(box.attributes ?? {}, part.name) && isDynamicAttributeValue(box.attributes![part.name]);
   // A component root's position among its siblings: tested only where the root is the subject of a selector without
   // combinators (with a combinator, the root matches only through elements outside the tree anyway).
-  const structuralTest = (part: any, subjectOnly: boolean) => ((part.kind === 'structural' && part.name !== 'empty') || (part.kind === 'has' && part.relative.some((r: { combinator: string; selector: Selector; specificity: number[] }) => ['+', '~'].includes(r.combinator)))) && root && subjectOnly;
-  const out: any[] = [];
+  const structuralTest = (part: SelectorPart, subjectOnly: boolean) => ((part.kind === 'structural' && part.name !== 'empty') || (part.kind === 'has' && part.relative.some((r: { combinator: string; selector: Selector; specificity: number[] }) => ['+', '~'].includes(r.combinator)))) && root && subjectOnly;
+  const out: SelectorPart[] = [];
   const visit = (sel: Selector, subjectOnly: boolean) => {
     const compounds = [sel, ...(sel.chain ?? []).map((link: { compound: Selector; combinator: string }) => link.compound)];
     compounds.forEach((compound, k) => {
       const alone = subjectOnly && k === 0 && !sel.chain?.length;
       for (const part of compound.parts) if (part.choices) part.choices.forEach((choice: Selector) => visit(choice, alone));
-      const unknown = (part: any) => attributeTest(part) || structuralTest(part, alone);
+      const unknown = (part: SelectorPart) => attributeTest(part) || structuralTest(part, alone);
       const tests = compound.parts.filter(unknown);
-      if (tests.length && compound.parts.filter((part: any) => !unknown(part) && !part.choices && !['structural', 'has'].includes(part.kind)).every((part: SelectorPart) => compoundMatches({ parts: [part] }, box))) out.push(...tests);
+      if (tests.length && compound.parts.filter((part) => !unknown(part) && !part.choices && !['structural', 'has'].includes(part.kind)).every((part: SelectorPart) => compoundMatches({ parts: [part] }, box))) out.push(...tests);
     });
   };
   visit(selector, true);

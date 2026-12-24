@@ -1,6 +1,7 @@
 import { q, cmp } from './linear.ts';
 import { simpleSelector } from './css.ts';
 import { validateFontContract, validateTextMetrics } from './text-font.ts';
+import type { BoxContract } from './types.ts';
 export const boxTags: Set<string> = new Set('canvas template datalist dialog details summary svg html body button div main aside section article nav header footer p span a strong em b i small h1 h2 h3 h4 h5 h6 output label img input select textarea ul ol li form table caption thead tbody tfoot tr th td fieldset legend iframe video audio track source picture dl dt dd marquee'.split(' '));
 // Form controls and images have UA intrinsic sizes and padding: checked only with resets and explicit sizes.
 export const controlTags: Set<string> = new Set(['button', 'input', 'select', 'textarea']), replacedTags: Set<string> = new Set(['img', 'input', 'select', 'textarea']);
@@ -90,7 +91,7 @@ export function validateOptions(options: any): any {
   if (options.accessibility !== undefined && options.accessibility !== false && options.accessibility !== true && !(options.accessibility && typeof options.accessibility === 'object' && Object.keys(options.accessibility).every(k => ['contrast', 'targetSize', 'targetLevel', 'profile', 'document'].includes(k)) && [undefined, 'all', 'core'].includes(options.accessibility.profile) && [undefined, 'page', 'embedded'].includes(options.accessibility.document) && [undefined, 'AA', 'AAA'].includes(options.accessibility.contrast) && [undefined, 'AA', 'AAA'].includes(options.accessibility.targetLevel) && (options.accessibility.targetSize === undefined || (Number.isFinite(options.accessibility.targetSize) && options.accessibility.targetSize > 0 && options.accessibility.targetSize <= 1000)))) throw new Error("Invalid accessibility option: true or {contrast: 'AA' | 'AAA', targetLevel: 'AA' | 'AAA', targetSize, profile: 'all' | 'core', document: 'page' | 'embedded'}");
   if (options.boxes === null || (options.boxes !== undefined && (typeof options.boxes !== 'object' || Array.isArray(options.boxes)))) throw new Error('Invalid box contracts');
   // A contract; textRuns (a table cell's anonymous text blocks, in DOM order) holds one plain contract per text run.
-  const validateContract = (contract: any, nested: string | boolean) => {
+  const validateContract = (contract: BoxContract | null | undefined, nested: string | boolean) => {
     if (!contract || typeof contract !== 'object' || Object.keys(contract).some(key => !supportedContract.has(key) || (nested && key === 'textRuns'))) throw new Error('Invalid box contract');
     // edgeContract: the same wrapping text measured for element edges inside it (a contract of kind lines whose pairs
     // counts differ with element edges; the engine takes it for a box with inline elements).
@@ -98,7 +99,7 @@ export function validateOptions(options: any): any {
       if (nested === 'edge' || contract.textMetrics?.kind !== 'lines' || typeof contract.textMetrics.kerning !== 'boolean' || contract.edgeContract?.textMetrics?.kind !== 'lines' || contract.edgeContract.textMetrics.text !== contract.textMetrics.text) throw new Error('Invalid edgeContract: it belongs to a wrapping text contract measured for kerning, for the same text');
       validateContract(contract.edgeContract, 'edge');
     }
-    if (contract.textRuns !== undefined) { if (!Array.isArray(contract.textRuns) || !contract.textRuns.length || contract.textRuns.length > 64) throw new Error('Invalid textRuns contract'); contract.textRuns.forEach((run: any) => validateContract(run, true)); }
+    if (contract.textRuns !== undefined) { if (!Array.isArray(contract.textRuns) || !contract.textRuns.length || contract.textRuns.length > 64) throw new Error('Invalid textRuns contract'); contract.textRuns.forEach((run: BoxContract) => validateContract(run, true)); }
       if (contract.minInlineSize !== undefined) finiteSize(contract.minInlineSize, 'minInlineSize');
       // maxInlineSize: the trusted max-content width (one unbroken line), for automatic table columns.
       if (contract.maxInlineSize !== undefined) { finiteSize(contract.maxInlineSize, 'maxInlineSize'); if (contract.minInlineSize === undefined || contract.maxInlineSize < contract.minInlineSize) throw new Error('maxInlineSize needs a minInlineSize no larger than it'); }
@@ -108,7 +109,7 @@ export function validateOptions(options: any): any {
         const low = contract.intrinsicLow;
         if (!low || typeof low !== 'object' || Object.keys(low).some(k => !['minInlineSize', 'maxInlineSize'].includes(k)) || contract.minInlineSize === undefined || (low.maxInlineSize === undefined) !== (contract.maxInlineSize === undefined)) throw new Error('Invalid intrinsicLow: {minInlineSize, maxInlineSize} below the contract\'s');
         finiteSize(low.minInlineSize, 'intrinsicLow.minInlineSize');
-        if (low.minInlineSize > contract.minInlineSize || (low.maxInlineSize !== undefined && (finiteSize(low.maxInlineSize, 'intrinsicLow.maxInlineSize'), low.maxInlineSize > contract.maxInlineSize || low.maxInlineSize < low.minInlineSize))) throw new Error('Invalid intrinsicLow: {minInlineSize, maxInlineSize} below the contract\'s');
+        if (low.minInlineSize > contract.minInlineSize || (low.maxInlineSize !== undefined && (finiteSize(low.maxInlineSize, 'intrinsicLow.maxInlineSize'), low.maxInlineSize > contract.maxInlineSize! || low.maxInlineSize < low.minInlineSize))) throw new Error('Invalid intrinsicLow: {minInlineSize, maxInlineSize} below the contract\'s');
       }
       if (contract.minBlockSize !== undefined) finiteSize(contract.minBlockSize, 'minBlockSize');
       if (contract.intrinsicBlockSize !== undefined) {
@@ -142,7 +143,7 @@ export function validateOptions(options: any): any {
   for (const [selector, contract] of Object.entries(options.boxes ?? {})) {
     // A contract may size a generated box: `.card::before` / `.card::after`.
     if (!selector || !simpleSelector.test(selector.replace(/::(?:before|after)$/, ''))) throw new Error('Invalid box contract');
-    validateContract(contract, false);
+    validateContract(contract!, false);
   }
   return { min, max, minInclusive: true, maxInclusive: true };
 }

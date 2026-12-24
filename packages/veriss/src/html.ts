@@ -9,7 +9,7 @@ import {reportStatus} from './layout/engine.ts';
 import {analyzeInlineSVG} from './inline-svg.ts';
 import {flattenShadowRoots} from './shadow-tree.ts';
 import type {LayoutOptions,LayoutSummary,LayoutDiagnostic} from './layout-contracts.ts';
-import type { HtmlNode } from './layout/types.ts';
+import type { HtmlElement, HtmlNode } from './layout/types.ts';
 import type { Finding } from './layout/types.ts';
 import type { Box } from './layout/types.ts';
 
@@ -150,6 +150,8 @@ class RecordingParser extends (Parser as any) {
   onStartTag(token: any) { (this as any).tags?.push({start:true,name:token.tagName,at:token.location?.startOffset,self:token.selfClosing}); super.onStartTag(token); }
   onEndTag(token: any) { (this as any).tags?.push({start:false,name:token.tagName}); super.onEndTag(token); }
 }
+/** A start tag as written, with the element written around it. */
+interface WrittenTag {start: boolean; name: string; at?: number; self?: boolean; parent: WrittenTag | undefined; closed: boolean}
 const parse=(html: string,options: any,tags: { start: boolean; name: string; at?: number; self?: boolean; }[])=>{ const parser: any=new (RecordingParser as any)(options); parser.tags=tags; parser.tokenizer.write(html,true); return parser.document; };
 const parseFragment=(html: string,options: any,tags: { start: boolean; name: string; at?: number; self?: boolean; }[])=>{ const parser: any=RecordingParser.getFragmentParser(null,options); parser.tags=tags; parser.tokenizer.write(html,true); return parser.getFragment(); };
 // Table parts: outside a table (and a template) the parser ignores their start tags (HTML §13.2.6.4.7 "in body").
@@ -177,7 +179,7 @@ function shapeStyle(shape: HtmlNode) {
 // The DOM facts of an element's attributes. In markup every attribute value is static text, so a style attribute that
 // reads "dynamic" is not the box tree's marker for a value only known at run time: it is the declaration list
 // "dynamic;" (one that is not a declaration, which the browser drops).
-const staticFacts=(tag: string,attrs: { [k: string]: any; })=>{ const facts=accessibilityFacts(tag,attrs); if(facts.inlineStyle==='dynamic') facts.inlineStyle='dynamic;'; return facts; };
+const staticFacts=(tag: string,attrs: { [k: string]: string; })=>{ const facts=accessibilityFacts(tag,attrs); if(facts.inlineStyle==='dynamic') facts.inlineStyle='dynamic;'; return facts; };
 // The runs of an element (see runs below). Past the box tree's 4096 runs (white space between many elements), the
 // runs without white space, as before they kept it, and a final 'dynamic' (the rendered text is then not known exactly).
 // Runs are not the DOM's text nodes: adjacent text nodes (split by comments) are merged into one string, so nothing
@@ -243,12 +245,12 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: { expandedMarku
     // optional-end-tag element it was written in (whose own end tag comes after it in the source) was closed out of it.
     // Inside a template or foreign content (svg, math) the parser's rules differ: not compared.
     const byOffset=new Map(all.filter((x)=>x.n.sourceCodeLocation).map((x)=>[x.n.sourceCodeLocation.startOffset,x]));
-    const written=[], open=[];
+    const written: WrittenTag[]=[], open: WrittenTag[]=[];
     for(const t of tags) {
-      if(t.start) { const e: any={...t,parent:open.at(-1),closed:false}; written.push(e); if(!voidTags.has(t.name) && !t.self) open.push(e); }
+      if(t.start) { const e: WrittenTag={...t,parent:open.at(-1),closed:false}; written.push(e); if(!voidTags.has(t.name) && !t.self) open.push(e); }
       else { const i=open.findLastIndex(e=>e.name===t.name); if(i>=0) { open[i].closed=true; open.length=i; } }
     }
-    const foreign=(e: any)=>{ for(let p=e.parent; p; p=p.parent) if(['template','svg','math'].includes(p.name)) return true; return false; };
+    const foreign=(e: WrittenTag)=>{ for(let p=e.parent; p; p=p.parent) if(['template','svg','math'].includes(p.name)) return true; return false; };
     for(const e of written) {
       if(e.at===undefined || foreign(e)) continue;
       const x=byOffset.get(e.at);
@@ -269,7 +271,7 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: { expandedMarku
   // #48: declarative shadow roots, as the flat tree (shadow-tree.ts); their stylesheets go with the tree.
   const shadow=flattenShadowRoots(roots[0]);
   let count=0;
-  function convert(node: any,depth=0) {
+  function convert(node: HtmlElement,depth=0): Record<string, any> {
     if(++count>2048 || depth>64) throw new TypeError('HTML box tree limit exceeded');
     const attrs=Object.fromEntries(node.attrs.map((a: { name: string; value: string })=>[a.name,a.value]));
     for(const attr of node.attrs) {
@@ -328,7 +330,7 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: { expandedMarku
     const unmodeledName=!/^[a-z][a-z0-9-]*$/.test(node.tagName);
     if(unmodeledName) (node.adapterUnknowns ??= []).push({code:'U_LAYOUT_HTML',message:`Element name is not modeled: ${node.tagName}`});
     // Its <title> child names it (SVG accessibility API mappings), like an aria-label.
-    const svgTitle=inlineSvg ? node.childNodes.find((n: HtmlNode)=>n.tagName==='title')?.childNodes.filter((n: HtmlNode)=>n.nodeName==='#text').map((n: HtmlNode)=>n.value).join('').trim() : undefined;
+    const svgTitle=inlineSvg ? node.childNodes.find((n: HtmlNode)=>n.tagName==='title')?.childNodes!.filter((n: HtmlNode)=>n.nodeName==='#text').map((n: HtmlNode)=>n.value).join('').trim() : undefined;
     // The colors it draws with: its fill/stroke attributes and those of its shapes (one value each across the shapes,
     // 'mixed' otherwise). A shape's style attribute is read when it only sets fill, stroke and the stroke's geometry:
     // its fill and stroke beat the shape's attributes (CSS over presentation attributes). Anything else in it (opacity,
@@ -342,7 +344,7 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: { expandedMarku
       // A shape's own fill or stroke: its style attribute's, else its attribute's.
       const shapeOwn=(c: HtmlNode,key: string)=>{ const style: any=styleOf.get(c); return style!=='dynamic' && style?.[key]!==undefined ? style[key] : c.attrs!.find((a: { name: string; value: string })=>a.name===key)?.value.trim().toLowerCase(); };
       const own=Object.fromEntries(['fill','stroke'].filter(k=>attrs[k]!==undefined).map(k=>[k,attrs[k].trim().toLowerCase()]));
-      const translucent=[node,...shapes].some(c=>c.attrs.some((a: { name: string; value: string })=>/^(?:opacity|fill-opacity|stroke-opacity)$/.test(a.name) && Number(a.value)!==1));
+      const translucent=[node,...shapes].some(c=>c.attrs!.some((a: { name: string; value: string })=>/^(?:opacity|fill-opacity|stroke-opacity)$/.test(a.name) && Number(a.value)!==1));
       const of=(key: string)=>{
         if(translucent || shapes.some(styled)) return 'dynamic';
         const values=leaves.map(chain=>[...chain].reverse().map(c=>shapeOwn(c,key)).find(v=>v!==undefined));
@@ -357,7 +359,7 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: { expandedMarku
     // the svg's own elements, for selector checks only (class and tag selectors on its shapes)
     // Past the bounds the box tree accepts (64 levels, 2048 elements) it is left out rather than rejecting the page.
     let svgCount=0;
-    const svgTreeFull=inlineSvg ? (function tree(n,depth): any{ if(depth>64) return null; const out=[]; for(const c of n.childNodes.filter((c: HtmlNode)=>c.tagName)){ if(++svgCount>2048) return null; const a=Object.fromEntries(c.attrs.map((x: { name: string; value: string })=>[x.name,x.value])); const children: Box[]=tree(c,depth+1); if(!children) return null; out.push({tag:c.tagName,classes:(a.class ?? '').split(/\s+/).filter(Boolean),...(a.id!==undefined ? {id:a.id} : {}),attributes:a,children}); } return out; })(node,0) : undefined;
+    const svgTreeFull=inlineSvg ? (function tree(n,depth): any{ if(depth>64) return null; const out=[]; for(const c of n.childNodes.filter((c: HtmlNode)=>c.tagName)){ if(++svgCount>2048) return null; const a=Object.fromEntries(c.attrs!.map((x: { name: string; value: string })=>[x.name,x.value])); const children: Box[]=tree(c as HtmlElement,depth+1); if(!children) return null; out.push({tag:c.tagName,classes:(a.class ?? '').split(/\s+/).filter(Boolean),...(a.id!==undefined ? {id:a.id} : {}),attributes:a,children}); } return out; })(node,0) : undefined;
     const svgTree=svgTreeFull ?? [];
     if(inlineSvg) {
       const facts=staticFacts('svg',attrs);
@@ -395,7 +397,7 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: { expandedMarku
       // rendered here comes from another component or the caller.
       ...(node.childNodes.some((n: HtmlNode)=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)) ? {boundaries:node.childNodes.filter((n: HtmlNode)=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)).map((n: HtmlNode)=>{ const m=/^isle-boundary:(\w+)(?: ([^\s=]+))?/.exec(n.data), roots=/ root-class=([\w.%-]+)/.exec(n.data)?.[1].split('.').filter(Boolean).map(c=>{ try { return decodeURIComponent(c); } catch { return c; } }); return {kind:m?.[1] ?? 'component',...(m?.[2] ? {name:m[2]} : {}),...(roots?.length ? {rootClasses:roots} : {})}; })} : {}),
       // A datalist's options are never laid out (it is display: none; they show in a field's popup): not converted.
-      children:node.tagName==='datalist' ? [] : node.childNodes.filter((n: HtmlNode)=>n.tagName).map((child: HtmlNode)=>convert(child,depth+1))};
+      children:node.tagName==='datalist' ? [] : node.childNodes.filter((n): n is HtmlElement=>n.tagName as any).map(child=>convert(child,depth+1))};
   }
   const tree=convert(roots[0]);
   if(shadow.scopes) { tree.treeScopes=shadow.scopes; if(shadow.sheets.length) tree.shadowSheets=shadow.sheets; }

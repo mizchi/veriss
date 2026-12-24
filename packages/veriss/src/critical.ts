@@ -119,7 +119,7 @@ function prepareDocument(html: string) {
   return {html: serialize(document), leaves, svg};
 }
 // A contract for a measured text leaf (the same reading of the computed font as the adapters' measuredContract).
-function measured(facts: any, textMetrics: any, fonts: any) {
+function measured(facts: any, textMetrics: any, fonts: { Roboto: { file: string } } | undefined) {
   const px = (v: string) => /^\d+(?:\.\d+)?px$/.test(String(v)) ? Number(String(v).slice(0, -2)) : undefined;
   const family = Object.keys(fonts ?? {}).find(name => name.toLowerCase() === String(facts.family).replace(/["']/g, '').split(',')[0].trim().toLowerCase());
   const size = px(facts.size), lineHeight = px(facts.lineHeight) ?? (/^\d+(?:\.\d+)?$/.test(String(facts.lineHeight)) && size ? Number(facts.lineHeight) * size : undefined);

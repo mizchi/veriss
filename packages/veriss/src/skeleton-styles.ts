@@ -1,13 +1,13 @@
 // Each part is one inert i in the shadow canvas. Keep :nth-child specificity so that
 // declarations factored out of a responsive override still win over the base rules.
-function selectorList(parts: any, count: number) {
-  const ids = parts.filter((i: any) => i !== 0).sort((a: any, b: any) => a - b);
-  const nth = (n: string) => 'i:nth-child(' + n + ')';
+function selectorList(parts: number[], count: number) {
+  const ids = parts.filter((i) => i !== 0).sort((a, b) => a - b);
+  const nth = (n: number | string) => 'i:nth-child(' + n + ')';
   let items = ids.map(nth).join(',');
   if (ids.length > 1) {
     const first = ids[0], last = ids.at(-1), step = ids[1] - first;
     const stride = ids.every((id: number, i: number) => id === first + i * step);
-    if (stride && last + step > count) {
+    if (stride && last! + step > count) {
       const coefficient = step === 1 ? 'n' : step + 'n';
       items = nth(first === step ? coefficient : coefficient + '+' + first);
     } else if (stride && first === 1 && step === 1) {
