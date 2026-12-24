@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A row flex item with a px flex-basis, a px width and min-width auto: the basis is the flex base size, and the width
 // still feeds the automatic minimum, min(the width, the content's min-content width), capped by max-width (CSS Flexbox 1

@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // An absolute font-size (px, pt, …) on html or body replaces the user's default font size setting (Chromium's
 // standard font size), so text no longer follows it (W_A11Y_ROOT_FONT_FIXED); %, em, rem and keywords follow it.

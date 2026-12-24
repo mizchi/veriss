@@ -4,7 +4,7 @@
 // is the browser's, in Chromium, Firefox and WebKit (packages/veriss/test/empty-collapse.test.mjs). An empty box with a
 // border, or one that establishes a formatting context (flex, grid, flow-root, overflow), does not collapse through.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const num = t => { const [n, d = '1'] = String(t ?? '0').split('/'); return Number(n) / Number(d); };
 const holds = (r, w) => (r.minInclusive === false ? w > r.min : w >= r.min) && (r.maxInclusive === false ? w < r.max : w <= r.max);

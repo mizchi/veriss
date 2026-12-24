@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // The columns sized from their items (bare fr, auto, min-content, max-content) take each item's contribution in the
 // column the grid places it in (Grid §8.5: items with both lines first, then items locked to a row, then the rest),

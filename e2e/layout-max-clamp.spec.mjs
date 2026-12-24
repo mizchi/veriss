@@ -2,7 +2,7 @@
 // model's height min(content, max-height) and the position of the box after it, compared with the browser where the
 // clamp binds and where it does not (checklist I21).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const base = '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.p{width:300px}.c{height:60px}.n{height:10px}';
 const two = '<div class="c"></div><div class="c"></div>';

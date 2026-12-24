@@ -5,9 +5,9 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {autospaceIssue} from '../src/text.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
-import {analyzeHTML} from '../src/html.mjs';
+import {autospaceIssue} from '../src/text.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
+import {analyzeHTML} from '../src/html.ts';
 
 test('autospace: text with no ideograph next to a letter or digit is unchanged', () => {
   for (const text of ['日本語の記事です。', 'Hello world', '特集 2024 年', '漢字 abc', '漢字!abc', '（abc）', '「a」', 'ＡＢＣ日本', 'カーテン', '々ゝ', '10:00〜18:00', '¥1,200（税込）', 'Café crème', '한국어 abc', '한국어', 'ㄅㄆ'])

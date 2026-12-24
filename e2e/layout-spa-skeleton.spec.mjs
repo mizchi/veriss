@@ -1,12 +1,12 @@
 import {test, expect} from '@playwright/test';
 import {readFile, writeFile} from 'node:fs/promises';
-import {generateSkeleton, packSkeleton} from '../packages/veriss/src/skeleton.mjs';
+import {generateSkeleton, packSkeleton} from '../packages/veriss/src/skeleton.ts';
+import {browserModule} from '../tools/browser-module.mjs';
 
-const runtime = await readFile(new URL('../packages/veriss/src/runtime.mjs', import.meta.url), 'utf8');
+const runtime = browserModule('runtime');
 // runtime.mjs imports the data-veriss reader next to it.
-const verissAttribute = await readFile(new URL('../packages/veriss/src/veriss-attribute.mjs', import.meta.url), 'utf8');
-const codecModules = await Promise.all(['skeleton-unpack.mjs', 'skeleton-vocabulary.mjs'].map(async name =>
-  [name, await readFile(new URL('../packages/veriss/src/' + name, import.meta.url), 'utf8')]));
+const verissAttribute = browserModule('veriss-attribute');
+const codecModules = ['skeleton-unpack', 'skeleton-vocabulary'].map(name => [`${name}.mjs`, browserModule(name)]);
 const content = '<section class="cards"><div class="hero" data-veriss="skeleton: placeholder"></div><div class="summary" data-veriss="skeleton: placeholder"></div></section>';
 const css = '*{box-sizing:border-box;margin:0}.cards{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}' +
   '.hero{height:20vw;background:#8ac}.summary{height:52px;background:#9a8}' +

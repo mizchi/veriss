@@ -34,7 +34,7 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 - [ ] `calc(0 + 10px)`・`min(0, 50%)`(単位なしの `0` と長さ)を、捨てられる宣言として警告し、前の宣言で解析を続ける(F89 と同じ形)。今は Unknown。`var(--x)` で入ってくる `0` は代入の後に不正になり、初期値になる
 - [ ] vw を含む `clamp()`・`max()` を padding・gap・カスタムプロパティで使う(`gap: clamp(20px, 3vw, 42px)`)。`width` の `clamp()` は読める。
   626 箱、3 ページ(intro-page、sites-shop、responsive-hero)。padding・gap・margin を定数(q)として読む箇所が engine に約 140、
-  geometry の記録(`content.left` など)を accessibility.mjs が数値として読むので、1 次式の padding を通すにはそれらを型ごと変える。
+  geometry の記録(`content.left` など)を accessibility.ts が数値として読むので、1 次式の padding を通すにはそれらを型ごと変える。
   margin は `auto` を 0 とみなす読み方が多く、黙って 0 になる危険が大きいので、padding と gap より後に回す
 - [ ] `env(safe-area-inset-bottom)` を含む `calc()`。291 箱、2 ページ(sites-dashboard、sites-shop)
 - [ ] grid の track の `minmax()` の中の rem と `min()`(`minmax(16rem, 1fr)`、`minmax(min(100%, 21rem), 1fr)`)。root が px でも読めない。
@@ -135,7 +135,7 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
    - `inert` / `popover` と CSS の `display` の組み合わせ
    - `<picture>` / `srcset` と CSS の `width` / `object-fit`
    - 実ページから出た観点: 上の「対応できていない形」(公開コーパスで測った重みつき)
-2. **構成の作業 M6**: `solve` の中の「効かない宣言」の判定(engine.mjs の reasons の塊)を `rules/` に移す。今回の F118・F124・F129 の「レイアウトが Unknown だと届かない」問題がこれで減る
+2. **構成の作業 M6**: `solve` の中の「効かない宣言」の判定(engine.ts の reasons の塊)を `rules/` に移す。今回の F118・F124・F129 の「レイアウトが Unknown だと届かない」問題がこれで減る
 3. **M7〜M9**: contrast を規則に、a11y を DOM と幾何に分ける、`packages/` に出す
 4. **ADR-0017 の R2**(マージンの相殺の一般化)と **R3**(web-platform-tests の部分集合を回帰試験に)。R2 が Unknown を直接減らす
 5. **保留の判断**: F95(`li` の display を変えてマーカーが消える)と F91(印刷)。どちらも利用者の判断待ち
@@ -281,7 +281,7 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
 - [x] `<br>` の `margin`(カテゴリ 8 と同じ、F120)
 - [x] `::-webkit-scrollbar` と `scrollbar-width` / `scrollbar-color`(F130。測り方: Chromium は `--hide-scrollbars` を外して従来型のスクロールバーにし、`offsetWidth - clientWidth` で幅を読む。WebKit は `::-webkit-scrollbar` の幅がそのまま測れる。Firefox は重ねて描くスクロールバーを止められないので `CSS.supports` で受け付けるかを読む)
 - [x] `-webkit-` だけの書き方(`-webkit-line-clamp` 以外): 大きさのキーワード(F122)。`-webkit-box-reflect` などの描画だけのものは測れていない
-- [x] フォーム部品の既定の大きさ(UA プロファイル `ua-profile.mjs` が Chromium・Firefox・WebKit ごとに持ち、cross-browser lint が差を報告する)
+- [x] フォーム部品の既定の大きさ(UA プロファイル `ua-profile.ts` が Chromium・Firefox・WebKit ごとに持ち、cross-browser lint が差を報告する)
 - [x] UA プロファイルのプラットフォーム(`webkit-linux` / `webkit-macos`、`firefox-linux` / `firefox-macos`。`webkit` と `firefox` は両方が同じ値だけを持つ)
 - [ ] macOS の WebKit の入力欄と textarea の padding を、フォントの大きさから求める(`floor(大きさ / 4)` `floor(大きさ / 2)`、11-30px で測った。いまは作者がフォントの大きさを書くと Unknown)。Windows の profile は測っていない
 
@@ -324,7 +324,7 @@ engine から独立した Z3 の仕様で、engine(範囲全体で UNSAT)と 3 �
 
 - [x] 壊れた状態変化(12)と正しい版(6)を `models/layout/shift-cases.mjs` に。2 つの状態を同じ幅で Z3 に解かせ、動く幅を探す
   (`models/layout/shift.mjs`)。3 ブラウザーで反例の幅の動きと Chromium の layout-shift を確かめ、engine の `E_LAYOUT_HOVER_SHIFT` とも一致
-- [x] クリティカル CSS の抽出(`packages/veriss/src/critical.mjs`、[docs/critical-css.md](docs/critical-css.md))。3 ブラウザーでファーストビューが同じ
+- [x] クリティカル CSS の抽出(`packages/veriss/src/critical.ts`、[docs/critical-css.md](docs/critical-css.md))。3 ブラウザーでファーストビューが同じ
 - [x] Lean: L1 の定義(Flex は §9.7 の凍結の手順)と性質の証明(`models/lean/`)、oracle にした Z3 の仕様・engine との差分テスト
 - [ ] Lean: 凍結の手順と「共通の水位」の式が同じ結果になることを証明する(今は差分テストで確かめている)
 - [ ] Lean の oracle を CI で回す(elan を入れる手順を workflow に)

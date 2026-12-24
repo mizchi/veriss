@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // The root's own scrollbar (html { overflow-y: auto }) narrows the initial containing block only where it is shown:
 // where the page is taller than the viewport. Where the page fits, auto shows no scrollbar and nothing is narrowed;

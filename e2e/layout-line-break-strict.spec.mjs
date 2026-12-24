@@ -1,11 +1,11 @@
-// line-break: strict against auto: text that strictLineBreakIssue (packages/veriss/src/text.mjs) accepts breaks at the
+// line-break: strict against auto: text that strictLineBreakIssue (packages/veriss/src/text.ts) accepts breaks at the
 // same places under both in Chromium (the browser the line-breaking model follows) and Firefox (whose auto is strict), so
 // the layout of auto holds for it; text with a small kana or ー breaks elsewhere under strict in Chromium, which is why it
 // stays Unknown. WebKit is not claimed (wrapping text is Unknown for a WebKit ua): under strict it breaks ASCII with ICU
 // instead of its own pair table. Every break opportunity is a line break at width 0, so the line of each character
 // shows all of them.
 import {test, expect} from '@playwright/test';
-import {strictLineBreakIssue} from '../packages/veriss/src/text.mjs';
+import {strictLineBreakIssue} from '../packages/veriss/src/text.ts';
 
 const range = (a, b) => Array.from({length: b - a + 1}, (_, i) => String.fromCodePoint(a + i));
 const ascii = range(0x21, 0x7e), punctuation = ascii.filter(c => !/[A-Za-z0-9]/.test(c));

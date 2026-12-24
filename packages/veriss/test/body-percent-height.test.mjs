@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // The html element with an auto height (in block flow) is as tall as its content, so a percentage height, min-height or
 // max-height on body refers to an indefinite height and computes to auto (0, none) as for any block-flow child of an

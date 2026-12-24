@@ -5,7 +5,7 @@
 // to it (before the left or top edge). The errors name the clipping or scrolling ancestor, or the viewport.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const errors = r => r.diagnostics.filter(d => d.severity === 'error');
 const unknowns = r => r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.message);

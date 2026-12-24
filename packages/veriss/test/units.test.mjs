@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Lengths with viewport units, rem/em and calc()/min()/max()/clamp() become affine functions of the viewport
 // (splitting the region where min/max arguments cross); anything else stays Unknown.

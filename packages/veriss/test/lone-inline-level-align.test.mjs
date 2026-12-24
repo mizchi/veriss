@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 
 // A block whose only content is one inline-level box, placed on its line by text-align (checklist I22): center, right
 // and end (ltr) move the box by that share of the line's free space, and a box wider than the line is start-aligned

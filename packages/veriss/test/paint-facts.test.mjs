@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {paintFacts} from '../src/layout/accessibility.mjs';
+import {paintFacts} from '../src/layout/accessibility.ts';
 
 // The facts of a frozen style are computed once and shared by every caller: no caller can change what the next one gets.
 test('the shared paint facts of a frozen style reject writes, the records inside them included', () => {

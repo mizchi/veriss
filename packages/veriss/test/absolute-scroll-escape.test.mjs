@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // W_LAYOUT_ABSOLUTE_SCROLL_ESCAPE: a position: absolute box whose containing block is outside a scroll container that
 // holds it in the DOM is placed against that outer box, so it does not move when the scroll container scrolls (a file

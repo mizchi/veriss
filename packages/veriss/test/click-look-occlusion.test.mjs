@@ -3,7 +3,7 @@
 // far more often than a <button>. From an ad's video UI, where the close div sat under the click-to-play overlay.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const viewport = {min: 320, max: 1280, height: {min: 600, max: 900}};
 const run = (body, css) => analyzeHTML(`<html lang="en"><body><main>${body}</main></body></html>`, {

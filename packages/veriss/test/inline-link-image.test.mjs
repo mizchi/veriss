@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A banner: a block whose only content is a link (an inline box: a or span, no text, no edges, the block's font)
 // around one image. The link adds nothing to the line: its strut is the block's, so the image sits on the block's line

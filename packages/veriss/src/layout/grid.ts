@@ -23,7 +23,7 @@ export interface PlaceOptions {
   subgridColumns?: boolean;
   areas?: Areas;
   /** How many rows grid-template-rows lists (negative lines count from their end). */
-  explicitRows?: number;
+  explicitRows?: number | undefined;
   dense?: boolean;
   columnFlow?: boolean;
 }

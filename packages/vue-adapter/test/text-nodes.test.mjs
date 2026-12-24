@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadTextMetrics} from '../../veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../../veriss/src/text-node.ts';
 import {analyzeVue} from '../src/index.mjs';
 
 const fixtures = fileURLToPath(new URL('../../veriss/text-metrics/fixtures/', import.meta.url));

@@ -1,8 +1,8 @@
 // Checklist F: CSS that the browser accepts but that does nothing — mistakes a static check can point at.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {analyzeLayout} from '../src/index.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {analyzeLayout} from '../src/index.ts';
 
 const run = (css, html = '<div class="a"></div>') => analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: `*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.a{height:20px}${css}`, viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}});
 const codes = (r, code) => (r.layoutWarnings ?? []).filter(w => w.code === code);
@@ -219,9 +219,9 @@ test(':disabled and :enabled match form controls by their disabled attribute and
 });
 
 test(':disabled matching: own attribute, a disabled fieldset, and its first legend excepted', async () => {
-  const {htmlBoxTree} = await import('../src/html.mjs');
-  const {compileSelector, matches} = await import('../src/layout/selectors.mjs');
-  const {normalizeTree} = await import('../src/tree.mjs');
+  const {htmlBoxTree} = await import('../src/html.ts');
+  const {compileSelector, matches} = await import('../src/layout/selectors.ts');
+  const {normalizeTree} = await import('../src/tree.ts');
   const {root: tree} = normalizeTree(htmlBoxTree('<html lang="en"><body><form><input class="own" disabled aria-label="a"><fieldset disabled><legend><input class="legend" aria-label="b"></legend><input class="inside" aria-label="c"></fieldset><input class="free" aria-label="d"></form></body></html>').tree, 'P');
   const all = []; (function walk(b) { all.push(b); for (const c of [...(b.children ?? []), ...(b.inline ?? [])]) walk(c); })(tree);
   const by = cls => all.find(b => b.classes?.includes(cls));
@@ -1318,7 +1318,7 @@ test('F112: a declaration with the higher specificity that loses only because of
 });
 
 test('F113: an @font-face the browser ignores is not used; an invalid font-display is auto', async () => {
-  const {parseLayoutCSS} = await import('../src/layout/css.mjs');
+  const {parseLayoutCSS} = await import('../src/layout/css.ts');
   const faces = rule => { const r = parseLayoutCSS([{css: `@font-face { ${rule}; }`, file: 'a.css'}], () => {}); return [r.fontFaces.map(f => `${f.family}/${f.display}`), r.notes.filter(n => n.code === 'W_CSS_FONT_FACE_INVALID').map(n => n.problem)]; };
   // measured in Chromium, Firefox and WebKit: not in document.fonts
   for (const rule of ['src: local(Arial)', 'font-family: F', 'font-family: 3D Font; src: local(Arial)', "font-family: 'F'; src: Arial"]) {

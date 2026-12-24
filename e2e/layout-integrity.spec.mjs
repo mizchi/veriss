@@ -5,8 +5,8 @@
 import {test, expect} from '@playwright/test';
 import {spawnSync} from 'node:child_process';
 import {mkdirSync, writeFileSync, readFileSync} from 'node:fs';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 
 // Text with a font-derived contract (ADR-0010) is compared by its painted line.
 const fonts = new URL('../packages/veriss/text-metrics/fixtures/', import.meta.url);

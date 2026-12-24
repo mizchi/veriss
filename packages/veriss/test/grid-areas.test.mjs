@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // grid-template-areas with grid-area: <name> (and a name in grid-row / grid-column) place items in named areas.
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

@@ -6,8 +6,8 @@
 // text contract measured, are verified, with every rectangle the browser's.
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 
 const fonts = new URL('../packages/veriss/text-metrics/fixtures/', import.meta.url);
 const face = ['NotoJP:japanese-variable.ttf', 'Roboto:roboto-variable.ttf'].map(entry => { const [family, file] = entry.split(':'); return `@font-face{font-family:"${family}";src:url(data:font/ttf;base64,${readFileSync(new URL(file, fonts)).toString('base64')});font-display:block}`; }).join('');

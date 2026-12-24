@@ -2,7 +2,7 @@
 // result is Unknown, never verified and never a guessed violation.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
+import {analyzeLayout} from '../src/index.ts';
 
 const status = (report, expected) => assert.equal(report.status, expected, JSON.stringify(report.diagnostics));
 const reset = '* { box-sizing: border-box; margin: 0; }\n';
@@ -344,7 +344,7 @@ test('grid justify-content moves fixed tracks; overflowing tracks publish no pos
 
 // min-height on flex items that hold a grid (measured in Chromium, e2e/layout-differential.spec.mjs).
 test('a content-sized column item with a px min-height is at least that tall; a stretched row item takes the larger of its line and its minimum', async () => {
-  const {analyzeHTML: analyze} = await import('../src/html.mjs');
+  const {analyzeHTML: analyze} = await import('../src/html.ts');
   const run = (html, css) => analyze(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}${css}`, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}});
   const size = (r, box) => r.sizes.find(s => s.box === box && s.rect).rect.blockSize.constant;
   const column = run('<main class="p"><div class="a"><div class="k"></div><div class="k"></div></div><div class="b"></div></main>', '.p{display:flex;flex-direction:column;height:240px;width:300px}.a{display:grid;grid-template-columns:1fr 1fr;gap:6px;min-height:80px}.k{height:30px}.b{height:20px}');
@@ -362,7 +362,7 @@ test('a content-sized column item with a px min-height is at least that tall; a 
 });
 
 test('min-height in a flex row of indefinite height raises its line; an aligned container keeps its raised height', async () => {
-  const {analyzeHTML: analyze} = await import('../src/html.mjs');
+  const {analyzeHTML: analyze} = await import('../src/html.ts');
   const run = (html, css) => analyze(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}${css}`, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}});
   const rect = (r, box) => r.sizes.find(s => s.box === box && s.rect).rect;
   const row = css => run('<main class="p"><div class="a"><div class="k"></div></div><div class="b"></div></main>', `.p{display:flex;gap:10px;width:300px}.a{display:grid;grid-template-columns:minmax(0,1fr);flex:1;min-height:60px}.k{height:30px}.b{width:60px;height:20px}${css}`);
@@ -375,7 +375,7 @@ test('min-height in a flex row of indefinite height raises its line; an aligned 
 });
 
 test('negative free space: justify-content center and end overflow both ways (unsafe), and a percentage height resolves against the container', async () => {
-  const {analyzeHTML: analyze} = await import('../src/html.mjs');
+  const {analyzeHTML: analyze} = await import('../src/html.ts');
   const run = css => analyze('<html lang="en"><body><main class="p"><div class="a"></div><div class="b"></div></main></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.p{display:flex;gap:10px;width:300px;height:100px}.a,.b{height:20px;width:50px}${css}`, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}});
   const rect = (r, box) => r.sizes.find(s => s.box === box && s.rect).rect;
   // 350 + 10 + 50 = 410 in 300: free −110, centered from −55.

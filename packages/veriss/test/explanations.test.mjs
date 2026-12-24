@@ -1,8 +1,8 @@
 // ADR-0002: counterexamples carry the CSS facts that produced both sides.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
-import {verifyLayoutReport} from '../src/layout-z3-node.mjs';
+import {analyzeLayout} from '../src/index.ts';
+import {verifyLayoutReport} from '../src/layout-z3-node.ts';
 
 const four = () => ({tag: 'main', classes: ['row'], children: Array.from({length: 4}, () => ({tag: 'div', classes: ['cell']}))});
 const base = `* { box-sizing: border-box; }

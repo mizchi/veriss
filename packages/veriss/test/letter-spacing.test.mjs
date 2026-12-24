@@ -7,8 +7,8 @@
 // verified, any other names the computed spacing.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeLayout} from '../src/index.ts';
+import {analyzeHTML} from '../src/html.ts';
 
 const tree = () => ({tag: 'main', classes: ['row'], children: [{tag: 'p', classes: ['name'], text: true}]});
 const css = extra => `* { box-sizing: border-box; margin: 0; }

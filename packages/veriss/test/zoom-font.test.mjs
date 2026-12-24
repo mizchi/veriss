@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {viewportFont, zoomShortfall} from '../src/layout/zoom-font.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {viewportFont, zoomShortfall} from '../src/layout/zoom-font.ts';
 
 test('the zoomed size of viewport-unit font sizes (measured in Chromium: 4vw stays 1×, calc(1rem + 1vw) 1.8×)', () => {
   const v = {min: 320, max: 800};

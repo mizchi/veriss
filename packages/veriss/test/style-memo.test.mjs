@@ -1,8 +1,8 @@
-// The style memo (engine.mjs memoStyle) must give each region the style computeStyle would: rem lengths resolve against
+// The style memo (engine.ts memoStyle) must give each region the style computeStyle would: rem lengths resolve against
 // the root font size of that region, which the root's own media rules change.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const misfits = css => analyzeHTML('<html lang="en"><body><div class="d"></div></body></html>', {name: 'P', css, viewport: {min: 320, max: 1024}})
   .diagnostics.filter(d => d.code === 'E_LAYOUT_ITEM_SIZE').map(d => [d.range.minExact, d.range.maxExact]).sort((a, b) => Number(a[0]) - Number(b[0]));

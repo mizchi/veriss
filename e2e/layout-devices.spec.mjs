@@ -3,7 +3,7 @@
 // around a hinge. The static checks are compared with where Chromium puts the control and the bands: the control's
 // rectangle reaches into a band exactly where the static rule reports it. Firefox and WebKit have no such override.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const chromiumOnly = () => test.skip(test.info().project.name !== 'chromium', 'safe-area and display-feature overrides are Chromium DevTools Protocol only');
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

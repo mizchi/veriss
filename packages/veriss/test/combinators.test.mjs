@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {compileSelector} from '../src/layout/selectors.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {compileSelector} from '../src/layout/selectors.ts';
 
 // Complex selectors: child (>), descendant (whitespace), next-sibling (+) and subsequent-sibling (~) combinators,
 // matched against the element's ancestors and earlier siblings. Specificity adds up over the compounds.

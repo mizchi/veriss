@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // An iframe's UA border is 2px inset (Chromium, Firefox and WebKit). The legacy attributes an ad tag writes map to
 // defined behaviour: frameborder="0" / "no" drops that border (a presentational hint: author CSS still wins);

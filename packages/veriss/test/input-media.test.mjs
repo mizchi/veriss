@@ -3,7 +3,7 @@
 // rules also run for a touch screen (hover: none, pointer: coarse) when the CSS has rules for it.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const run = css => analyzeHTML('<main><p class="t">Hello</p></main>', {name: 'I', accessibility: true,
   css: `main{display:block;background:#fff}.t{display:block;margin:0;width:100px;height:20px;color:#000;font:16px/20px Arial}${css}`,

@@ -3,8 +3,8 @@
 // against the sheet (selectors, layers, !important), custom properties, and what the browser drops from a style
 // attribute (braces, rules, at-rules, invalid values). Browser rendering is not used to accept source.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {styleDeclarations} from '../packages/veriss/src/layout/style-attribute.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {styleDeclarations} from '../packages/veriss/src/layout/style-attribute.ts';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
 test.beforeEach(({}, testInfo) => applyBrowserBaseline(testInfo));
 

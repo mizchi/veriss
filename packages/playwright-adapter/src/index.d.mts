@@ -1,4 +1,4 @@
-import type {LayoutOptions, LayoutSummary} from 'veriss/src/layout-contracts.d.ts';
+import type {LayoutOptions, LayoutSummary} from 'veriss/src/layout-contracts.mjs';
 
 /** The structural part of a Playwright Page this adapter uses (no import of playwright). */
 export interface PageLike { evaluate<T, A = unknown>(fn: (arg: A) => T | Promise<T>, arg?: A): Promise<T> }

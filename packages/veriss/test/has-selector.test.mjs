@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {compileSelector} from '../src/layout/selectors.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {compileSelector} from '../src/layout/selectors.ts';
 
 // :has(relative selectors): descendant (default), > child, + next sibling, ~ later sibling; an argument may go further
 // down with > and descendant combinators. States inside, sibling combinators after the first, and a component root's

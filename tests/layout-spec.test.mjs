@@ -3,8 +3,8 @@
 // engine's affine box differs from the reference). A broken reference must be caught (the comparison is not vacuous).
 import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {affine, region} from '../packages/veriss/src/layout/smt.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {affine, region} from '../packages/veriss/src/layout/smt.ts';
 import {spec, toCSS, toHTML} from '../models/layout/spec.mjs';
 import {boxesAt, close, context, toNumber} from '../models/layout/solve.mjs';
 import {randomGrid, randomFlex} from '../models/layout/random.mjs';

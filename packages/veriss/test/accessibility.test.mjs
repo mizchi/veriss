@@ -3,8 +3,8 @@
 // `options.accessibility`.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeLayout} from '../src/index.ts';
+import {analyzeHTML} from '../src/html.ts';
 import { fileURLToPath } from 'node:url';
 
 const reset = '* { box-sizing: border-box; margin: 0; }\n';
@@ -150,7 +150,7 @@ test('accessible-name: a text button names itself; an empty one does not', () =>
 });
 
 test('HTML adapter: names, aria-hidden, href, disabled and tabindex become DOM facts', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const css = reset + '.bar { display: grid; grid-template-columns: 100px 100px; grid-template-rows: 40px; }\n.b, .c { appearance: none; display: block; padding: 0; border: 0; min-width: 0; min-height: 0; }\n';
   const html = attrs => `<main class="bar"><button class="b" ${attrs}></button><a class="c" href="#x" aria-label="Next"></a></main>`;
   const check = attrs => analyzeHTML(html(attrs), {name: 'Page', css, viewport: domain, accessibility: true});
@@ -340,7 +340,7 @@ test('target-size: spacing that depends on the viewport is decided exactly along
 });
 
 test('circle approximation: proven hits lie inside the circle, proven misses outside', async () => {
-  const {circleReach} = await import('../src/layout/accessibility.mjs');
+  const {circleReach} = await import('../src/layout/accessibility.ts');
   const {rectangle, scalar, width, height, diff, evaluate} = await import('../src/layout/region.ts');
   const {q, number} = await import('../src/layout/linear.ts');
   // A point moving with the viewport on both axes: (x - 100, y - 100) against radius 12.
@@ -391,7 +391,7 @@ test('target-size essential exception: recorded as exempted with the stated reas
 });
 
 test('HTML adapter: a11y-equivalent and a11y-essential in data-veriss', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const css = reset + '.row { display: flex; align-items: flex-start; block-size: 60px; }\n.a, .b { appearance: none; display: block; flex: none; padding: 0; border: 0; min-width: 0; min-height: 0; }\n.a { width: 20px; height: 20px; }\n.b { width: 24px; height: 24px; }\n';
   const report = analyzeHTML('<main class="row"><button class="a" aria-label="x" data-veriss="a11y-equivalent: big"></button><button class="b" id="big" aria-label="y"></button></main>', {name: 'Page', css, viewport: domain, accessibility: true});
   assert.equal(find(report, 'E_A11Y_TARGET_SIZE').length, 0);
@@ -611,7 +611,7 @@ test('landmark-name: two navs with the same name are not told apart', () => {
 });
 
 test('HTML adapter: direct text, aria-label and href become text facts', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const css = reset + '.page { display: grid; grid-template-columns: 200px; grid-auto-rows: 30px; background: #fff; color: #000; }\n.go { display: block; color: inherit; }\n';
   const report = analyzeHTML('<main class="page"><a class="go" href="/s" aria-label="Find">Search</a></main>', {name: 'Page', css, viewport: domain, accessibility: true, boxes: {'.go': {minInlineSize: 1, intrinsicBlockSize: 20}}});
   assert.deepEqual(find(report, 'E_A11Y_LABEL_IN_NAME').map(d => d.box), ['.go']);
@@ -1769,7 +1769,7 @@ test('image layout shifts: an unreserved image, and a reserved ratio that differ
 });
 
 test('image layout shifts: an unreserved image alone in a box of fixed size moves nothing when it loads', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   // The box keeps its size whatever the image's (measured in the three browsers, e2e layout-cls-facts): the image comes
   // in, nothing moves. A sibling in the box, a box whose height or width follows its content, or generated content
   // after the image does move.
@@ -2205,7 +2205,7 @@ test('interactive-role-focusable: items owned by a composite widget (option in a
 });
 
 test('text-line-obscured: a box over the part of the first line the glyphs must reach (greedy breaking) hides text; beyond that it is not reported', async () => {
-  const {loadTextMetrics} = await import('../src/text-node.mjs');
+  const {loadTextMetrics} = await import('../src/text-node.ts');
   const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
   const font = {family: 'Roboto', size: 16, lineHeight: 24, weight: 400};
   const contract = metrics.resolveBoxes({'.t': {text: {font, content: 'Your settings were saved to your account'}, wrap: 'normal'}})['.t'];
@@ -2223,7 +2223,7 @@ test('text-line-obscured: a box over the part of the first line the glyphs must 
 });
 
 test('text-line-obscured accepts measured advances with more than six decimals (rounded down, the conservative side)', async () => {
-  const {loadTextMetrics} = await import('../src/text-node.mjs');
+  const {loadTextMetrics} = await import('../src/text-node.ts');
   const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
   const font = {family: 'Roboto', size: 14, lineHeight: 20, weight: 400};
   const contract = metrics.resolveBoxes({'.t': {text: {font, content: 'Continue to payment'}, wrap: 'nowrap'}})['.t'];
@@ -2274,7 +2274,7 @@ test('color-only-state: one sibling set apart from the others only by a low-cont
 });
 
 test('scroll-end-covered: the last item of a scroll container stays under an action bar at every scroll offset; padding clears it', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const html = '<html lang="en"><body><main class="m"><section class="w"><ul class="list"><li class="i">One</li><li class="i">Two</li><li class="i">Three</li><li class="i">Four</li><li class="i">Five</li><li class="i last">Last item</li></ul><div class="bar">Actions</div></section></main></body></html>';
   const base = '*{margin:0;padding:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}.list{display:grid;grid-template-columns:minmax(0,1fr);overflow-y:auto;height:200px;list-style:none}.i{height:40px;font-size:16px;line-height:24px;color:#000}.bar{position:absolute;left:0;right:0;bottom:0;height:48px;background:#333;color:#fff;font-size:16px;line-height:24px}';
   const run = extra => analyzeHTML(html, {name: 'P', css: base + extra, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], scrollIntent: 'css', boxes: {'.i': {minInlineSize: 0, intrinsicBlockSize: 24}, '.bar': {minInlineSize: 0, intrinsicBlockSize: 24}}});
@@ -2286,7 +2286,7 @@ test('scroll-end-covered: the last item of a scroll container stays under an act
 });
 
 test('scroll-end-covered: not where the content also overflows the other axis (scrolling it moves the box out from under the cover)', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const html = '<html lang="en"><body><main class="m"><section class="w"><ul class="list"><li class="i">One</li><li class="i">Two</li><li class="i">Three</li><li class="i">Four</li><li class="i">Five</li><li class="i last">Last item</li></ul><div class="bar">Actions</div></section></main></body></html>';
   const base = '*{margin:0;padding:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:minmax(0,1fr);width:300px}.list{display:grid;grid-template-columns:minmax(0,1fr);overflow:auto;height:200px;list-style:none}.i{height:40px;font-size:16px;line-height:24px;color:#000}.bar{position:absolute;left:0;right:0;bottom:0;height:48px;background:#333;color:#fff;font-size:16px;line-height:24px}';
   const run = extra => analyzeHTML(html, {name: 'P', css: base + extra, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], scrollIntent: 'css', boxes: {'.i': {minInlineSize: 0, intrinsicBlockSize: 24}, '.bar': {minInlineSize: 0, intrinsicBlockSize: 24}}});
@@ -2297,7 +2297,7 @@ test('scroll-end-covered: not where the content also overflows the other axis (s
 });
 
 test('scroll-start-unreachable: centered or end-aligned content that overflows a scroll container starts before its top, where it never scrolls', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const html = '<html lang="en"><body><main class="m"><div class="list"><p class="i first">First</p><p class="i">Two</p><p class="i">Three</p><p class="i">Four</p><p class="i">Five</p><p class="i">Last</p></div></main></body></html>';
   const base = '*{margin:0;padding:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.list{display:flex;flex-direction:column;overflow-y:auto;height:200px}.i{flex:none;height:40px;font-size:16px;line-height:24px;color:#000}';
   const run = extra => analyzeHTML(html, {name: 'P', css: base + extra, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], scrollIntent: 'css', boxes: {'.i': {minInlineSize: 0, intrinsicBlockSize: 24}}});
@@ -2308,7 +2308,7 @@ test('scroll-start-unreachable: centered or end-aligned content that overflows a
 });
 
 test('text-contrast inside a positioned scroll container: decided when nothing else paints over the container; Unknown with a painted box inside it', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const run = (color, badge = '') => analyzeHTML(`<html lang="en"><body><main class="m"><div class="list"><p class="i">One</p><p class="i">Two</p><p class="i">Three</p>${badge}</div></main></body></html>`, {name: 'P', css: `*{margin:0;padding:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.list{position:relative;display:grid;grid-template-columns:minmax(0,1fr);overflow-y:auto;height:100px}.i{height:40px;font-size:16px;line-height:24px;color:${color}}.badge{position:absolute;top:0;right:0;width:20px;height:20px;background:#c00}`, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], scrollIntent: 'css', boxes: {'.i': {minInlineSize: 0, intrinsicBlockSize: 24}}});
   const codes = r => [...new Set(r.diagnostics.filter(d => d.rule === 'text-contrast' || /CONTRAST/.test(d.code)).map(d => d.code))].sort();
   assert.deepEqual(codes(run('#aaa')), ['E_A11Y_CONTRAST']);
@@ -2317,7 +2317,7 @@ test('text-contrast inside a positioned scroll container: decided when nothing e
 });
 
 test('scroll-end-covered (text start): a corner button over the start of the last item\'s text at every scroll offset', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const html = '<html lang="en"><body><main class="m"><section class="w"><ul class="list"><li class="i">One</li><li class="i">Two</li><li class="i">Three</li><li class="i">Four</li><li class="i">Five</li><li class="i last">Last item</li></ul><button class="fab" type="button" aria-label="Add"></button></section></main></body></html>';
   const base = '*{margin:0;padding:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:minmax(0,1fr);width:300px}.list{display:grid;grid-template-columns:minmax(0,1fr);overflow-y:auto;height:200px;list-style:none}.i{height:40px;font-size:16px;line-height:24px;color:#000}.fab{position:absolute;left:0;bottom:0;width:48px;height:48px;background:#333;border:0}';
   const parts = extra => analyzeHTML(html, {name: 'P', css: base + extra, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], scrollIntent: 'css', boxes: {'.i': {minInlineSize: 0, intrinsicBlockSize: 24}}}).diagnostics.filter(d => d.code === 'E_A11Y_SCROLL_END_COVERED').map(d => `${d.box} ${d.part ?? 'all'}`);
@@ -2327,7 +2327,7 @@ test('scroll-end-covered (text start): a corner button over the start of the las
 });
 
 test('scroll-end-covered (within): items near the end stay under the bar when less content follows them than the bar covers', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const html = '<html lang="en"><body><main class="m"><section class="w"><ul class="list"><li class="i a1">One</li><li class="i a2">Two</li><li class="i a3">Three</li><li class="i a4">Four</li><li class="i a5">Five</li><li class="i a6">Last</li></ul><div class="bar">Actions</div></section></main></body></html>';
   const base = '*{margin:0;padding:0;box-sizing:border-box}html,body,.m{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.w{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}.list{display:grid;grid-template-columns:minmax(0,1fr);overflow-y:auto;height:100px;list-style:none}.i{height:20px;font-size:16px;line-height:20px;color:#000}.bar{position:absolute;left:0;right:0;bottom:0;height:48px;background:#333;color:#fff;font-size:16px;line-height:24px}';
   const covered = extra => [...new Set(analyzeHTML(html, {name: 'P', css: base + extra, viewport: {min: 320, max: 800, height: {min: 480, max: 900}}, accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], scrollIntent: 'css', boxes: {'.i': {minInlineSize: 0, intrinsicBlockSize: 20}, '.bar': {minInlineSize: 0, intrinsicBlockSize: 24}}}).diagnostics.filter(d => d.code === 'E_A11Y_SCROLL_END_COVERED' && d.part !== 'text-start').map(d => d.box.split('.').pop()))].sort();
@@ -2338,7 +2338,7 @@ test('scroll-end-covered (within): items near the end stay under the bar when le
 });
 
 test('behind-background: a negative z-index layer under an ancestor\'s background is not seen; isolation keeps it inside', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const run = extra => analyzeHTML('<html lang="en"><body><main class="p"><p class="t">Hello</p></main></body></html>', {name: 'P', css: `*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);background:#fff}.p{display:grid;grid-template-columns:minmax(0,1fr);background:#eee}.t{position:relative;z-index:-1;font-size:16px;line-height:24px;color:#000}${extra}`, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}, accessibility: true, boxes: {'.t': {minInlineSize: 0, intrinsicBlockSize: 24}}}).diagnostics.filter(d => d.code === 'E_A11Y_BEHIND_BACKGROUND').map(d => d.cover);
   assert.deepEqual(run(''), ['.p']);
   assert.deepEqual(run('.p{isolation:isolate}'), []);
@@ -2348,7 +2348,7 @@ test('behind-background: a negative z-index layer under an ancestor\'s backgroun
 });
 
 test('page-start-unreachable: content centered in a 100vh body that is taller than the viewport starts above the page', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const run = extra => analyzeHTML('<html lang="en"><body><main class="card"><p class="t">Title</p><div class="b"></div></main></body></html>', {name: 'P', css: `*{margin:0}html{background:#fff}body{height:100vh;display:flex;flex-direction:column;justify-content:center}.card{flex:none;display:grid;grid-template-columns:minmax(0,1fr)}.t{font-size:16px;line-height:24px;color:#000}${extra}`, viewport: {min: 400, max: 400, height: {min: 300, max: 600}}, accessibility: true, boxes: {'.t': {minInlineSize: 0, intrinsicBlockSize: 24}}}).diagnostics.filter(d => d.code === 'E_A11Y_PAGE_START_UNREACHABLE').map(d => d.box);
   assert.deepEqual(run('.b{height:800px}'), ['.t']);
   assert.deepEqual(run('.b{height:100px}'), []);

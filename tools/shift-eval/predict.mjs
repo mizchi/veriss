@@ -1,6 +1,6 @@
 // veriss's prediction for one case: the boxes hovering the target moves and the bound of the shift's score, at the case's
 // one viewport size. The target is named by its box path (P = html, then element children, head left out).
-import { analyzeHTML } from '../../packages/veriss/src/html.mjs';
+import { analyzeHTML } from '../../packages/veriss/src/html.ts';
 
 export function predictShift(c, targetPath) {
   const report = analyzeHTML(c.html, { name: 'P', css: c.css, viewport: { min: c.width, max: c.width, height: { min: c.height, max: c.height } } });

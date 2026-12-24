@@ -3,8 +3,8 @@
 // Each element stays inline and in flow; one that is a block, positioned or floated keeps the line Unknown.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 import { fileURLToPath } from 'node:url';
 
 const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
@@ -62,8 +62,8 @@ test('one link with no contract of its own, nesting others, is sized by the para
 // A details is not folded into a text: what it renders depends on its open state and its summary, which the folded
 // text would skip (an open state decided at run time, or a details without a summary, stays Unknown).
 test('a details of inline elements is not folded past its open state', async () => {
-  const {htmlBoxTree} = await import('../src/html.mjs');
-  const {analyzeLayout} = await import('../src/index.mjs');
+  const {htmlBoxTree} = await import('../src/html.ts');
+  const {analyzeLayout} = await import('../src/index.ts');
   const options = metrics.resolveOptions({name: 'P', css: css('.d{display:block}'), viewport: {min: 320, max: 800, height: {min: 300, max: 300}}, boxes: {'.p': {text: {content: 'guide', font}, wrap: 'nowrap'}}});
   const page = '<html lang="en"><body><div class="page"><details class="p d"><a class="a" href="#"><span class="s">guide</span></a></details><div class="n"></div></div></body></html>';
   const dynamic = htmlBoxTree(page).tree, mark = b => { if (b.tag === 'details') b.detailsOpen = 'dynamic'; (b.children ?? []).forEach(mark); };

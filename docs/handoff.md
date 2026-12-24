@@ -33,17 +33,17 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
 - **モジュール分割**: [ADR-0016](adr/0016-module-decomposition.md)。M1〜M7 が済み、M8 から
   - M1 `src/color/`(色の数学。依存なし)
   - M2 `test/module-boundaries.test.mjs`(import の向きの検査)
-  - M3 構文の段の結果を `notes[]` に(`src/rules/syntax-notes.mjs` が文言)
-  - M4 捨てた宣言を `style.$dropped[]` に(`src/layout/dropped.mjs`)
-  - M5 CSS の誤りの検査を `src/rules/css-mistakes.mjs` の `createCssMistakes({ report, facts, tools })` に
-  - M6 効かない宣言の判定を `src/rules/inert-declarations.mjs` に(layout は親の display・flow の中かを渡すだけ)。style の検査は 1 本の walk(全 box・全 state)。所見の集合の差分は `tools/finding-set/`
-  - M7 コントラストを `src/rules/contrast.mjs` に。レイアウトが Unknown のときも style の段の行で判定し、`W_A11Y_CONTRAST_UNPLACED`(警告)を出す
+  - M3 構文の段の結果を `notes[]` に(`src/rules/syntax-notes.ts` が文言)
+  - M4 捨てた宣言を `style.$dropped[]` に(`src/layout/dropped.ts`)
+  - M5 CSS の誤りの検査を `src/rules/css-mistakes.ts` の `createCssMistakes({ report, facts, tools })` に
+  - M6 効かない宣言の判定を `src/rules/inert-declarations.ts` に(layout は親の display・flow の中かを渡すだけ)。style の検査は 1 本の walk(全 box・全 state)。所見の集合の差分は `tools/finding-set/`
+  - M7 コントラストを `src/rules/contrast.ts` に。レイアウトが Unknown のときも style の段の行で判定し、`W_A11Y_CONTRAST_UNPLACED`(警告)を出す
 - **座標計算サブセット L1**: [ADR-0018](adr/0018-coordinate-subset.md)。Grid と Flex(row・nowrap)の座標を、engine から独立した
   Z3 の仕様(`models/layout/spec.mjs`)として定義し直した。engine の領域ごとの式と幅の範囲全体で一致(`tests/layout-spec.test.mjs`)、
   3 ブラウザーとランダムな設定で一致(`e2e/layout-spec.spec.mjs`)。次の段は TODO.md の「座標計算サブセット L1」
 - **CLS の壊れた例**: `models/layout/shift-cases.mjs`(壊れた 12、正しい 6)。2 つの状態を同じ幅で Z3 に解かせ(`shift.mjs`)、
   3 ブラウザーで確かめた(`e2e/layout-shift.spec.mjs`)
-- **クリティカル CSS**: `packages/veriss/src/critical.mjs`([docs/critical-css.md](critical-css.md))。engine の `sizes` の行に `display`
+- **クリティカル CSS**: `packages/veriss/src/critical.ts`([docs/critical-css.md](critical-css.md))。engine の `sizes` の行に `display`
   と `float` を足した(block コンテナは内部で 1 列の grid として配置するが、行には block と書く)
 - **文字幅の型**: [ADR-0019](adr/0019-text-width-type.md)。`models/text/width.mjs` の `textWidth` が、総称の family を OS × ブラウザーの
   表(`system-fonts.mjs`)で解決し、E2E の記録(`linux-widths.json`、`tools/text-widths.mjs`)か MoonBit の値 ± 許容で区間にする。
@@ -56,7 +56,7 @@ isle から切り出した CSS 検証器(veriss)を、別のマシンで続け�
   - 新しい検査を足したら、一覧の役割の表にも行を足す
 - **作者が書く制約と安全なサブセットの例(2026-12、PR #174〜#178)**: [component-lint.md](component-lint.md) の「作者が書く制約」
   - 1 つの文法を 2 か所に書く: 属性 `data-veriss="max-length: 40; lines: 2"` と CSS の `@veriss .sel { ... }`(svelte は `verissPreprocess()` で剥がす)。
-    `src/authored.mjs` が `box.authored` に正規化する。旧属性(`data-text-*`)も読む。誤りは `E_CONTRACT_SYNTAX` / `E_CONTRACT_CONFLICT`
+    `src/authored.ts` が `box.authored` に正規化する。旧属性(`data-text-*`)も読む。誤りは `E_CONTRACT_SYNTAX` / `E_CONTRACT_CONFLICT`
   - `host: fill | fit | fill <min>px <max>px`: コンポーネントの根の置かれ方。adapter-core が置き方の CSS を足して解析し直す
   - `items: <min>..<max>`: 一覧を包む要素の属性にだけ書く。svelte / vue / react の adapter が範囲のすべての件数を展開する
   - `lines: N`: `max-length` の動的なテキストの行数。証明・違反(`E_LAYOUT_TEXT_LINES`)・Unknown の 3 区間(`adapter-core/src/lines-bound.mjs`)。
@@ -146,9 +146,9 @@ https://mizchi.github.io/veriss/fuzz/ (`tools/fuzz-dashboard/build.mjs` が `fuz
 2. 解析器の今の扱いを見る(`tools/probe.mjs`)。verified なのに値がブラウザーと違えば健全性のバグ(最優先)
 3. 単体テストを先に書く(`packages/veriss/test/css-mistakes.test.mjs`)。落ちることを確かめる
 4. 実装する。置き場所は検査の種類で決まる:
-   - 宣言が文法上不正でブラウザーが捨てる → `css.mjs` の宣言の読み込みで `note('W_…', {...})` して宣言を捨て、`src/rules/syntax-notes.mjs` に文言を足す
-   - computed style を作るときに捨てる(効かないので解に入れない) → `css.mjs` で `drop(values, reason, property, value)`、文言は `src/rules/css-mistakes.mjs`
-   - box と祖先の style から判る → `src/rules/css-mistakes.mjs`(必要な事実は `createCssMistakes` の引数で受ける)
+   - 宣言が文法上不正でブラウザーが捨てる → `css.ts` の宣言の読み込みで `note('W_…', {...})` して宣言を捨て、`src/rules/syntax-notes.ts` に文言を足す
+   - computed style を作るときに捨てる(効かないので解に入れない) → `css.ts` で `drop(values, reason, property, value)`、文言は `src/rules/css-mistakes.ts`
+   - box と祖先の style から判る → `src/rules/css-mistakes.ts`(必要な事実は `createCssMistakes` の引数で受ける)
    - 判定できない値は **Unknown のまま**(成功に変えない)
 5. e2e(`e2e/layout-css-mistakes.spec.mjs`)、新しいコードなら `packages/adapter-core/src/lint.mjs` の説明、チェックリストの行、TODO.md の観点を更新
 6. `tools/gate.sh` が通ったら commit して push し、PR の CI(ci.yml)が通るのを待つ
@@ -208,7 +208,7 @@ https://mizchi.github.io/veriss/fuzz/ (`tools/fuzz-dashboard/build.mjs` が `fuz
   `host: fill` で body に置いた根の strut は、ページのフォントが分からないので Unknown(ページ側の CSS で決まる)
 - **eval の基準**: `evals/results/component-lint/` は Chromium 156(Playwright 1.64.1)で記録した。結果の `browser` が記録した版。別の版では文字の組み方の差で狭い幅の判定が動くので、gate で eval が変わったら、まず `browser` の行(gate が並べて出す)を見る
 - **M6 の残り**: layout が style を書き換えて報告する inert(% の高さ → auto、block flow の auto の上下 margin → 0、block flow の grid 配置)と inline の box の効かない寸法は engine に残る。`solve` の正規化(`$blockFlow`・`$inertMain`・`$anonymousGridText`)を style の段に出せれば、規則に移せる
-- **M7 の残り**: 状態・placeholder・欄の境界・文中リンク・フォーカスの輪郭の色の規則は、状態の幾何を読むので `accessibility.mjs` に残る。アイコンのコントラストは、制御の名前を幾何の行から読むので、レイアウトが Unknown のときは走らない
+- **M7 の残り**: 状態・placeholder・欄の境界・文中リンク・フォーカスの輪郭の色の規則は、状態の幾何を読むので `accessibility.ts` に残る。アイコンのコントラストは、制御の名前を幾何の行から読むので、レイアウトが Unknown のときは走らない
 - **M8**: a11y を DOM の規則と幾何の規則に分ける。integrity と CLS も規則にする
 - **M9**: 境界テストの許可が空になったら `packages/` に分ける
 - **パターン**: TODO.md の残りの観点(色の関数の不正、`@supports` / `@layer` / `@font-face` / `@property`、`<col>`、`letter-spacing`、3D の transform、フォーム部品の差、重複した `id`、`:has()` の中の状態、ブラウザー差の測り方)

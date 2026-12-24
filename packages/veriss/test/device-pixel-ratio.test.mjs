@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // devicePixelRatios: each ratio is a case; resolution media queries are constants in it, and density srcset
 // candidates select the file it loads (the smallest density at least the ratio, else the densest).

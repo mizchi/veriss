@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // An empty block's margins collapse together and with its neighbours' (CSS 2.2 §8.3.1). Between boxes with content it
 // is laid out (e2e/layout-empty-collapse.spec.mjs compares the rectangles with three browsers); where the collapsed

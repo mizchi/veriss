@@ -2,7 +2,7 @@
 // escapes that ancestor: the browser places it against the viewport, draws it outside the ancestor and hit-tests it
 // there. The verifier places it at the same rectangle (packages/veriss/test/fixed-overflow-escape.test.mjs).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const html = '<main><p class="t">Text</p></main><div class="holder"><div class="layer"><div class="btn"></div></div></div>';
 const variants = [['overflow:hidden', ''], ['overflow:auto', ''], ['overflow:clip', ''], ['', 'overflow:hidden;height:10px']];

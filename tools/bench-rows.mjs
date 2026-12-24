@@ -6,7 +6,7 @@
 //
 // --a11y turns on accessibility and integrity. Each count is analysed --repeat times (default 1); the fastest is kept.
 import { pathToFileURL } from 'node:url';
-import { analyzeHTML } from '../packages/veriss/src/html.mjs';
+import { analyzeHTML } from '../packages/veriss/src/html.ts';
 
 export const rows = n => {
   let html = '<main><div class="v0"><div class="v1">To do</div><div class="v2">';

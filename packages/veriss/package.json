@@ -98,9 +98,9 @@
     "LICENSE"
   ],
   "dependencies": {
-    "postcss": "8.5.32",
     "css-tree": "3.2.1",
     "parse5": "8.0.1",
+    "postcss": "8.5.32",
     "z3-solver": "5.3.3"
   },
   "engines": {
@@ -125,6 +125,7 @@
   },
   "devDependencies": {
     "@mizchi/mutator": "0.5.11",
+    "@types/node": "26.6.6",
     "typescript": "7.1.2",
     "vite-plus": "1.11.1"
   }

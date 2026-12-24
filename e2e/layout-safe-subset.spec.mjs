@@ -5,7 +5,7 @@ import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {analyzeSvelte} from '../packages/svelte-adapter/src/index.mjs';
 import {renderSSR} from '../packages/svelte-adapter/test/ssr.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 
 const fontFile = new URL('../packages/veriss/text-metrics/fixtures/roboto-variable.ttf', import.meta.url);
 const fonts = {Roboto: {file: fontFile.pathname}};

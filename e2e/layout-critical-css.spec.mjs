@@ -1,11 +1,11 @@
-// Critical CSS (packages/veriss/src/critical.mjs) in the browsers: each page is drawn with all its CSS and with the
+// Critical CSS (packages/veriss/src/critical.ts) in the browsers: each page is drawn with all its CSS and with the
 // critical CSS alone at usual smartphone and PC sizes, in Chromium, Firefox and WebKit. Every element that starts in the
 // first view has the same box in both, and the first-view screenshots are the same pixels. Some rules are dropped on
 // each page (the check is not vacuous). The pages use what the analysis lays out (px lengths, class states): with an
 // Unknown layout everything is kept, which is sound but checks nothing here. A rule is kept or dropped whole: the rules
 // every article shares stay, those only the comments below use go.
 import {test, expect} from '@playwright/test';
-import {extractCriticalCSS} from '../packages/veriss/src/critical.mjs';
+import {extractCriticalCSS} from '../packages/veriss/src/critical.ts';
 
 const doc = body => `<!doctype html><html lang="en"><body>${body}</body></html>`;
 const pages = {
@@ -45,7 +45,7 @@ for (const [name, p] of Object.entries(pages)) test(`critical CSS keeps the firs
 // Text pages: measured with the font file (the browsers load the same file), and a free string that is extracted once
 // from the template and then drawn empty, short and long: the critical CSS holds for every value it takes.
 import {readFileSync} from 'node:fs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 import { fileURLToPath } from 'node:url';
 const fontFile = fileURLToPath(new URL('../packages/veriss/text-metrics/fixtures/roboto-variable.ttf', import.meta.url));
 const fonts = {Roboto: {file: fontFile}};

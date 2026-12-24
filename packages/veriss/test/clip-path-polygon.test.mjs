@@ -4,7 +4,7 @@
 // where it changes. A polygon with a slanted edge stays Unknown (U_A11Y_CLIPPED).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const line = {minInlineSize: 40, maxInlineSize: 40, intrinsicBlockSize: 20};
 const viewport = {min: 320, max: 800, height: {min: 600, max: 900}};

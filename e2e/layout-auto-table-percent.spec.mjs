@@ -4,7 +4,7 @@
 // (packages/veriss/src/layout/auto-table.ts). Firefox agrees everywhere; WebKit agrees except where auto columns
 // share the room between their min- and max-content widths (as for automatic tables without percentages).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
 test.beforeEach(({}, testInfo) => applyBrowserBaseline(testInfo));
 

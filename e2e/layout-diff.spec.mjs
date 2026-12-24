@@ -1,5 +1,5 @@
 import {test, expect} from '@playwright/test';
-import {diffLayout} from '../packages/veriss/src/diff.mjs';
+import {diffLayout} from '../packages/veriss/src/diff.ts';
 
 test('generated stylesheet pairs agree with browser rectangles at their reported witnesses and boundaries', async ({page}) => {
   test.slow();

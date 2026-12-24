@@ -5,7 +5,7 @@
 // model; they never accept source.
 // Reconstructed from a header popover fix (z-index 1000 → 8000) that the static check still reported.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const widths = [1024, 1280, 1600], height = 800;
 const css = `*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}

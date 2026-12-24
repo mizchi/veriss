@@ -1,8 +1,8 @@
-// The CLI summary of a layout report (src/summary.mjs, moved from isle's lib/layout-summary.mjs). The report itself is
+// The CLI summary of a layout report (src/summary.ts, moved from isle's lib/layout-summary.mjs). The report itself is
 // unchanged; the summary is presentation only. (The CLI examples that print it are tested in isle.)
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {formatLayoutSummary, explanationLines} from '../src/summary.mjs';
+import {formatLayoutSummary, explanationLines} from '../src/summary.ts';
 
 test('explanation text is bounded and treats CSS strings as plain text', () => {
   const css = {file: 'a.css', line: 1, selector: '.x', specified: '<img onerror=x>'};

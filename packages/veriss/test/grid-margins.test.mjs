@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // px margins on grid items: laid out in the area less the margins; margin boxes size auto rows.
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

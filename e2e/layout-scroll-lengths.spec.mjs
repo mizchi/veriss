@@ -2,7 +2,7 @@
 // the px the analysis folds them to is the browsers' computed value, in Chromium, Firefox and WebKit, with the root's
 // font size the default or set in px. On the root element itself WebKit resolves rem against the initial font size.
 import {test, expect} from '@playwright/test';
-import {parseLayoutCSS, computeStyle, setRootFontSize, foldScrollLengths} from '../packages/veriss/src/layout/css.mjs';
+import {parseLayoutCSS, computeStyle, setRootFontSize, foldScrollLengths} from '../packages/veriss/src/layout/css.ts';
 import {q} from '../packages/veriss/src/layout/linear.ts';
 
 const cases = [

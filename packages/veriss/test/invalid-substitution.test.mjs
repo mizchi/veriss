@@ -2,7 +2,7 @@
 // guaranteed-invalid is invalid at computed-value time and behaves as unset.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
+import {analyzeLayout} from '../src/index.ts';
 
 const tree = () => ({tag: 'main', classes: ['row'], children: Array.from({length: 4}, () => ({tag: 'div', classes: ['cell']}))});
 const base = '* { box-sizing: border-box; }\n.row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }\n';

@@ -2,7 +2,7 @@
 // browser puts it (rectangles compared exactly), at two widths; inside a scroll container, where positions are withheld,
 // the sizes are compared. The controls that must stay Unknown are checked to stay Unknown.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const html = '<main class="p"><section class="box"><div class="a"><div class="b"></div></div><div class="c"></div></section></main>';

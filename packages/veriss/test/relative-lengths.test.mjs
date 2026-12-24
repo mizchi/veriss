@@ -2,7 +2,7 @@
 // and a flex item's percentage width with flex-basis: auto is a share of the container like a percentage basis.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const box = (c, html = '<div class="p"><div class="a"></div><div class="b"></div></div>') => { const r = analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: `*{box-sizing:border-box;margin:0}html{font-size:16px}body{${g}}.a,.b{height:20px}${c}`, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}}); return r.status === 'unknown' ? `unknown: ${r.diagnostics.find(d => d.severity === 'unknown')?.message}` : Object.fromEntries(r.sizes.filter(s => s.rect && /^\.(?:a|b)$/.test(s.box)).map(s => [s.box, [s.rect.inlineStart.constant, s.rect.inlineSize.constant]])); };

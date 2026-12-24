@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { PNG } from 'pngjs';
-import { analyzeInlineSVG } from '../packages/veriss/src/html.mjs';
+import { analyzeInlineSVG } from '../packages/veriss/src/html.ts';
 
 const image = (content, semantics = 'role="img" aria-label="Relay"') =>
   `<svg width="40" height="40" viewBox="-10 -10 20 20" overflow="visible" ${semantics}>${content}</svg>`;

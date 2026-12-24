@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // An Unknown that a measured value would resolve names it (#231): the box, its path and the contract to give it, so an
 // adapter that can measure (veriss-playwright) does not parse the message.

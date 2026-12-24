@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A grid item or block-flow child with an aspect-ratio, a px height and an auto width is not stretched: its width
 // follows the ratio (justify-self: normal behaves as start for it; Grid §6.2). Column flex items still stretch.

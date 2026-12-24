@@ -6,8 +6,8 @@
 import {test, expect} from '@playwright/test';
 import {spawnSync} from 'node:child_process';
 import {mkdirSync, writeFileSync} from 'node:fs';
-import {analyzeHTML, htmlBoxTree} from '../packages/veriss/src/html.mjs';
-import {normalizeTree} from '../packages/veriss/src/tree.mjs';
+import {analyzeHTML, htmlBoxTree} from '../packages/veriss/src/html.ts';
+import {normalizeTree} from '../packages/veriss/src/tree.ts';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
 import { fileURLToPath } from 'node:url';
 // Outside Chromium: skip tests whose oracle only Chromium has, expect failures where the browser's CSS baseline differs.
@@ -2408,7 +2408,7 @@ test('page-start-unreachable: Chromium lays centered tall content above the page
 });
 
 test('text-contrast where the layout is Unknown (ADR-0016 M7): a warning exactly where the painted colors fall below the ratio', async ({page}) => {
-  const {contrastRatio, parseColor} = await import('../packages/veriss/src/color/index.mjs');
+  const {contrastRatio, parseColor} = await import('../packages/veriss/src/color/index.ts');
   // No text sizes: the layout is Unknown, and the contrast is judged on the style stage's rows.
   const html = '<html lang="en"><body><main class="m"><section class="s"><p class="a">Dark</p><p class="b">Grey</p></section><p class="c">Light</p></main></body></html>';
   const css = '*{margin:0}html,body,.m,.s{display:grid;grid-template-columns:minmax(0,1fr)}.m{background:#fff;color:#000}.s{background:#246}p{font-size:16px;line-height:24px;padding-left:20px}.a{color:#fff}.b{color:#456}.c{color:#999}';

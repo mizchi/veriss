@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
-import {analyzeHTML} from '../src/html.mjs';
-import {verifyLayoutReport} from '../src/layout-z3-node.mjs';
+import {analyzeLayout} from '../src/index.ts';
+import {analyzeHTML} from '../src/html.ts';
+import {verifyLayoutReport} from '../src/layout-z3-node.ts';
 
 const tree = () => ({tag:'main', classes:['row'], children:Array.from({length:4}, () => ({tag:'div', classes:['cell']}))});
 const css = '*{box-sizing:border-box}.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.cell{min-width:40px}';

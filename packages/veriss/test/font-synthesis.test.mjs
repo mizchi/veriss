@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 
 // font-synthesis lets a browser fake bold, oblique or small caps glyphs when the used face lacks them. Synthetic bold
 // widens text in Firefox (by about 0.5px a glyph at 16px); oblique and bold leave the advances alone in Chromium and

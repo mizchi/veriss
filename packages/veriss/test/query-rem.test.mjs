@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Query lengths in rem and em. In a media query both are the browser's initial font size, 16px (F125, measured in
 // Chromium, Firefox and WebKit: the root font-size the page sets does not move them). In a container query rem is the

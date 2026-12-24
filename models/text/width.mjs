@@ -60,7 +60,7 @@ const fontRoot = () => {
 };
 
 export async function recordedMetrics() {
-  const {loadTextMetrics} = await import('../../packages/veriss/src/text-node.mjs');
+  const {loadTextMetrics} = await import('../../packages/veriss/src/text-node.ts');
   const out = {}, root = fontRoot();
   for (const [family, file] of Object.entries(linuxWidths.fonts)) if (linuxWidths.moonbit[family]) try { out[family] = await loadTextMetrics({fonts: {[family]: {file: root + file}}}); } catch { /* not loadable */ }
   return out;

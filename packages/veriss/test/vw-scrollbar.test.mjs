@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // 100vw includes a classic scrollbar: on a page that scrolls, a 100vw box is wider than the page beside the
 // scrollbar (E_LAYOUT_ITEM_SIZE, explained by W_LAYOUT_VW_SCROLLBAR). With overlay scrollbars it fits.

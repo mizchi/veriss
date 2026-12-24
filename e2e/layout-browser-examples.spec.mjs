@@ -341,7 +341,7 @@ test('Signal Atlas seeded switches and seeks keep the responsive breakpoint stab
 });
 
 test('Signal Atlas text contrasts with its painted light and dark surfaces', async ({page}, testInfo) => {
-  const {contrastRatio, parseColor, luminance} = await import('../packages/veriss/src/color/index.mjs');
+  const {contrastRatio, parseColor, luminance} = await import('../packages/veriss/src/color/index.ts');
   const measurements = [];
   for (const width of [375, 1100]) {
     await page.setViewportSize({width, height: 880});
@@ -400,7 +400,7 @@ test('Signal Atlas text contrasts with its painted light and dark surfaces', asy
 });
 
 test('Signal Atlas keyboard focus stays visible on selected and idle controls in both themes', async ({page}) => {
-  const {contrastRatio} = await import('../packages/veriss/src/color/index.mjs');
+  const {contrastRatio} = await import('../packages/veriss/src/color/index.ts');
   await page.setViewportSize({width: 375, height: 900});
   await page.goto(url + 'examples/signal/patterns/');
   await page.keyboard.press('Tab');

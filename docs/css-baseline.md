@@ -64,7 +64,7 @@ e2e(Chromium で 390 件)のうち、Firefox で 34 件、WebKit で 43 件が C
 
 ## UA profile(初期条件)
 
-フォームの部品の UA スタイルは、レイアウトのオプション `ua` で選びます(`packages/veriss/src/layout/ua-profile.mjs`)。
+フォームの部品の UA スタイルは、レイアウトのオプション `ua` で選びます(`packages/veriss/src/layout/ua-profile.ts`)。
 
 - `ua: 'chromium' | 'firefox' | 'webkit'`: プラットフォームに依らない profile。ボタン・文字入力欄・数値の入力欄・textarea・select の padding と border、チェックボックスと radio の margin、range の margin、ボタンの色、コントロールのフォント。Linux と macOS で値が違うものは持たない(`'ua'`、不明)ので、それに依る配置は Unknown になる(下の「プラットフォームの違い」)。
 - `ua: 'webkit-linux' | 'webkit-macos' | 'firefox-linux' | 'firefox-macos'`: 1 つのプラットフォームで測った値の profile。Chromium は両方で同じ値だったので `chromium` だけ。

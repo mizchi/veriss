@@ -1,11 +1,12 @@
 import {test, expect} from '@playwright/test';
 import {readFile, writeFile} from 'node:fs/promises';
-import {extractCriticalCSS} from '../packages/veriss/src/critical.mjs';
+import {extractCriticalCSS} from '../packages/veriss/src/critical.ts';
+import {browserModule} from '../tools/browser-module.mjs';
 import {paintCase, shiftCase, layerCase, inkCase} from './support/critical-shift-fuzz.mjs';
 
-const runtime = await readFile(new URL('../packages/veriss/src/runtime.mjs', import.meta.url), 'utf8');
+const runtime = browserModule('runtime');
 // runtime.mjs imports the data-veriss reader next to it.
-const verissAttribute = await readFile(new URL('../packages/veriss/src/veriss-attribute.mjs', import.meta.url), 'utf8');
+const verissAttribute = browserModule('veriss-attribute');
 const seed = Number(process.env.FUZZ_SEED ?? 1), first = Number(process.env.FUZZ_FIRST ?? 0);
 const count = Number(process.env.FUZZ_CASES ?? 12);
 if (![first, count, seed].every(Number.isSafeInteger) || first < 0 || count < 0) throw new Error('Use an integer seed and nonnegative case range');

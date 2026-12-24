@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {analyzeStates} from '../src/index.mjs';
-import {loadTextMetrics} from '../../veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../../veriss/src/text-node.ts';
 
 // With font files, the component's texts whose computed font is one of them are measured (widths and line breaks)
 // instead of assumed: a content-sized column of text can then be checked.

@@ -1,7 +1,7 @@
 // F114: transition / animation values the browser drops (measured in Chromium, Firefox and WebKit).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {timingProblem} from '../src/layout/timing-syntax.mjs';
+import {timingProblem} from '../src/layout/timing-syntax.ts';
 
 test('invalid transition and animation values are found', () => {
   for (const [p, v] of [['transition', 'opacity 300'], ['transition', 'all 0.3 ease'], ['transition', 'opacity .3s ease-in-out 1s 2s'], ['transition', 'opacity .3s,'], ['transition-duration', '300'], ['transition', 'opacity .3s easeInOut'],

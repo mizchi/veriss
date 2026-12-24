@@ -4,7 +4,7 @@
 // is dropped (and reported) here. Measured in Chromium, Firefox and WebKit (e2e/layout-style-attribute.spec.mjs).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML, htmlBoxTree} from '../src/html.mjs';
+import {analyzeHTML, htmlBoxTree} from '../src/html.ts';
 
 const reset = '*{box-sizing:border-box;margin:0;padding:0}.g{display:grid;grid-template-columns:minmax(0,1fr)}';
 const run = (html, css = '') => analyzeHTML(html, {name: 'P', css: reset + css, viewport: {min: 320, max: 1200, height: {min: 300, max: 600}}});

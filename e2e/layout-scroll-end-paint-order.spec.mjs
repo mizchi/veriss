@@ -10,7 +10,7 @@
 // CSS 2, and so does the check; the WebKit cases are recorded as WebKit paints them.
 // Browser runs only cross-check the model; they never accept source.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const width = 800, height = 600;
 const css = `*{margin:0;padding:0;box-sizing:border-box}html,body{background:#fff}body{width:400px;font:16px/20px sans-serif;color:#000}

@@ -37,7 +37,7 @@ test('watching only the items that must not move', async () => {
 
 // The engine agrees: each case whose change is one item's values is written as a :hover rule, and the engine reports
 // E_LAYOUT_HOVER_SHIFT exactly where the reference finds a shift (a differential test of the engine's shift check).
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 import {toCSS, toHTML} from '../models/layout/spec.mjs';
 test('the engine reports a :hover layout shift exactly where the reference finds one', () => {
   const cssOf = {basis: v => `flex-basis:${v}px`, height: v => `height:${v}px`, min: v => `min-width:${v}px`};

@@ -4,9 +4,9 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {strictLineBreakIssue} from '../src/text.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
-import {analyzeHTML} from '../src/html.mjs';
+import {strictLineBreakIssue} from '../src/text.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
+import {analyzeHTML} from '../src/html.ts';
 
 test('strict breaks text as auto does unless it has a small kana or ー', () => {
   for (const text of ['日本語の記事です。', '特集 2024年12月号', 'Hello world', '10:00〜18:00', '¥1,200（税込）', 'ギフト・カタログ', 'e-mail 1/2 2024/12/05', 'https://example.com/a?b=c', 'Hello!world', 'Café crème', '※ 送料無料 ★'])
@@ -73,7 +73,7 @@ test('strict: generated text (::before / ::after) is checked', async () => {
     assert.ok(reasons(r).some(m => /line-break/.test(m)), reasons(r).join('\n'));
   }
   // (From 120px: the seven kana are exactly 112px, which fit from 112px on Linux and from 111.984375px on macOS (1000
-  // units per em: text.mjs exactFit), so a range across that unit is Unknown.)
+  // units per em: text.ts exactFit), so a range across that unit is Unknown.)
   const ok = await measuredRun('body{line-break:strict}.t::after{content:"ちち"}', '<p class="t">ちちちちち</p>', 'ちちちちち', {}, {min: 120, max: 300});
   assert.equal(ok.status, 'verified', reasons(ok).join('\n'));
 });

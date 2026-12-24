@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {analyzeStates} from '../src/index.mjs';
-import {loadTextMetrics} from '../../veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../../veriss/src/text-node.ts';
 
 // lines: N on wrapping dynamic text bounded by max-length: every string of the domain takes at most N lines. For 20
 // printable characters of Roboto 16px (overflow-wrap: anywhere), measured with the font file: some string takes 3 or

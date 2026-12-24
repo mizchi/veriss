@@ -5,8 +5,8 @@
 // the component contract: its root must fit the host (the viewport less hostBlockInset).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {analyzeLayout} from '../src/index.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {analyzeLayout} from '../src/index.ts';
 
 const overlay = [{name: 'overlay', inlineSize: 0, blockSize: 0}];
 const classic = [{name: 'classic', inlineSize: 15, blockSize: 15}];

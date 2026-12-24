@@ -3,7 +3,7 @@
 // factor), so it covers nothing; the e2e (layout-individual-transforms.spec.mjs) checks the hit test in each browser.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const run = (extra, html = '<main><button class="b">Go</button><div class="o"></div></main>') => analyzeHTML(html, {name: 'S',
   css: 'main{display:block;position:relative;width:300px;height:100px}.b{display:block;width:80px;height:40px;background:#fff;color:#000;border:0;font:16px/20px Arial}'

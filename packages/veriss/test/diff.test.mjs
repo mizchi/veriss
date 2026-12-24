@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {diffLayout} from '../src/diff.mjs';
+import {diffLayout} from '../src/diff.ts';
 
 const read = file => readFileSync(new URL('../../../examples/browser/diff/' + file, import.meta.url), 'utf8');
 const html = read('toolbar.html'), before = read('common.css') + read('base.css'), after = read('common.css') + read('head.css');

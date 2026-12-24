@@ -4,7 +4,7 @@
 // of the columns. Each cell's border box runs from the middle of one line to the middle of the next.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const row = '<tr><td class="c"><div class="k"></div></td><td class="c"><div class="k"></div></td><td class="c"><div class="k"></div></td></tr>';
 const html = `<table class="t"><tbody>${row}${row}</tbody></table>`;

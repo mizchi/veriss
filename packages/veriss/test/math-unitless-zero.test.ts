@@ -2,7 +2,7 @@
 // calc(0) are invalid where a length is expected, and the browser drops the declaration (e2e layout-math-unitless-zero).
 // The analysis does not evaluate them: Unknown, never the value they would have with 0px.
 import {expect, test} from 'vite-plus/test';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const status = (declaration: string) => analyzeHTML('<html lang="en"><body><div class="c"><div class="x"></div></div></body></html>', {name: 'C',
   css: `*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.c{position:relative;height:100px}.x{position:absolute;top:0;left:0;width:20px;height:10px;${declaration}}`,

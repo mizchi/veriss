@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // iframes: 300×150 by default, width/height attributes as hints, no natural aspect ratio (W_LAYOUT_EMBED_NO_RATIO).
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

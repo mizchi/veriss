@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A closed <dialog> is display: none (UA dialog:not([open])); an author display rule on it overrides that, so the
 // closed dialog renders over the page (as the UA's position: absolute box): W_LAYOUT_DIALOG_CLOSED_SHOWN.

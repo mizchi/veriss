@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {analyzeStates} from '../src/index.mjs';
-import {loadTextMetrics} from '../../veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../../veriss/src/text-node.ts';
 
 // Text at the state's root is the body's own text (the page wrapper puts the state in <body>): it gets the text
 // contract as an element's text does (issue #203).

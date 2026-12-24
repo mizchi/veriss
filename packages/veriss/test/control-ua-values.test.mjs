@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const base = 'html,body{margin:0;display:grid;grid-template-columns:minmax(0,1fr)}main{display:grid;grid-template-columns:minmax(0,1fr)}.w{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;min-height:44px}.t{display:block;height:24px}';
 const full = {display: 'block', 'box-sizing': 'border-box', appearance: 'none', width: '24px', height: '24px', 'min-width': '24px', 'min-height': '24px', margin: '0', padding: '0', border: '2px solid #333'};

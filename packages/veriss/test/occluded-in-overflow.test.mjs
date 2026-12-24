@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A target inside an ancestor that hides, clips or scrolls its overflow, under a box outside that ancestor (a fixed
 // bottom sheet that escapes it, or a later positioned sibling). Measured in Chromium, Firefox and WebKit at 375×667

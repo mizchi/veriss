@@ -6,7 +6,7 @@
 // Chromium and Firefox do not: that stays Unknown.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const base = '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.p{width:300px}.c{height:60px}.n{height:10px}';
 const run = (css, body) => analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css: base + css, viewport: {min: 320, max: 800, height: {min: 400, max: 800}}, block: true, scrollIntent: 'css', scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]});

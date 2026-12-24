@@ -3,7 +3,7 @@
 // rational area is below Chromium's (found by tools/shift-eval, seed 1 #87).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 test('the hover shift bound holds for boxes at fractional positions (shrinking flex items)', () => {
   const html = '<html lang="en"><body><main class="m"><div class="a"></div><div class="t"></div><div class="b"></div><div class="c"></div></main></body></html>';

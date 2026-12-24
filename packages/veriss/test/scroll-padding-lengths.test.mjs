@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // scroll-padding and scroll-margin move where the page scrolls a focused or targeted element, never the layout. A value
 // other than px (calc() of rem, a var()) is read as px where it folds to one (rem against the root font size), and

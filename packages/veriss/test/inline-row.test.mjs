@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 
 // Several inline-level boxes on one line of a block (#57): inline-block and inline-flex siblings with no whitespace
 // between them in the markup sit side by side from the line's start (or moved by text-align), on their common

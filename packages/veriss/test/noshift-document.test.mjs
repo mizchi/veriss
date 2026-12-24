@@ -1,9 +1,9 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {createNoShiftContract} from '../src/transitions.mjs';
-import {verifyNoShift} from '../src/transitions-node.mjs';
-import {createLayoutIR} from '../src/layout-contract.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {createNoShiftContract} from '../src/transitions.ts';
+import {verifyNoShift} from '../src/transitions-node.ts';
+import {createLayoutIR} from '../src/layout-contract.ts';
 
 // noshift/1 on a whole document (rooted at <html>). The root is allowed to be taller than the viewport when the viewport
 // scrolls (its block check is not enforced): that is the page scroll, not a weakened overflow policy, and it moves no box

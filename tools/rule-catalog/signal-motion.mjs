@@ -2,7 +2,7 @@
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync, copyFileSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {analyzeHTML} from '../../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../../packages/veriss/src/html.ts';
 
 const postcss = createRequire(new URL('../../packages/veriss/package.json', import.meta.url))('postcss');
 const probe = '<main class="rack"><div class="effect"></div><div class="anchor"></div></main>';

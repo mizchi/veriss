@@ -1,10 +1,10 @@
-import {readFile} from 'node:fs/promises';
 import {test, expect} from '@playwright/test';
-import {extractCriticalCSS} from '../packages/veriss/src/critical.mjs';
+import {extractCriticalCSS} from '../packages/veriss/src/critical.ts';
+import {browserModule} from '../tools/browser-module.mjs';
 
-const runtime = await readFile(new URL('../packages/veriss/src/runtime.mjs', import.meta.url), 'utf8');
+const runtime = browserModule('runtime');
 // runtime.mjs imports the data-veriss reader next to it.
-const verissAttribute = await readFile(new URL('../packages/veriss/src/veriss-attribute.mjs', import.meta.url), 'utf8');
+const verissAttribute = browserModule('veriss-attribute');
 const html = '<!doctype html><html lang="en"><body><div class="banner"></div><div id="story" class="story" data-veriss="noshift: story" data-veriss-src-line="12"></div><footer></footer></body></html>';
 
 for (const reserved of [false, true]) test(`hover shift from a banner (space reserved: ${reserved})`, async ({page, browserName}) => {

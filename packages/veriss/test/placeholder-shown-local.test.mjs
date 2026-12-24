@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // F49: a :placeholder-shown rule that changes the layout applies until the user types (or only after), a state the
 // analysis does not lay out. Like the other such states (:active, :checked, …) it keeps Unknown only the boxes it may

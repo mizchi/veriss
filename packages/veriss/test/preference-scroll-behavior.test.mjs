@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A prefers-reduced-motion rule that turns smooth scrolling on or off changes how a jump to an #id animates, never the
 // layout: it does not make the page Unknown, and it is the reduced-motion rule W_A11Y_SMOOTH_SCROLL asks for.

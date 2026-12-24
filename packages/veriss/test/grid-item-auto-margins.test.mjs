@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A grid item with an auto width and an inline auto margin is shrink-to-fit in its area: fit-content
 // min(max-content, max(min-content, area)), then max-width, then min-width (min wins). The auto margins take the room

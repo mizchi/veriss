@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Content-sized columns: auto (minmax(auto, auto)), min-content, max-content and fit-content(L). The free space
 // goes to them equally up to their max-content limits (Grid §12.6), then to fr tracks, or, without fr tracks, it

@@ -4,7 +4,7 @@
 // reports E_A11Y_CLICK_SHADOWED exactly where both hold, E_A11Y_OCCLUDED where only the tap does, and nothing where the
 // tap reaches the control.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const css = (overlay, x) => 'html{color:#000;background:#fff}body{margin:0}main{display:block}.ad{display:block;position:relative;width:300px;height:200px;background:#ccc}'
   + `.x{position:absolute;top:0;right:0;width:24px;height:24px;background:#fff;z-index:1;appearance:none;border:0;padding:0;${x}}`

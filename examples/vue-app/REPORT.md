@@ -111,7 +111,7 @@ warning (`W_A11Y_CONTRAST_UNPLACED`).
 | 1 | Nearly every text box was "sized by assumption": the `system-ui` stack has no font file, and the guide only showed `--font Roboto=…` | Guide: `--font system-ui=<stand-in>` and its cost (widths a few px off the OS font). It turned two hidden defects into findings (above) |
 | 2 | `{{ a ? 'x' : 'y' }}` is placeholder text, so a button label could not be measured; not said anywhere | Guide: write `<template v-if>` / `v-else` literal text |
 | 3 | The guide warned `data-text-max-length` is slow (39 s); unclear whether to use it on a badge | It took about a second for a 10-character bound with `data-text-chars`; the Vue guide says so |
-| 4 | `body { font: 1rem/1.5 }` (the fix the warning suggests) was reported as `W_LAYOUT_ROOT_FONT_FIXED` | Checker bug: the rule tested the computed size. Fixed in `packages/veriss/src/layout/engine.mjs`, failing test first (`test/root-font-size.test.mjs`) |
+| 4 | `body { font: 1rem/1.5 }` (the fix the warning suggests) was reported as `W_LAYOUT_ROOT_FONT_FIXED` | Checker bug: the rule tested the computed size. Fixed in `packages/veriss/src/layout/engine.ts`, failing test first (`test/root-font-size.test.mjs`) |
 | 5 | `font: 100%` instead made inherited text unmeasurable ("not a px size"), with no hint why | Guide: use `1rem`. Left as a gap (TODO.md) |
 | 6 | Which centring patterns the checker can lay out was not documented: three common ones were Unknown | Guide: a table of the patterns that were Unknown and what to write instead |
 | 7 | Where to put page layout, given that the checker has no `#app` | Guide: style `body`, not `#app` |

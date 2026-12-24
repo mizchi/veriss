@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // content-visibility: auto skips an offscreen box's layout and sizes it by contain-intrinsic-size alone: with none
 // and an auto height it is 0px tall offscreen, so the page's scroll height changes as the reader scrolls into it

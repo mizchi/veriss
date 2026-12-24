@@ -5,7 +5,7 @@
 // Reconstructed from a header popover fix (z-index 1000 → 8000) where the fixed page was still reported.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const label = {minInlineSize: 1, intrinsicBlockSize: 20};
 const css = `*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}

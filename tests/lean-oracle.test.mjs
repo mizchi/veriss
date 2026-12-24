@@ -3,7 +3,7 @@
 // and against the engine (its affine boxes evaluated at the width). Skipped where Lean (elan) is not installed.
 import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 import {spec, toCSS, toHTML} from '../models/layout/spec.mjs';
 import {boxesAt, close} from '../models/layout/solve.mjs';
 import {randomGrid, randomFlex, randomGrid2, randomFlex2} from '../models/layout/random.mjs';

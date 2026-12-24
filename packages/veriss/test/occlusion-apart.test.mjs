@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // #12: the occlusion pass skips the exact (rational) overlap of a target and a cover whose bounds, over the viewport
 // range, leave a gap (in doubles, with a margin for their rounding). These pin the skip down at its edges: a cover that

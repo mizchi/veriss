@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Row flex items with flex-basis: auto and an auto width: the flex base size is the max-content width and the
 // automatic minimum the min-content width (Flexbox §9.2, §4.5), from the same intrinsic sizes as grid columns.

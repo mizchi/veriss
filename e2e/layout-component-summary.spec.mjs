@@ -4,8 +4,8 @@
 // an overflow exactly at the violated widths. As a control, moving each end of the verified range 1px inward (and
 // outward) must make the prediction wrong at some sampled width, so the samples tell the ends apart.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {inferSummary} from '../packages/veriss/src/component-summary.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {inferSummary} from '../packages/veriss/src/component-summary.ts';
 
 const page = '*{margin:0}body{display:block}';
 const viewport = {min: 0, max: 1200, height: {min: 300, max: 900}};

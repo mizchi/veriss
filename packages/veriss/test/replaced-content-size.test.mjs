@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Replaced and form elements inside a content-sized flex item (flex-basis auto, width auto): the item's min- and
 // max-content widths come from the element's own width. Measured in Chromium, Firefox and WebKit (checklist I20).

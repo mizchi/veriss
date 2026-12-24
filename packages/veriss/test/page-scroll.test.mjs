@@ -2,7 +2,7 @@
 // range (pageScroll), so a caller that analyses several states can tell when a state change makes the scrollbar appear.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const scroll = (height, extra = '', vh = {min: 300, max: 300}) => analyzeHTML('<html lang="en"><body><div class="a"></div></body></html>', {name: 'P', css: `*{margin:0}html,body{${g}}.a{height:${height}}${extra}`, viewport: {min: 400, max: 400, height: vh}, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}]}).pageScroll;

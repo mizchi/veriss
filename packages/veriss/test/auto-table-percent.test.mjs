@@ -3,7 +3,7 @@
 // share the room between their min- and max-content widths, as for automatic tables without percentages).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
+import {analyzeLayout} from '../src/index.ts';
 import {autoTableColumns, autoTableMaxContent, clampPercents} from '../src/layout/auto-table.ts';
 import {q, number} from '../src/layout/linear.ts';
 
@@ -160,7 +160,7 @@ test('percent columns stay Unknown with a reason where the model does not reach'
 });
 
 test('WebKit: a bordered table in a flex row is Unknown with the first-layout border reason', async () => {
-  const {analyzeHTML} = await import('../src/html.mjs');
+  const {analyzeHTML} = await import('../src/html.ts');
   const html = '<main class="t"><table><tbody><tr><td></td></tr></tbody></table></main>';
   const css = '*{box-sizing:border-box;margin:0;padding:0}.t{display:flex}table{width:50%;flex:none;border:1px solid #000;border-spacing:0}td{padding:0;block-size:20px}';
   const report = analyzeHTML(html, {name: 'P', css, viewport: {min: 320, max: 900}, ua: 'webkit'});

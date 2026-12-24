@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // checkDoctype in quirks mode: the layout is computed in standards mode, which the page is not rendered in, so its
 // layout findings are not reported as findings. They move to quirksLayout, an Unknown (U_HTML_QUIRKS_LAYOUT) says so,

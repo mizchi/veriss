@@ -3,9 +3,9 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {breakOpportunities} from '../src/text.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
-import {analyzeHTML} from '../src/html.mjs';
+import {breakOpportunities} from '../src/text.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
+import {analyzeHTML} from '../src/html.ts';
 
 test('break-all adds breaks between letters, digits and kana; spaces and punctuation keep their rules', () => {
   assert.deepEqual(breakOpportunities('abc'), []);

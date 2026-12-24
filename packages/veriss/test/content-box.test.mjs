@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // width: 100% under content-box: padding and border come on top (the overflow is E_LAYOUT_ITEM_SIZE; the warning
 // names the cause).

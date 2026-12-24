@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // hyphens: auto needs the content language (the lang attribute on the element or an ancestor): with none, browsers do
 // not hyphenate, so the text breaks like hyphens: manual and the declaration does nothing (W_LAYOUT_HYPHENS_NO_LANG).

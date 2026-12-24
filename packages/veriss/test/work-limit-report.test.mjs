@@ -3,7 +3,7 @@
 // style matching cost the most. The limit itself still makes the page Unknown, never verified.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 test('a page past the work limit is Unknown, and the limit reports where the work went', () => {
   // Attribute selectors are tried on every box (no class, id or tag key): 2000 of them on 1500 boxes.

@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 
 // An inline-flex box with no text, alone in a block: an icon button whose only item is an svg (or img) of a px
 // height. Its baseline is synthesized from that item's bottom border edge (CSS Flexbox §8.5, CSS Align §9.1). The line

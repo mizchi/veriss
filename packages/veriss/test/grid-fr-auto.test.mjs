@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A bare Nfr column (minmax(auto, Nfr)): its minimum is the largest minimum contribution of its items (Grid §6.6:
 // min-width, 0 for a scroll container, a px width, else the min-content width, clamped by max-width, plus margins).

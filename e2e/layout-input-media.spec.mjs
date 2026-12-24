@@ -1,5 +1,5 @@
 // #60: the analysis proves layout for a mouse (hover: hover, pointer: fine) and runs the paint checks again for a touch
-// screen (hover: none, pointer: coarse; packages/veriss/src/layout/conditions.mjs touchInput). Each browser's desktop
+// screen (hover: none, pointer: coarse; packages/veriss/src/layout/conditions.ts touchInput). Each browser's desktop
 // context is the first; a mobile context with touch (Chromium and WebKit: Firefox has no mobile emulation) is the second.
 import {test, expect} from '@playwright/test';
 

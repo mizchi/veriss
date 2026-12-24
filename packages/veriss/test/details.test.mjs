@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // details / summary: a closed details renders only its summary; summary is a focusable list item (inside marker).
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

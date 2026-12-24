@@ -6,7 +6,7 @@
 // ::slotted(), ::part() and :host-context() are not modeled.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const viewport = {min: 400, max: 400, height: {min: 300, max: 300}};
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

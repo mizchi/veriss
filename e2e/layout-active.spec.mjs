@@ -2,7 +2,7 @@
 // pressed in the browser, with the mouse and with the Space key, and its content overflows exactly where the pressed
 // layout reports it.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const html = '<html lang="en"><body><button class="b" type="button"><div class="i"></div></button></body></html>';
 const base = '*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.b{display:grid;grid-template-columns:minmax(0,1fr);height:34px;border:1px solid #333;background:#fff}.i{height:20px;background:#246}';

@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Issue #6: a column flex item that is not stretched (align-items / align-self other than stretch) with an auto width
 // shrink-wraps its content: min(max-content, max(min-content, available)). Expected values were measured in Chromium,

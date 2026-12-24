@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // px margins on row flex items: part of the outer main size; the item is laid out inside them on both axes.
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

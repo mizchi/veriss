@@ -186,7 +186,7 @@ const report = analyzeLayout(
 `boxes` maps a simple selector to a `LayoutBoxContract`: `minInlineSize`
 (min-content width), `maxInlineSize` (trusted max-content width, one unbroken
 line), `intrinsicBlockSize`, `wrap`, and the other keys in
-`src/layout-contracts.d.ts` (shipped in `dist/`).
+`src/layout-contracts.ts` (its declarations ship in `dist/`).
 
 Overflow policy: a box whose computed `overflow-x`/`overflow-y` is `auto` or
 `scroll` lets its content scroll on that axis, so content larger than the box

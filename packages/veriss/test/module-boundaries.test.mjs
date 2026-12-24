@@ -8,10 +8,11 @@ import {fileURLToPath} from 'node:url';
 
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
 const files = dir => readdirSync(join(src, dir), {withFileTypes: true}).flatMap(e => e.isDirectory() ? files(join(dir, e.name)) : /(?<!\.d)\.(?:mjs|ts)$/.test(e.name) ? [join(dir, e.name)] : []);
-const importsOf = file => [...readFileSync(join(src, file), 'utf8').matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"]*?from\s*['"](\.[^'"]+)['"]/g)].map(m => relative(src, resolve(dirname(join(src, file)), m[1])));
+// (`import type` and `export type` are gone at run time: a shape may be named from anywhere.)
+const importsOf = file => [...readFileSync(join(src, file), 'utf8').matchAll(/(?:^|\n)\s*(?:import|export)\b(?!\s+type\b)[^'"]*?from\s*['"](\.[^'"]+)['"]/g)].map(m => relative(src, resolve(dirname(join(src, file)), m[1])));
 
 // Pure tools: they import nothing of veriss but each other.
-const pure = ['color/index.mjs', 'layout/dropped.mjs', 'layout/linear.ts', 'layout/math-functions.ts', 'layout/calc-syntax.ts', 'layout/font-syntax.mjs', 'layout/grid-syntax.mjs', 'layout/keyword-syntax.mjs', 'layout/timing-syntax.mjs', 'layout/background-syntax.mjs', 'layout/size-keyword-syntax.mjs', 'layout/name-syntax.mjs', 'layout/smt.mjs', 'layout/easing.mjs', 'layout/simple-selector.mjs'];
+const pure = ['color/index.ts', 'layout/dropped.ts', 'layout/linear.ts', 'layout/math-functions.ts', 'layout/calc-syntax.ts', 'layout/font-syntax.ts', 'layout/grid-syntax.ts', 'layout/keyword-syntax.ts', 'layout/timing-syntax.ts', 'layout/background-syntax.ts', 'layout/size-keyword-syntax.ts', 'layout/name-syntax.ts', 'layout/smt.ts', 'layout/easing.ts', 'layout/simple-selector.ts'];
 
 test('pure tools import nothing of veriss but each other', () => {
   for (const file of pure) assert.deepEqual(importsOf(file).filter(target => !pure.includes(target)), [], file);
@@ -21,12 +22,12 @@ test('color/ is used by the rules that judge colors and by the syntax stage (to 
   const users = files('.').filter(file => !file.startsWith('color/') && importsOf(file).some(target => target.startsWith('color/')));
   // Paint order reads opacity (a stacking context) and an opaque background. SVG bounds inspect the alpha of the fill and stroke using the same color parser.
   // A component summary records the backdrop its text's contrast was judged against, read as the contrast reads it.
-  assert.deepEqual(users.sort(), ['component-summary.mjs', 'layout/accessibility.mjs', 'layout/css.mjs', 'layout/paint-order.mjs', 'rules/contrast.mjs', 'rules/svg-bounds.mjs']);
+  assert.deepEqual(users.sort(), ['component-summary.ts', 'layout/accessibility.ts', 'layout/css.ts', 'layout/paint-order.ts', 'rules/contrast.ts', 'rules/svg-bounds.ts']);
 });
 
-test('the syntax validators are imported only by the syntax stage (layout/css.mjs)', () => {
-  for (const validator of ['layout/calc-syntax.ts', 'layout/font-syntax.mjs', 'layout/grid-syntax.mjs', 'layout/keyword-syntax.mjs', 'layout/timing-syntax.mjs', 'layout/background-syntax.mjs', 'layout/size-keyword-syntax.mjs', 'layout/name-syntax.mjs'])
-    assert.deepEqual(files('.').filter(file => importsOf(file).includes(validator)), ['layout/css.mjs'], validator);
+test('the syntax validators are imported only by the syntax stage (layout/css.ts)', () => {
+  for (const validator of ['layout/calc-syntax.ts', 'layout/font-syntax.ts', 'layout/grid-syntax.ts', 'layout/keyword-syntax.ts', 'layout/timing-syntax.ts', 'layout/background-syntax.ts', 'layout/size-keyword-syntax.ts', 'layout/name-syntax.ts'])
+    assert.deepEqual(files('.').filter(file => importsOf(file).includes(validator)), ['layout/css.ts'], validator);
 });
 
 test('rules/ reads facts only: it imports no stage (layout/) module', () => {
@@ -34,7 +35,7 @@ test('rules/ reads facts only: it imports no stage (layout/) module', () => {
 });
 
 test('the syntax stage hands its findings over as one list of notes (M3): no warning-only array is destructured by the engine', () => {
-  const engine = readFileSync(join(src, 'layout/engine.mjs'), 'utf8');
+  const engine = readFileSync(join(src, 'layout/engine.ts'), 'utf8');
   for (const name of ['mediaVar', 'fontInvalid', 'counterUnused', 'calcSpacing', 'importIgnored', 'duplicateDeclarations']) assert.ok(!new RegExp(`\\b${name}\\b`).test(engine), name);
 });
 
@@ -42,15 +43,15 @@ test('the style stage records dropped declarations in one list (M4): no per-case
   for (const file of files('.')) assert.deepEqual(readFileSync(join(src, file), 'utf8').match(/\$[a-zA-Z]+Inert\b/g) ?? [], [], file);
 });
 
-test('the CSS-mistake checks live in rules/css-mistakes.mjs (M5): they import nothing, and the engine no longer defines them', () => {
-  assert.deepEqual(importsOf('rules/css-mistakes.mjs'), []);
-  const engine = readFileSync(join(src, 'layout/engine.mjs'), 'utf8');
+test('the CSS-mistake checks live in rules/css-mistakes.ts (M5): they import nothing, and the engine no longer defines them', () => {
+  assert.deepEqual(importsOf('rules/css-mistakes.ts'), []);
+  const engine = readFileSync(join(src, 'layout/engine.ts'), 'utf8');
   for (const name of ['cssMistakes', 'firstPseudoInert', 'inlineAutoMargin', 'pseudoWithoutContent', 'tableRowRadius', 'aspectInert', 'contentsInert']) assert.ok(!new RegExp(`function ${name}\\(`).test(engine), name);
 });
 
-test('the inert-declaration checks live in rules/inert-declarations.mjs (M6): they import nothing, and the layout only hands over facts', () => {
-  assert.deepEqual(importsOf('rules/inert-declarations.mjs'), []);
-  const engine = readFileSync(join(src, 'layout/engine.mjs'), 'utf8');
+test('the inert-declaration checks live in rules/inert-declarations.ts (M6): they import nothing, and the layout only hands over facts', () => {
+  assert.deepEqual(importsOf('rules/inert-declarations.ts'), []);
+  const engine = readFileSync(join(src, 'layout/engine.ts'), 'utf8');
   assert.ok(!/\breasons\.push\(/.test(engine), 'reasons.push');
   // (W_LAYOUT_DECLARATION_INERT is still reported where the layout rewrites the style it reports: a percentage height to
   // auto, auto block margins to 0.)
@@ -59,15 +60,15 @@ test('the inert-declaration checks live in rules/inert-declarations.mjs (M6): th
 });
 
 test('the style checks run in one walk (M6): the layout does not call them, and no second walk runs where it is Unknown', () => {
-  const engine = readFileSync(join(src, 'layout/engine.mjs'), 'utf8');
+  const engine = readFileSync(join(src, 'layout/engine.ts'), 'utf8');
   assert.ok(!/\bwalkStyles\b/.test(engine));
   for (const name of ['cssMistakes', 'pseudoWithoutContent', 'inlineStateTransforms', 'inlineTextAlignment', 'inlineAutoMargin', 'inlineOverflow', 'decorationNone'])
     assert.equal(engine.match(new RegExp(`\\b${name}\\(`, 'g'))?.length, 1, name);
 });
 
-test('the contrast checks live in rules/contrast.mjs (M7): they import color/ only, and the accessibility judge no longer computes a text ratio', () => {
-  assert.deepEqual(importsOf('rules/contrast.mjs'), ['color/index.mjs']);
-  const judge = readFileSync(join(src, 'layout/accessibility.mjs'), 'utf8');
+test('the contrast checks live in rules/contrast.ts (M7): they import color/ only, and the accessibility judge no longer computes a text ratio', () => {
+  assert.deepEqual(importsOf('rules/contrast.ts'), ['color/index.ts']);
+  const judge = readFileSync(join(src, 'layout/accessibility.ts'), 'utf8');
   for (const code of ['E_A11Y_CONTRAST', 'W_A11Y_IMAGE_FALLBACK_CONTRAST', 'E_A11Y_ICON_CONTRAST', 'W_A11Y_CARET_HIDDEN'])
     assert.ok(!judge.includes(`'${code}'`), code);
 });

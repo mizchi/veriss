@@ -10,8 +10,8 @@
 // does (within the 1/64 px bound); measured at the spacing a child's own font-size would give, it is Unknown.
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 
 const fonts = new URL('../packages/veriss/text-metrics/fixtures/', import.meta.url);
 const face = `@font-face{font-family:"Roboto";src:url(data:font/ttf;base64,${readFileSync(new URL('roboto-variable.ttf', fonts)).toString('base64')});font-weight:100 900}`;

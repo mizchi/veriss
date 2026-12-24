@@ -27,7 +27,7 @@ test('decimal: the exact decimal text of a rational, or null', async () => {
 });
 
 test('a rational read from contract text is in lowest terms, so a sum with zero is too', async () => {
-  const {rational} = await import('../src/layout/smt.mjs');
+  const {rational} = await import('../src/layout/smt.ts');
   assert.equal(exact(rational('2/4')), '1/2');
   assert.equal(exact(add(rational('2/4'), q(0))), '1/2');
   assert.equal(exact(sub(rational('-6/4'), q(0))), '-3/2');

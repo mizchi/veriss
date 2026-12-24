@@ -1,5 +1,5 @@
 // Compares the rectangles of every box the analysis places with the browser's, on many generated pages.
-import {analyzeHTML} from '../../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../../packages/veriss/src/html.ts';
 
 export function random(seed) {
   return n => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return Math.floor(((t ^ t >>> 14) >>> 0) / 4294967296 * n); };

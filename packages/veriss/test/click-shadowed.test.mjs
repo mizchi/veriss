@@ -6,7 +6,7 @@
 // (e2e/layout-accessibility.spec.mjs).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const viewport = {min: 400, max: 400, height: {min: 300, max: 300}};
 // A 300x200 ad with a 24px × in its top-right corner (z-index 1) and an overlay over the ad (z-index 2).

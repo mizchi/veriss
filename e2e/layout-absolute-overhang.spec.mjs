@@ -7,7 +7,7 @@
 // that grows a scroll range which exists anyway by at most 24px is a warning (W_LAYOUT_ABSOLUTE_SCROLL_GROWTH), not an
 // error; making a scroller whose content fits scroll, or growing a range by more, is an error.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const reset = '*{box-sizing:border-box;margin:0;padding:0}ul{list-style:none}';
 const menuHTML = '<header class="header"><ul class="menu"><li class="item"><div class="x"></div></li></ul></header><main class="main"></main>';

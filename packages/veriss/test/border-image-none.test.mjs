@@ -2,7 +2,7 @@
 // nothing (a reset on hr). Any other border-image stays Unknown.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const run = css => analyzeHTML('<html lang="en"><body><div class="a"></div></body></html>', {name: 'P', css: `*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.a{height:20px;border:2px solid red}${css}`, viewport: {min: 320, max: 800, height: {min: 300, max: 900}}});
 

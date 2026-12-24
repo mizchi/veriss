@@ -4,7 +4,7 @@
 // analysis reports the button occluded exactly then (and is otherwise decided, with nothing Unknown). The unclipped
 // layer covers the button, which keeps the comparison from being vacuous.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const css = layer => `*{box-sizing:border-box;margin:0}html,body,.page{${g}}.page{background:#fff;color:#000}.card{${g};position:relative;grid-auto-rows:40px}`

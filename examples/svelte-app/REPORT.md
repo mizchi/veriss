@@ -99,14 +99,14 @@ No leak the browser showed went unreported: every leak (a, b) is `E_SCOPE_ESCAPE
 
 Each with a failing unit test first.
 
-1. **`W_LINT_ANALYSIS_FAILED: Ambiguous layout contracts`** (`packages/veriss/src/layout/engine.mjs`): every focused,
+1. **`W_LINT_ANALYSIS_FAILED: Ambiguous layout contracts`** (`packages/veriss/src/layout/engine.ts`): every focused,
    hovered, pressed, dark or scroll-zero re-layout ran on one shared copy of the tree, and the layout writes contracts into
    the tree it is given, so the second focused re-layout of a component with two focusable boxes and a layout-changing
    `:focus-visible` threw. Each re-layout now gets its own copy. Test: `packages/veriss/test/focus-shift.test.mjs`.
 2. **Literal-union props that are only compared** (`packages/adapter-core/src/index.mjs`, the svelte adapter): `filter ===
    'all'` etc. were independent booleans when `filter` was never rendered as text, and a prop typed by a local alias was
    not read. Test: `packages/svelte-adapter/test/adapter.test.mjs` ("a literal-union prop that is only compared").
-3. **A scoped selector into a child component** (`packages/veriss/src/layout/selector-usage.mjs`): `.item .title` with
+3. **A scoped selector into a child component** (`packages/veriss/src/layout/selector-usage.ts`): `.item .title` with
    `.title` in a child was taken as "may match the child's unseen content" and never reported, although Svelte scopes every
    compound (the README claimed agreement with `css_unused_selector`). With `scope.ancestors: 'scoped'` only selectors
    whose `:global` part reaches out look behind a boundary. Test: `packages/svelte-adapter/test/adapter.test.mjs` ("a

@@ -2,7 +2,7 @@
 // (target, cover) pair, so a lookup that scans the rows made a page of N repeated rows cost O(N³ × depth) (#12).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {paintOrder} from '../src/layout/paint-order.mjs';
+import {paintOrder} from '../src/layout/paint-order.ts';
 
 // N rows under one parent, each with two children: P, P/0, P/0/i, P/0/i/0, P/0/i/1.
 const rows = n => {

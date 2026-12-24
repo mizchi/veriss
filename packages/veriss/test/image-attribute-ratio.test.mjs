@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // An img's width/height attributes reserve the ratio aspect-ratio: auto w / h, which holds only until the file loads:
 // afterwards the file's natural ratio wins (issue #55; measured in #54 in Chromium, Firefox and WebKit: width="120"

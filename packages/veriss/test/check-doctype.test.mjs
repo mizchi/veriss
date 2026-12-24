@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // checkDoctype: the HTML is the document as it is served. Without a doctype the browsers render it in quirks mode,
 // which the analysis does not model (it lays everything out in standards mode). Measured in Chromium, Firefox and

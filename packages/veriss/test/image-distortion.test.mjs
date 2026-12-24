@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // An img with object-fit: fill (the initial value) is scaled to its box on each axis: a box whose ratio differs from
 // the image's natural ratio (its file's size, else the width/height attributes) stretches the picture.

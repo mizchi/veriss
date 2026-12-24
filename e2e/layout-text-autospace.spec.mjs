@@ -1,6 +1,6 @@
 // text-autospace against the browsers. The initial value is no-autospace in Chromium, Firefox and WebKit; normal inserts
 // 1/8 em between an ideograph and a letter or digit (Firefox and WebKit also read ideograph-alpha and ideograph-numeric,
-// which Chromium drops). The insertion is not modeled: autospaceIssue (packages/veriss/src/text.mjs) accepts text only
+// which Chromium drops). The insertion is not modeled: autospaceIssue (packages/veriss/src/text.ts) accepts text only
 // where it changes nothing. Measured here: every BMP and plane-1 code point next to 日, あ, a and 1, under ja and (BMP)
 // zh (each pair the browser spaces is one autospaceIssue rejects), the Chinese languages, invisible characters between
 // an ideograph and a letter, random strings it accepts (as wide under every value as under no-autospace, also split
@@ -8,9 +8,9 @@
 // accepted, as wide as in the browser; Unknown where the text is spaced).
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
-import {autospaceIssue} from '../packages/veriss/src/text.mjs';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {autospaceIssue} from '../packages/veriss/src/text.ts';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 
 const values = ['normal', 'ideograph-alpha', 'ideograph-numeric', 'ideograph-alpha ideograph-numeric', 'auto', 'ideograph-alpha insert', 'insert'];
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');

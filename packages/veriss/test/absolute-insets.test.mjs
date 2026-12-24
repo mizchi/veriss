@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Both insets of an axis on an absolute box: an auto size fills the containing block between them (inset: 0
 // overlays); with an explicit size the end inset is ignored.

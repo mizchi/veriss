@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A flex item whose min-width exceeds its max-width: the min wins (CSS 2.1 §10.4), also when §9.7 step 4d–e clamps a
 // target that crossed the max. Found by the Lean oracle ('flex max'); browsers agree.

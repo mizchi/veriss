@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A single-line column flex container stacks its items, so its min- and max-content widths are the widest
 // contribution of its items plus its own padding and border, as a block's are (CSS Flexbox §9.9.1). Measured in

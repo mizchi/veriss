@@ -3,7 +3,7 @@
 // analysis: the rest of the page is still laid out and checked, and a hidden one changes nothing.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const css = '*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.a{height:20px}.w{display:grid;grid-template-columns:minmax(0,1fr)}.hide{display:none}';
 const run = (body, extra = '') => analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css: css + extra, viewport: {min: 320, max: 800, height: {min: 400, max: 800}}, block: true});

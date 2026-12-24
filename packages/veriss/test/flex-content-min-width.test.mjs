@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Issue #7: a row item with flex-basis auto, an auto width and a px min-width. Its flex base size is still its content
 // size (0 plus its padding when it is empty) — the min-width clamps only the hypothetical size (Flexbox §9.2, §9.7).

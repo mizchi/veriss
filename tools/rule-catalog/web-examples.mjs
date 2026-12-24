@@ -6,13 +6,13 @@ import {buildModalPreview} from './modal-preview.mjs';
 import {buildPress} from './press.mjs';
 import {buildSignal} from './signal-motion.mjs';
 import {fileURLToPath} from 'node:url';
-import {generateSkeleton, packSkeleton} from '../../packages/veriss/src/skeleton.mjs';
+import {browserModule} from '../browser-module.mjs';
+import {generateSkeleton, packSkeleton} from '../../packages/veriss/src/skeleton.ts';
 import {content, header, footer, css, viewport, boxes} from '../../examples/browser/route.mjs';
 import {examples, sides} from './examples.mjs';
 import {run, reset} from './run.mjs';
 
 const exampleDir = fileURLToPath(new URL('../../examples/browser/', import.meta.url));
-const runtimeDir = fileURLToPath(new URL('../../packages/veriss/src/', import.meta.url));
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const patterns = [
   ['overflow', 'グリッドがはみ出す', '3列目が画面から消える', '固定幅の3列を、画面の幅に合わせて伸び縮みする列に変えます。', 6],
@@ -56,7 +56,7 @@ export async function buildDemo(out) {
   const packed = JSON.stringify(packSkeleton(plan));
   writeFileSync(join(dir, 'route.json'), packed);
   writeFileSync(join(dir, 'frame.html'), page(header + '<main data-veriss="skeleton: outlet"></main><template id="content">' + content + '</template><template id="footer">' + footer + '</template><script type="module" src="frame.mjs"></script>'));
-  for (const f of ['runtime.mjs', 'veriss-attribute.mjs', 'motion.mjs', 'skeleton-unpack.mjs', 'skeleton-vocabulary.mjs']) copyFileSync(join(runtimeDir, f), join(dir, f));
+  for (const f of ['runtime', 'veriss-attribute', 'motion', 'skeleton-unpack', 'skeleton-vocabulary']) writeFileSync(join(dir, `${f}.mjs`), browserModule(f));
   for (const f of ['frame.mjs', 'lab.mjs']) copyFileSync(join(exampleDir, f), join(dir, f));
   buildLayoutDiff(dir, exampleDir, siteHeader('../../'));
   buildModalPreview(dir, exampleDir, siteHeader('../../'));

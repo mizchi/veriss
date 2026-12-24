@@ -1,7 +1,7 @@
 // F99 / F100: font-family and font values the browser drops (measured in Chromium, Firefox and WebKit).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {familyProblem, fontShorthandProblem} from '../src/layout/font-syntax.mjs';
+import {familyProblem, fontShorthandProblem} from '../src/layout/font-syntax.ts';
 
 test('unquoted family names that are not identifiers are found', () => {
   for (const [value, bad] of [['Font Awesome 5 Free', 'Font Awesome 5 Free'], ['Foo, 3D Bar, serif', '3D Bar'], ['-2x, serif', '-2x'], ['a.b', 'a.b']]) assert.equal(familyProblem(value), bad, value);

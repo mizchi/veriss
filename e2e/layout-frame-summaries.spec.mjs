@@ -3,7 +3,7 @@
 // links while they show through it: E_A11Y_DEAD_FRAME on the frame. A frame that shows its content with a close button
 // is no dead frame and frees the page; one whose close button is display: none leaves the page trapped (E_A11Y_CLICK_TRAP).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const line = {minInlineSize: 40, maxInlineSize: 40, intrinsicBlockSize: 20};
 const css = 'html{color:#000;background:#fff}body{margin:0}main{display:block}.l,.m{display:block;width:100px;height:40px;color:#000;font:16px/20px sans-serif}';

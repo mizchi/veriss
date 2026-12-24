@@ -1,7 +1,7 @@
 // F122: size keywords that only some browsers take (measured in Chromium, Firefox and WebKit).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {sizeKeywordSplits} from '../src/layout/size-keyword-syntax.mjs';
+import {sizeKeywordSplits} from '../src/layout/size-keyword-syntax.ts';
 
 const split = decls => sizeKeywordSplits(decls.map(([prop, value]) => ({ prop, value })));
 test('a keyword some browsers drop, without a fallback they take, splits the page', () => {

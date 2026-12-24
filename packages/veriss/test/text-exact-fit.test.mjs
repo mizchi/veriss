@@ -1,15 +1,15 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
-import {exactFit, lowerBound} from '../src/text.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
+import {exactFit, lowerBound} from '../src/text.ts';
 
 // Found in review: lines whose shaped width is exactly the box's. The line profile stepped at each line's upper bound
 // (80.078125px for ショップの / カードをち / ょっと本て), so at 80px it claimed 4 lines; Chromium fits the 80px lines: 3
 // lines (72px). Chromium (Linux and macOS, --font-render-hinting=none as the layout e2e) fits a line of shaped width s
 // in a box of width W iff W ≥ floor64(s), where s is not a multiple of 1/64px; at such a multiple g it fits from g on
-// both, and from g − 1/64 on macOS only (text.mjs exactFit). That holds at whole px sizes in the font's default
+// both, and from g − 1/64 on macOS only (text.ts exactFit). That holds at whole px sizes in the font's default
 // instance (or glyphs the weight does not change); elsewhere the count is not known between a line's lower bound and
 // its bound.
 const fixture = name => fileURLToPath(new URL(`../text-metrics/fixtures/${name}`, import.meta.url));

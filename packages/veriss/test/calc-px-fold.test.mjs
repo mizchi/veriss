@@ -4,7 +4,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {foldPxCalc} from '../src/layout/calc-px.ts';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 test('foldPxCalc folds px and number arithmetic to a px constant', () => {
   assert.equal(foldPxCalc('margin-left', 'calc(8px * -1)'), '-8px');

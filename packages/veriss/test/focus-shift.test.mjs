@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A :focus rule that changes the size moves what follows (W_LAYOUT_FOCUS_SHIFT).
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

@@ -2,7 +2,7 @@
 // column flex item and on an absolute box with one inset: every rectangle the analysis decides is the browser's, in
 // Chromium, Firefox and WebKit (packages/veriss/test/fit-content-width.test.mjs).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const reset = '*{box-sizing:border-box;margin:0;padding:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}';
 // The content: a wrapping row of three 60px items in padding 0 8px and a 1px border (min-content 78px, max-content 208px).

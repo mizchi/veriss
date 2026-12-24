@@ -5,7 +5,7 @@
 //
 // Terms as in Blink: the major axis is the one grid-auto-flow names (rows for `row`), the minor axis the other. An item
 // has a line on an axis (counted from 0) or none (auto-placed there), and a span.
-export interface CursorItem { major?: number; minor?: number; majorSpan: number; minorSpan: number }
+export interface CursorItem { major?: number | undefined; minor?: number | undefined; majorSpan: number; minorSpan: number }
 export interface Position { major: number; minor: number }
 interface Placed extends Position { majorEnd: number; minorEnd: number }
 

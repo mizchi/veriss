@@ -19,8 +19,8 @@ CSS の書き間違いを、ページを描かずに静的に検査するライ�
 ## 続けるとき
 
 - 今どこにいて何を続けるかは `docs/handoff.md`、残りの観点は `TODO.md`、モジュールの分け方は `docs/adr/0016-module-decomposition.md`。
-- 検査の置き場所: 文法の誤り → `css.mjs` の `note()` と `src/rules/syntax-notes.mjs`。捨てる宣言 → `css.mjs` の `drop()`。
-  box の style から判る誤り → `src/rules/css-mistakes.mjs`。`src/rules/` と `src/color/` は段(`src/layout/`)を import しない
+- 検査の置き場所: 文法の誤り → `css.ts` の `note()` と `src/rules/syntax-notes.ts`。捨てる宣言 → `css.ts` の `drop()`。
+  box の style から判る誤り → `src/rules/css-mistakes.ts`。`src/rules/` と `src/color/` は段(`src/layout/`)を import しない
   (`packages/veriss/test/module-boundaries.test.mjs`)。
 
 ## ツールと検証
@@ -40,11 +40,14 @@ CSS の書き間違いを、ページを描かずに静的に検査するライ�
   検出されない mutant が 1 つでもあると落ちる)。対象は `mutator.config.ts`、走らせる単体テストは `vite.mutation.config.ts` に足す。
   テストを足して検出させる。どの入力でも区別できないものだけ、理由を付けて `npx mutator accept <key> --reason "..."` で受け入れる
   (key は `--reporter agent` に出る)。
-- レイアウトの計算は TS で書く(MoonBit へは移さない)。`packages/veriss/src/` は `.mjs` から `.ts` へ移行中(`layout/` の `linear`、`region`、`lengths`、`flex`、`grid`、`grid-cursor`、`positioned`、`subgrid`、`calc-px`、`calc-syntax`、`math-functions`、`auto-table` が済み)。
+- レイアウトの計算は TS で書く(MoonBit へは移さない)。`packages/veriss/src/` はすべて `.ts`(`.mjs` と手書きの `.d.mts` は置かない。宣言は build がソースから作る)。
+  adapter(`packages/*-adapter`、`adapter-core`)の `src/` は `.mjs` のまま(adapter-core は build なしの git 依存で使われ、Node は node_modules の型を消さない)。
   - import は拡張子どおり(`./linear.ts`)。Node が型を消すだけで動く書き方に限る(`erasableSyntaxOnly`)。検査は `pnpm --filter veriss typecheck`。
+    段どうしで渡す形は `layout/types.ts`。`.mjs` から移した module には `any` が多く残る。触るところから具体的な型にする(型だけの変更で動作を変えない)。
+  - ブラウザーへソースから配る module(`runtime.ts` など)は `tools/browser-module.mjs` で型を消して渡す。
   - `exports` と `bin` は `dist/` を指す。手元の `dist/` は `src/` を再 export する stub(root の `prepare` が書く。編集しても build は要らない)。
     pack と git 依存では `prepack` が本物を build する。`src/` にファイルを足したり名前を変えたら `pnpm --filter veriss stub`。
-  - `veriss/src/<module>.mjs` という深い import は `dist/` につながり、`.ts` にした module も `.mjs` の名前のまま読める(isle が使う)。
+  - `veriss/src/<module>.mjs` という深い import は `dist/` につながり、`.mjs` の名前のまま読める(isle が使う)。
 - `packages/veriss/text-metrics` と `oracle` は MoonBit(`pnpm build:text-metrics`、`pnpm build:oracle`)。text-metrics の
   build 出力(`font_ffi.js`)は git 依存の利用者のために commit しておく。変えたら作り直して commit する。
 - 利用者(isle)は npm の `veriss` と、git 依存の adapter-core(`github:mizchi/veriss#<commit>&path:packages/adapter-core`)を使う。

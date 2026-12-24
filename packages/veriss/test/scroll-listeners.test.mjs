@@ -5,7 +5,7 @@
 // whether the handler calls preventDefault(); prevents: true (the capture step saw defaultPrevented) makes it an error.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const options = {accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], viewport: {min: 400, max: 400, height: {min: 600, max: 600}}};
 const page = (listeners, {tall = true, frame = ''} = {}) => analyzeHTML(`<html lang="en"><body><main>${frame}<div class="f"></div></main></body></html>`, {name: 'L', ...options, listeners,

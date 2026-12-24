@@ -5,8 +5,8 @@
 //   node tools/counterexample-gallery.mjs   (writes docs/counterexamples/*.png and docs/counterexamples/README.md)
 import {chromium} from 'playwright';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 import {expandSvelte, unscopeCSS} from '../packages/svelte-adapter/src/index.mjs';
 import {generateContrastCase} from '../e2e/support/contrast-fuzz.mjs';
 

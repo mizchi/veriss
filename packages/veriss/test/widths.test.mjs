@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {witnessWidths} from '../src/widths.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {witnessWidths} from '../src/widths.ts';
 
 // #229's editor: a 600px child in a parent with 20px padding, in a body whose inline padding is 40px in all.
 const html = '<div class="host"><div id="editor"></div></div>';

@@ -4,7 +4,7 @@
 //   its grid area or a sibling's place, or its children stick out of it);
 // - a verified page has no breakage the browser shows (no box sticking out of its parent's content box);
 // - Unknown is always acceptable, and counted.
-import {analyzeHTML} from '../../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../../packages/veriss/src/html.ts';
 import {renderCase, nodes} from './layout-fuzz.mjs';
 
 // A measured float as the exact decimal it is (layout units are binary fractions: 35.578125).

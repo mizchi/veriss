@@ -6,7 +6,7 @@
 // Chromium, Firefox and WebKit.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const base = '*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.i{height:200px}';
 const run = (css, body, options = {}) => analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css: base + css,
