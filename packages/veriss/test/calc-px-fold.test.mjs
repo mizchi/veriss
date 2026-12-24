@@ -63,6 +63,22 @@ test('an operator without its spaces is not evaluated, wherever it comes from', 
   for (const width of ['var(--v)', 'calc(100% - var(--y))', 'calc(100% + calc(1px * 2) - 9px)', 'calc(100% - (2px))']) assert.notEqual(status(width), 'unknown', width);
 });
 
+test('the white space around an operator is what it is after var() is substituted', () => {
+  const status = (width, vars = '') => analyzeHTML('<html lang="en"><body><div class="a"></div></body></html>', {name: 'C', css: `*{margin:0}html,body{display:block}.a{height:20px;${vars}width:${width}}`, viewport: {min: 400, max: 800, height: {min: 300, max: 300}}}).status;
+  // The spaces are outside var(), in an empty value's place, or next to a comment.
+  for (const [width, vars] of [['calc(10px var(--op,+) 2px)'], ['calc(10px var(--op, + ) 2px)'], ['calc(10px var(--a, var(--b,-)) 2px)'], ['calc(10px var(--s) 2px)', '--s:+;'], ['calc(10px var(--s) 2px)', '--s: + ;'], ['calc(10px var(--s,-) 2px)', '--s:+;'], ['calc(1px var(--e)+ 2px)', '--e: ;'], ['calc(1px +var(--e) 2px)', '--e: ;'],
+    ['calc(1px +/**/ 2px)'], ['calc(var(--x))', '--x:10px + 2px;'], ['calc(var(--x) 2px)', '--x:10px +;'], ['calc(10px var(--x))', '--x:+ 2px;'], ['calc(10px + var(--n))', '--n:-2px;'], ['var(--w, calc(10px + 2px))']]) assert.equal(status(width, vars), 'verified', `${vars ?? ''}${width}`);
+  for (const [width, vars] of [['calc(10px var(--op,+)2px)'], ['calc(10px/**/var(--op,+) 2px)'], ['calc(10px/**/var(--op, + )2px)'], ['calc(10px/**/var(--s)/**/2px)', '--s:+;'], ['calc(10px/**/var(--s) 2px)', '--s:+;'], ['calc(10px var(--s)2px)', '--s: + ;'], ['calc(var(--x))', '--x:10px -(2px);'], ['calc(var(--x))', '--x:10px+var(--y);--y:2px;'],
+    ['calc(1px var(--e)+var(--e)2px)', '--e:;'], ['calc((10px var(--op,+)(2px)))'], ['calc(10px + 2px var(--op,+))'], ['min(1px var(--op,+), 2px)']]) assert.equal(status(width, vars), 'unknown', `${vars ?? ''}${width}`);
+});
+
+test('a function nested too deep leaves the rest of the sheet analysed', () => {
+  const css = depth => `*{margin:0}main{display:block}.b{color:${'min('.repeat(depth)}1px${')'.repeat(depth)}}.a{height:20px;width:calc(100%+2px)}`;
+  const codes = depth => analyzeHTML('<main><div class="a"></div></main>', {name: 'C', css: css(depth), viewport: {min: 400, max: 800, height: {min: 300, max: 300}}}).layoutWarnings?.map(w => w.code) ?? [];
+  assert.ok(codes(1).includes('W_CSS_CALC_OPERATOR_SPACE'), String(codes(1)));
+  assert.ok(codes(5000).includes('W_CSS_CALC_OPERATOR_SPACE'), String(codes(5000)));
+});
+
 test('a string and a url are not read', () => {
   for (const value of ['"calc(1px * 2)"', "'calc(1px * 2)'", '"\\"calc(1px * 2)"', 'url(calc(1px*2))']) assert.equal(foldPxCalc('content', value), value);
   assert.equal(foldPxCalc('content', '"a" calc(1px * 2)'), '"a" 2px');

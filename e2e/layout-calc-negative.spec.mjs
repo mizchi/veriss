@@ -3,6 +3,7 @@
 import {test, expect} from '@playwright/test';
 import {foldPxCalc} from '../packages/veriss/src/layout/calc-px.ts';
 import {calcOperatorProblem} from '../packages/veriss/src/layout/calc-syntax.ts';
+import {analyzeHTML} from '../packages/veriss/src/html.mjs';
 import {random} from './support/generated-rects.mjs';
 
 const properties = ['margin-left', 'margin-inline-start', 'scroll-margin-top', 'top', 'left', 'inset-inline-start', 'letter-spacing', 'word-spacing', 'text-indent', 'outline-offset', 'vertical-align', 'translate', 'transform-origin', 'background-position-x', 'object-position',
@@ -38,6 +39,24 @@ test('+ and − with a space before them only: invalid everywhere before a numbe
   const dependent = ['calc(1px +calc(2px))', 'calc(1px +(2px))', 'calc(1px -(2px))', 'calc(1px +-2px)', 'calc(1px -+2px)'];
   expect(await supports(dependent)).toEqual(row(dependent, project.name === 'firefox'));
   expect(dependent.map(value => calcOperatorProblem(value))).toEqual(row(dependent, null));
+});
+
+test('an operator from var(): what is evaluated is what the browser computes', async ({page}) => {
+  // [value, custom properties, px]; px null: veriss does not evaluate it.
+  const cases = [['calc(10px var(--op,+) 2px)', '', 12], ['calc(10px var(--op, - ) 2px)', '', 8], ['calc(10px var(--a, var(--b,-)) 2px)', '', 8], ['calc(10px var(--s) 2px)', '--s:+;', 12], ['calc(1px var(--e)+ 2px)', '--e: ;', 3], ['calc(1px +var(--e) 2px)', '--e: ;', 3], ['calc(1px +/**/ 2px)', '', 3],
+    ['calc(var(--x) 2px)', '--x:10px +;', 12], ['calc(10px var(--x))', '--x:+ 2px;', 12],
+    ['calc(10px var(--op,+)2px)', '', null], ['calc(10px/**/var(--s) 2px)', '--s:+;', null], ['calc(var(--x))', '--x:10px -(2px);', null], ['calc(var(--x))', '--x:10px+var(--y);--y:2px;', null]];
+  const html = (width, vars) => [`*{margin:0}html,body{display:block}.a{height:20px;${vars}width:${width}}`, '<div class="a"></div>'];
+  const measured = [], analysed = [];
+  for (const [width, vars] of cases) {
+    const [css, body] = html(width, vars);
+    await page.setContent(`<!doctype html><html lang="en"><style>${css}</style><body>${body}</body></html>`);
+    measured.push(await page.evaluate(() => document.querySelector('.a').getBoundingClientRect().width));
+    const r = analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'C', css, viewport: {min: 400, max: 800, height: {min: 300, max: 300}}});
+    analysed.push(r.status === 'verified' ? Number(r.sizes.find(s => s.box === '.a').rect.inlineSize.constant) : null);
+  }
+  expect(analysed).toEqual(cases.map(c => c[2]));
+  expect(cases.map((c, i) => [...c, measured[i]]).filter(c => c[2] !== null && c[2] !== c[3])).toEqual([]);
 });
 
 test('generated calc() values: the fold computes the same, and a reported operator is invalid', async ({page}) => {

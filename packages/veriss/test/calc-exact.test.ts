@@ -32,6 +32,14 @@ test('strings and urls are passed over', () => {
   expect(fold("' calc(1px)")).toBe("' 1px");
 });
 
+test('a long identifier is read once', () => {
+  // (Read from each of its characters to its end, it takes seconds; once, about a millisecond.)
+  const long = 'a-b1'.repeat(30_000), start = performance.now();
+  expect(fold(`${long} calc(1px)`)).toBe(`${long} 1px`);
+  expect(fold(`${long}calc(1px)`)).toBe(`${long}calc(1px)`);
+  expect(performance.now() - start).toBeLessThan(1000);
+});
+
 test('a negative result: kept, clamped to 0 or left as written', () => {
   const at = (property: string, value = 'X') => foldPxCalc(property, value.replaceAll('X', 'calc(0px - 8px)')).replaceAll('calc(0px - 8px)', 'X');
   for (const property of ['margin', 'margin-left', 'margin-inline-start', 'scroll-margin', 'scroll-margin-top', 'scroll-margin-block-end', 'inset', 'inset-inline', 'inset-inline-start', 'top', 'right', 'bottom', 'left', 'letter-spacing', 'word-spacing', 'text-indent', 'outline-offset', 'vertical-align',
@@ -83,6 +91,16 @@ test('an operator with a space before it and something other than a number after
   // Folding would make the sign a part of the number: left as written.
   expect(fold('calc(1% +calc(2px))')).toBe('calc(1% +calc(2px))');
   expect(fold('calc(1% + calc(2px))')).toBe('calc(1% + 2px)');
+});
+
+test('functions nested deeper than 100 are not judged', () => {
+  const nested = (depth: number) => 'min('.repeat(depth) + '1px+2px' + ')'.repeat(depth);
+  expect(calcOperatorProblem(nested(100))).toBe('1px+2px');
+  expect(calcOperatorProblem(nested(101))).toBe(null);
+  expect(calcOperatorProblem(nested(20_000))).toBe(null);
+  // Parentheses count too; functions side by side do not.
+  expect(calcOperatorProblem(`calc(${'('.repeat(100)}1px+2px${')'.repeat(101)}`)).toBe(null);
+  expect(calcOperatorProblem(`calc(${'(1px) + '.repeat(200)}1px+2px)`)).toBe('1px+2px');
 });
 
 test('valid, or not judged', () => {

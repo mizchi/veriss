@@ -10,16 +10,18 @@ export const customName=name=>namePattern.test(name);
 /** Parse token boundaries, including fallback edges; never replace raw substrings. */
 export function variableValue(source) {
   if(source.length>65536) limit('CSS variable value exceeds 65536 UTF-16 units');
-  const nodes=[],stack=[],references=new Set(),fallbackReferences=new Set();let current=nodes,count=0;
+  // space: white space (not a comment) is written before the token; read where a sign needs it (joined, below).
+  const nodes=[],stack=[],references=new Set(),fallbackReferences=new Set();let current=nodes,count=0,space=false;
   tokenize(source,(type,start,end)=>{
     if(++count>4096) limit('CSS variable value exceeds 4096 tokens');
+    if(type===T.WhiteSpace) space=true;
     if(type===T.WhiteSpace || type===T.Comment) return;
     if(type===T.BadString || type===T.BadUrl) fail('Malformed CSS variable value');
     const raw=source.slice(start,end);
     const close=type===T.Function || type===T.LeftParenthesis ? T.RightParenthesis : type===T.LeftSquareBracket ? T.RightSquareBracket : type===T.LeftCurlyBracket ? T.RightCurlyBracket : undefined;
     if(close) {
       if(stack.length>=32) limit('CSS variable function nesting exceeds 32');
-      const node={raw,type,children:[],close:close===T.RightParenthesis ? ')' : close===T.RightSquareBracket ? ']' : '}'};
+      const node={raw,type,space,children:[],close:close===T.RightParenthesis ? ')' : close===T.RightSquareBracket ? ']' : '}'};
       current.push(node);stack.push({parent:current,node,close});current=node.children;
     } else if([T.RightParenthesis,T.RightSquareBracket,T.RightCurlyBracket].includes(type)) {
       const frame=stack.pop();if(!frame || frame.close!==type) fail('Unbalanced CSS variable value');
@@ -30,12 +32,8 @@ export function variableValue(source) {
         node.variable=args[0].raw;
         if(comma>=0) node.fallback=node.children.slice(comma+1);
       }
-    } else {
-      // + and − in a math function need white space on both sides. The tokens are joined with spaces after substitution,
-      // so the lack of it is kept here: calc(100%+var(--x)) is invalid, and browsers differ on calc(100% +var(--x)).
-      const unspaced=type===T.Delim && (raw==='+' || raw==='-') && !(/\s/.test(source[start-1] ?? '') && /\s/.test(source[end] ?? '')) && stack.some(({node})=>mathFunction.test(node.raw.slice(0,-1)));
-      current.push(unspaced ? {type,raw,unspaced} : {type,raw});
-    }
+    } else current.push({type,raw,space});
+    space=false;
   });
   if(stack.length) fail('Unbalanced CSS variable value');
   const collect=(nodes,fallback=false)=>{for(const node of nodes) {
@@ -53,12 +51,16 @@ function resolutionBudget(globalSpend=()=>{}) {
   let work=0;
   return (n=1)=>{work+=n;if(work>131072) limit('CSS variable resolution work limit exceeded');globalSpend(n);};
 }
+/** The tokens of a value, each {raw, space}: whether white space is before it once every var() is substituted. */
 function evaluate(nodes,lookup,spend) {
-  const tokens=[];let bytes=0;
-  const append=values=>{
-    spend(values.length);bytes+=values.reduce((n,value)=>n+value.length+1,0);
+  const tokens=[];let bytes=0,gap=false;
+  const append=(values,space)=>{
+    // White space at the ends of a custom property or a fallback is not counted: only what is written around its var().
+    gap||=space;
+    if(!values.length) return;
+    spend(values.length);bytes+=values.reduce((n,{raw})=>n+raw.length+1,0);
     if(tokens.length+values.length>4096 || bytes>65536) limit('CSS variable expansion exceeds 4096 tokens or 65536 UTF-16 units');
-    tokens.push(...values);
+    tokens.push({raw:values[0].raw,space:gap},...values.slice(1));gap=false;
   };
   for(const node of nodes) {
     spend();
@@ -66,14 +68,27 @@ function evaluate(nodes,lookup,spend) {
       let value=lookup(node.variable);
       if(value.status==='invalid' && node.fallback!==undefined) value=evaluate(node.fallback,lookup,spend);
       if(value.status!=='resolved') return value;
-      append(value.tokens);
+      append(value.tokens,node.space);
     } else if(node.children) {
       const children=evaluate(node.children,lookup,spend);if(children.status!=='resolved') return children;
-      append([node.raw,...children.tokens,node.close]);
-    } else if(node.unspaced) return {status:'unknown',code:'U_LAYOUT_VARIABLE',message:`${node.raw} without white space on both sides in a math function is not evaluated`};
-    else append([node.raw]);
+      append([node,...children.tokens,{raw:node.close,space:false}],node.space);
+    } else append([node],node.space);
   }
   return {status:'resolved',tokens};
+}
+/**
+ * The tokens as text. + and − in a math function need white space on both sides, and the text has a space between any
+ * two tokens, so a sign without them is Unknown here: calc(100%+var(--x)) is invalid, and browsers differ on
+ * calc(100% +var(--x)).
+ */
+function joined(tokens) {
+  const open=[];let math=0;
+  tokens.forEach(({raw,space},i)=>{
+    if(raw.endsWith('(')) {const name=mathFunction.test(raw.slice(0,-1));open.push(name);math+=name;}
+    else if(raw===')') math-=open.pop();
+    else if(math && (raw==='+' || raw==='-') && !(space && tokens[i+1].space)) fail(`${raw} without white space on both sides in a math function is not evaluated`);
+  });
+  return tokens.map(({raw})=>raw).join(' ').trim();
 }
 
 /** The dependency graph is local to one element and includes dormant fallbacks. */
@@ -141,8 +156,8 @@ export function variableEnvironment(declarations,parent,documentRoot,globalSpend
     }
     else {
       result=evaluate(declaration.expression.nodes,lookup,spend);
-      if(result.status==='resolved' && result.tokens.length===1 && defaults.has(result.tokens[0].toLowerCase())) {
-        const value=result.tokens[0].toLowerCase();
+      if(result.status==='resolved' && result.tokens.length===1 && defaults.has(result.tokens[0].raw.toLowerCase())) {
+        const value=result.tokens[0].raw.toLowerCase();
         result=value==='initial' ? initialOf(name) : value==='revert-layer' ? {status:'unknown',code:'U_LAYOUT_VARIABLE',message:'Custom-property revert-layer is outside the checked subset'} : r && !r.inherits && value!=='inherit' ? initialOf(name) : inherited(name);
       }
     }
@@ -163,12 +178,12 @@ export function substituteDeclaration(expression,environment,spend) {
   const value=evaluate(expression.nodes,environment.lookup,resolutionBudget(spend));
   if(value.status==='invalid') return {invalid:{code:value.code,message:value.message}};
   if(value.status!=='resolved') fail(value.message,value.code);
-  return {value:value.tokens.join(' ').trim()};
+  return {value:joined(value.tokens)};
 }
 
 export function substituteVariables(expression,environment,spend) {
   const value=evaluate(expression.nodes,environment.lookup,resolutionBudget(spend));
   if(value.status!=='resolved') fail(value.message,value.code);
   // Whitespace preserves CSS tokens: Number(40) + Ident(px) is never Dimension(40px).
-  return value.tokens.join(' ').trim();
+  return joined(value.tokens);
 }
