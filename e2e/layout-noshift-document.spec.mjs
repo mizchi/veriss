@@ -2,9 +2,9 @@
 // is taller than the viewport (the page scroll moves nothing at scroll position 0), and a reserved slot keeps it in place.
 // The verifier decides both (packages/veriss/test/noshift-document.test.mjs).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {createNoShiftContract} from '../packages/veriss/src/transitions.mjs';
-import {verifyNoShift} from '../packages/veriss/src/transitions-node.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {createNoShiftContract} from '../packages/veriss/src/transitions.ts';
+import {verifyNoShift} from '../packages/veriss/src/transitions-node.ts';
 
 const body = slot => `<main><div class="slot">${slot}</div><div class="target"></div><div class="filler"></div></main>`;
 const css = (filler, slot) => `*{box-sizing:border-box;margin:0}.target{height:40px}.filler{height:${filler}px}.ad{height:250px}.slot{${slot}}`;

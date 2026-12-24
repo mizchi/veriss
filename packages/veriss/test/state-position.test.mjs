@@ -2,8 +2,8 @@
 // is a hover rule for the buttons that are not disabled (the usual way a component library writes it).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {compileSelector, matches} from '../src/layout/selectors.mjs';
-import {analyzeHTML} from '../src/html.mjs';
+import {compileSelector, matches} from '../src/layout/selectors.ts';
+import {analyzeHTML} from '../src/html.ts';
 
 const box = (attributes = {}) => ({tag: 'button', classes: ['btn'], attributes, children: [], path: 'P/0', ...(attributes.disabled !== undefined ? {disabled: true} : {})});
 

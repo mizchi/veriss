@@ -4,8 +4,8 @@
 // analysis decides is the browser's, and E_LAYOUT_TRACKS holds exactly where the row's items reach past it.
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 
 const reset = '*{box-sizing:border-box;margin:0;padding:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}';
 const num = t => { const [n, d = '1'] = String(t ?? '0').split('/'); return Number(n) / Number(d); };

@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A container query that matches nothing in the checked range (W_CSS_CONTAINER_QUERY_NEVER).
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

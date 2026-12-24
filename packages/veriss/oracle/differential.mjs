@@ -3,9 +3,9 @@
 // a lead for either implementation, never a proof that one side is correct.
 import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {parseLayoutCSS, computeStyle} from '../src/layout/css.mjs';
+import {parseLayoutCSS, computeStyle} from '../src/layout/css.ts';
 import {tracks} from '../src/layout/grid.ts';
-import {normalizeTree} from '../src/tree.mjs';
+import {normalizeTree} from '../src/tree.ts';
 import {cmp, q} from '../src/layout/linear.ts';
 
 // Every difference fails. The corpus generates every border form; mizchi/css before 0.8.3 differs on border widths

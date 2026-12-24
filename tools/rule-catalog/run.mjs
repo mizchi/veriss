@@ -1,6 +1,6 @@
 // Runs veriss on an example and lists every finding (code, severity, box, message), for both sides (ng / ok).
 //   node tools/rule-catalog/run.mjs <id|all>
-import {analyzeHTML} from '../../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../../packages/veriss/src/html.ts';
 export const reset = '*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}';
 export function run({html, css, boxes, vw = [375, 1280], accessibility = true}) {
   const r = analyzeHTML(html, {name: 'Page', css: reset + css, viewport: {min: vw[0], max: vw[1], height: {min: 600, max: 1000}}, accessibility, ...(boxes ? {boxes} : {})});

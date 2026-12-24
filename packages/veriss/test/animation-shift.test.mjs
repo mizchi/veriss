@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // CSS animations of layout properties: each keyframe is laid out again, and boxes whose layout start moves where the
 // animation runs are layout shifts. transform and paint never shift.
@@ -60,7 +60,7 @@ test('an animation shift carries a session-window score bound under the monotone
   assert.ok(Math.abs(nudge.perIteration - hull * 24 / 800) < 1e-12 && Math.abs(nudge.endJump - hull * 12 / 800) < 1e-12, JSON.stringify(nudge));
 });
 
-// Easing overshoot (easing.mjs): between keyframes a value goes as far as v0 + (v1 − v0)·y for the easing's extreme y,
+// Easing overshoot (easing.ts): between keyframes a value goes as far as v0 + (v1 − v0)·y for the easing's extreme y,
 // so the layout at those extremes is checked too. Here .b (pushed right by margin-left: auto) fits beside .a at 140px
 // (140 + 108 ≤ 250) but wraps when the easing carries .a past it (100 + 40 × 1.0809 = 143.2).
 const wrap = (animation, extra = '') => analyzeHTML('<html lang="en"><body><div class="p"><div class="a"></div><div class="b"></div></div></body></html>', {name: 'P', css: `*{box-sizing:border-box;margin:0}body{display:grid;grid-template-columns:minmax(0,1fr)}.p{display:flex;flex-wrap:wrap;width:250px}.a{width:100px;height:20px;flex:none}.b{width:108px;height:20px;flex:none;margin-left:auto}@keyframes grow{to{width:140px}}${extra}.a{animation:${animation}}`, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}});

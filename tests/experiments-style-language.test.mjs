@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import postcss from '../packages/veriss/node_modules/postcss/lib/postcss.js';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const dir = fileURLToPath(new URL('../experiments/style-language/', import.meta.url));
 const read = name => readFileSync(dir + name, 'utf8');

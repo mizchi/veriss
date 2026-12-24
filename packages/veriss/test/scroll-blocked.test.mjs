@@ -4,7 +4,7 @@
 // (e2e/layout-accessibility.spec.mjs).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A touch device: overlay scrollbars take no room.
 const options = {accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], viewport: {min: 400, max: 400, height: {min: 600, max: 600}}};

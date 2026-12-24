@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {analyzeStates} from '../src/index.mjs';
-import {loadTextMetrics} from '../../veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../../veriss/src/text-node.ts';
 
 // The constraints an author writes on an element have one grammar, written in either of two places, like style:
 // a data-veriss attribute (a declaration list) or an @veriss rule in the stylesheet (a selector and the same

@@ -2,7 +2,7 @@
 // agree with the browser (packages/veriss/test/iframe-legacy-attributes.test.mjs). frameborder values the engines read
 // differently ("yes", "", "0px") are checked with the ua profile of the engine under test.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const attrs = ['', 'frameborder="0"', 'frameborder="no"', 'frameborder="1"', 'frameborder="-1"', 'frameborder="yes"', 'frameborder=""', 'frameborder="0px"',
   'frameborder="0" scrolling="no" marginwidth="0" marginheight="0" allowtransparency="true"', 'scrolling="yes" marginwidth="20" marginheight="20"'];

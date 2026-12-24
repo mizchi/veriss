@@ -6,7 +6,7 @@
 // Chromium and WebKit, 1/60px in Firefox; at most 0.031px from the exact share).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const cells = n => Array.from({length: n}, (_, i) => `<td class="c c${i}"><div class="k"></div></td>`).join('');
 const html = n => `<table class="t"><tbody><tr>${cells(n)}</tr><tr>${cells(n)}</tr></tbody></table>`;

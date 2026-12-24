@@ -5,7 +5,7 @@
 // as the whole document with the stylesheet's html, body { height: 100% } rule. A root that clips its own content keeps
 // the error.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const overlay = [{name: 'overlay', inlineSize: 0, blockSize: 0}];
 const cases = [

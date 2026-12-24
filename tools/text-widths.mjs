@@ -12,7 +12,7 @@ import {createRequire} from 'node:module';
 import {writeFileSync} from 'node:fs';
 import {execSync} from 'node:child_process';
 import os from 'node:os';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 import {corpus, size} from '../models/text/corpus.mjs';
 const pw = createRequire(import.meta.url)('playwright');
 import {existsSync, readdirSync} from 'node:fs';

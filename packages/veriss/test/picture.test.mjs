@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // picture: in each condition region the first source with a matching media (and a decodable type) is selected;
 // its width/height (else the img's) reserve the box, and its file's size is the loaded size.

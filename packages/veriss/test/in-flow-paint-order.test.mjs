@@ -7,7 +7,7 @@
 // glyphs, so E_A11Y_OCCLUDED stays. Measured in Chromium, Firefox and WebKit (e2e/layout-in-flow-paint-order.spec.mjs).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const css = `*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}
 body{font:16px/20px sans-serif;color:#000;background:#fff;width:400px}

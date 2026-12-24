@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile, mkdtemp, rm, copyFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {loadTextMetrics, upperBound} from '../packages/veriss/src/text-node.mjs';
-import {scriptRuns, scriptSegments, lowerBound, exactFit} from '../packages/veriss/src/text.mjs';
+import {loadTextMetrics, upperBound} from '../packages/veriss/src/text-node.ts';
+import {scriptRuns, scriptSegments, lowerBound, exactFit} from '../packages/veriss/src/text.ts';
 import { fileURLToPath } from 'node:url';
 
 const fixtures = fileURLToPath(new URL('../packages/veriss/text-metrics/fixtures/', import.meta.url));
@@ -219,7 +219,7 @@ test('text spacing: letter and word spacing make wrapped text take more lines', 
 });
 
 test('withGeneratedText measures ::before/::after text with the leaf content', async () => {
-  const {analyzeHTML} = await import('../packages/veriss/src/html.mjs');
+  const {analyzeHTML} = await import('../packages/veriss/src/html.ts');
   const base = '*{box-sizing:border-box;margin:0}.page{display:grid;grid-template-columns:minmax(0,1fr)}.price{font-family:Roboto;font-size:16px;line-height:24px;white-space:nowrap}.price::before{content:"$ "}.price::after{content:" USD"}';
   const html = '<div class="page"><p class="price">1,200</p></div>';
   const run = css => metrics.withGeneratedText(options => analyzeHTML(html, options), {name: 'P', css: base + css, viewport: {min: 320, max: 800}, boxes: {'.price': {text: {font: ro, content: '1,200'}}}});

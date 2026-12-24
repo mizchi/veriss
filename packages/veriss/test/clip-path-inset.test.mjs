@@ -4,7 +4,7 @@
 // (U_A11Y_CLIPPED). Measured with elementFromPoint in Chromium, Firefox and WebKit (e2e/layout-clip-path-inset.spec.mjs).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const viewport = {min: 320, max: 800, height: {min: 480, max: 900}};

@@ -1,9 +1,9 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {analyzeBoxTree} from '../src/layout/engine.mjs';
-import {compileSelector} from '../src/layout/selectors.mjs';
-import {normalizeTree} from '../src/tree.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {analyzeBoxTree} from '../src/layout/engine.ts';
+import {compileSelector} from '../src/layout/selectors.ts';
+import {normalizeTree} from '../src/tree.ts';
 
 // Attribute selectors ([a], [a=v], ~=, |=, ^=, $=, *=, the i flag) and :not() match the element's attributes. A
 // value test against an adapter's placeholder for a dynamic value ("dynamic") is Unknown.

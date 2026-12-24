@@ -25,7 +25,7 @@ import {availableParallelism} from 'node:os';
 // parse5 is a dependency of packages/veriss (not of the root).
 const {parse, serialize} = createRequire(new URL('../packages/veriss/package.json', import.meta.url))('parse5');
 import {analyzeStates} from '../packages/adapter-core/src/index.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 
 // (A worker reads the same arguments from its parent.)
 const args = isMainThread ? process.argv.slice(2) : workerData.args, files = [], fonts = {};

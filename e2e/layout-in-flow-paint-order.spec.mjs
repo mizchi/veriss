@@ -6,7 +6,7 @@
 // Hit testing is not painting: away from the glyphs the later block's box takes the pointer (E_A11Y_OCCLUDED stays).
 // Browser runs only cross-check the model; they never accept source.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const width = 800, height = 600;
 const css = `*{box-sizing:border-box;margin:0;padding:0}html,body{margin:0}

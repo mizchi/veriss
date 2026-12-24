@@ -5,7 +5,7 @@
 // that holds the child at every width is drawn too and must not overflow.
 import {test, expect} from '@playwright/test';
 import {analyzeStates, boundary} from '../packages/adapter-core/src/index.mjs';
-import {inferSummary} from '../packages/veriss/src/component-summary.mjs';
+import {inferSummary} from '../packages/veriss/src/component-summary.ts';
 
 const pageCSS = '*{margin:0}';
 const height = {min: 480, max: 900};

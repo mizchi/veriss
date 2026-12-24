@@ -5,7 +5,7 @@
 // settings buttons sat over the bottom of a phone-preview iframe at narrow widths.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const viewport = {min: 320, max: 1280, height: {min: 600, max: 900}};
 const run = (body, css) => analyzeHTML(`<html lang="en"><body><main>${body}</main></body></html>`, {

@@ -4,8 +4,8 @@
 // boxes would drop them; each case is reported, and a control just out of reach is not.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 import { fileURLToPath } from 'node:url';
 
 const viewport = {min: 320, max: 800, height: {min: 480, max: 900}};

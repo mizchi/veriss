@@ -2,7 +2,7 @@
 // (packages/veriss/test/contain.test.mjs): the containing block of absolute and fixed descendants, an independent
 // formatting context (a child's margin stays inside), a stacking context, and for paint a clip at the padding box.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const base = `*{box-sizing:border-box;margin:0}html,body,.page{${g}}`;

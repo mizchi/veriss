@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // width: fit-content / min-content / max-content on a block in block flow. The content is a wrapping row of three 60px
 // items (min-content 60px, max-content 190px) inside padding 0 8px and a 1px border (+18px). Measured in Chromium,

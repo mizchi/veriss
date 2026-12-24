@@ -3,7 +3,7 @@
 // lays such a box out as without the clip (packages/veriss/test/paint-only-clip.test.mjs) and leaves what the clip
 // covers Unknown (U_A11Y_CLIPPED).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const html = '<main class="page"><div class="card"><button class="under" aria-label="Under"></button><div class="layer"><div class="inner"></div></div></div></main>';
 const css = layer => `*{box-sizing:border-box;margin:0}html,body,.page{display:grid;grid-template-columns:minmax(0,1fr)}.page{background:#fff}.card{display:grid;grid-template-columns:minmax(0,1fr);position:relative;grid-auto-rows:80px}.under{appearance:none;display:block;padding:0;border:0;min-width:0;min-height:0;height:80px;background:#246}.layer{position:absolute;inset:0;background:#eee}.inner{height:30px;width:50%;background:#c00}${layer}`;

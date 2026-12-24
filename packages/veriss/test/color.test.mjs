@@ -1,7 +1,7 @@
 // color/ (ADR-0016 M1): pure color math, usable without the cascade or the layout.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {parseColor, over, contrastRatio, backdrop} from '../src/color/index.mjs';
+import {parseColor, over, contrastRatio, backdrop} from '../src/color/index.ts';
 
 test('parses hex, rgb(), hsl() and names; null for what is not modeled', () => {
   assert.deepEqual(parseColor('#fff'), {r: 255, g: 255, b: 255, a: 1});
@@ -27,7 +27,7 @@ test('backdrop: the ancestors\' backgrounds, innermost first, until an opaque on
 });
 
 test('F107: the color grammar of rgb() / hsl() and hex, as the browsers read it (soundness fix)', async () => {
-  const {colorSyntaxProblem} = await import('../src/color/index.mjs');
+  const {colorSyntaxProblem} = await import('../src/color/index.ts');
   // measured in Chromium, Firefox and WebKit: dropped
   for (const v of ['rgb(0 0 0, .5)', 'rgb(0, 0, 0 / .5)', '#12345', '#12', '#1234567', 'hsl(120, 100, 50)', 'rgb(10%, 20, 30)', 'rgb(255 0 0 0.5)', 'rgb(0 0 0 /)']) {
     assert.ok(colorSyntaxProblem(v), v);

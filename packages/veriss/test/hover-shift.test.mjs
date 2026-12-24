@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {paintProperties} from '../src/layout/css.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {paintProperties} from '../src/layout/css.ts';
 
 // :hover rules that change layout: each hovered layout is compared with the base one; a moved start position is a
 // layout shift (Chromium counts it, hadRecentInput false).

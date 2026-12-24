@@ -2,7 +2,7 @@
 // against the Lean oracle on random nested configurations. Skipped where Lean (elan) is not installed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeHTML } from '../packages/veriss/src/html.mjs';
+import { analyzeHTML } from '../packages/veriss/src/html.ts';
 import { nestedCSS, nestedHTML, randomNested, countBoxes } from '../models/layout/nest.mjs';
 import { leanOracle, frac, eqFrac as eq } from '../models/lean/oracle.mjs';
 

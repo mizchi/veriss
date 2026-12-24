@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // min-block-size (px, %, viewport units): a leaf's content height, an explicit (or max-capped) height and a stretched
 // grid item's height are raised to it (min wins over max); a block-flow container's content stays at the top.

@@ -2,9 +2,9 @@
 // quoted string — is invalid: the browser drops the declaration and the box paints no image from it.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {parseLayoutCSS} from '../src/layout/css.mjs';
-import {imageProblem} from '../src/layout/background-syntax.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {parseLayoutCSS} from '../src/layout/css.ts';
+import {imageProblem} from '../src/layout/background-syntax.ts';
 
 const parse = css => { const diagnostics = []; const out = parseLayoutCSS([{css, file: 'a.css'}], (code, message) => diagnostics.push({code, message})); return {...out, diagnostics}; };
 const run = css => analyzeHTML('<html lang="en"><body><div class="b"></div></body></html>', {name: 'P', viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],

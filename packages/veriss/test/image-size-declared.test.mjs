@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // E_LAYOUT_IMAGE_SIZE_UNDECLARED: every rendered img (an img in a picture too) and video declares its size before its
 // file loads: both a width and a height, or one of them and an aspect-ratio. A declaration policy, not a layout-shift

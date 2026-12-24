@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // minmax(px, fr) tracks and repeat(auto-fill, …): the responsive card grid.
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

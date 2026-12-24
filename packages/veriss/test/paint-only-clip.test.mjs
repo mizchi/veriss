@@ -4,7 +4,7 @@
 // and no reason at all for the layout.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const reset = `*{box-sizing:border-box;margin:0}html,body,.page{${g}}`;
@@ -84,7 +84,7 @@ test('clip-path makes a stacking context: a z-index inside it does not escape', 
 });
 
 test('integrity: text that spills into its neighbour where a clip may cut it away is Unknown, not a collision', async () => {
-  const {analyzeLayout} = await import('../src/index.mjs');
+  const {analyzeLayout} = await import('../src/index.ts');
   const font = {family: 'Roboto', size: 16, lineHeight: 20, weight: 400};
   const line = width => ({minInlineSize: width, intrinsicBlockSize: 20, wrap: 'nowrap', font, textMetrics: {kind: 'content', text: 'x', width}});
   const tree = {tag: 'main', classes: ['row'], children: [{tag: 'p', classes: ['t', 'a'], text: true}, {tag: 'p', classes: ['t', 'b'], text: true}]};

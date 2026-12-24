@@ -1,7 +1,7 @@
 // Static counterparts of the box-model rules of `vlmkit check integrity`.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
+import {analyzeLayout} from '../src/index.ts';
 
 const reset = '* { box-sizing: border-box; margin: 0; }\n';
 const domain = {min: 320, max: 1280, height: {min: 400, max: 900}};
@@ -124,7 +124,7 @@ test("protrusion: 'painted' only judges parents with a border or a background", 
 });
 
 test('Z3 confirms integrity findings', async () => {
-  const {verifyLayoutReport} = await import('../src/layout-z3-node.mjs');
+  const {verifyLayoutReport} = await import('../src/layout-z3-node.ts');
   const tree = {tag: 'main', classes: ['bar'], children: [{tag: 'button', classes: ['b'], text: true}]};
   const css = '.bar { display: grid; grid-template-columns: 20px; grid-template-rows: 20px; }\n.b { appearance: none; display: block; padding: 0; border: 0; min-width: 0; min-height: 0; }\n';
   const report = run(tree, css, {boxes: {'.b': {minInlineSize: 1, minBlockSize: 1}}});

@@ -1,7 +1,7 @@
 // Checklist F: CSS the browser accepts but that does nothing. Each warning holds exactly where the browser shows no
 // effect of the declaration.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 import {analyzeStates} from '../packages/adapter-core/src/index.mjs';
 
 const base = '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.a{height:20px;color:rgb(0, 0, 0)}';
@@ -234,9 +234,9 @@ test('F20: a visited link takes only the colors of a :visited rule', async ({pag
 });
 
 test(':disabled and :enabled match as in the browser (own attribute, disabled fieldset, its first legend)', async ({page}) => {
-  const {htmlBoxTree} = await import('../packages/veriss/src/html.mjs');
-  const {normalizeTree} = await import('../packages/veriss/src/tree.mjs');
-  const {compileSelector, matches} = await import('../packages/veriss/src/layout/selectors.mjs');
+  const {htmlBoxTree} = await import('../packages/veriss/src/html.ts');
+  const {normalizeTree} = await import('../packages/veriss/src/tree.ts');
+  const {compileSelector, matches} = await import('../packages/veriss/src/layout/selectors.ts');
   const html = '<form><input class="c1" disabled aria-label="a"><fieldset disabled><legend><input class="c2" aria-label="b"><button class="c3" type="button">x</button></legend><input class="c4" aria-label="c"><select class="c5" aria-label="s"><option class="c6">o</option></select></fieldset><button class="c7" type="button">y</button><fieldset><input class="c8" aria-label="d" disabled></fieldset><select class="c9" aria-label="t"><optgroup class="c10" disabled label="g"><option class="c11">p</option></optgroup></select></form>';
   const {root} = normalizeTree(htmlBoxTree(`<html lang="en"><body>${html}</body></html>`).tree, 'P');
   const all = []; (function walk(b) { all.push(b); for (const c of [...(b.children ?? []), ...(b.inline ?? [])]) walk(c); })(root);

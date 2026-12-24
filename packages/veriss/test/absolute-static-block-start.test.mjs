@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // An absolute box with no insets on an axis sits at its static position. In a block container, before any in-flow box,
 // that is the container's content edge — also when the containing block is an ancestor further up or the initial

@@ -2,7 +2,7 @@
 // (CSS Properties and Values API 1 §2). Checked in Chromium, Firefox and WebKit by e2e/layout-property-rule.spec.mjs.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const height = (c, box = '.k') => { const r = analyzeHTML('<html lang="en"><body><div class="m"><div class="k"></div></div></body></html>', {name: 'P', css: `*{margin:0}html,body,.m{${g}}${c}`, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}}); return r.status === 'unknown' ? 'unknown' : r.sizes.find(s => s.box === box && s.rect).rect.blockSize.constant; };

@@ -4,7 +4,7 @@
 // press, an input Chromium excuses from layout shifts).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const base = '*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.b{display:grid;grid-template-columns:minmax(0,1fr);height:34px;border:1px solid #333}.i{height:20px}';
 const run = (css, body = '<button class="b" type="button"><div class="i"></div></button>') => analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css: base + css, viewport: {min: 320, max: 800, height: {min: 600, max: 900}}, block: true});

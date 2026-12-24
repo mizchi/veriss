@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Mismatches the safe-subset fuzzer (e2e/layout-fuzz-safe-subset.spec.mjs) found against Chromium, Firefox and WebKit,
 // each shrunk to its smallest page. The browser truth is written next to each one; the e2e spec replays the same pages.

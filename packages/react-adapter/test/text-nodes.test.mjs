@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {analyzeReact, expandReact} from '../src/index.mjs';
-import {loadTextMetrics} from '../../veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../../veriss/src/text-node.ts';
 
 const fixtures = fileURLToPath(new URL('../../veriss/text-metrics/fixtures/', import.meta.url));
 const metrics = await loadTextMetrics({fonts: {NotoJP: {file: fixtures + 'japanese-variable.ttf'}}});

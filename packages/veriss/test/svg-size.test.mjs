@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Inline svg as a replaced box: the sizes Chromium gives it (W_LAYOUT_SVG_UNSIZED for no size at all).
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

@@ -3,7 +3,7 @@
 // data-veriss-omitted="shadow-root"; the host is then Unknown where the layout reaches it, as the HTML alone cannot tell.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const run = host => analyzeHTML(`<main><a href="/a">Article</a>${host}</main>`, {name: 'shadow',
   css: 'main{display:block;color:#000;background:#fff}a{display:block;width:120px;height:20px;color:#00e;white-space:nowrap}'

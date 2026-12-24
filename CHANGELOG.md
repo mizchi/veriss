@@ -216,6 +216,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Migration notes
 
+- `veriss`: the sources are TypeScript, and the declarations are built from them instead of written by hand. No API or
+  finding changes. A deep import (`veriss/src/<module>.mjs`) keeps its name and now has declarations, so a TypeScript
+  caller of one may see type errors where it had `any`.
 - `veriss-vue`: a child imported from a `.vue` file was `U_VUE_COMPONENT` without `--compose`; it is now checked by
   its summary, so a parent's check can find errors in it (`E_LAYOUT_CHILD_HOST`), and the Unknowns of a parent change
   (`U_LAYOUT_CHILD_*`, `U_A11Y_CHILD`, `U_SUMMARY_SCOPE` where the child was `U_VUE_COMPONENT`). A component's own `<slot>` with no fallback content is no longer

@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {resolveUAProfile, suggestReset} from '../src/index.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {resolveUAProfile, suggestReset} from '../src/index.ts';
 import { fileURLToPath } from 'node:url';
 
 const css = '*{margin:0}html,body{margin:0;display:grid;grid-template-columns:minmax(0,1fr)}.g{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;align-content:start}.f{display:block;box-sizing:content-box;inline-size:120px;block-size:24px}';
@@ -49,7 +49,7 @@ test('ua profiles: a table is laid out as Chromium does, so it is Unknown with t
 });
 
 test('ua profiles: wrapping lines, CJK punctuation, spacing and right-to-left text are Unknown outside Chromium; plain one-line text is not', async () => {
-  const {loadTextMetrics} = await import('../src/text-node.mjs');
+  const {loadTextMetrics} = await import('../src/text-node.ts');
   const fixture = name => fileURLToPath(new URL(`../text-metrics/fixtures/${name}`, import.meta.url));
   const metrics = await loadTextMetrics({fonts: {Roboto: {file: fixture('roboto-variable.ttf')}, 'Noto Sans JP': {file: fixture('japanese-variable.ttf')}, 'Noto Sans Hebrew': {file: fixture('hebrew-variable.ttf')}}});
   const run = (content, ua, {wrap = 'nowrap', extra = '', lang = 'en', fontExtra = {}, family = 'Roboto'} = {}) => { const font = {family, size: 16, lineHeight: 24, weight: 400}; return analyzeHTML(`<html lang="${lang}"><body><main class="g"><p class="t">${content}</p></main></body></html>`,

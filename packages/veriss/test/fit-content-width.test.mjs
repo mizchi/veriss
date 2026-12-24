@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // width: fit-content = min(max-content, max(min-content, available)) (CSS Sizing 3 §3.2), then max-width, then
 // min-width (min wins): on a block in block flow with px bounds, on a column flex item (not stretched: a width that is

@@ -3,7 +3,7 @@
 // into monotone pieces. Bounds are rationals rounded outward, so every value the browser computes is inside them.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {easingRange} from '../src/layout/easing.mjs';
+import {easingRange} from '../src/layout/easing.ts';
 
 const n = x => Number(x);
 test('keywords and in-range curves stay within [0, 1] and are monotone', () => {
@@ -37,7 +37,7 @@ test('linear() takes its range from its points; malformed functions are undefine
 
 // Checklist A4: the input progress t of each extreme, and the eased progress at any t (to put the other properties at
 // their values at that moment).
-import {easingAt} from '../src/layout/easing.mjs';
+import {easingAt} from '../src/layout/easing.ts';
 test('extremes carry their input progress; easingAt follows the curve', () => {
   const r = easingRange('cubic-bezier(0.34, 1.56, 0.64, 1)');
   const t = r.extremes[0].t;

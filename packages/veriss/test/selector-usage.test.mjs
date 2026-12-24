@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // options.selectors: each stylesheet selector against the template's elements. A selector that matches nothing is
 // W_CSS_SELECTOR_UNMATCHED (with a near class name when one exists); a complex selector whose compounds each match

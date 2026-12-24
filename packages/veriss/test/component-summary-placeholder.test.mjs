@@ -4,8 +4,8 @@
 // change the layout makes it Unknown; selector checks do not count them as the component's elements.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {inferSummary, childPlaceholder, slotPlaceholder, checkSlots, checkChildren} from '../src/component-summary.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {inferSummary, childPlaceholder, slotPlaceholder, checkSlots, checkChildren} from '../src/component-summary.ts';
 
 const base = '*{margin:0}body{display:block}';
 const viewport = {min: 0, max: 1200};

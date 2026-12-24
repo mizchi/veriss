@@ -7,7 +7,7 @@
 // Expected geometry measured in Chromium, Firefox and WebKit (e2e/layout-flex.spec.mjs).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const base = '*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}';
 const run = (css, body, {boxes, vw = [300, 300]} = {}) => analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css: base + css, viewport: {min: vw[0], max: vw[1], height: {min: 400, max: 400}}, ...(boxes ? {boxes} : {})});

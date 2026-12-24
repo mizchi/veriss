@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {compileSelector} from '../src/layout/selectors.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {compileSelector} from '../src/layout/selectors.ts';
 
 // Structural pseudo-classes: :first-child, :last-child, :only-child, :nth-child(An+B), :nth-last-child, the *-of-type
 // forms (and of S, F70) and :empty, over the element siblings. A component root's siblings are not known: Unknown there.

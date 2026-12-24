@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
-import {createNoShiftContract,createTransitionIR} from '../src/transitions.mjs';
-import {verifyNoShift} from '../src/transitions-node.mjs';
+import {analyzeLayout} from '../src/index.ts';
+import {createNoShiftContract,createTransitionIR} from '../src/transitions.ts';
+import {verifyNoShift} from '../src/transitions-node.ts';
 
 const options={name:'Page',css:'*{box-sizing:border-box}.page{display:grid;grid-template-columns:minmax(0,1fr)}.box{height:24px}',viewport:{min:320,max:960,height:{min:240,max:720}}};
 const scene=(children)=>analyzeLayout({tag:'main',classes:['page'],children},options);

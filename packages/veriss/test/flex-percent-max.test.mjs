@@ -4,7 +4,7 @@
 // The positions are compared with the browser in e2e/layout-flex.spec.mjs.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const base = '*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.row{display:flex;height:40px}.m{height:20px}.s{width:60px;height:20px;flex-shrink:0}';
 const run = (css, body) => analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css: base + css, viewport: {min: 320, max: 800, height: {min: 400, max: 800}}, block: true});

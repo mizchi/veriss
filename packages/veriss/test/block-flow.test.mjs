@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Block containers of block-level children (no vertical margins): a one-column grid whose rows do not stretch.
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

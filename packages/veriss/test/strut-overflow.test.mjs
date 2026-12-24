@@ -12,7 +12,7 @@
 // (e2e/layout-strut-overflow.spec.mjs).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const roboto = {family: 'Roboto', size: 16, lineHeight: 20, weight: 400, ascent: 15, descent: 4};
 const linked = '<a href="/lp"><img src="ad.png" alt="ad"></a>', bare = '<img src="ad.png" alt="ad">';

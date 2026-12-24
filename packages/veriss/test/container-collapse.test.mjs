@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // container-type: inline-size (or size) applies inline-size containment: the box's width ignores its content
 // (CSS Containment §3.2). A flex item with an auto width and flex-basis that does not grow collapses to its padding

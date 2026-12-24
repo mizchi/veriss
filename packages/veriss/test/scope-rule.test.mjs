@@ -2,7 +2,7 @@
 // declaration whose scope root is nearer wins (unscoped ones are farthest), whatever the order of appearance.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const html = '<html lang="en"><body><div class="card"><div class="k"></div><div class="card"><div class="k in"></div></div></div><div class="k out"></div></body></html>';

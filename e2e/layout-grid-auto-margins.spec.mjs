@@ -4,7 +4,7 @@
 // min(100% - 2 * gutter, max)), also clamped by px bounds, they take the room left of that width, piece by piece. Every rectangle the analysis
 // decides is the browser's, at viewport widths on both sides of each break (packages/veriss/test/grid-item-auto-margins.test.mjs).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const num = t => { const [n, d = '1'] = String(t ?? '0').split('/'); return Number(n) / Number(d); };
 const holds = (r, w) => (r.minInclusive === false ? w > r.min : w >= r.min) && (r.maxInclusive === false ? w < r.max : w <= r.max);

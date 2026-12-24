@@ -1,6 +1,6 @@
 import {copyFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {analyzeHTML} from '../../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../../packages/veriss/src/html.ts';
 
 const cases = [
   {

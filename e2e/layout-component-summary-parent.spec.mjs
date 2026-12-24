@@ -4,8 +4,8 @@
 // from the end of the violated range on. As a control, a parent the summary verifies is drawn at the same widths and
 // its child must not overflow.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {inferSummary, childPlaceholder, checkChildren} from '../packages/veriss/src/component-summary.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {inferSummary, childPlaceholder, checkChildren} from '../packages/veriss/src/component-summary.ts';
 
 const page = '*{margin:0}body{display:block}';
 const childCSS = '.row{display:grid;grid-template-columns:96px minmax(0,1fr) 96px;gap:8px;padding:0 12px}.row i{display:block;width:16px}';

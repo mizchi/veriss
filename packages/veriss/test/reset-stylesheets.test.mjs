@@ -2,7 +2,7 @@
 // where it is decided, and kept Unknown only on the boxes it may change.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const run = (css, html = '<div class="a"></div>', options = {}) => analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: `*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.a{height:20px}${css}`, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}, ...options});
 
@@ -70,7 +70,7 @@ test('a shorthand and its longhand in one rule of a reset stylesheet are a warni
 });
 
 test('@supports in Tailwind Preflight: (not (-webkit-appearance: -apple-pay-button)) or (contain-intrinsic-size: 1px) holds in every target browser', async () => {
-  const {supportsCondition} = await import('../src/layout/supports.mjs');
+  const {supportsCondition} = await import('../src/layout/supports.ts');
   assert.equal(supportsCondition('(contain-intrinsic-size: 1px)'), true);
   assert.equal(supportsCondition('(not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px)'), true);
   assert.equal(supportsCondition('(not (-webkit-appearance: -apple-pay-button))'), undefined);

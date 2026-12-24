@@ -3,8 +3,8 @@
 // no block margins, the analysis decided it, and every state agrees; elsewhere it is Unknown.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {inferSummary, blockProfile} from '../src/component-summary.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {inferSummary, blockProfile} from '../src/component-summary.ts';
 
 const page = '*{margin:0}';
 const widths = {min: 0, max: 1200};
@@ -48,7 +48,7 @@ test('blockProfile: the heights as a box contract of the child\'s placeholder, o
 });
 
 test('an Unknown summary (a module error, a cycle) says it has no heights, no intrinsic widths and no paint context', async () => {
-  const {unknownSummary} = await import('../src/component-summary.mjs');
+  const {unknownSummary} = await import('../src/component-summary.ts');
   const s = unknownSummary({component: 'Card', max: 1200});
   assert.equal(s.root.block, null);
   assert.equal(s.root.intrinsic, null);
@@ -56,7 +56,7 @@ test('an Unknown summary (a module error, a cycle) says it has no heights, no in
 });
 
 test('contentWidths: a fractional width is given exactly; one with no finite decimal is none', async () => {
-  const {contentWidths} = await import('../src/component-summary.mjs');
+  const {contentWidths} = await import('../src/component-summary.ts');
   assert.deepEqual(contentWidths({root: {intrinsic: {min: '41/2', max: '81/2'}}}), {min: 20.5, max: 40.5});
   assert.equal(contentWidths({root: {intrinsic: {min: '1/3', max: null}}}), null);
 });

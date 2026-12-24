@@ -8,7 +8,7 @@
 // Firefox and WebKit are not claimed for wrapping text (textBrowserMismatch).
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 import {applyBrowserBaseline} from './support/browser-baseline.mjs';
 import { fileURLToPath } from 'node:url';
 test.beforeEach(({}, testInfo) => applyBrowserBaseline(testInfo));

@@ -5,7 +5,7 @@
 // alignments stay Unknown.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const base = '*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.top{height:40px}.f{display:flex;height:60px;padding:10px 12px}.i{width:30px;height:20px}.a{width:20px;height:16px}';
 const run = (css, body = '<div class="top"></div><div class="f"><div class="i"></div><div class="a"></div></div>') => analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css: base + css, viewport: {min: 320, max: 800, height: {min: 400, max: 800}}, block: true, integrity: true});

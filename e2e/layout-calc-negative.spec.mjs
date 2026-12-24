@@ -3,7 +3,7 @@
 import {test, expect} from '@playwright/test';
 import {foldPxCalc} from '../packages/veriss/src/layout/calc-px.ts';
 import {calcOperatorProblem} from '../packages/veriss/src/layout/calc-syntax.ts';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 import {random} from './support/generated-rects.mjs';
 
 const properties = ['margin-left', 'margin-inline-start', 'scroll-margin-top', 'top', 'left', 'inset-inline-start', 'letter-spacing', 'word-spacing', 'text-indent', 'outline-offset', 'vertical-align', 'translate', 'transform-origin', 'background-position-x', 'object-position',

@@ -5,7 +5,7 @@
 // WebKit: nothing of it is cut off.)
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const run = (inner, options = {accessibility: {}}) => analyzeHTML('<html lang="en"><body><div class="frame"><div class="inner"></div></div></body></html>', {
   name: 'P',

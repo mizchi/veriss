@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Legacy prefixed spellings that Chromium, Firefox and WebKit all read as the standard property or value (checklist
 // I49): -webkit-box-sizing, -webkit-border-radius, display: -webkit-flex / -webkit-inline-flex. Measured with

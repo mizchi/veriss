@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 
 // A block whose only content is one inline-level box (a button: inline-block, inline-flex). It sits on one line: its
 // width is shrink-to-fit and it starts at the content edge (text-align: start). The line is as tall as the box when

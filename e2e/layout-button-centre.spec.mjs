@@ -6,9 +6,9 @@
 // WebKit on macOS draws a button that keeps its native look (no author background or border) at least 15px tall: the
 // WebKit profiles leave it Unknown.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {uaProfiles} from '../packages/veriss/src/layout/ua-profile.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {uaProfiles} from '../packages/veriss/src/layout/ua-profile.ts';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 

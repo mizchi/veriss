@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A percentage width nested in a box whose width comes from its content is cyclic (CSS Sizing 3 §5.2.1): for the
 // box's min- and max-content contributions a non-replaced box (a <button> included: it is not compressible) treats it

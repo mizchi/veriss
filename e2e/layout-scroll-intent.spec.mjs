@@ -5,7 +5,7 @@
 // the user (scrolling it from script is not a user action; wheel input does nothing), so its last child stays out of
 // view at scroll position 0. Run in Chromium, Firefox and WebKit.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const base = '*{margin:0;padding:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.i{height:200px;background:#ccc}.w{flex:0 0 200px;height:20px;background:#ccc}';
 const column = '<div class="s"><div class="i"></div><div class="i"></div><div class="i last"></div></div>';

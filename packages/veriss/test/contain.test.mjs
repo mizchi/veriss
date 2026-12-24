@@ -4,7 +4,7 @@
 // to the padding box, as overflow: clip does. size, inline-size and strict (size) stay Unknown.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const viewport = {min: 400, max: 400, height: {min: 600, max: 600}};

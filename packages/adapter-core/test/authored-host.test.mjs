@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {analyzeStates} from '../src/index.mjs';
-import {loadTextMetrics} from '../../veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../../veriss/src/text-node.ts';
 
 // host: how the page places the component's root. A component is checked in a block body by default (it fills the
 // viewport's width); host: fit puts it in a flex row (content-sized, as a button or a tag is placed), and

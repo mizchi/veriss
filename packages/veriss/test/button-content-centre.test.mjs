@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A button (and input type=button/submit/reset) that is not a flex or grid container centres its content vertically
 // in its content box when the content is shorter than the box, and puts it at the top when the content overflows
@@ -71,7 +71,7 @@ test('a nested block descendant moves with the centred content', () => {
 
 test('a button whose content is a line of inline-blocks: modeled at its content height in block flow, Unknown where it may be taller', async () => {
   const {fileURLToPath} = await import('node:url');
-  const {loadTextMetrics} = await import('../src/text-node.mjs');
+  const {loadTextMetrics} = await import('../src/text-node.ts');
   const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
   const label = content => ({text: {font: {family: 'Roboto', size: 14, lineHeight: 20, weight: 400}, content}, wrap: 'one-line'});
   const css = '*{box-sizing:border-box;margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}body{font-family:Roboto;font-weight:400}'
@@ -122,7 +122,7 @@ test('a WebKit button with its native look is Unknown (its native minimum height
 // Measured text in NotoJP (16px/24px): what the button's line places.
 const noto = async () => {
   const {fileURLToPath} = await import('node:url');
-  const {loadTextMetrics} = await import('../src/text-node.mjs');
+  const {loadTextMetrics} = await import('../src/text-node.ts');
   return loadTextMetrics({fonts: {NotoJP: {file: fileURLToPath(new URL('../text-metrics/fixtures/japanese-variable.ttf', import.meta.url))}}});
 };
 const notoText = (content, extra = {}) => ({text: {font: {family: 'NotoJP', size: 16, lineHeight: 24, weight: 400}, content, ...extra}, wrap: 'one-line'});

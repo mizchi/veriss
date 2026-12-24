@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // experimental_plugin: caller-supplied knowledge the markup cannot carry. Unstable: its shape may change in any release.
 // customElements: {tag: 'light'} says an autonomous custom element renders its own children (no shadow root), so it is

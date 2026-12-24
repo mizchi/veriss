@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // accessibility: {document: 'embedded'} — the root is the document of an embedded frame (a widget, a player, an ad
 // slot), not a page a user navigates to. The page-level structure rules (page-h1, page-main, region, bypass) ask for a

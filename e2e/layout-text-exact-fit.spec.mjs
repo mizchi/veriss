@@ -6,7 +6,7 @@
 // WebKit are Unknown for wrapping text), so this runs in Chromium only.
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 import { fileURLToPath } from 'node:url';
 
 const fixture = name => fileURLToPath(new URL(`../packages/veriss/text-metrics/fixtures/${name}`, import.meta.url));
@@ -103,7 +103,7 @@ const intrinsicTexts = [
 test('boxes laid out at a width taken from a text\'s intrinsic size are Chromium\'s wherever veriss decides them', async ({page, browserName}) => {
   test.skip(browserName !== 'chromium', 'wrapping text is modeled as Chromium lays it out');
   test.setTimeout(600_000);
-  const {analyzeHTML} = await import('../packages/veriss/src/html.mjs');
+  const {analyzeHTML} = await import('../packages/veriss/src/html.ts');
   const metrics = await loadTextMetrics({fonts});
   for (const [route, family] of [['**/roboto.ttf', 'Roboto'], ['**/noto.ttf', 'NotoJP']]) await page.route(route, r => r.fulfill({body: readFileSync(fonts[family].file), contentType: 'font/ttf'}));
   let decided = 0, unknown = 0, offGridInline = 0;

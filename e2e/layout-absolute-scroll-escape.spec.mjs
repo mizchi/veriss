@@ -3,7 +3,7 @@
 // scrolls the list and compares how far the box and its row moved; the warning must fire exactly where they differ
 // (packages/veriss/test/absolute-scroll-escape.test.mjs).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const rows = Array.from({length: 12}, (_, i) => `<div class="row"><span class="toggle">+</span><span class="caption">dir${i}</span></div>`).join('');
 const html = `<main><div class="panel"><h3>Assets</h3><div class="list"><div class="items">${rows}</div></div></div></main>`;

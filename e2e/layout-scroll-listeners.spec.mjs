@@ -4,7 +4,7 @@
 // (Chromium, touch events). A passive listener cannot cancel: the page scrolls. The analysis reports the page or the
 // frame exactly where the browser does not scroll.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const css = 'html{color:#000;background:#fff}body{margin:0}main{display:block}.f{display:block;height:3000px}.ad{display:block;width:300px;height:250px;border:0}';
 // The script registers the listener; the listeners option says what a capture step would read.

@@ -2,7 +2,7 @@
 // what the browser renders or exposes, or that only the content model forbids.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const css = '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}';
 const run = html => analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css, viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}, accessibility: true});
@@ -88,8 +88,8 @@ test('J6: what only the content model forbids (the browsers keep it as written)'
 });
 
 test('J7: a paragraph holding flow content in a tree built through the DOM (no parser to restructure it)', async () => {
-  const {analyzeLayout} = await import('../src/index.mjs');
-  const {htmlRestructurings} = await import('../src/html.mjs');
+  const {analyzeLayout} = await import('../src/index.ts');
+  const {htmlRestructurings} = await import('../src/html.ts');
   const tree = kids => ({tag: 'main', classes: ['m'], children: [{tag: 'p', classes: ['q'], children: kids}]});
   const found = kids => analyzeLayout(tree(kids), {name: 'C', css, viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}}).diagnostics.filter(d => d.code === 'E_HTML_PARAGRAPH_CONTENT');
   const [f] = found([{tag: 'div', classes: ['d']}]);

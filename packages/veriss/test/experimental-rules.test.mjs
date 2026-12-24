@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // experimental_rules (EXPERIMENTAL, UNSTABLE): the caller turns rules off by code. A finding of a rule that is off is
 // not dropped: it moves to report.suppressed, and the status is decided without it. Unknowns (U_*) and assumptions

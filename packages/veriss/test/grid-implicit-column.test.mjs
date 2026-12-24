@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A grid with no explicit columns (grid-template-columns: none, no grid-template-areas) places its row-flowed items
 // in one implicit column sized by grid-auto-columns (auto: minmax(auto, auto)). With justify-content: normal that

@@ -2,7 +2,7 @@
 // controls under a dual-screen hinge. Opt-in through the safeArea and hinge options (see docs/devices.md).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const page = (meta, x) => `<html lang="en"><head>${meta}</head><body><main class="page"><p class="t">text</p></main><button class="x" aria-label="Close"></button></body></html>`;
@@ -38,7 +38,7 @@ test('hinge-target: a control under a dual-screen hinge', () => {
 });
 
 test('deviceChecks: profiles by share, orientations, safe areas by mode, and the dual-screen spanned check', async () => {
-  const {deviceChecks, deviceData} = await import('../src/devices/index.mjs');
+  const {deviceChecks, deviceData} = await import('../src/devices/index.ts');
   assert.ok(deviceData.profiles.length > 50 && /^\d{4}-\d{2}$/.test(deviceData.month));
   const checks = deviceChecks({region: 'jp', minShare: 1, mode: 'fullscreen'});
   assert.ok(checks.every(c => c.viewport.min === c.viewport.max && c.viewport.height.min <= c.viewport.height.max));
@@ -60,7 +60,7 @@ test('deviceChecks: profiles by share, orientations, safe areas by mode, and the
 });
 
 test('analyzeDevices: one report per check, findings grouped with the checks they appear on', async () => {
-  const {analyzeDevices} = await import('../src/devices/index.mjs');
+  const {analyzeDevices} = await import('../src/devices/index.ts');
   const checks = [
     {id: 'a/portrait', viewport: {min: 393, max: 393, height: {min: 852, max: 852}}, safeArea: {top: 59, right: 0, bottom: 34, left: 0}},
     {id: 'b/portrait', viewport: {min: 393, max: 393, height: {min: 852, max: 852}}, safeArea: {top: 20, right: 0, bottom: 0, left: 0}},
@@ -71,7 +71,7 @@ test('analyzeDevices: one report per check, findings grouped with the checks the
 });
 
 test('deviceChecks: fullscreen gives an iPhone the whole screen; safeAreaMeasured per mode', async () => {
-  const {deviceChecks, deviceData} = await import('../src/devices/index.mjs');
+  const {deviceChecks, deviceData} = await import('../src/devices/index.ts');
   const find = (checks, orientation) => checks.find(c => c.devices.includes('iPhone 14 Pro') && c.orientation === orientation);
   const browser = deviceChecks({mode: 'browser', minShare: 0}), full = deviceChecks({mode: 'fullscreen', minShare: 0});
   assert.deepEqual(find(browser, 'landscape').viewport, {min: 734, max: 734, height: {min: 343, max: 393}});
@@ -91,7 +91,7 @@ test('deviceChecks: fullscreen gives an iPhone the whole screen; safeAreaMeasure
 });
 
 test('deviceChecks: a check owns its objects; changing one does not change the data or a later call', async () => {
-  const {deviceChecks, deviceData} = await import('../src/devices/index.mjs');
+  const {deviceChecks, deviceData} = await import('../src/devices/index.ts');
   const before = JSON.stringify(deviceData);
   const checks = deviceChecks({mode: 'fullscreen'});
   const island = checks.find(c => c.devices.includes('iPhone 15 Pro') && c.orientation === 'portrait');
@@ -105,7 +105,7 @@ test('deviceChecks: a check owns its objects; changing one does not change the d
 });
 
 test('analyzeDevices: the caller\'s safeArea never reaches a check; a check without its own stays Unknown on env()', async () => {
-  const {analyzeDevices} = await import('../src/devices/index.mjs');
+  const {analyzeDevices} = await import('../src/devices/index.ts');
   const checks = [
     {id: 'own/portrait', viewport: {min: 393, max: 393, height: {min: 852, max: 852}}, safeArea: {top: 20, right: 0, bottom: 0, left: 0}},
     {id: 'unknown/portrait', viewport: {min: 393, max: 393, height: {min: 852, max: 852}}},

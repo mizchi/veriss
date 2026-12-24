@@ -2,7 +2,7 @@
 // these contracts are written by hand so the core is tested on its own.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeLayout} from '../src/index.mjs';
+import {analyzeLayout} from '../src/index.ts';
 
 const tree = () => ({tag: 'main', classes: ['row'], children: [{tag: 'p', classes: ['name'], text: true}]});
 const css = (extra = '') => `* { box-sizing: border-box; margin: 0; }
@@ -143,7 +143,7 @@ test('without a measured lang, a declared language must use the modeled break ru
 });
 
 test('a middle dot (U+00B7) breaks only at the spaces around it (UAX #14 AI as AL, checked against Chromium)', async () => {
-  const {breakOpportunities} = await import('../src/text.mjs');
+  const {breakOpportunities} = await import('../src/text.ts');
   assert.deepEqual(breakOpportunities('Sam · 3 min'), [4, 6, 8]);
   assert.deepEqual(breakOpportunities('a·b'), []);
   // Next to ASCII punctuation it follows ICU, which is not modeled.

@@ -1,10 +1,10 @@
 // UA profiles (the ua layout option): unstyled form controls laid out with the profile of the browser and platform the
 // test runs on match that browser's rectangles. The same page differs between Chromium, Firefox and WebKit (padding,
 // borders, margins), and WebKit's differs between Linux and macOS; each platform profile carries its own values
-// (packages/veriss/src/layout/ua-profile.mjs), and the platform-agnostic one (ua: 'webkit') is Unknown where they differ.
+// (packages/veriss/src/layout/ua-profile.ts), and the platform-agnostic one (ua: 'webkit') is Unknown where they differ.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {uaProfiles, uaPlatforms} from '../packages/veriss/src/layout/ua-profile.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {uaProfiles, uaPlatforms} from '../packages/veriss/src/layout/ua-profile.ts';
 
 // The profile of the platform this runs on: webkit-macos on macOS, webkit-linux on Linux (chromium has one profile).
 const platform = {darwin: 'macos', linux: 'linux'}[process.platform];
@@ -71,7 +71,7 @@ test('without the ua option, a field\'s UA padding and border stay unknown (the 
 
 // The suggested reset: with it applied, the target profile (chromium) describes every browser — the unstyled
 // controls land where the chromium model puts them, in Firefox and WebKit too.
-import {suggestReset} from '../packages/veriss/src/layout/ua-reset.mjs';
+import {suggestReset} from '../packages/veriss/src/layout/ua-reset.ts';
 import { fileURLToPath } from 'node:url';
 const resetCSS = suggestReset().css;
 for (const [name, html, css] of cases) {
@@ -94,7 +94,7 @@ for (const [name, html, css] of cases) {
 // (86.7px in Roboto 16px) fits. The verdict with this browser's profile agrees with this browser.
 test('a button label that fits one browser\'s padding only: the verdict with its profile agrees with the browser', async ({page}, testInfo) => {
   const {readFileSync} = await import('node:fs');
-  const {loadTextMetrics} = await import('../packages/veriss/src/text-node.mjs');
+  const {loadTextMetrics} = await import('../packages/veriss/src/text-node.ts');
   const file = fileURLToPath(new URL('../packages/veriss/text-metrics/fixtures/roboto-variable.ttf', import.meta.url));
   const metrics = await loadTextMetrics({fonts: {Roboto: {file}}});
   const face = `@font-face{font-family:Roboto;src:url(data:font/ttf;base64,${readFileSync(file).toString('base64')})}`;

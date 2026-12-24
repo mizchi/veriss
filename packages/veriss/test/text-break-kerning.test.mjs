@@ -1,9 +1,9 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {analyzeLayout} from '../src/index.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {analyzeLayout} from '../src/index.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 
 // Chromium shapes a paragraph's script run as a whole and picks a line's end from those glyph positions. A glyph
 // carries the kerning toward the next glyph in its advance (HarfBuzz), so a line that ends inside a kerning pair is

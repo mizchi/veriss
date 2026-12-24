@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A button that is a grid or flex container of an icon and a label (measured: laid out as a div with the same CSS).
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Checklist I25: px inline margins, negative too, on block-level boxes in block flow (issue #58). An auto width is the
 // containing block's width less both margins; an explicit width is over-constrained and placed by margin-left (ltr).

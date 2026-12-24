@@ -6,8 +6,8 @@
 import {test, expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {linesBoundContract} from '../packages/adapter-core/src/lines-bound.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
-import {contractForEngine} from '../packages/veriss/src/layout/text-font.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
+import {contractForEngine} from '../packages/veriss/src/layout/text-font.ts';
 
 const fontFile = new URL('../packages/veriss/text-metrics/fixtures/roboto-variable.ttf', import.meta.url);
 const fontFace = `@font-face{font-family:Roboto;src:url(data:font/ttf;base64,${readFileSync(fontFile).toString('base64')})}`;

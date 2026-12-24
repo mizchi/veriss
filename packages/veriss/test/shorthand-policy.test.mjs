@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // shorthandConflicts: 'error' (the default; docs/css-shorthands.md) rejects a shorthand and another property writing
 // the same longhand in one rule, and leaves the layout unanalysed. 'warning' (for existing CSS a project does not

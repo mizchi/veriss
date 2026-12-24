@@ -3,9 +3,11 @@
     "target": "esnext",
     "module": "nodenext",
     "strict": true,
+    // A caller compiled with this setting may pass a type of ours on: an option that may be undefined says so.
+    "exactOptionalPropertyTypes": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": [],
+    "types": ["node"],
     // Node runs the sources as they are: nothing that needs more than removing types.
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
@@ -14,6 +16,5 @@
     "isolatedDeclarations": true,
     "declaration": true
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.d.ts"]
+  "include": ["src/**/*.ts", "types/*.d.ts"]
 }

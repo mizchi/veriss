@@ -4,8 +4,8 @@
 // the violated range on. As a control, children the slot always has room for are drawn at the same widths and must
 // not leave it.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
-import {inferSummary, childPlaceholder, slotPlaceholder, checkSlots, checkChildren} from '../packages/veriss/src/component-summary.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
+import {inferSummary, childPlaceholder, slotPlaceholder, checkSlots, checkChildren} from '../packages/veriss/src/component-summary.ts';
 
 const page = '*{margin:0}body{display:block}';
 // The child: a frame with a heading and a padded body that renders the children. slot(h) = h - 32.

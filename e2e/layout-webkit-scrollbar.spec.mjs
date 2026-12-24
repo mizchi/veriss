@@ -4,7 +4,7 @@
 // checks a scroll container with the profile's thickness and the custom one
 // (packages/veriss/test/webkit-scrollbar.test.mjs): each browser's measured thickness must be one of them.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const html = '<main class="page"><div class="a"><div class="c"></div></div></main>';

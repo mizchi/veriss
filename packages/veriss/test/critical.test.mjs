@@ -1,8 +1,8 @@
-// Critical CSS (src/critical.mjs): the rules a page's first view needs in the smartphone and PC ranges. Everything not
+// Critical CSS (src/critical.ts): the rules a page's first view needs in the smartphone and PC ranges. Everything not
 // proven to stay out of the first view is kept; e2e/layout-critical-css.spec.mjs checks the first views in three browsers.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {extractCriticalCSS, firstViewProfiles} from '../src/critical.mjs';
+import {extractCriticalCSS, firstViewProfiles} from '../src/critical.ts';
 
 const page = body => `<!doctype html><html lang="en"><body>${body}</body></html>`;
 const landing = page('<header class="site"><nav class="nav"></nav></header><section class="hero"></section><section class="features"><div class="card"></div></section><footer class="foot"></footer>');
@@ -58,7 +58,7 @@ test('viewport units bring the classic PC scrollbars into the analysis (vw inclu
 });
 
 // Text: measured with the font files; a free string laid out empty (the least it takes: a longer one only pushes down).
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {loadTextMetrics} from '../src/text-node.ts';
 import { fileURLToPath } from 'node:url';
 const fonts = {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}};
 const textMetrics = await loadTextMetrics({fonts});

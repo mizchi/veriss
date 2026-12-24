@@ -1,7 +1,7 @@
 // F109: a keyword the property does not take drops the declaration (measured in Chromium, Firefox and WebKit).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {keywordProblem} from '../src/layout/keyword-syntax.mjs';
+import {keywordProblem} from '../src/layout/keyword-syntax.ts';
 
 test('keywords the property does not take are found, with a suggestion for the usual slips', () => {
   for (const [prop, value, suggest] of [['display', 'flexbox', 'flex'], ['display', 'inline-flexbox', 'inline-flex'], ['position', 'center'], ['text-align', 'middle', 'center'], ['align-items', 'middle', 'center'],

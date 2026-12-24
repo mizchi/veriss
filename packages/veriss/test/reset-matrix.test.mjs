@@ -4,7 +4,7 @@ import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {analyzeResetMatrix, enumerateBranches, sampleBranches, describeBranchSet, resets, resetById} from '../src/reset-matrix.mjs';
+import {analyzeResetMatrix, enumerateBranches, sampleBranches, describeBranchSet, resets, resetById} from '../src/reset-matrix.ts';
 
 const viewport = {min: 400, max: 400, height: {min: 300, max: 300}};
 const list = {html: '<html lang="en"><body><main class="c"><ul class="l"><li><div class="w"></div></li></ul></main></body></html>', css: 'body{margin:0}.l{margin:0}li{display:block}.c{width:100px}.w{width:80px;height:10px}'};
@@ -131,7 +131,7 @@ test('a finding one UA\'s profile causes, under one reset: only firefox × none'
 });
 
 test('platform UA profiles are branches when asked for; the default space keeps the three platform-agnostic UAs', async () => {
-  const {uas, allUAs} = await import('../src/reset-matrix.mjs');
+  const {uas, allUAs} = await import('../src/reset-matrix.ts');
   assert.deepEqual(uas, ['chromium', 'firefox', 'webkit']);
   assert.ok(allUAs.includes('webkit-macos') && allUAs.includes('webkit-linux'));
   assert.deepEqual(enumerateBranches({uas: ['webkit-macos', 'webkit-linux'], resets: ['none']}).map(b => b.id), ['webkit-macos:none', 'webkit-linux:none']);

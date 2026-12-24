@@ -4,7 +4,8 @@ import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {unpackSkeleton} from '../packages/veriss/src/skeleton-unpack.mjs';
+import {unpackSkeleton} from '../packages/veriss/src/skeleton-unpack.ts';
+import {browserModule} from '../tools/browser-module.mjs';
 
 test('the Pages build publishes the catalog, comparison specimens and a real packed route', t => {
   const out = mkdtempSync(join(tmpdir(), 'veriss-pages-'));
@@ -43,5 +44,5 @@ test('the Pages build publishes the catalog, comparison specimens and a real pac
   const plan = unpackSkeleton(JSON.parse(read('examples/route.json')));
   assert.equal(plan.parts, 2);
   assert.match(plan.css, /16cqw/);
-  assert.equal(read('examples/runtime.mjs'), readFileSync('packages/veriss/src/runtime.mjs', 'utf8'));
+  assert.equal(read('examples/runtime.mjs'), browserModule('runtime'));
 });

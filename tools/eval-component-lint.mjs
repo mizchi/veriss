@@ -9,7 +9,7 @@ import {readFileSync, readdirSync, existsSync, writeFileSync, mkdirSync} from 'n
 import {join, extname, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {lint} from '../packages/adapter-core/src/index.mjs';
-import {loadTextMetrics} from '../packages/veriss/src/text-node.mjs';
+import {loadTextMetrics} from '../packages/veriss/src/text-node.ts';
 import {expandSvelte, analyzeSvelte, unscopeCSS} from '../packages/svelte-adapter/src/index.mjs';
 import {expandVue, analyzeVue} from '../packages/vue-adapter/src/index.mjs';
 import {expandReact, analyzeReact} from '../packages/react-adapter/src/index.mjs';

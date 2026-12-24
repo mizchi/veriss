@@ -6,9 +6,9 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML, htmlBoxTree} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
-import {analyzeLayout} from '../src/index.mjs';
+import {analyzeHTML, htmlBoxTree} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
+import {analyzeLayout} from '../src/index.ts';
 
 const fixture = name => fileURLToPath(new URL(`../text-metrics/fixtures/${name}`, import.meta.url));
 const metrics = await loadTextMetrics({fonts: {NotoJP: {file: fixture('japanese-variable.ttf')}, Roboto: {file: fixture('roboto-variable.ttf')}}});

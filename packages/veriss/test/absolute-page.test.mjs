@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // position: absolute with no positioned ancestor is placed against the initial containing block (the viewport's size
 // at the top of the page): W_LAYOUT_ABSOLUTE_PAGE, laid out there (it was Unknown).

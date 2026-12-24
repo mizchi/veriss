@@ -1,9 +1,9 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
-import {aatLayout} from '../src/text.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
+import {aatLayout} from '../src/text.ts';
 
 // text-rendering: optimizeLegibility and geometricPrecision turn on kerning and ligatures, which the shaping of the
 // text metrics already applies (as the browsers do under auto): the same widths and heights in Chromium, Firefox and

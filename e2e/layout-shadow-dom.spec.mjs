@@ -5,7 +5,7 @@
 // root holds two panels that take the pointer; the analysis reports each link occluded exactly where elementFromPoint
 // at its centre is not the link (the point retargets to the host).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const width = 400, height = 300;
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

@@ -3,8 +3,8 @@
 // against the child's host widths.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {inferSummary, childPlaceholder, checkChildren} from '../src/component-summary.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {inferSummary, childPlaceholder, checkChildren} from '../src/component-summary.ts';
 
 const page = '*{margin:0}body{display:block}';
 const rowCSS = '.row{display:grid;grid-template-columns:96px minmax(0,1fr) 96px;gap:8px;padding:0 12px}';

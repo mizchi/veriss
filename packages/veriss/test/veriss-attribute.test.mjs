@@ -1,7 +1,7 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {readVerissAttribute} from '../src/veriss-attribute.mjs';
-import {analyzeHTML} from '../src/html.mjs';
+import {readVerissAttribute} from '../src/veriss-attribute.ts';
+import {analyzeHTML} from '../src/html.ts';
 
 // data-veriss is a declaration list in the grammar of a CSS declaration block. It is read without postcss, since the
 // browser runtime (veriss/runtime) reads it too.
@@ -33,7 +33,7 @@ test('the names other modules read from the attribute are attribute-only: an @ve
 });
 
 // Review of #255 (CodeRabbit).
-import {retiredAttributes, verissValue} from '../src/veriss-attribute.mjs';
+import {retiredAttributes, verissValue} from '../src/veriss-attribute.ts';
 
 test('a name inherited from Object.prototype is not a veriss name, and no key is read from the prototype', () => {
   assert.ok(readVerissAttribute('constructor: x').problems.length);

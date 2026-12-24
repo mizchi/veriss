@@ -8,12 +8,15 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "exactOptionalPropertyTypes": true,
-    "types": [],
+    // check.ts imports veriss from its sources, which use Node's types and the package's ambient declarations.
+    "typeRoots": ["../../packages/veriss/node_modules/@types"],
+    "types": ["node"],
     "allowJs": true,
     "checkJs": false,
     "skipLibCheck": true
   },
   "include": [
-    "*.ts"
+    "*.ts",
+    "../../packages/veriss/types/*.d.ts"
   ]
 }

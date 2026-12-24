@@ -184,7 +184,7 @@
   `W_A11Y_TRANSITION_MOTION`。箱を動かすプロパティ(位置・大きさ・余白・transform、`all`)の transition だけを数え、色と opacity の
   変化は動きではないので除く。reduce の下で `transition: none` か 5 秒以下になれば報告しない。
 - [x] **E5. レイアウトが Unknown でも文字のコントラストを見る**(`W_A11Y_CONTRAST_UNPLACED`、ADR-0016 M7): 今までは配置が Unknown だと
-  a11y の規則が一つも走らなかった。style の段の行(箱と state ごとの、祖先の塗りの鎖)で `rules/contrast.mjs` を走らせ、基準を下回る
+  a11y の規則が一つも走らなかった。style の段の行(箱と state ごとの、祖先の塗りの鎖)で `rules/contrast.ts` を走らせ、基準を下回る
   文字を警告にする(幾何がないので、祖先でない箱が後ろにないことは示せない。error にはしない)。決められないもの(画像やフィルター、
   不透明な背景の上の positioned)は報告しない。閉じた details の中身と content-visibility: hidden の中は描かれないので除く。
   3 ブラウザーで、文字の横(padding)の背景の画素と計算値の色から比を出し、警告の箱と一致することを確かめた
@@ -481,7 +481,7 @@
 - [x] **F107. 不正な色**(`W_CSS_COLOR_INVALID`、**健全性の修正**: 色の解析が `hsl(120, 100, 50)`・`rgb(10%, 20, 30)`・`rgb(255 0 0 0.5)` を色として読み、正しい `hsl(120 100 50)` は値を取り違えていた): 16 進は 3・4・6・8 桁、カンマの形は 3 つ(透明度つきで 4 つ)で `/` と `none` を使わず、rgb は数か % にそろえ、hsl の彩度と明度は %。空白の形は 3 つの成分の後に `/` と透明度。外れると宣言ごと捨てられ、前の色が残る(3 ブラウザで 22 通り実測)。色を取るプロパティ(ショートハンドの中も)で読み、`url()` と文字列の中は見ない
 - [x] **F108. 表の列(`col` / `colgroup`)に効かないプロパティ**(`W_LAYOUT_DECLARATION_INERT`): 列はセルの祖先でなく(何も継承されない)、詰めたり大きさを決めたりする箱もない。効くのは width・background・visibility と、collapse の border だけ。padding・margin・height・color・font-size・text-align・vertical-align・overflow・max-width と、分離境界モデルの border は何もしない(3 ブラウザで実測)。min-width は Chromium と Firefox が効かせ WebKit が無視するので報告しない
 - [x] **F109. プロパティが受け付けないキーワード**(`W_CSS_KEYWORD_INVALID`、以前は多くが Unknown): `position: center`、`display: flexbox`、`text-align: middle`、`white-space: no-wrap`、`overflow: none`、`box-sizing: border`、`cursor: hand`、`letter-spacing: auto` などは宣言ごと捨てられ、前の値が残る(3 ブラウザで 25 通り実測)。キーワードの集合が閉じていて値が単純なとき(キーワード 1 つ、overflow は 2 つ、枠の線種は 4 つまで)だけ判定し、よくある書き間違いには直し方を添える。`-webkit-` の値、`var()`、数や長さは判定しない。`vertical-align: center` は Firefox が受けるので外す
-- [x] **F110. `@supports` の `and(` / `or(` / `not(`**(`W_CSS_SUPPORTS_INVALID`、**健全性の修正**: `supports.mjs` はキーワードの直後の `(` も受け付けていて、`(display: grid) and(gap:1px)` の規則を当てていた): 空白のないキーワードは関数トークンになり、条件全体が不正で、規則は決して当たらない(3 ブラウザで 25 通り実測)。大文字小文字は問わない(`NOT`、`AND` は有効)。`selector()` などの引数の中(`:not(`)は読まない
+- [x] **F110. `@supports` の `and(` / `or(` / `not(`**(`W_CSS_SUPPORTS_INVALID`、**健全性の修正**: `supports.ts` はキーワードの直後の `(` も受け付けていて、`(display: grid) and(gap:1px)` の規則を当てていた): 空白のないキーワードは関数トークンになり、条件全体が不正で、規則は決して当たらない(3 ブラウザで 25 通り実測)。大文字小文字は問わない(`NOT`、`AND` は有効)。`selector()` などの引数の中(`:not(`)は読まない
 - [x] **F111. 不正な `@property`**(`W_CSS_PROPERTY_INVALID`、**健全性の修正**: 引用符のない `syntax: <length>` を登録していて、`inherits: false` として子へ値が届かない計算をしていた): syntax が文字列でない、知らない構文名、inherits がないか true / false でない、`*` 以外で initial-value がない、`<length>` の initial-value が絶対長さでない(単位のない数、em、%)ときは規則ごと無視され、カスタムプロパティは登録されないまま継承する(3 ブラウザで実測)。ブラウザーと同じく無視する(以前は多くが Unknown)
 - [x] **F112. 層の順番だけで負ける宣言**(`W_CSS_LAYER_OVERRIDDEN`): 詳細度では勝つ宣言(`@layer base { #x.a {…} }`)が、後の層か層の外の宣言(`.a {…}`)に負ける。カスケードは層の順を詳細度より先に見る(CSS Cascade 5 §6.4、3 ブラウザで実測)。値が同じ組、同じ層の中、勝つ側の詳細度も高い組、!important と style 属性は報告しない。宣言の組ごとに一度
 - [x] **F113. 不正な `@font-face`**(`W_CSS_FONT_FACE_INVALID`): font-family がない、名前が不正(`3D Font`)、src がない、src の項目が url() でも local() でもない(`src: Arial`)ときは規則ごと無視され、フォントは読み込まれない(3 ブラウザで `document.fonts` を実測)。以前はこれを字形の入れ替え(CLS)の判定に使っていた(font-family がないものは Unknown)。不正な font-display は記述だけが捨てられ auto になる
@@ -675,7 +675,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   `E_LAYOUT_ABSOLUTE_CLIPPED` が実際の clip と一致した(`e2e/layout-accessibility.spec.mjs`)。
 - [x] **I14. 折り返すテキストの `word-break: break-all`**: Unknown にしていた(CSS-in-JS の管理画面で、本文のスタイルに付いていた)。
   改行の位置を Chromium で組ごとに測り(`tools/measure-break-all.mjs`、145 文字の全組、lang en と ja で同じ)、組の表として持つ
-  (`src/text-break-all.mjs`)。break-all の改行は一つのクラスの規則にならない(`+` と `\\`、`!` と `)` が違う)。測っていない文字は、
+  (`src/text-break-all.ts`)。break-all の改行は一つのクラスの規則にならない(`+` と `\\`、`!` と `)` が違う)。測っていない文字は、
   どの文字と組んでも同じ結果になるグループの代表で引く(Latin-1、漢字・かな、小書きかな、踊り字)。3 文字の組で、組の表から外れる
   文脈は 2 つだけだった(`$ % + \\` と漢字・かなの隣、`-` と Latin-1)。どちらも Unknown にする。ランダムな 1 万件超の文字列で一致した。
   break-all は継承し、break-all で測ったテキストだけを配置する(仮定の寸法のテキストは Unknown)。e2e(`e2e/layout-word-break.spec.mjs`)で、
@@ -899,7 +899,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   分かるので同じく Unknown にする。表示しない部分木の中の host は Unknown にしない。ほかの adapter の Unknown と同じく、host 自身が
   `display: none` でも、スタイルを計算した時点で Unknown になる。単体 `packages/veriss/test/omitted-shadow-root.test.mjs`。
   宣言的 shadow DOM(`<template shadowrootmode="open|closed">`)は、shadow root を持てる要素(div・span・section など、
-  `-` を含むカスタム要素)の子にあれば、その要素の shadow root として読む(`packages/veriss/src/shadow-tree.mjs`)。描くのは flat tree で、
+  `-` を含むカスタム要素)の子にあれば、その要素の shadow root として読む(`packages/veriss/src/shadow-tree.ts`)。描くのは flat tree で、
   host の子の代わりに shadow root の子を置き、各 `<slot>`(UA の `display: contents`)に、割り当てられた host の子
   (同じ名前の、木の順で最初の slot。テキストは名前のない slot)を置き、何も割り当てられない slot は自分の中身を描く。どの slot にも
   入らない host の子は描かない。shadow tree の中の `<style>` はその木だけに当たり、文書の css はその木に届かない(継承は届く)。
@@ -942,7 +942,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   Latin-1・漢字・ヘブライ文字の代表)と `¥©®±×★☆／→※°`・NBSP の全組を幅 0 で描き、ランダムな文字列(各 20 万件)でも比べた。
   Chromium(改行モデルの元)で違うのは小書きかなと `ー`(クラス CJ)の前だけ(strict では切らない)。Firefox はどこも同じ(auto が
   strict)。strict は継承して箱に残し、配置するテキストに小書きかなと `ー` がなく、測った文字だけなら auto と同じに配置する
-  (`strictLineBreakIssue`、`src/text.mjs`)。見る文字は、箱と中の inline の要素の文字、生成内容(`::before` / `::after`)、契約が測った
+  (`strictLineBreakIssue`、`src/text.ts`)。見る文字は、箱と中の inline の要素の文字、生成内容(`::before` / `::after`)、契約が測った
   文字、動的なテキストの `chars`(`max-length` だけなら印字できる ASCII)。中の inline の要素が strict のとき
   (箱が auto でも、Chromium は要素の中に strict を使う)も、箱の文字全体を見る。1 行の契約(`lines: 1`)は折り返さないので
   見ない。WebKit は対象外: strict では ASCII を ICU で切り(`e-mail`・`1/2`・`時間:〜18` が auto と違う)、折り返すテキストは
@@ -955,7 +955,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   も読む。BMP の全文字を `日`・`あ`・`a`・`1` の前後に置いて `normal` と `no-autospace` の幅を比べると、空けるクラスはブラウザーで
   違う: Chromium はハングル・彝文字・注音字母・`〆`・縦書きの繰り返し記号を漢字の側、Firefox と WebKit は英字の側に置き、Firefox と
   WebKit は半角カナも英字の側(WebKit は声調記号 `〪`〜`〭` も)。全角英数字(`Ａ`・`０`)と約物(`「`・`。`・`・`)はどこでも空けない。
-  このため Chromium と Firefox/WebKit の 2 つの組で、漢字の側と英字の側を上位集合で持ち(`autospaceBits`、`src/text.mjs`)、
+  このため Chromium と Firefox/WebKit の 2 つの組で、漢字の側と英字の側を上位集合で持ち(`autospaceBits`、`src/text.ts`)、
   どちらかの組で隣り合う組み合わせのあるテキストは Unknown(`autospaceIssue`)。`no-autospace` 以外の値は継承して箱に残し、
   1 行のテキストも見る(幅が変わる)。箱と中の inline の要素・生成内容の文字は、並び順が分からないので、端や空白の隣の文字どうしが
   隣り合いうるとみなす(`日本<b>ABC</b>` は Chromium と Firefox で空く。WebKit は要素の境目では空けない)。契約が測った文字列は
@@ -969,7 +969,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   文字)を飛ばし(`年⁨123⁩月` も空く)、WebKit は保たれたタブを飛ばすので、それらの先の文字とも組にする。`::before`・`::after`
   自身の `text-autospace` も見る(Firefox は段落が `no-autospace` でも生成内容の側の値で空ける)。`<html>` に `lang` がないとき、
   Chromium は `<meta http-equiv="content-language">` の言語(最後のもの)でも中国語のモードになる: その pragma を文書の言語とし
-  (`html.mjs` の `pragmaLang`。リストや空白を含む値は `<dynamic>`)、`<html lang>` があれば(空でも)無視する。HTTP ヘッダーは
+  (`html.ts` の `pragmaLang`。リストや空白を含む値は `<dynamic>`)、`<html lang>` があれば(空でも)無視する。HTTP ヘッダーは
   見えないので、言語のない文書は中国語でないと仮定する(`docs/safe-subset.md`)。`<html>` のない断片は、中に `lang` がなければ
   言語が分からない(中国語でありうる)とみなす。Firefox は `white-space` が改行を畳むとき、
   全角・半角の文字(ハングルを除く)の間の改行を消すので(CSS Text 3 §4.1.3)、その 2 文字も Firefox の組で隣り合うとみなす。
@@ -1069,7 +1069,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   部分だけで、何も描かれない。絶対配置のはみ出し(#99)と同じく、結果で判定する: 箱が hidden / clip なら切れるのは空きだけで
   エラーにしない。visible なら何も描かれないので箱のエラーにはしないが、行の終わりは囲むスクロールコンテナやページの
   scrollHeight を伸ばす(3 ブラウザーで測定: 箱の外の 250px の auto の容器が 254 / 256 / 254、ページが 604 / 606 / 604)ので、
-  `overhang.mjs` の判定に行の終わりを渡し、収まっていた容器・ページをスクロールさせるところ、すでにスクロールする範囲を
+  `overhang.ts` の判定に行の終わりを渡し、収まっていた容器・ページをスクロールさせるところ、すでにスクロールする範囲を
   24px より広げるところを、その箱の `E_LAYOUT_TRACKS` にする(容器の padding-bottom は空きを吸う: padding 10px の容器は
   スクロールしない。3 ブラウザー)。hidden / clip の祖先が切る分は何も失わない。箱が auto / scroll なら、中身が収まるのに
   空きのためにスクロールするので `E_LAYOUT_TRACKS`(`scrollIntent: 'css'` でも)。画像自身が箱より高いときは従来どおり

@@ -9,7 +9,7 @@
 // Firefox draws overlay scrollbars whatever ui.useOverlayScrollbars says (they take no width; only a headed Firefox
 // takes the pref), so it is skipped.
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const launch = (playwright, browserName) => browserName === 'chromium'
   ? playwright.chromium.launch({ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--disable-features=OverlayScrollbar,OverlayScrollbars,FluentOverlayScrollbar']})

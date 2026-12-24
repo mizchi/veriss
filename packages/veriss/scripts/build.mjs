@@ -17,16 +17,15 @@ const {values} = parseArgs({options: {stub: {type: 'boolean', default: false}, o
 const out = resolve(values.out);
 
 const files = readdirSync(src, {recursive: true, withFileTypes: true}).filter(e => e.isFile()).map(e => relative(src, join(e.parentPath, e.name)));
-const declaration = /\.d\.m?ts$/;
-const modules = files.filter(f => /\.(?:mjs|ts)$/.test(f) && !declaration.test(f));
-// Hand-written declarations, stylesheets, JSON and licenses keep their names.
+const modules = files.filter(f => f.endsWith('.ts'));
+// Stylesheets, JSON and licenses keep their names.
 const assets = files.filter(f => !modules.includes(f));
 const compiled = file => file.replace(/\.ts$/, '.mjs');
 
 rmSync(out, {recursive: true, force: true});
 if (values.stub) {
   for (const file of modules) write(compiled(file), `export * from ${JSON.stringify(from(file))};\n`);
-  for (const file of modules.filter(f => f.endsWith('.ts'))) write(file.replace(/\.ts$/, '.d.mts'), `export * from ${JSON.stringify(from(file))};\n`);
+  for (const file of modules) write(file.replace(/\.ts$/, '.d.mts'), `export * from ${JSON.stringify(from(file))};\n`);
   for (const file of assets) { const to = join(out, file); mkdirSync(dirname(to), {recursive: true}); symlinkSync(relative(dirname(to), join(src, file)), to); }
 } else {
   process.chdir(root); // the declarations are named relative to the working directory, whatever `cwd` says
@@ -36,11 +35,13 @@ if (values.stub) {
     entry: modules.map(f => join(src, f)), root: src, unbundle: true, treeshake: false,
     format: 'esm', platform: 'neutral', target: false, fixedExtension: true, sourcemap: false,
     deps: {neverBundle: [/^node:/, /^[^./]/]},
-    // Declarations of the TypeScript modules only: those of the .mjs entry points are written by hand.
     dts: {tsconfig: join(root, 'tsconfig.json'), oxc: {}},
   });
   for (const file of assets) cpSync(join(src, file), join(out, file));
 }
+
+// The contracts were a hand-written layout-contracts.d.ts, which adapters name by its path (veriss/src/layout-contracts.d.ts).
+write('layout-contracts.d.ts', "export type * from './layout-contracts.mjs';\n");
 
 function from(file) {
   const path = relative(dirname(join(out, file)), join(src, file));

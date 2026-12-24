@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A position: fixed box whose containing block is the viewport is neither placed against nor clipped by an ancestor that
 // hides or scrolls its overflow (CSS Overflow 3 §3: overflow clips the boxes whose containing block chain passes through

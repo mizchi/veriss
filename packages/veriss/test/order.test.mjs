@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // order: flex items and auto-placed grid items are laid out in order-modified document order (a stable sort);
 // Tab order still follows the DOM, so visual-order reports the difference.

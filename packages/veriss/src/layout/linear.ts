@@ -35,7 +35,7 @@ function parseRational(text: string): Rational {
   return make(BigInt(text.replace('.', '')), 10n ** BigInt(digits));
 }
 // Integers and zero, the common operands, need no gcd: the result is already in lowest terms (every operand is: q()
-// and smt.mjs's rational() give them so).
+// and smt.ts's rational() give them so).
 export const add = (x: Rational, y: Rational): Rational => x.d === 1n && y.d === 1n ? { n: x.n + y.n, d: 1n } : x.n === 0n ? y : y.n === 0n ? x : make(x.n * y.d + y.n * x.d, x.d * y.d);
 export const sub = (x: Rational, y: Rational): Rational => x.d === 1n && y.d === 1n ? { n: x.n - y.n, d: 1n } : y.n === 0n ? x : make(x.n * y.d - y.n * x.d, x.d * y.d);
 /** The lesser and the greater of two (equal ones are the same rational). */

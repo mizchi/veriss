@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 
 // wrap: 'one-line': the text is expected to fit on one line although its white-space lets it wrap. It is measured
 // unwrapped; where the box is narrower than that width the text would wrap (E_LAYOUT_CONTENT), and the CSS is not

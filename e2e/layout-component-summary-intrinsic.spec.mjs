@@ -5,7 +5,7 @@
 // width is a percentage (its min-content is not in its summary) must stay Unknown, never verified.
 import {test, expect} from '@playwright/test';
 import {analyzeStates, boundary} from '../packages/adapter-core/src/index.mjs';
-import {inferSummary} from '../packages/veriss/src/component-summary.mjs';
+import {inferSummary} from '../packages/veriss/src/component-summary.ts';
 
 const pageCSS = '*{margin:0}';
 const summarize = component => inferSummary(analyzeStates(component, {pageCSS, host: {min: 0, max: 1200}}), {component: 'Child', css: pageCSS + component.css,

@@ -104,7 +104,7 @@ test('noshift: E_LAYOUT_NOSHIFT exactly when Chromium moves the marked element b
 // Each tag is as wide as its text's max-content width, which a browser may take up to a unit less of (intrinsicLow):
 // the tags and buttons are Unknown, and nothing else is claimed for them.
 test('anonymous flex items of text: the tags sized by their text are Unknown', async () => {
-  const {loadTextMetrics} = await import('../packages/veriss/src/text-node.mjs');
+  const {loadTextMetrics} = await import('../packages/veriss/src/text-node.ts');
   const fontFile = new URL('../packages/veriss/text-metrics/fixtures/roboto-variable.ttf', import.meta.url);
   const textMetrics = await loadTextMetrics({fonts: {Roboto: {file: fontFile.pathname}}});
   const page0 = '*{box-sizing:border-box;margin:0}html{font-family:Roboto}html,body{display:grid;grid-template-columns:minmax(0,1fr)}body{margin:0}';

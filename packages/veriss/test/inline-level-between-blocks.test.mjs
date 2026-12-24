@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {analyzeHTML} from '../src/html.mjs';
-import {loadTextMetrics} from '../src/text-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {loadTextMetrics} from '../src/text-node.ts';
 
 // #166, first shape: one inline-level box between block-level siblings (a button after a heading, an input after its
 // block label). CSS 2 §9.2.1.1 wraps it in an anonymous block box, where it is alone on its line: the line is laid out

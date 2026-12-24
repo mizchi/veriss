@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A dynamic value (an adapter's placeholder -veriss-dynamic(id): a value only known at run time) takes part in the
 // cascade like any declaration. Where it wins, the layout depends on a value nobody declared: an error that points at

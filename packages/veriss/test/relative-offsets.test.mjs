@@ -2,7 +2,7 @@
 // over right in ltr); nothing else is laid out again. Percent offsets, and inline offsets in rtl, stay Unknown.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const rects = (c, dir = 'ltr') => { const r = analyzeHTML(`<html lang="en" dir="${dir}"><body><div class="a"><div class="k"></div></div><div class="b"></div></body></html>`, {name: 'P', css: `*{margin:0}html,body{${g}}.a{display:grid;grid-template-columns:minmax(0,1fr);height:40px;padding:4px}.k{height:10px}.b{height:20px}${c}`, viewport: {min: 400, max: 400, height: {min: 300, max: 300}}}); return r.status === 'unknown' ? 'unknown' : Object.fromEntries(r.sizes.filter(s => s.rect && /^\.(?:a|b|k)$/.test(s.box)).map(s => [s.box, [s.rect.inlineStart.constant, s.rect.blockStart.constant]])); };

@@ -1,8 +1,8 @@
 // veriss over a compiled layout (render.ts): the sheet's CSS and its element tree with the given slot text, analysed as a
 // page at every viewport width in the range, with the text contracts the slots declare. The layout itself is the Lean
 // oracle's (ADR-0025); this is what veriss adds on top: whether the text fits where the contracts say it must.
-import { analyzeHTML } from '../../packages/veriss/src/html.mjs';
-import { loadTextMetrics } from '../../packages/veriss/src/text-node.mjs';
+import { analyzeHTML } from '../../packages/veriss/src/html.ts';
+import { loadTextMetrics } from '../../packages/veriss/src/text-node.ts';
 import { render, type Sheet } from './render.ts';
 
 export interface CheckOptions {

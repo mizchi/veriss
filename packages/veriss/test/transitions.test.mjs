@@ -1,8 +1,8 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {createNoShiftContract,createTransitionIR,createTransitionObligation,verifyTransitionObligation} from '../src/transitions.mjs';
-import {verifyNoShift} from '../src/transitions-node.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {createNoShiftContract,createTransitionIR,createTransitionObligation,verifyTransitionObligation} from '../src/transitions.ts';
+import {verifyNoShift} from '../src/transitions-node.ts';
 
 const viewport={min:320,max:960,height:{min:240,max:720}};
 const html='<main class="page"><div class="content"></div><div class="action"></div></main>';

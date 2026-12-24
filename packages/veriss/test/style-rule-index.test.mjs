@@ -4,7 +4,7 @@
 // box (by id, class or tag) are matched now; the cascade still sees them in source order.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // The #12 shape: a column of checkbox rows, each row with its own classes, an 18px box and a text leaf.
 const list = n => {

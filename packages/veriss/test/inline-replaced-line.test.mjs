@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // An iframe (or img, video, canvas) left display: inline as the only content of a block (an ad tag's insertion) sits on
 // a line box of its own: on the baseline of the block's strut, which reserves the font's descent (and half-leading)

@@ -3,9 +3,9 @@
 // caused it, which fails deterministically.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {analyzeBoxTree} from '../src/layout/engine.mjs';
-import {normalizeTree} from '../src/tree.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {analyzeBoxTree} from '../src/layout/engine.ts';
+import {normalizeTree} from '../src/tree.ts';
 
 const overlay = {name: 'overlay', inlineSize: 0, blockSize: 0}, classic = {name: 'classic', inlineSize: 15, blockSize: 15};
 

@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // Carousels (aria-roledescription carousel/slide): each slide is shown in turn, and anything outside the slides that
 // moves is a layout shift of switching slides.
@@ -36,8 +36,8 @@ test('a shown slide that cannot be identified is Unknown', () => {
 });
 
 test('carousel initialization: the pre-script and initialized states are compared with noshift', async () => {
-  const {createNoShiftContract} = await import('../src/transitions.mjs');
-  const {verifyNoShift} = await import('../src/transitions-node.mjs');
+  const {createNoShiftContract} = await import('../src/transitions.ts');
+  const {verifyNoShift} = await import('../src/transitions-node.ts');
   // Before the script runs every slide is shown (stacked); initialization hides all but the first.
   const before = carousel('<div class="s1" aria-roledescription="slide"></div><div class="s3" aria-roledescription="slide"></div>');
   const after = carousel('<div class="s1" aria-roledescription="slide"></div><div class="s3" aria-roledescription="slide" hidden></div>');

@@ -1,11 +1,11 @@
-// The reset matrix (packages/veriss/src/reset-matrix.mjs) against the browser: each vendored reset stylesheet put
+// The reset matrix (packages/veriss/src/reset-matrix.ts) against the browser: each vendored reset stylesheet put
 // before a component's CSS, rendered in the browser this project runs, and the box geometry compared with the analysis
 // of the branch (this browser's UA profile × the reset). Where the branch is decided, every box the analysis places is
 // where the browser puts it, and a finding it reports is a box the browser draws outside its parent's content box.
 // Where it is Unknown it stays Unknown: the list at the end is the measured record of what is not decided, per reset.
 import {test, expect} from '@playwright/test';
-import {analyzeResetMatrix, resets} from '../packages/veriss/src/reset-matrix.mjs';
-import {uaProfiles} from '../packages/veriss/src/layout/ua-profile.mjs';
+import {analyzeResetMatrix, resets} from '../packages/veriss/src/reset-matrix.ts';
+import {uaProfiles} from '../packages/veriss/src/layout/ua-profile.ts';
 
 // Each browser is analysed with the UA profile of the platform it runs on (webkit-macos on macOS, webkit-linux on
 // Linux; chromium has one): the platform-agnostic webkit leaves WebKit's field and button padding Unknown.
@@ -79,9 +79,9 @@ test('::-moz-focus-inner changes no button box in this browser', async ({page}) 
   expect(await sizes('button::-moz-focus-inner,[type="button"]::-moz-focus-inner{border-style:none;padding:0}')).toEqual(await sizes(''));
 });
 
-// Tailwind Preflight's @supports condition and contain-intrinsic-size (packages/veriss/src/layout/supports.mjs).
+// Tailwind Preflight's @supports condition and contain-intrinsic-size (packages/veriss/src/layout/supports.ts).
 test('the @supports conditions the resets use are decided as the browser decides them', async ({page}) => {
-  const {supportsCondition} = await import('../packages/veriss/src/layout/supports.mjs');
+  const {supportsCondition} = await import('../packages/veriss/src/layout/supports.ts');
   await page.setContent('<!doctype html><html lang="en"><body></body></html>');
   for (const c of ['(contain-intrinsic-size: 1px)', '(contain-intrinsic-size: auto 100px)', '(not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px)', '(color: color-mix(in lab, red, red))'])
     expect(await page.evaluate(c => CSS.supports(c), c), c).toBe(supportsCondition(c));

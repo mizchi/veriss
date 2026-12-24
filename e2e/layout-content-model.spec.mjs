@@ -2,7 +2,7 @@
 // renders or labels something other than what the markup writes — and W_HTML_CONTENT_MODEL exactly where the browser
 // keeps the markup as written (so it is a conformance rule, in the strict lint profile only).
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const analyze = html => analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'P', css: '*{margin:0}html,body{display:grid;grid-template-columns:minmax(0,1fr)}', viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}});
 const has = (html, code, kinds) => (analyze(html).layoutWarnings ?? []).some(w => w.code === code && (!kinds || kinds.includes(w.kind)));
@@ -124,7 +124,7 @@ test('J7: a paragraph built through the DOM keeps flow content inside it; parsin
     expect(r.built, tag).toBe(true);
     expect(r.reparsed, tag).toBe(tag === 'span');
     const tree = {tag: 'main', classes: ['m'], children: [{tag: 'p', classes: ['q'], children: [{tag, classes: ['d']}]}]};
-    const {analyzeLayout} = await import('../packages/veriss/src/index.mjs');
+    const {analyzeLayout} = await import('../packages/veriss/src/index.ts');
     expect(analyzeLayout(tree, {name: 'C', css: '*{margin:0}', viewport: {min: 320, max: 1200, height: {min: 300, max: 900}}}).diagnostics.some(d => d.code === 'E_HTML_PARAGRAPH_CONTENT'), tag).toBe(tag !== 'span');
   }
 });

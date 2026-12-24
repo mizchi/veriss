@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // The visually hidden (sr-only) pattern: an absolute box with no insets at its static position, 1px, clipped.
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

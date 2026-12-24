@@ -3,7 +3,7 @@
 // (untransformed, hovered) take inputs that depend on what it found.
 const recorder = new URL('./record.mjs', import.meta.url).href;
 
-export const isEngine = id => id.split('?')[0].endsWith('/packages/veriss/src/layout/engine.mjs');
+export const isEngine = id => id.split('?')[0].endsWith('/packages/veriss/src/layout/engine.ts');
 
 export const wrapEngine = source => `${source}
 import {record as $recordFindings, inputOf as $inputOf} from ${JSON.stringify(recorder)};

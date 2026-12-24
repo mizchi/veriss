@@ -4,7 +4,7 @@
 // does move with the font size: it sits on the strut's baseline. veriss lays an inline svg out as a block, so a literal
 // one is not warned; a dynamic '…' child is, see the unit test.)
 import {test, expect} from '@playwright/test';
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const g = 'display:grid;grid-template-columns:minmax(0,1fr)';
 const cases = [

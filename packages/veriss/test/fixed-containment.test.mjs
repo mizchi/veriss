@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // position: fixed is fixed to the viewport only when no ancestor has a transform (or another property that makes it
 // the containing block of fixed descendants): under one, it is placed against that ancestor and scrolls with it.

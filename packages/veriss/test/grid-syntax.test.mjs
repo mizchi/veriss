@@ -1,7 +1,7 @@
 // F101: grid track lists the browser drops (measured in Chromium, Firefox and WebKit, 23 values).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {gridTrackProblem} from '../src/layout/grid-syntax.mjs';
+import {gridTrackProblem} from '../src/layout/grid-syntax.ts';
 
 test('invalid track lists are found', () => {
   for (const v of ['repeat(auto-fill,1fr)', 'repeat(auto-fill,auto)', 'repeat(auto-fill,minmax(auto,1fr))', 'repeat(auto-fill,min-content)', 'repeat(auto-fill,100px) repeat(auto-fill,50px)', 'repeat(auto-fill,100px) 1fr',

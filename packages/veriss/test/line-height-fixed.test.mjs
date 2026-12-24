@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // A px line-height under a font-size that follows the user's default font size (rem, em, % or a keyword, with no px
 // font-size on the root): a larger default grows the text but not the line, so wrapped lines overlap.

@@ -47,7 +47,7 @@ test('3D transforms without depth paint the box where their 2D equivalents do', 
 
 // Checklist B2: an arbitrary rotation composed with translations and scales. Wherever the browser paints the rotated
 // box over the next button, the analysis does not claim it covers nothing: it reports a cover or leaves it undecided.
-import {analyzeHTML} from '../packages/veriss/src/html.mjs';
+import {analyzeHTML} from '../packages/veriss/src/html.ts';
 test('composed arbitrary rotations: where the browser paints the box over the next one, the analysis does not clear it', async ({page}) => {
   await page.setViewportSize({width: 400, height: 300});
   const g = 'display:grid;grid-template-columns:minmax(0,1fr)';

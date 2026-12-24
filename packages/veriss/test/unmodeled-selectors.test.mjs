@@ -4,7 +4,7 @@
 // decided and makes the paint of those boxes undecided.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const page = body => `<html lang="en"><body>${body}</body></html>`;
 const base = '*{margin:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}.r{display:grid;grid-template-columns:24px minmax(0,1fr);height:24px}.c{height:20px}.y{height:20px}.btn{appearance:none;display:block;height:20px;padding:0;border:0}';

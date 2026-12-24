@@ -2,8 +2,8 @@
 // state fits, where one overflows and where the analysis is Unknown, with exact rational ends.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
-import {inferSummary, viewportDependent} from '../src/component-summary.mjs';
+import {analyzeHTML} from '../src/html.ts';
+import {inferSummary, viewportDependent} from '../src/component-summary.ts';
 
 const page = '*{margin:0}body{display:block}';
 const analyze = (css, html, options = {}) => analyzeHTML(`<html lang="en"><body>${html}</body></html>`, {name: 'C', css: page + css, viewport: {min: 0, max: 1200}, ...options});

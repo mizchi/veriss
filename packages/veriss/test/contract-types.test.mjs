@@ -1,10 +1,10 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { supportedContract } from '../src/layout/input.mjs';
+import { supportedContract } from '../src/layout/input.ts';
 
 // The runtime contract keys and the published LayoutBoxContract type must not drift apart (issue #8).
-const dts = readFileSync(new URL('../src/layout-contracts.d.ts', import.meta.url), 'utf8');
+const dts = readFileSync(new URL('../src/layout-contracts.ts', import.meta.url), 'utf8');
 const body = dts.match(/export interface LayoutBoxContract \{([\s\S]*?)\n\}/)[1];
 
 test('LayoutBoxContract declares every key the runtime accepts', () => {

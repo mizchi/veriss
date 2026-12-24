@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 // W_LAYOUT_HEIGHT_FIXED_TEXT warns about a px height on text whose font size follows the user's default font size. A
 // collapsed panel (its padding box 0px tall and hiding its block overflow) hides the text on purpose at every font size,

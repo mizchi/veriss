@@ -9,7 +9,7 @@
 // block over a box without text, hides nothing; Chromium and Firefox follow CSS 2, as the check does.
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import {analyzeHTML} from '../src/html.mjs';
+import {analyzeHTML} from '../src/html.ts';
 
 const css = `*{margin:0;padding:0;box-sizing:border-box}html,body{background:#fff}body{width:400px;font:16px/20px sans-serif;color:#000}
 .a{height:60px}

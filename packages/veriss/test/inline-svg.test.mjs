@@ -1,6 +1,6 @@
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
-import { analyzeHTML, analyzeInlineSVG } from '../src/html.mjs';
+import { analyzeHTML, analyzeInlineSVG } from '../src/html.ts';
 
 const svg = (shape, attrs = 'role="img" aria-label="Signal"') =>
   '<svg viewBox="-10 -10 20 20" ' + attrs + '>' + shape + '</svg>';
