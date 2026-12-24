@@ -25,7 +25,7 @@ function track(t: string) {
   if (m) { if (!length.test(m[1].trim())) throw `${t} needs a length`; return 'intrinsic'; }
   throw new NotJudged();
 }
-export function gridTrackProblem(value: any): string | null {
+export function gridTrackProblem(value: string): string | null {
   const text = String(value).trim();
   if (/var\(|env\(|attr\(/i.test(text) || /^(?:none|subgrid|masonry|inherit|initial|unset|revert|revert-layer)\b/i.test(text) || /\[[^\]]*$/.test(text)) return null;
   try {

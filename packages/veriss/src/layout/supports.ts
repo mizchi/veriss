@@ -12,21 +12,21 @@ const length = /^(?:0|-?\d*\.?\d+(?:px|rem|em|%|vw|vh|ch|svw|lvw|dvw|svh|lvh|dvh
 // of lengths, and calc(a + b) / calc(a - b) with spaces around the operator. Anything looser is not decided.
 const L = '(?:0|-?\\d*\\.?\\d+(?:px|rem|em|%|vw|vh|ch|svw|lvw|dvw|svh|lvh|dvh|cqi|cqb|cqw|cqh))';
 const math = new RegExp(`^(?:(?:min|max)\\(${L}, ${L}\\)|clamp\\(${L}, ${L}, ${L}\\)|calc\\(${L} [-+] ${L}\\))$`);
-const sizeLike = (v: any) => v === 'auto' || length.test(v) || math.test(v);
+const sizeLike = (v: string) => v === 'auto' || length.test(v) || math.test(v);
 // Named colours: a selection (an unlisted name is not decided); colour functions with numeric arguments only.
 const named = new Set(['transparent', 'currentcolor', 'black', 'white', 'red', 'green', 'blue', 'yellow', 'orange', 'purple', 'gray', 'grey', 'silver', 'navy', 'teal', 'maroon', 'olive', 'lime', 'aqua', 'fuchsia', 'pink', 'brown', 'gold', 'indigo', 'violet', 'crimson', 'tomato', 'coral', 'salmon', 'khaki', 'beige', 'ivory', 'lavender', 'tan', 'plum', 'orchid', 'cyan', 'magenta', 'rebeccapurple']);
 const N = '-?\\d*\\.?\\d+%?';
 const colourFn = new RegExp(`^(?:rgba?\\(${N}(?:,? ${N}){2}(?: / ${N}|, ${N})?\\)|hsla?\\(${N}(?:deg)?(?:,? ${N}){2}(?: / ${N}|, ${N})?\\)|(?:oklch|oklab|lab|lch)\\(${N}(?: ${N}){2}(?: / ${N})?\\))$`);
-const colour = (v: any): any => /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(v) || named.has(v) || colourFn.test(v)
-  || (/^color-mix\(in (?:srgb|oklch|oklab|hsl|lab|lch|srgb-linear|display-p3), ([^,()]+|[a-z]+\([^)]*\)), ([^,()]+|[a-z]+\([^)]*\))\)$/.test(v) && ((): any => { const [, a, b] = /, (.+), (.+)\)$/.exec(v)!; return [a, b].every(c => colour(c.replace(/ \d+%$/, ''))); })());
+const colour = (v: string): boolean => /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(v) || named.has(v) || colourFn.test(v)
+  || (/^color-mix\(in (?:srgb|oklch|oklab|hsl|lab|lch|srgb-linear|display-p3), ([^,()]+|[a-z]+\([^)]*\)), ([^,()]+|[a-z]+\([^)]*\))\)$/.test(v) && ((): boolean => { const [, a, b] = /, (.+), (.+)\)$/.exec(v)!; return [a, b].every(c => colour(c.replace(/ \d+%$/, ''))); })());
 const lengths = (v: string, n: number) => { const parts = v.split(' '); return parts.length <= n && parts.every(sizeLike); };
 // property → the values (a test on the trimmed, lowercased value) every target browser supports.
 export const supportedDeclarations: Record<string, any> = {
   display: (v: any) => ['grid', 'inline-grid', 'flex', 'inline-flex', 'contents', 'flow-root', 'block', 'inline-block', 'none', 'inline flex', 'inline grid', 'block flex', 'block grid', 'block flow', 'inline flow-root'].includes(v),
-  gap: (v: any) => lengths(v, 2), 'row-gap': (v: any) => length.test(v), 'column-gap': (v: any) => length.test(v),
+  gap: (v: string) => lengths(v, 2), 'row-gap': (v: any) => length.test(v), 'column-gap': (v: any) => length.test(v),
   'aspect-ratio': (v: any) => /^(?:auto )?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?$/.test(v),
   position: (v: any) => ['sticky', 'relative', 'absolute', 'fixed'].includes(v),
-  inset: (v: any) => lengths(v, 4),
+  inset: (v: string) => lengths(v, 4),
   'object-fit': (v: any) => ['cover', 'contain', 'fill', 'none', 'scale-down'].includes(v),
   'container-type': (v: any) => ['inline-size', 'size', 'normal'].includes(v),
   overflow: (v: any) => ['clip', 'hidden', 'auto', 'scroll', 'visible'].includes(v),
@@ -40,8 +40,8 @@ export const supportedDeclarations: Record<string, any> = {
   // Checklist C1: more features, each checked against CSS.supports in Chromium, Firefox and WebKit (the Playwright
   // builds; an older browser may lack some).
   color: (v: any) => colour(v),
-  'inset-inline': (v: any) => lengths(v, 2), 'inset-block': (v: any) => lengths(v, 2), 'margin-inline': (v: any) => lengths(v, 2), 'margin-block': (v: any) => lengths(v, 2),
-  'padding-inline': (v: any) => lengths(v, 2), 'padding-block': (v: any) => lengths(v, 2), 'border-radius': (v: any) => lengths(v, 4),
+  'inset-inline': (v: string) => lengths(v, 2), 'inset-block': (v: string) => lengths(v, 2), 'margin-inline': (v: string) => lengths(v, 2), 'margin-block': (v: string) => lengths(v, 2),
+  'padding-inline': (v: string) => lengths(v, 2), 'padding-block': (v: string) => lengths(v, 2), 'border-radius': (v: string) => lengths(v, 4),
   contain: (v: string) => ['none', 'strict', 'content'].includes(v) || (() => { const p = v.split(' '); return p.every(k => ['size', 'inline-size', 'layout', 'style', 'paint'].includes(k)) && new Set(p).size === p.length && !(p.includes('size') && p.includes('inline-size')); })(),
   'overscroll-behavior': (v: any) => /^(?:auto|contain|none)(?: (?:auto|contain|none))?$/.test(v),
   'scroll-snap-type': (v: any) => /^(?:none|(?:x|y|block|inline|both)(?: (?:mandatory|proximity))?)$/.test(v),
@@ -61,7 +61,7 @@ export const supportedDeclarations: Record<string, any> = {
     if (!fns.length || v.replace(/[a-z0-9]+\([^)]*\)/g, '').trim()) return false;
     const names = new Set(['translate', 'translatex', 'translatey', 'translatez', 'translate3d', 'scale', 'scalex', 'scaley', 'scalez', 'scale3d', 'rotate', 'rotatex', 'rotatey', 'rotatez', 'skew', 'skewx', 'skewy']);
     // Each function's arguments by kind (found by the fuzz test: rotate(45) without a unit is not a transform).
-    const lengthArg = (a: any) => /^(?:0|-?\d*\.?\d+(?:px|%|em|rem))$/.test(a), numberArg = (a: any) => /^-?\d*\.?\d+$/.test(a), angleArg = (a: any) => /^(?:0|-?\d*\.?\d+(?:deg|turn|rad|grad))$/.test(a);
+    const lengthArg = (a: string) => /^(?:0|-?\d*\.?\d+(?:px|%|em|rem))$/.test(a), numberArg = (a: any) => /^-?\d*\.?\d+$/.test(a), angleArg = (a: any) => /^(?:0|-?\d*\.?\d+(?:deg|turn|rad|grad))$/.test(a);
     const kinds: Record<string, any> = { translate: [lengthArg, 2], translatex: [lengthArg, 1], translatey: [lengthArg, 1], translatez: [(a: any) => /^(?:0|-?\d*\.?\d+(?:px|em|rem))$/.test(a), 1], translate3d: [null, 3], scale: [numberArg, 2], scalex: [numberArg, 1], scaley: [numberArg, 1], scalez: [numberArg, 1], scale3d: [numberArg, 3], rotate: [angleArg, 1], rotatex: [angleArg, 1], rotatey: [angleArg, 1], rotatez: [angleArg, 1], skew: [angleArg, 2], skewx: [angleArg, 1], skewy: [angleArg, 1] };
     return fns.every(f => {
       const [, n, list] = /^([a-z0-9]+)\((.*)\)$/.exec(f)!, args = list.split(',').map((a: string) => a.trim());
@@ -73,7 +73,7 @@ export const supportedDeclarations: Record<string, any> = {
   })(),
   'view-transition-name': (v: any) => /^(?:none|[a-z_][\w-]*)$/.test(v), 'anchor-name': (v: any) => /^(?:none|--[\w-]+)$/.test(v),
   isolation: (v: any) => ['auto', 'isolate'].includes(v), 'mix-blend-mode': (v: any) => ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'difference', 'exclusion'].includes(v),
-  'object-position': (v: string) => { const p = v.split(' '), x = ['left', 'right'], y = ['top', 'bottom'], any = (k: any) => k === 'center' || /^(?:0|\d*\.?\d+(?:%|px))$/.test(k);
+  'object-position': (v: string) => { const p = v.split(' '), x = ['left', 'right'], y = ['top', 'bottom'], any = (k: string) => k === 'center' || /^(?:0|\d*\.?\d+(?:%|px))$/.test(k);
     return (p.length === 1 && (any(p[0]) || x.includes(p[0]) || y.includes(p[0]))) || (p.length === 2 && (((x.includes(p[0]) || any(p[0])) && (y.includes(p[1]) || any(p[1]))) || (y.includes(p[0]) && (x.includes(p[1]) || p[1] === 'center')))); },
 };
 // Declarations no target browser supports (CSS.supports is false in all three): a condition on them is false.
@@ -95,7 +95,7 @@ const selectorSupported = (arg: string) => {
 // F110: "and(", "or(" or "not(" (the keyword with no space before the parenthesis) is a function token, so the whole
 // condition is invalid and its rules never apply (measured in Chromium, Firefox and WebKit). The arguments of selector(),
 // font-tech() and font-format() are not read (:not( there is the pseudo-class). The keyword written, or null.
-export function supportsFunctionToken(text: any): string | null {
+export function supportsFunctionToken(text: string): string | null {
   let s = String(text), prev;
   do { prev = s; s = s.replace(/\b(?:selector|font-tech|font-format)\((?:[^()]|\([^()]*\))*\)/gi, ' x '); } while (s !== prev);
   return /(?<![\w:-])(and|or|not)\(/i.exec(s)?.[0] ?? null;
@@ -126,7 +126,7 @@ export function supportsCondition(text: string): any {
   try {
     ws();
     let result;
-    if (word('not')) { const v: any = inParens(); result = v === undefined ? undefined : !v; }
+    if (word('not')) { const v: boolean | undefined = inParens(); result = v === undefined ? undefined : !v; }
     else {
       result = inParens();
       let op = null;
@@ -135,7 +135,7 @@ export function supportsCondition(text: string): any {
         const next = word('and') ? 'and' : word('or') ? 'or' : fail();
         if (op && op !== next) fail();
         op = next;
-        const v: any = inParens();
+        const v: boolean | undefined = inParens();
         // Three-valued: and is false if either is false, true if both are true; or is true if either is true.
         result = op === 'and' ? (result === false || v === false ? false : result && v ? true : undefined)
           : (result === true || v === true ? true : result === false && v === false ? false : undefined);

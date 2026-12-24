@@ -11,9 +11,9 @@ export const sizeProperties = (axis: string): string[] => ['box-sizing', sizePro
 export const trackProperties = (axis: string): string[] => axis === 'inline' ? ['grid-template-columns', 'column-gap'] : ['grid-template-rows', 'grid-auto-rows', 'row-gap'];
 const placementProperty = (axis: string) => axis === 'inline' ? 'grid-column' : 'grid-row';
 const isDefault = (style: Styles, property: string) => !style.$sources[property];
-const definite = (value: any) => /^(?:\d+(?:\.\d+)?px|0)$/.test(value);
+const definite = (value: string) => /^(?:\d+(?:\.\d+)?px|0)$/.test(value);
 // Only length tracks: the item's area no longer depends on the container size.
-const fixedTracks = (value: any) => value !== 'none' && !/fr|auto|%|min-content|max-content|fit-content|subgrid/.test(value);
+const fixedTracks = (value: string) => value !== 'none' && !/fr|auto|%|min-content|max-content|fit-content|subgrid/.test(value);
 
 /** One cascade winner (or the initial/UA value), with dormant conditional writes. */
 export function fact(box: Box, style: Styles, property: string): any {
@@ -31,7 +31,7 @@ const clean = ({file, line, selector, layer, specified, conditions}: any) => ({f
  * only while the size still depends on the containing block. A definite
  * length ends the path; an auto root depends on the viewport/host.
  */
-export function sizeChain(chain: any, axis: string, {hostInset = 0}: any = {}): any {
+export function sizeChain(chain: any, axis: string, {hostInset = 0}: { hostInset?: number | undefined } = {}): any {
   const facts = [];
   for (let i = chain.length - 1; i >= 0; i--) {
     const {box, style} = chain[i];
@@ -52,11 +52,11 @@ export function sizeChain(chain: any, axis: string, {hostInset = 0}: any = {}): 
 }
 
 export function contractFact(box: Box, property: string): any {
-  const metrics = box.contract.textMetrics;
+  const metrics = box.contract!.textMetrics;
   // Font-derived bounds shift trust from the caller to the font file and shaper.
-  if (metrics && property === 'minInlineSize') return {kind: 'contract', path: box.path, box: box.label, owner: box.owner, property, value: box.contract[property], selector: box.contractSelector,
-    trusted: true, derivedFrom: `${box.contract.font.family} ${box.contract.font.size}px/${box.contract.font.weight ?? 400} ${metrics.kind === 'domain' ? `${metrics.maxLength} × ${JSON.stringify(metrics.widest)}` : JSON.stringify(metrics.text)}`};
-  return {kind: 'contract', path: box.path, box: box.label, owner: box.owner, property, value: box.contract[property], selector: box.contractSelector, trusted: true};
+  if (metrics && property === 'minInlineSize') return {kind: 'contract', path: box.path, box: box.label, owner: box.owner, property, value: box.contract![property], selector: box.contractSelector,
+    trusted: true, derivedFrom: `${box.contract!.font!.family} ${box.contract!.font!.size}px/${box.contract!.font!.weight ?? 400} ${metrics.kind === 'domain' ? `${metrics.maxLength} × ${JSON.stringify(metrics.widest)}` : JSON.stringify(metrics.text)}`};
+  return {kind: 'contract', path: box.path, box: box.label, owner: box.owner, property, value: box.contract![property], selector: box.contractSelector, trusted: true};
 }
 
 export const explanation = (available: any, required: any): any => ({version: 1, available: {facts: available}, required: {facts: required}});

@@ -43,7 +43,7 @@ export function positionedObligations(contract: any, implementation: any, path: 
     const rootDomain = or(roots.map(region));
     const fail = (code: string, failure = 'true', row = {path,...scenario}, domain = rootDomain) => {spend();obligations.push({...metadata(row),code,domain,failure});};
     if (!roots.length || !owner) coverage.push({...scenario,path,code:'U_LAYOUT_POSITIONED',domain:'true',failure:'true'});
-    const select = (selector: any,roots=owned) => {spend(roots.length);return roots.filter((element: any) => matchesBindingSelector(selector,element));};
+    const select = (selector: string,roots=owned) => {spend(roots.length);return roots.filter((element: any) => matchesBindingSelector(selector,element));};
     const spaces = new Map();
     for (const binding of contract.spaces) {
       const selected = new Set(select(binding.selector).map((row: Row) => row.path));
@@ -66,7 +66,7 @@ export function positionedObligations(contract: any, implementation: any, path: 
       spend(boxes.length+(!selected.size ? implementation.elements?.length ?? 0 : 0));
       // Optional Show/For arms may omit an overlay in this case. A typo that
       // matches no owned element in any reachable case is still an error.
-      if (!selected.size && !(implementation.elements ?? []).some((element: any)=>(element.owner===owner || exposedKeys.has(key(element))) &&
+      if (!selected.size && !(implementation.elements ?? []).some((element: Row)=>(element.owner===owner || exposedKeys.has(key(element))) &&
         (element.path===path || element.path.startsWith(path+'/')) && matchesBindingSelector(binding.selector,element))) fail('E_LAYOUT_OVERLAY');
       const rows = boxes.filter((row: Row) => selected.has(row.path));
       for (const row of rows) {

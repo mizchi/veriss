@@ -3,6 +3,7 @@ import {placeholderTags} from './layout/placeholders.ts';
 import {validateTargetMetadata} from './layout/target-metadata.ts';
 import {readVerissAttribute} from './veriss-attribute.ts';
 import type {Box} from './layout/types.ts';
+import type { SelectorPart } from './layout/types.ts';
 
 /**
  * DOM facts for the accessibility rules from an element's attributes
@@ -10,8 +11,8 @@ import type {Box} from './layout/types.ts';
  * aria-label, aria-labelledby or title ('dynamic' when only a dynamic value
  * names it); focusable: a link with href, an enabled button, or tabindex >= 0.
  */
-export function accessibilityFacts(tag: string, attributes: { [k: string]: any; }): any {
-  const has = (name: any) => Object.hasOwn(attributes, name), value = (name: string) => attributes[name];
+export function accessibilityFacts(tag: string, attributes: { [k: string]: string; }): any {
+  const has = (name: string) => Object.hasOwn(attributes, name), value = (name: string) => attributes[name];
   // aria-labelledby names through the referenced elements' text (resolved by the rules).
   const names = ['aria-label', 'title'].filter(has);
   const labelledBy = has('aria-labelledby') ? (value('aria-labelledby') === undefined ? 'dynamic' : value('aria-labelledby').trim().split(/\s+/).filter(Boolean)) : undefined;
@@ -64,7 +65,7 @@ export function accessibilityFacts(tag: string, attributes: { [k: string]: any; 
   // Native states that ARIA must not contradict (Chromium announces the native one).
   // disabled (for :disabled / :enabled): a form control's own attribute ('dynamic' where the adapter cannot tell).
   const disabledAttr = ['button', 'input', 'select', 'textarea', 'fieldset', 'option', 'optgroup'].includes(tag) && has('disabled') ? (value('disabled') === undefined ? 'dynamic' : true) : undefined;
-  const nativeStates = Object.fromEntries([['required', ['input', 'select', 'textarea']], ['disabled', ['button', 'input', 'select', 'textarea', 'fieldset']], ['checked', ['input']], ['readonly', ['input', 'textarea']]].filter(([name, tags]) => tags.includes(tag) && has(name)).map(([name]) => [name, true]));
+  const nativeStates = Object.fromEntries([['required', ['input', 'select', 'textarea']], ['disabled', ['button', 'input', 'select', 'textarea', 'fieldset']], ['checked', ['input']], ['readonly', ['input', 'textarea']]].filter(([name, tags]) => tags.includes(tag) && has(name as string)).map(([name]) => [name, true]));
   // A button submits unless its type is button or reset (the default type is submit).
   const buttonType = tag === 'button' ? (has('type') ? (value('type') === undefined ? 'dynamic' : value('type').trim().toLowerCase()) : 'submit') : undefined;
   const target = ['a', 'form'].includes(tag) && has('target') ? (value('target') === undefined ? 'dynamic' : value('target').trim().toLowerCase()) : undefined;
@@ -121,32 +122,32 @@ const object=(value: any)=>value!==null && typeof value==='object' && !Array.isA
 // lightElements: the custom elements a plugin says render their own children (experimental_plugin, unstable).
 export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: any={}): any {
   const seen=new Set(), paths=new Set(), diagnostics=[];
-  function visit(input: any,parent: any,index: number,depth: number) {
+  function visit(input: any,parent: string | undefined,index: number,depth: number) {
     if(!object(input) || Object.keys(input).some(key=>!fields.has(key)) || typeof input.tag!=='string' || !/^[a-z][a-z0-9-]*$/.test(input.tag)) throw new TypeError('Invalid box tree node');
     if(seen.has(input)) throw new TypeError('Box tree must not contain cycles or shared nodes');
     if(depth>64 || seen.size>=2048) throw new TypeError('Box tree limit exceeded');
     seen.add(input);
     for(const key of ['id','lang','owner','path','equivalent','essential','alt','inputType','labelFor','role','inputName','ariaLabel','href','nameSource','value','autocomplete','scope','trackKind','accessKey','inlineStyle','dirAttr','target','buttonType']) if(input[key]!==undefined && (typeof input[key]!=='string' || input[key].length>4096)) throw new TypeError(`Invalid box ${key}`);
     for(const key of ['text','oneTextNode','whitespace','svgHasContent','documentRoot','pageContent','controls','autoplay','muted','ismap']) if(input[key]!==undefined && typeof input[key]!=='boolean') throw new TypeError(`Invalid box ${key}`);
-    if(input.spacesBefore!==undefined && (!Array.isArray(input.spacesBefore) || input.spacesBefore.some((at: any,i: number)=>!Number.isSafeInteger(at) || at<=0 || at>=(input.children?.length ?? 0) || (i>0 && at<=input.spacesBefore[i-1])))) throw new TypeError('Invalid box spacesBefore');
-    if(input.references!==undefined && input.references!=='dynamic' && (!Array.isArray(input.references) || input.references.some((id: any)=>typeof id!=='string' || !id))) throw new TypeError('Invalid box references');
+    if(input.spacesBefore!==undefined && (!Array.isArray(input.spacesBefore) || input.spacesBefore.some((at: number,i: number)=>!Number.isSafeInteger(at) || at<=0 || at>=(input.children?.length ?? 0) || (i>0 && at<=input.spacesBefore[i-1])))) throw new TypeError('Invalid box spacesBefore');
+    if(input.references!==undefined && input.references!=='dynamic' && (!Array.isArray(input.references) || input.references.some((id: string | null | undefined)=>typeof id!=='string' || !id))) throw new TypeError('Invalid box references');
     if(input.aria!==undefined && (!input.aria || typeof input.aria!=='object' || Array.isArray(input.aria) || Object.entries(input.aria).some(([k,v])=>!/^aria-[a-z]+$/.test(k) || typeof v!=='string'))) throw new TypeError('Invalid box aria');
     if(input.textContent!==undefined && (typeof input.textContent!=='string' || input.textContent.length>65536)) throw new TypeError('Invalid box textContent');
-    if(input.headers!==undefined && input.headers!=='dynamic' && (!Array.isArray(input.headers) || input.headers.some((id: any)=>typeof id!=='string' || !id))) throw new TypeError('Invalid box headers');
-    if(input.labelledBy!==undefined && input.labelledBy!=='dynamic' && (!Array.isArray(input.labelledBy) || input.labelledBy.some((id: any)=>typeof id!=='string' || !id))) throw new TypeError('Invalid box labelledBy');
+    if(input.headers!==undefined && input.headers!=='dynamic' && (!Array.isArray(input.headers) || input.headers.some((id: string | null | undefined)=>typeof id!=='string' || !id))) throw new TypeError('Invalid box headers');
+    if(input.labelledBy!==undefined && input.labelledBy!=='dynamic' && (!Array.isArray(input.labelledBy) || input.labelledBy.some((id: string | null | undefined)=>typeof id!=='string' || !id))) throw new TypeError('Invalid box labelledBy');
     if(input.tabIndex!==undefined && !Number.isSafeInteger(input.tabIndex)) throw new TypeError('Invalid box tabIndex');
     if(input.hiddenAttr!==undefined && ![true,'until-found','dynamic'].includes(input.hiddenAttr)) throw new TypeError('Invalid box hiddenAttr');
     for(const key of ['inert','autofocus','popover']) if(input[key]!==undefined && ![true,'dynamic'].includes(input[key])) throw new TypeError(`Invalid box ${key}`);
     if(input.runs!==undefined && (!Array.isArray(input.runs) || input.runs.length>4096 || input.runs.some((r: any)=>!(typeof r==='string' && r.length<=65536) && !(Number.isSafeInteger(r) && r>=0)))) throw new TypeError('Invalid box runs');
     for(const key of ['colSpan','rowSpan']) if(input[key]!==undefined && input[key]!=='dynamic' && !(Number.isSafeInteger(input[key]) && input[key]>0 && input[key]<=1000)) throw new TypeError(`Invalid box ${key}`);
     for(const key of ['named','ariaHidden','focusable']) if(input[key]!==undefined && typeof input[key]!=='boolean' && input[key]!=='dynamic') throw new TypeError(`Invalid box ${key}`);
-    if(input.classes!==undefined && (!Array.isArray(input.classes) || input.classes.some((c: any)=>typeof c!=='string' || !c || /\s/.test(c)))) throw new TypeError('Invalid box classes');
+    if(input.classes!==undefined && (!Array.isArray(input.classes) || input.classes.some((c: string | null | undefined)=>typeof c!=='string' || !c || /\s/.test(c)))) throw new TypeError('Invalid box classes');
     if(input.children!==undefined && !Array.isArray(input.children)) throw new TypeError('Invalid box children');
     if(input.source!==undefined && (!object(input.source) || !Number.isSafeInteger(input.source.start) || !Number.isSafeInteger(input.source.end) || input.source.start<0 || input.source.end<input.source.start)) throw new TypeError('Invalid box source span');
     if(input.layoutContracts!==undefined && !Array.isArray(input.layoutContracts)) throw new TypeError('Invalid layout declarations');
-    if(input.boundaries!==undefined && (!Array.isArray(input.boundaries) || input.boundaries.length>256 || input.boundaries.some((b: any)=>!object(b) || !['component','slot','children','html'].includes(b.kind) || (b.name!==undefined && (typeof b.name!=='string' || b.name.length>256)) || (b.rootClasses!==undefined && (!Array.isArray(b.rootClasses) || b.rootClasses.length>64 || b.rootClasses.some((c: any)=>typeof c!=='string' || c.length>256)))))) throw new TypeError('Invalid box boundaries');
+    if(input.boundaries!==undefined && (!Array.isArray(input.boundaries) || input.boundaries.length>256 || input.boundaries.some((b: SelectorPart)=>!object(b) || !['component','slot','children','html'].includes(b.kind) || (b.name!==undefined && (typeof b.name!=='string' || b.name.length>256)) || (b.rootClasses!==undefined && (!Array.isArray(b.rootClasses) || b.rootClasses.length>64 || b.rootClasses.some((c: any)=>typeof c!=='string' || c.length>256)))))) throw new TypeError('Invalid box boundaries');
     // the elements inside an inline svg (not laid out; read by selector checks): {tag, classes, id?, attributes?, children}
-    const svgTreeValid=(nodes: any,depth=0,count={n:0}): any=>Array.isArray(nodes) && depth<=64 && nodes.every(n=>object(n) && ++count.n<=2048 && typeof n.tag==='string' && Array.isArray(n.classes) && n.classes.every((c: any)=>typeof c==='string') && (n.id===undefined || typeof n.id==='string') && (n.attributes===undefined || object(n.attributes)) && svgTreeValid(n.children ?? [],depth+1,count));
+    const svgTreeValid=(nodes: Box[],depth=0,count={n:0}): boolean=>Array.isArray(nodes) && depth<=64 && nodes.every(n=>object(n) && ++count.n<=2048 && typeof n.tag==='string' && Array.isArray(n.classes) && n.classes.every((c: string)=>typeof c==='string') && (n.id===undefined || typeof n.id==='string') && (n.attributes===undefined || object(n.attributes)) && svgTreeValid(n.children ?? [],depth+1,count));
     if(input.svgTree!==undefined && !svgTreeValid(input.svgTree)) throw new TypeError('Invalid svg tree');
     validateTargetMetadata(input);
     // Shadow trees (#48): the tree scope of an element (0, the document, when absent), a host's shadow root and the count
@@ -155,13 +156,13 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
     for(const key of ['treeScope','shadowScope','lightElements','slotIndex']) if(input[key]!==undefined && !(Number.isSafeInteger(input[key]) && input[key]>=0)) throw new TypeError(`Invalid box ${key}`);
     if(parent && (input.treeScopes!==undefined || input.shadowSheets!==undefined)) throw new TypeError('Shadow stylesheets belong to the root box');
     if(input.treeScopes!==undefined && !(Number.isSafeInteger(input.treeScopes) && input.treeScopes>0)) throw new TypeError('Invalid box treeScopes');
-    if(input.shadowSheets!==undefined && (!Array.isArray(input.shadowSheets) || input.shadowSheets.some((x: any)=>!object(x) || typeof x.css!=='string' || !(Number.isSafeInteger(x.treeScope) && x.treeScope>0 && x.treeScope<=(input.treeScopes ?? 0)) || typeof x.file!=='string'))) throw new TypeError('Invalid box shadowSheets');
+    if(input.shadowSheets!==undefined && (!Array.isArray(input.shadowSheets) || input.shadowSheets.some((x: { css: string; treeScope: number; file: string })=>!object(x) || typeof x.css!=='string' || !(Number.isSafeInteger(x.treeScope) && x.treeScope>0 && x.treeScope<=(input.treeScopes ?? 0)) || typeof x.file!=='string'))) throw new TypeError('Invalid box shadowSheets');
     const path=input.path ?? (parent ? `${parent}/${index}` : name);
     if(!path || paths.has(path) || (parent && !path.startsWith(parent+'/'))) throw new TypeError('Box paths must be unique and nested below their parent');
     paths.add(path);
     if(input.metaViewport!==undefined && typeof input.metaViewport!=='string') throw new TypeError('Invalid box metaViewport');
     if(input.pragmaLang!==undefined && typeof input.pragmaLang!=='string') throw new TypeError('Invalid box pragmaLang');
-    const box: Record<string, any>={...(input.metaViewport!==undefined ? {metaViewport:input.metaViewport} : {}),...(input.pragmaLang!==undefined ? {pragmaLang:input.pragmaLang} : {}),tag:input.tag,classes:[...(input.classes ?? [])],id:input.id,...(input.lang!==undefined ? {lang:input.lang} : {}),...(input.named ? {named:input.named} : {}),...(input.ariaHidden ? {ariaHidden:input.ariaHidden} : {}),...(input.focusable!==undefined ? {focusable:input.focusable} : {}),...(input.references!==undefined ? {references:input.references==='dynamic' ? 'dynamic' : [...input.references]} : {}),...(input.tabIndex!==undefined ? {tabIndex:input.tabIndex} : {}),...(input.labelledBy!==undefined ? {labelledBy:input.labelledBy==='dynamic' ? 'dynamic' : [...input.labelledBy]} : {}),...(input.equivalent!==undefined ? {equivalent:input.equivalent} : {}),...(input.essential!==undefined ? {essential:input.essential} : {}),...(input.alt!==undefined ? {alt:input.alt} : {}),...(input.inputType!==undefined ? {inputType:input.inputType} : {}),...(input.labelFor!==undefined ? {labelFor:input.labelFor} : {}),...(input.placeholder ? {placeholder:true} : {}),...(input.placeholderAttr ? {placeholderAttr:true} : {}),...(input.role!==undefined ? {role:input.role} : {}),...(input.inputName!==undefined ? {inputName:input.inputName} : {}),...(input.headers!==undefined ? {headers:input.headers==='dynamic' ? 'dynamic' : [...input.headers]} : {}),...(input.ariaLabel!==undefined ? {ariaLabel:input.ariaLabel} : {}),...(input.href!==undefined ? {href:input.href} : {}),...(input.textContent!==undefined ? {textContent:input.textContent} : {}),...(input.aria!==undefined ? {aria:{...input.aria}} : {}),...(input.nameSource!==undefined ? {nameSource:input.nameSource} : {}),...(input.value!==undefined ? {value:input.value} : {}),...(input.autocomplete!==undefined ? {autocomplete:input.autocomplete} : {}),...(input.scope!==undefined ? {scope:input.scope} : {}),...(input.controls ? {controls:true} : {}),...(input.autoplay ? {autoplay:true} : {}),...(input.muted ? {muted:true} : {}),...(input.trackKind!==undefined ? {trackKind:input.trackKind} : {}),...(input.accessKey!==undefined ? {accessKey:input.accessKey} : {}),...(input.ismap ? {ismap:true} : {}),...(input.colSpan!==undefined ? {colSpan:input.colSpan} : {}),...(input.hiddenAttr!==undefined ? {hiddenAttr:input.hiddenAttr} : {}),...(input.inert!==undefined ? {inert:input.inert} : {}),...(input.autofocus!==undefined ? {autofocus:input.autofocus} : {}),...(input.popover!==undefined ? {popover:input.popover} : {}),...(input.inlineStyle!==undefined ? {inlineStyle:input.inlineStyle} : {}),...(input.dirAttr!==undefined ? {dirAttr:input.dirAttr} : {}),...(input.runs!==undefined ? {runs:[...input.runs]} : {}),...(input.target!==undefined ? {target:input.target} : {}),...(input.buttonType!==undefined ? {buttonType:input.buttonType} : {}),...(input.nativeStates!==undefined ? {nativeStates:{...input.nativeStates}} : {}),...(input.disabledAttr!==undefined ? {disabledAttr:input.disabledAttr} : {}),...(input.implied===true ? {implied:true} : {}),...(Array.isArray(input.inertAttributes) && input.inertAttributes.every((a: any)=>typeof a==='string') ? {inertAttributes:[...input.inertAttributes]} : {}),...(Array.isArray(input.notAttributes) && input.notAttributes.every((a: any)=>typeof a==='string') ? {notAttributes:[...input.notAttributes]} : {}),...(input.canvasSize && typeof input.canvasSize==='object' ? {canvasSize:{width:input.canvasSize.width,height:input.canvasSize.height}} : {}),...(['implied','unclosed','fostered','nested-form','dropped','auto-closed'].includes(input.restructured) ? {restructured:input.restructured} : {}),...(Array.isArray(input.droppedTags) ? {droppedTags:input.droppedTags.map(String)} : {}),...(typeof input.writtenIn==='string' ? {writtenIn:input.writtenIn} : {}),...(typeof input.paragraphFlow==='string' ? {paragraphFlow:input.paragraphFlow} : {}),...(input.imageSize!==undefined ? {imageSize:{...input.imageSize}} : {}),...(input.svgSize!==undefined ? {svgSize:structuredClone(input.svgSize)} : {}),...(input.detailsOpen!==undefined ? {detailsOpen:input.detailsOpen} : {}),...(input.dialogOpen!==undefined ? {dialogOpen:input.dialogOpen} : {}),...(input.attributes!==undefined ? {attributes:{...input.attributes}} : {}),...(input.rowSpan!==undefined ? {rowSpan:input.rowSpan} : {}),owner:input.owner ?? name,path,
+    const box: Record<string, any>={...(input.metaViewport!==undefined ? {metaViewport:input.metaViewport} : {}),...(input.pragmaLang!==undefined ? {pragmaLang:input.pragmaLang} : {}),tag:input.tag,classes:[...(input.classes ?? [])],id:input.id,...(input.lang!==undefined ? {lang:input.lang} : {}),...(input.named ? {named:input.named} : {}),...(input.ariaHidden ? {ariaHidden:input.ariaHidden} : {}),...(input.focusable!==undefined ? {focusable:input.focusable} : {}),...(input.references!==undefined ? {references:input.references==='dynamic' ? 'dynamic' : [...input.references]} : {}),...(input.tabIndex!==undefined ? {tabIndex:input.tabIndex} : {}),...(input.labelledBy!==undefined ? {labelledBy:input.labelledBy==='dynamic' ? 'dynamic' : [...input.labelledBy]} : {}),...(input.equivalent!==undefined ? {equivalent:input.equivalent} : {}),...(input.essential!==undefined ? {essential:input.essential} : {}),...(input.alt!==undefined ? {alt:input.alt} : {}),...(input.inputType!==undefined ? {inputType:input.inputType} : {}),...(input.labelFor!==undefined ? {labelFor:input.labelFor} : {}),...(input.placeholder ? {placeholder:true} : {}),...(input.placeholderAttr ? {placeholderAttr:true} : {}),...(input.role!==undefined ? {role:input.role} : {}),...(input.inputName!==undefined ? {inputName:input.inputName} : {}),...(input.headers!==undefined ? {headers:input.headers==='dynamic' ? 'dynamic' : [...input.headers]} : {}),...(input.ariaLabel!==undefined ? {ariaLabel:input.ariaLabel} : {}),...(input.href!==undefined ? {href:input.href} : {}),...(input.textContent!==undefined ? {textContent:input.textContent} : {}),...(input.aria!==undefined ? {aria:{...input.aria}} : {}),...(input.nameSource!==undefined ? {nameSource:input.nameSource} : {}),...(input.value!==undefined ? {value:input.value} : {}),...(input.autocomplete!==undefined ? {autocomplete:input.autocomplete} : {}),...(input.scope!==undefined ? {scope:input.scope} : {}),...(input.controls ? {controls:true} : {}),...(input.autoplay ? {autoplay:true} : {}),...(input.muted ? {muted:true} : {}),...(input.trackKind!==undefined ? {trackKind:input.trackKind} : {}),...(input.accessKey!==undefined ? {accessKey:input.accessKey} : {}),...(input.ismap ? {ismap:true} : {}),...(input.colSpan!==undefined ? {colSpan:input.colSpan} : {}),...(input.hiddenAttr!==undefined ? {hiddenAttr:input.hiddenAttr} : {}),...(input.inert!==undefined ? {inert:input.inert} : {}),...(input.autofocus!==undefined ? {autofocus:input.autofocus} : {}),...(input.popover!==undefined ? {popover:input.popover} : {}),...(input.inlineStyle!==undefined ? {inlineStyle:input.inlineStyle} : {}),...(input.dirAttr!==undefined ? {dirAttr:input.dirAttr} : {}),...(input.runs!==undefined ? {runs:[...input.runs]} : {}),...(input.target!==undefined ? {target:input.target} : {}),...(input.buttonType!==undefined ? {buttonType:input.buttonType} : {}),...(input.nativeStates!==undefined ? {nativeStates:{...input.nativeStates}} : {}),...(input.disabledAttr!==undefined ? {disabledAttr:input.disabledAttr} : {}),...(input.implied===true ? {implied:true} : {}),...(Array.isArray(input.inertAttributes) && input.inertAttributes.every((a: string)=>typeof a==='string') ? {inertAttributes:[...input.inertAttributes]} : {}),...(Array.isArray(input.notAttributes) && input.notAttributes.every((a: string)=>typeof a==='string') ? {notAttributes:[...input.notAttributes]} : {}),...(input.canvasSize && typeof input.canvasSize==='object' ? {canvasSize:{width:input.canvasSize.width,height:input.canvasSize.height}} : {}),...(['implied','unclosed','fostered','nested-form','dropped','auto-closed'].includes(input.restructured) ? {restructured:input.restructured} : {}),...(Array.isArray(input.droppedTags) ? {droppedTags:input.droppedTags.map(String)} : {}),...(typeof input.writtenIn==='string' ? {writtenIn:input.writtenIn} : {}),...(typeof input.paragraphFlow==='string' ? {paragraphFlow:input.paragraphFlow} : {}),...(input.imageSize!==undefined ? {imageSize:{...input.imageSize}} : {}),...(input.svgSize!==undefined ? {svgSize:structuredClone(input.svgSize)} : {}),...(input.detailsOpen!==undefined ? {detailsOpen:input.detailsOpen} : {}),...(input.dialogOpen!==undefined ? {dialogOpen:input.dialogOpen} : {}),...(input.attributes!==undefined ? {attributes:{...input.attributes}} : {}),...(input.rowSpan!==undefined ? {rowSpan:input.rowSpan} : {}),owner:input.owner ?? name,path,
       ...(input.source ? {source:{...input.source}} : {}),children:[],text:input.text ?? false,
       ...(input.whitespace || input.spacesBefore?.length ? {whitespace:true} : {}),
       ...(input.spacesBefore!==undefined ? {spacesBefore:[...input.spacesBefore]} : {}),
@@ -170,17 +171,17 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
       documentRoot:input.documentRoot ?? (!parent && input.tag==='html'),
       ...(!parent && input.pageContent && input.tag!=='html' ? {pageContent:true} : {}),
       ...(input.layoutContracts ? {layoutContracts:structuredClone(input.layoutContracts)} : {}),
-      ...(input.boundaries ? {boundaries:input.boundaries.map((b: any)=>({...b}))} : {}),
+      ...(input.boundaries ? {boundaries:input.boundaries.map((b: { kind: string; name?: string })=>({...b}))} : {}),
       ...(input.svgHasContent ? {svgHasContent:true} : {}),
       ...(input.svgTree ? {svgTree:structuredClone(input.svgTree)} : {}),
       ...(typeof input.frameBorder==='string' ? {frameBorder:input.frameBorder} : {}),
       ...(input.treeScope ? {treeScope:input.treeScope} : {}),...(input.shadowScope ? {shadowScope:input.shadowScope,lightElements:input.lightElements ?? 0} : {}),...(input.slotIndex!==undefined ? {slotIndex:input.slotIndex} : {}),
-      ...(input.treeScopes ? {treeScopes:input.treeScopes} : {}),...(input.shadowSheets ? {shadowSheets:input.shadowSheets.map((x: any)=>({css:x.css,treeScope:x.treeScope,file:x.file}))} : {})};
-    box.label=box.id ? `#${box.id}` : box.classes.length ? box.classes.map((c: any)=>`.${c}`).join('') : `${box.tag}@${path}`;
+      ...(input.treeScopes ? {treeScopes:input.treeScopes} : {}),...(input.shadowSheets ? {shadowSheets:input.shadowSheets.map((x: { css: string; treeScope: number; file: string })=>({css:x.css,treeScope:x.treeScope,file:x.file}))} : {})};
+    box.label=box.id ? `#${box.id}` : box.classes.length ? box.classes.map((c: string)=>`.${c}`).join('') : `${box.tag}@${path}`;
     // What is not modeled on this box: Unknown where the layout reaches it (the engine throws there), so the rest of the
     // page is still laid out and a hidden box changes nothing.
-    if(input.adapterUnknowns!==undefined && (!Array.isArray(input.adapterUnknowns) || input.adapterUnknowns.some((u: any)=>!object(u) || typeof u.code!=='string' || typeof u.message!=='string'))) throw new TypeError('Invalid box adapterUnknowns');
-    if(input.adapterUnknowns?.length) box.$unknowns=input.adapterUnknowns.map((u: any)=>({code:u.code,message:u.message}));
+    if(input.adapterUnknowns!==undefined && (!Array.isArray(input.adapterUnknowns) || input.adapterUnknowns.some((u: { code: string; message: string })=>!object(u) || typeof u.code!=='string' || typeof u.message!=='string'))) throw new TypeError('Invalid box adapterUnknowns');
+    if(input.adapterUnknowns?.length) box.$unknowns=input.adapterUnknowns.map((u: { code: string; message: string })=>({code:u.code,message:u.message}));
     const unknown=(code: string,message: string)=>(box.$unknowns ??= []).push({code,message});
     // In a shadow tree, a slot (display: contents) and a style (its sheet applies to the tree); a custom element that hosts
     // a shadow root (what it renders is that tree).
@@ -191,11 +192,11 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
     if(box.text && box.children.length && box.children.every(phrasing)) { box.inline=box.children; box.children=[]; }
     // A table cell's text runs between block children are anonymous block boxes in DOM order (CSS 2 §9.2.1.1);
     // selectors never match them and their sizes come from the cell contract's textRuns.
-    if(box.text && box.children.length && ['td','th'].includes(box.tag) && input.runs && !box.children.some(phrasing) && !input.runs.some((run: any)=>typeof run==='string' && htmlTrim(run)==='dynamic')) {
+    if(box.text && box.children.length && ['td','th'].includes(box.tag) && input.runs && !box.children.some(phrasing) && !input.runs.some((run: string)=>typeof run==='string' && htmlTrim(run)==='dynamic')) {
       let k=0;
       // (Runs keep the white space at their edges, and a white-space-only run between elements: the anonymous blocks
       // hold the text without it.)
-      box.children=input.runs.filter((run: any)=>typeof run==='number' || /[^\t\n\r ]/.test(run)).map((run: any)=>typeof run==='number' ? box.children[run] : {tag:'#anonymous',classes:[],anonymous:true,text:true,textContent:htmlTrim(run),children:[],path:`${path}/t${k}`,label:`${box.label}::text(${k++})`,owner:box.owner});
+      box.children=input.runs.filter((run: number | string)=>typeof run==='number' || /[^\t\n\r ]/.test(run)).map((run: string)=>typeof run==='number' ? box.children[run] : {tag:'#anonymous',classes:[],anonymous:true,text:true,textContent:htmlTrim(run),children:[],path:`${path}/t${k}`,label:`${box.label}::text(${k++})`,owner:box.owner});
       box.anonymousRuns=k; box.text=false;
     }
     // A select's options are not laid out as boxes, but its size depends on them: what is not modeled in them is
@@ -215,14 +216,14 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
     const elements=[...(box.children ?? []),...(box.inline ?? [])];
     // With the DOM order (runs) the first strong character is exact; without it own text and children may not mix.
     if(box.runs) { for(const run of box.runs) { const found: any=typeof run==='number' ? first(elements[run],false) : htmlTrim(run)==='dynamic' ? 'ambiguous' : strong(run); if(found) return found; } return null; }
-    const own=strong(box.textContent), kids: any=elements.map((child): any=>first(child,false)).filter(Boolean);
+    const own=strong(box.textContent), kids=elements.map((child): any=>first(child,false)).filter(Boolean);
     if(kids.includes('ambiguous') || (own && kids.length)) return 'ambiguous';
     return own ?? kids[0] ?? null;
   };
-  (function resolve(box: any) {
+  (function resolve(box: Box) {
     if(box.dirAttr==='auto') { const found=first(box,true); if(found!=='ambiguous') box.dirAttr=found ?? 'ltr'; }
     for(const child of [...(box.children ?? []),...(box.inline ?? [])]) resolve(child);
-  })(root);
+  })(root as Box);
   // disabled (for :disabled / :enabled): a form control with its own disabled attribute, or inside a disabled fieldset
   // (but not inside that fieldset's first legend), HTML §4.10.18.2. 'dynamic' propagates likewise.
   // (An option or optgroup is not disabled by a fieldset: an option is by its own attribute or its optgroup's —
@@ -231,7 +232,7 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
   const join=(a: any,b: boolean)=>a===true || b===true ? true : a==='dynamic' || (b==='dynamic' as any) ? 'dynamic' : false;
   // In a disabled select (its own attribute or a disabled fieldset), Chromium and WebKit match :disabled on its options
   // and optgroups and Firefox does not (measured): 'dynamic' there, which keeps a rule that depends on it Unknown.
-  (function walk(box: any,inherited,group,select=false) {
+  (function walk(box: Box,inherited,group,select=false) {
     const own=box.disabledAttr;
     if(formTags.includes(box.tag)) box.disabled=join(own,inherited);
     else if(box.tag==='optgroup') box.disabled=join(own,false);
@@ -241,14 +242,14 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
     const children=[...(box.children ?? []),...(box.inline ?? [])];
     const legend=box.tag==='fieldset' ? children.find(c=>c.tag==='legend') : undefined;
     const inSelect=box.tag==='select' ? box.disabled!==false : select;
-    for(const child of children) walk(child,(child===legend && box.tag==='fieldset' ? inherited : passes as any),box.tag==='optgroup' ? box.disabled : false,inSelect);
-  })(root,false,false,false);
+    for(const child of children) walk(child,child===legend && box.tag==='fieldset' ? inherited : passes as any,box.tag==='optgroup' ? box.disabled : false as any,inSelect);
+  })(root as Box,false,false,false);
   // inert: the subtree takes no focus and is hidden from assistive technology (Chromium: skipped by Tab, ignored in the AX tree).
-  (function walk(box: any,inert) {
+  (function walk(box: Box,inert) {
     if(box.inert==='dynamic') diagnostics.push({code:'U_LAYOUT_ELEMENT',severity:'unknown',message:`${box.tag}: a dynamic inert attribute decides focus and exposure`});
     const now=inert || box.inert===true;
     if(now) { box.focusable=false; delete box.tabIndex; box.inertSubtree=true; if(box.inert===true) box.ariaHidden=true; }
     for(const child of [...(box.children ?? []),...(box.inline ?? [])]) walk(child,now);
-  })(root,false);
+  })(root as Box,false);
   return {root,diagnostics};
 }

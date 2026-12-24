@@ -9,6 +9,9 @@ import {reportStatus} from './layout/engine.ts';
 import {analyzeInlineSVG} from './inline-svg.ts';
 import {flattenShadowRoots} from './shadow-tree.ts';
 import type {LayoutOptions,LayoutSummary,LayoutDiagnostic} from './layout-contracts.ts';
+import type { HtmlElement, HtmlNode } from './layout/types.ts';
+import type { Finding } from './layout/types.ts';
+import type { Box } from './layout/types.ts';
 
 /** One HTML fragment root and an explicit complete author stylesheet. */
 export interface SVGRange {x:number; y:number; width:number; height:number}
@@ -28,12 +31,12 @@ export {analyzeInlineSVG};
 
 /** A deliberately small static-HTML adapter, with no DOM or browser dependency. */
 // A node's text, one string per group of adjacent text nodes (comments do not separate them; elements do).
-const textGroups=(node: any)=>{ const out=[]; let open=false; for(const n of node.childNodes){ if(n.tagName) open=false; else if(n.nodeName==='#text'){ if(open) out[out.length-1]+=n.value; else { out.push(n.value); open=true; } } } return out; };
+const textGroups=(node: HtmlNode)=>{ const out=[]; let open=false; for(const n of node.childNodes!){ if(n.tagName) open=false; else if(n.nodeName==='#text'){ if(open) out[out.length-1]!+=n.value!; else { out.push(n.value); open=true; } } } return out; };
 // Element indices preceded by collapsible whitespace. Comments do not interrupt the text between two elements.
-function spacesBefore(node: any) {
+function spacesBefore(node: HtmlNode) {
   const indices = [];
   let index = 0, space = false;
-  for (const child of node.childNodes) {
+  for (const child of node.childNodes!) {
     if (child.tagName) {
       if (index && space) indices.push(index);
       index++;
@@ -53,7 +56,7 @@ const quirksMode=(html: string)=>/^\s*<html[\s>]/i.test(html) ? 'no doctype' : /
 // Findings that depend on standards-mode rendering: the layout findings, and unitless lengths (px in quirks mode). An
 // undeclared image size is judged on the declarations, not the layout, and holds in quirks mode too, except a missing
 // height that is a percentage (quirks mode resolves it): measured in Chromium, Firefox and WebKit with the file pending.
-const quirksDependent=(d: any)=>d.code==='E_LAYOUT_IMAGE_SIZE_UNDECLARED' ? Boolean(d.percentHeight) : /^[EWU]_LAYOUT_/.test(d.code) || d.code==='W_CSS_UNITLESS_LENGTH';
+const quirksDependent=(d: Finding)=>d.code==='E_LAYOUT_IMAGE_SIZE_UNDECLARED' ? Boolean(d.percentHeight) : /^[EWU]_LAYOUT_/.test(d.code) || d.code==='W_CSS_UNITLESS_LENGTH';
 /** checkDoctype: the HTML is the document as it is served; no doctype, or one other than <!doctype html>, is reported as
  *  E_HTML_QUIRKS_MODE (browsers render it in quirks mode, which is not modeled). Its layout findings, computed in standards
  *  mode, then move to quirksLayout, with one U_HTML_QUIRKS_LAYOUT saying how many (E_LAYOUT_IMAGE_SIZE_UNDECLARED stays
@@ -73,13 +76,13 @@ export function analyzeHTML(html: string,options: LayoutOptions & {inlineSVG?:bo
     const status=reportStatus(diagnostics);
     const out={...report,diagnostics,status,ok:status==='verified'};
     if (report.layoutWarnings) out.layoutWarnings=report.layoutWarnings.filter(d=>!quirksDependent(d));
-    if (quirksLayout.length) out.quirksLayout=(quirksLayout as any);
+    if (quirksLayout.length) out.quirksLayout=quirksLayout as any;
     return out as any;
   }
   if (options && Object.hasOwn(options,'expandedMarkup')) { const {expandedMarkup,...rest}: any=options; if (typeof expandedMarkup!=='boolean') throw new TypeError('Invalid expandedMarkup option'); return analyzeParsed(htmlBoxTree(html,{expandedMarkup}),html,rest); }
   return analyzeParsed(htmlBoxTree(html),html,options);
 }
-function analyzeParsed({tree,diagnostics}: any,html: string,options: any) {
+function analyzeParsed({tree,diagnostics}: { tree: Box; diagnostics: Finding[] },html: string,options: any) {
   if (options && Object.hasOwn(options,'inlineSVG')) {
     const {inlineSVG,...layout}=options;
     if (inlineSVG !== false && inlineSVG !== undefined) {
@@ -138,7 +141,7 @@ const presentationalTargets: Record<string, any>={
 // (Unknown). A name that is none of these and not modeled (a framework prop leaked to the DOM: placement, variant)
 // renders nothing; CSS attribute selectors still see it (the box keeps its attributes).
 const renderingAttributes=new Set([...Object.keys(presentationalTargets),'background','text','link','vlink','alink','cellpadding','cellspacing','frame','rules','valign','char','charoff','nowrap','hspace','vspace','noshade','clear','face','compact','frameborder','scrolling','marginwidth','marginheight','topmargin','leftmargin','rightmargin','bottommargin','cols','rows','wrap','span','start','reversed','multiple','min','max','low','high','optimum','step','open','contenteditable','is','slot','shadowrootmode','spellcheck','dirname']);
-const presentationalInert=(tag: any,name: any)=>Object.hasOwn(presentationalTargets,name) && !presentationalTargets[name].has(tag);
+const presentationalInert=(tag: string,name: string)=>Object.hasOwn(presentationalTargets,name) && !presentationalTargets[name].has(tag);
 const voidTags=new Set(['area','base','br','col','embed','hr','img','input','link','meta','source','track','wbr']);
 // The start and end tags in the order the tree builder received them. The tree builder drives the tokenizer's states,
 // so raw text (script, style, textarea) and foreign content are tokenized as a browser tokenizes them: a tag in the list
@@ -147,8 +150,10 @@ class RecordingParser extends (Parser as any) {
   onStartTag(token: any) { (this as any).tags?.push({start:true,name:token.tagName,at:token.location?.startOffset,self:token.selfClosing}); super.onStartTag(token); }
   onEndTag(token: any) { (this as any).tags?.push({start:false,name:token.tagName}); super.onEndTag(token); }
 }
-const parse=(html: string,options: any,tags: any[])=>{ const parser: any=new (RecordingParser as any)(options); parser.tags=tags; parser.tokenizer.write(html,true); return parser.document; };
-const parseFragment=(html: string,options: any,tags: any[])=>{ const parser: any=(RecordingParser as any).getFragmentParser(null,options); parser.tags=tags; parser.tokenizer.write(html,true); return parser.getFragment(); };
+/** A start tag as written, with the element written around it. */
+interface WrittenTag {start: boolean; name: string; at?: number; self?: boolean; parent: WrittenTag | undefined; closed: boolean}
+const parse=(html: string,options: any,tags: { start: boolean; name: string; at?: number; self?: boolean; }[])=>{ const parser: any=new (RecordingParser as any)(options); parser.tags=tags; parser.tokenizer.write(html,true); return parser.document; };
+const parseFragment=(html: string,options: any,tags: { start: boolean; name: string; at?: number; self?: boolean; }[])=>{ const parser: any=RecordingParser.getFragmentParser(null,options); parser.tags=tags; parser.tokenizer.write(html,true); return parser.getFragment(); };
 // Table parts: outside a table (and a template) the parser ignores their start tags (HTML §13.2.6.4.7 "in body").
 const tableParts=new Set(['caption','col','colgroup','tbody','td','tfoot','th','thead','tr']);
 // Elements whose end tag may be omitted because a following start tag closes them: written around such a start tag
@@ -159,8 +164,8 @@ const autoClosing=new Set(['li','dt','dd','option','optgroup','td','th','tr','tb
 // that change neither the color nor whether the shape is drawn; 'dynamic' otherwise (opacity, display, visibility,
 // color, an animation, a var() or a CSS-wide keyword in fill or stroke).
 const paintNeutral=new Set(['stroke-width','stroke-linecap','stroke-linejoin','stroke-miterlimit','stroke-dasharray','stroke-dashoffset','fill-rule','clip-rule','vector-effect','shape-rendering','transform','transform-origin','transform-box','cursor','pointer-events']);
-function shapeStyle(shape: any) {
-  const attr=shape.attrs.find((a: any)=>a.name==='style');
+function shapeStyle(shape: HtmlNode) {
+  const attr=shape.attrs!.find((a: { name: string; value: string })=>a.name==='style');
   if(!attr) return undefined;
   const list=styleDeclarations(attr.value);
   if(list.unknown) return 'dynamic';
@@ -174,17 +179,17 @@ function shapeStyle(shape: any) {
 // The DOM facts of an element's attributes. In markup every attribute value is static text, so a style attribute that
 // reads "dynamic" is not the box tree's marker for a value only known at run time: it is the declaration list
 // "dynamic;" (one that is not a declaration, which the browser drops).
-const staticFacts=(tag: string,attrs: { [k: string]: any; })=>{ const facts=accessibilityFacts(tag,attrs); if(facts.inlineStyle==='dynamic') facts.inlineStyle='dynamic;'; return facts; };
+const staticFacts=(tag: string,attrs: { [k: string]: string; })=>{ const facts=accessibilityFacts(tag,attrs); if(facts.inlineStyle==='dynamic') facts.inlineStyle='dynamic;'; return facts; };
 // The runs of an element (see runs below). Past the box tree's 4096 runs (white space between many elements), the
 // runs without white space, as before they kept it, and a final 'dynamic' (the rendered text is then not known exactly).
 // Runs are not the DOM's text nodes: adjacent text nodes (split by comments) are merged into one string, so nothing
 // about the text nodes themselves (how many there are, a single text node) may be derived from runs; read childNodes.
-function htmlRuns(node: any) {
+function htmlRuns(node: HtmlNode) {
   // White space is kept in an element with text of its own and in a phrasing element (which may be inline content
   // of a text leaf, where the white space between its elements is a space of the text).
-  const own=node.childNodes.some((n: any)=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) || phrasingTags.has(node.tagName);
+  const own=node.childNodes!.some((n: HtmlNode)=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value!)) || phrasingTags.has(node.tagName!);
   const runs=[]; let i=0;
-  for(const n of node.childNodes) {
+  for(const n of node.childNodes!) {
     // (Two elements with no text between them get an empty string between their indices: no white space there, as
     // opposed to runs that do not record white space.)
     if(n.tagName) { if(own && typeof runs.at(-1)==='number') runs.push(''); runs.push(i++); continue; }
@@ -194,81 +199,81 @@ function htmlRuns(node: any) {
   }
   if(runs.length<=4096) return runs;
   i=0;
-  const bare=node.childNodes.flatMap((n: any)=>n.tagName ? [i++] : n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value) ? [n.value.replace(/[\t\n\r ]+/g,' ').replace(/^ | $/g,'')] : []);
+  const bare=node.childNodes!.flatMap((n: any)=>n.tagName ? [i++] : n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value) ? [n.value.replace(/[\t\n\r ]+/g,' ').replace(/^ | $/g,'')] : []);
   return bare.length<4096 ? [...bare,'dynamic'] : bare;
 }
-export function htmlBoxTree(html: string,{expandedMarkup=false}: any={}): any {
+export function htmlBoxTree(html: string,{expandedMarkup=false}: { expandedMarkup?: boolean | undefined }={}): any {
   if(typeof html!=='string' || html.length>1_000_000) throw new TypeError('Invalid HTML input');
-  const diagnostics: any[]=[], tags: any[]=[];
+  const diagnostics: Finding[]=[], tags: { start: boolean; name: string; at?: number; self?: boolean }[]=[];
   const unknown=(message: string)=>diagnostics.push({code:'U_LAYOUT_HTML',severity:'unknown',message});
   // A body element as the root: parse as a document and check from body (its attributes, such as aria-hidden, count).
   // An html element as the root (a whole document): its font-size is what rem resolves against. The head
   // (with no boxes) is dropped.
   const asHtml=/^\s*(?:<!doctype html>\s*)?<html[\s>]/i.test(html);
   const asBody=asHtml || /^\s*<body[\s>]/i.test(html);
-  const documentNode=asBody ? parse(asHtml ? (/^\s*<!doctype/i.test(html) ? html.trim() : `<!doctype html>${html.trim()}`) : `<!doctype html><html><head></head>${html.trim()}</html>`,{sourceCodeLocationInfo:true,onParseError:(error: any)=>unknown(`HTML parse recovery: ${error.code}`)},tags).childNodes.find((n: any)=>n.tagName==='html') : null;
+  const documentNode=asBody ? parse(asHtml ? (/^\s*<!doctype/i.test(html) ? html.trim() : `<!doctype html>${html.trim()}`) : `<!doctype html><html><head></head>${html.trim()}</html>`,{sourceCodeLocationInfo:true,onParseError:(error: any)=>unknown(`HTML parse recovery: ${error.code}`)},tags).childNodes.find((n: HtmlNode)=>n.tagName==='html') : null;
   if(asHtml) {
-    if(documentNode.childNodes.some((n: any)=>n.tagName==='head' && n.childNodes.some((c: any)=>c.tagName && !['meta','title'].includes(c.tagName)))) unknown('A head with elements other than meta and title is not modeled (pass styles as the css option)');
+    if(documentNode.childNodes.some((n: HtmlNode)=>n.tagName==='head' && n.childNodes!.some((c: HtmlNode)=>c.tagName && !['meta','title'].includes(c.tagName)))) unknown('A head with elements other than meta and title is not modeled (pass styles as the css option)');
     // The viewport meta tag (zoom restrictions: the meta-viewport rule) is kept as a fact of the html root.
-    const meta=documentNode.childNodes.find((n: any)=>n.tagName==='head')?.childNodes.find((c: any)=>c.tagName==='meta' && c.attrs.some((a: any)=>a.name==='name' && a.value.trim().toLowerCase()==='viewport'));
-    var metaViewport=meta?.attrs.find((a: any)=>a.name==='content')?.value;
+    const meta=documentNode.childNodes.find((n: HtmlNode)=>n.tagName==='head')?.childNodes.find((c: HtmlNode)=>c.tagName==='meta' && c.attrs!.some((a: { name: string; value: string })=>a.name==='name' && a.value.trim().toLowerCase()==='viewport'));
+    var metaViewport=meta?.attrs.find((a: { name: string; value: string })=>a.name==='content')?.value;
     // The content-language pragma (<meta http-equiv="content-language">, in head or body): the document's language where
     // <html> has no lang. Measured in Chromium (it puts text-autospace in its Chinese mode): the last one wins; a value
     // that is not one language tag (a list, spaces) is not modeled, so the language is taken as not known.
-    const pragmas=[]; (function find(n){ if(n.tagName==='meta' && n.attrs.some((a: any)=>a.name==='http-equiv' && a.value.trim().toLowerCase()==='content-language')) { const c=n.attrs.find((a: any)=>a.name==='content'); if(c) pragmas.push(c.value); } for(const c of n.childNodes ?? []) find(c); })(documentNode);
+    const pragmas=[]; (function find(n){ if(n.tagName==='meta' && n.attrs.some((a: { name: string; value: string })=>a.name==='http-equiv' && a.value.trim().toLowerCase()==='content-language')) { const c=n.attrs.find((a: { name: string; value: string })=>a.name==='content'); if(c) pragmas.push(c.value); } for(const c of n.childNodes ?? []) find(c); })(documentNode);
     var pragmaLang=!pragmas.length ? undefined : pragmas.every(v=>/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(v)) ? pragmas.at(-1) : '<dynamic>';
-    documentNode.childNodes=documentNode.childNodes.filter((n: any)=>n.tagName!=='head');
+    documentNode.childNodes=documentNode.childNodes.filter((n: HtmlNode)=>n.tagName!=='head');
   }
-  const fragment=asHtml ? documentNode : asBody ? documentNode.childNodes.find((n: any)=>n.tagName==='body') : parseFragment(html,{sourceCodeLocationInfo:true,onParseError:(error: any)=>unknown(`HTML parse recovery: ${error.code}`)},tags);
-  const roots=asBody ? [fragment] : fragment.childNodes.filter((node: any)=>node.tagName);
+  const fragment=asHtml ? documentNode : asBody ? documentNode.childNodes.find((n: HtmlNode)=>n.tagName==='body') : parseFragment(html,{sourceCodeLocationInfo:true,onParseError:(error: any)=>unknown(`HTML parse recovery: ${error.code}`)},tags);
+  const roots=asBody ? [fragment] : fragment.childNodes.filter((node: HtmlNode)=>node.tagName);
   // Checklist F27 (moves the parser makes): an element written inside a <table> outside its cells is moved before the
   // table (foster parenting), and a <form> start tag inside a form is dropped. Found from the source offsets.
   {
     const source=asBody ? (asHtml ? (/^\s*<!doctype/i.test(html) ? html.trim() : `<!doctype html>${html.trim()}`) : `<!doctype html><html><head></head>${html.trim()}</html>`) : html;
     // (Within the same bounds as the conversion below — 64 levels, 2048 elements — beyond which the input is refused anyway.)
-    const all: any=[]; let bounded=true;
-    (function collect(n: any,ancestors: any[]){ if(!bounded) return; if(ancestors.length>64 || all.length>2048) { bounded=false; return; } if(n.tagName) all.push({n,ancestors}); for(const c of n.childNodes??[]) collect(c,n.tagName ? [...ancestors,n] : ancestors); })(fragment,[]);
+    const all=[]; let bounded=true;
+    (function collect(n: any,ancestors: HtmlNode[]){ if(!bounded) return; if(ancestors.length>64 || all.length>2048) { bounded=false; return; } if(n.tagName) all.push({n,ancestors}); for(const c of n.childNodes??[]) collect(c,n.tagName ? [...ancestors,n] : ancestors); })(fragment,[]);
     if(!bounded) all.length=0;
-    const tables=all.filter((x: any)=>x.n.tagName==='table' && x.n.sourceCodeLocation);
+    const tables=all.filter((x)=>x.n.tagName==='table' && x.n.sourceCodeLocation);
     for(const x of all) { const at=x.n.sourceCodeLocation?.startOffset; if(at===undefined) continue;
-      const t=tables.find((t: any)=>t.n!==x.n && at>t.n.sourceCodeLocation.startOffset && at<(t.n.sourceCodeLocation.endOffset ?? Infinity) && !x.ancestors.includes(t.n));
+      const t=tables.find((t)=>t.n!==x.n && at>t.n.sourceCodeLocation.startOffset && at<(t.n.sourceCodeLocation.endOffset ?? Infinity) && !x.ancestors.includes(t.n));
       if(t) x.n.fostered=true; }
-    const formStarts=new Set(all.filter((x: any)=>x.n.tagName==='form' && x.n.sourceCodeLocation).map((x: any)=>x.n.sourceCodeLocation.startOffset));
-    for(const m of source.matchAll(/<form[\s>]/gi)) if(!formStarts.has(m.index)) { const outer=all.filter((x: any)=>x.n.tagName==='form' && x.n.sourceCodeLocation && x.n.sourceCodeLocation.startOffset<m.index && m.index<(x.n.sourceCodeLocation.endOffset ?? Infinity)).at(-1); if(outer) outer.n.nestedForm=true; }
+    const formStarts=new Set(all.filter((x)=>x.n.tagName==='form' && x.n.sourceCodeLocation).map((x)=>x.n.sourceCodeLocation.startOffset));
+    for(const m of source.matchAll(/<form[\s>]/gi)) if(!formStarts.has(m.index)) { const outer=all.filter((x)=>x.n.tagName==='form' && x.n.sourceCodeLocation && x.n.sourceCodeLocation.startOffset<m.index && m.index<(x.n.sourceCodeLocation.endOffset ?? Infinity)).at(-1); if(outer) outer.n.nestedForm=true; }
     // Checklist J1, J2: the tree the source writes (each start tag inside the last one not yet closed by an end tag the
     // author wrote) against the tree the parser built. A table part with no element was dropped; an element outside the
     // optional-end-tag element it was written in (whose own end tag comes after it in the source) was closed out of it.
     // Inside a template or foreign content (svg, math) the parser's rules differ: not compared.
-    const byOffset=new Map(all.filter((x: any)=>x.n.sourceCodeLocation).map((x: any)=>[x.n.sourceCodeLocation.startOffset,x]));
-    const written=[], open=[];
+    const byOffset=new Map(all.filter((x)=>x.n.sourceCodeLocation).map((x)=>[x.n.sourceCodeLocation.startOffset,x]));
+    const written: WrittenTag[]=[], open: WrittenTag[]=[];
     for(const t of tags) {
-      if(t.start) { const e: any={...t,parent:open.at(-1),closed:false}; written.push(e); if(!voidTags.has(t.name) && !t.self) open.push(e); }
+      if(t.start) { const e: WrittenTag={...t,parent:open.at(-1),closed:false}; written.push(e); if(!voidTags.has(t.name) && !t.self) open.push(e); }
       else { const i=open.findLastIndex(e=>e.name===t.name); if(i>=0) { open[i].closed=true; open.length=i; } }
     }
-    const foreign=(e: any)=>{ for(let p=e.parent; p; p=p.parent) if(['template','svg','math'].includes(p.name)) return true; return false; };
+    const foreign=(e: WrittenTag)=>{ for(let p=e.parent; p; p=p.parent) if(['template','svg','math'].includes(p.name)) return true; return false; };
     for(const e of written) {
       if(e.at===undefined || foreign(e)) continue;
-      const x: any=byOffset.get(e.at);
+      const x=byOffset.get(e.at);
       if(!x) {
         if(!tableParts.has(e.name)) continue;
         let p=e.parent; while(p && !byOffset.has(p.at)) p=p.parent;
-        const host=p && (byOffset.get(p.at) as any)?.n;
+        const host=p && byOffset.get(p.at)?.n;
         if(host && !(host.droppedTags ??= []).includes(e.name)) host.droppedTags.push(e.name);
         continue;
       }
-      const p=e.parent, host=p && (byOffset.get(p.at) as any)?.n;
+      const p=e.parent, host=p && byOffset.get(p.at)?.n;
       // J7: flow content written in a <p> (the parser closes the paragraph; a DOM-built tree keeps it inside).
       if(host && p.name==='p' && flowOnly.has(e.name)) host.paragraphFlow ??= e.name;
       if(host && p.closed && autoClosing.has(p.name) && !x.n.fostered && !x.ancestors.includes(host)) x.n.writtenIn=p.name;
     }
   }
-  if(roots.length!==1 || !asBody && fragment.childNodes.some((n: any)=>n.nodeName==='#text' && n.value.trim())) throw new TypeError('Static HTML adapter requires a single root element');
+  if(roots.length!==1 || !asBody && fragment.childNodes.some((n: HtmlNode)=>n.nodeName==='#text' && n.value!.trim())) throw new TypeError('Static HTML adapter requires a single root element');
   // #48: declarative shadow roots, as the flat tree (shadow-tree.ts); their stylesheets go with the tree.
   const shadow=flattenShadowRoots(roots[0]);
   let count=0;
-  function convert(node: any,depth=0) {
+  function convert(node: HtmlElement,depth=0): Record<string, any> {
     if(++count>2048 || depth>64) throw new TypeError('HTML box tree limit exceeded');
-    const attrs=Object.fromEntries(node.attrs.map((a: any)=>[a.name,a.value]));
+    const attrs=Object.fromEntries(node.attrs.map((a: { name: string; value: string })=>[a.name,a.value]));
     for(const attr of node.attrs) {
       // A template's shadow root attributes: an attached one is the host's shadow root (shadow-tree.ts); one the parser
       // did not attach is a plain template, which renders nothing.
@@ -325,7 +330,7 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: any={}): any {
     const unmodeledName=!/^[a-z][a-z0-9-]*$/.test(node.tagName);
     if(unmodeledName) (node.adapterUnknowns ??= []).push({code:'U_LAYOUT_HTML',message:`Element name is not modeled: ${node.tagName}`});
     // Its <title> child names it (SVG accessibility API mappings), like an aria-label.
-    const svgTitle=inlineSvg ? node.childNodes.find((n: any)=>n.tagName==='title')?.childNodes.filter((n: any)=>n.nodeName==='#text').map((n: any)=>n.value).join('').trim() : undefined;
+    const svgTitle=inlineSvg ? node.childNodes.find((n: HtmlNode)=>n.tagName==='title')?.childNodes!.filter((n: HtmlNode)=>n.nodeName==='#text').map((n: HtmlNode)=>n.value).join('').trim() : undefined;
     // The colors it draws with: its fill/stroke attributes and those of its shapes (one value each across the shapes,
     // 'mixed' otherwise). A shape's style attribute is read when it only sets fill, stroke and the stroke's geometry:
     // its fill and stroke beat the shape's attributes (CSS over presentation attributes). Anything else in it (opacity,
@@ -333,13 +338,13 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: any={}): any {
     const svgPaint=(()=>{
       if(!inlineSvg) return undefined;
       // Leaf shapes with their ancestor chain inside the svg (a g's attributes inherit to its shapes).
-      const shapes: any[]=[], leaves: any[][]=[]; (function walk(n: any,chain: any[]){ for(const c of n.childNodes ?? []) if(c.tagName && c.tagName!=='title' && c.tagName!=='desc'){ shapes.push(c); const next=[...chain,c]; if(c.childNodes?.some((k: any)=>k.tagName)) walk(c,next); else leaves.push(next); } })(node,[]);
+      const shapes: HtmlNode[]=[], leaves: HtmlNode[][]=[]; (function walk(n: HtmlNode,chain: HtmlNode[]){ for(const c of n.childNodes ?? []) if(c.tagName && c.tagName!=='title' && c.tagName!=='desc'){ shapes.push(c); const next=[...chain,c]; if(c.childNodes?.some((k: HtmlNode)=>k.tagName)) walk(c,next); else leaves.push(next); } })(node,[]);
       const styleOf=new Map(shapes.map(c=>[c,shapeStyle(c)]));
-      const styled=(c: any)=>styleOf.get(c)==='dynamic';
+      const styled=(c: HtmlNode)=>styleOf.get(c)==='dynamic';
       // A shape's own fill or stroke: its style attribute's, else its attribute's.
-      const shapeOwn=(c: any,key: string)=>{ const style: any=styleOf.get(c); return style!=='dynamic' && style?.[key]!==undefined ? style[key] : c.attrs.find((a: any)=>a.name===key)?.value.trim().toLowerCase(); };
+      const shapeOwn=(c: HtmlNode,key: string)=>{ const style: any=styleOf.get(c); return style!=='dynamic' && style?.[key]!==undefined ? style[key] : c.attrs!.find((a: { name: string; value: string })=>a.name===key)?.value.trim().toLowerCase(); };
       const own=Object.fromEntries(['fill','stroke'].filter(k=>attrs[k]!==undefined).map(k=>[k,attrs[k].trim().toLowerCase()]));
-      const translucent=[node,...shapes].some(c=>c.attrs.some((a: any)=>/^(?:opacity|fill-opacity|stroke-opacity)$/.test(a.name) && Number(a.value)!==1));
+      const translucent=[node,...shapes].some(c=>c.attrs!.some((a: { name: string; value: string })=>/^(?:opacity|fill-opacity|stroke-opacity)$/.test(a.name) && Number(a.value)!==1));
       const of=(key: string)=>{
         if(translucent || shapes.some(styled)) return 'dynamic';
         const values=leaves.map(chain=>[...chain].reverse().map(c=>shapeOwn(c,key)).find(v=>v!==undefined));
@@ -354,13 +359,13 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: any={}): any {
     // the svg's own elements, for selector checks only (class and tag selectors on its shapes)
     // Past the bounds the box tree accepts (64 levels, 2048 elements) it is left out rather than rejecting the page.
     let svgCount=0;
-    const svgTreeFull=inlineSvg ? (function tree(n,depth): any{ if(depth>64) return null; const out=[]; for(const c of n.childNodes.filter((c: any)=>c.tagName)){ if(++svgCount>2048) return null; const a=Object.fromEntries(c.attrs.map((x: any)=>[x.name,x.value])); const children: any=tree(c,depth+1); if(!children) return null; out.push({tag:c.tagName,classes:(a.class ?? '').split(/\s+/).filter(Boolean),...(a.id!==undefined ? {id:a.id} : {}),attributes:a,children}); } return out; })(node,0) : undefined;
+    const svgTreeFull=inlineSvg ? (function tree(n,depth): any{ if(depth>64) return null; const out=[]; for(const c of n.childNodes.filter((c: HtmlNode)=>c.tagName)){ if(++svgCount>2048) return null; const a=Object.fromEntries(c.attrs!.map((x: { name: string; value: string })=>[x.name,x.value])); const children: Box[]=tree(c as HtmlElement,depth+1); if(!children) return null; out.push({tag:c.tagName,classes:(a.class ?? '').split(/\s+/).filter(Boolean),...(a.id!==undefined ? {id:a.id} : {}),attributes:a,children}); } return out; })(node,0) : undefined;
     const svgTree=svgTreeFull ?? [];
     if(inlineSvg) {
       const facts=staticFacts('svg',attrs);
       facts.svgSize={...(facts.svgSize ?? {}),paint:svgPaint};
       // :empty considers DOM elements and nonempty text (including whitespace), even in a replaced box.
-      const svgHasContent=node.childNodes.some((child: any)=>child.tagName || (child.nodeName==='#text' && child.value.length>0));
+      const svgHasContent=node.childNodes.some((child: HtmlNode)=>child.tagName || (child.nodeName==='#text' && child.value!.length>0));
       return {...(node.$scope ? {treeScope:node.$scope} : {}),...(node.$shadowScope ? {shadowScope:node.$shadowScope,lightElements:node.$lightElements} : {}),...(node.$slotIndex!==undefined ? {slotIndex:node.$slotIndex} : {}),tag:'svg',attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...facts,...(svgTitle ? {named:true} : {}),
         classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),text:false,runs:[],children:[],
         ...(svgHasContent ? {svgHasContent:true} : {}),...(svgTree.length ? {svgTree} : {})};
@@ -373,16 +378,16 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: any={}): any {
     const html5=node.namespaceURI==='http://www.w3.org/1999/xhtml';
     const optionalEnd=new Set(['html','head','body','p','li','dt','dd','option','optgroup','rt','rp','tr','td','th','thead','tbody','tfoot','colgroup','caption']);
     const restructured=node.fostered ? 'fostered' : node.nestedForm ? 'nested-form' : node.writtenIn ? 'auto-closed' : node.droppedTags ? 'dropped' : !html5 || !node.sourceCodeLocation && ['tbody','tr','colgroup','html','head','body'].includes(node.tagName) ? undefined : !node.sourceCodeLocation ? 'implied' : node.sourceCodeLocation.startTag && !node.sourceCodeLocation.endTag && !optionalEnd.has(node.tagName) && !voidTags.has(node.tagName) ? 'unclosed' : undefined;
-    return {...(node.$scope ? {treeScope:node.$scope} : {}),...(node.$shadowScope ? {shadowScope:node.$shadowScope,lightElements:node.$lightElements} : {}),...(node.$slotIndex!==undefined ? {slotIndex:node.$slotIndex} : {}),...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map((u: any)=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:unmodeledName ? 'veriss-unmodeled-element' : node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...staticFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
-      text:node.childNodes.some((n: any)=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)),
+    return {...(node.$scope ? {treeScope:node.$scope} : {}),...(node.$shadowScope ? {shadowScope:node.$shadowScope,lightElements:node.$lightElements} : {}),...(node.$slotIndex!==undefined ? {slotIndex:node.$slotIndex} : {}),...(node.adapterUnknowns ? {adapterUnknowns:node.adapterUnknowns.map((u: { code: string; message: string })=>({...u}))} : {}),...(node.notAttributes ? {notAttributes:[...node.notAttributes]} : {}),...(node.inertAttributes ? {inertAttributes:[...node.inertAttributes]} : {}),...(node.droppedTags ? {droppedTags:[...node.droppedTags]} : {}),...(node.writtenIn ? {writtenIn:node.writtenIn} : {}),...(node.paragraphFlow ? {paragraphFlow:node.paragraphFlow} : {}),...(['tbody','tr','colgroup'].includes(node.tagName) && !node.sourceCodeLocation ? {implied:true} : {}),...(restructured ? {restructured} : {}),tag:unmodeledName ? 'veriss-unmodeled-element' : node.tagName,attributes:attrs,...(attrs.id!==undefined ? {id:attrs.id} : {}),...(attrs.lang!==undefined ? {lang:attrs.lang.trim()} : {}),...staticFacts(node.tagName,attrs),classes:(attrs.class ?? '').split(/\s+/).filter(Boolean),
+      text:node.childNodes.some((n: HtmlNode)=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value!)),
       // Text nodes next to each other (split by a comment, as React renders adjacent text children) are one run of text.
-      ...(node.childNodes.some((n: any)=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value)) ? {textContent:textGroups(node).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
+      ...(node.childNodes.some((n: HtmlNode)=>n.nodeName==='#text' && /[^\t\n\r ]/.test(n.value!)) ? {textContent:textGroups(node).join(' ').replace(/[\t\n\r ]+/g,' ').trim()} : {}),
       // Its text is one text node, the only child, in the page's markup as written (not an adapter's expansion): one text
       // item in Chromium. Any other text (split by a comment, an element, a framework's anchors, or of unknown origin) may
       // be several items, where Chromium may break a line next to kerned characters elsewhere than in one item (the
       // text contract's edgeContract).
       ...(!expandedMarkup && node.childNodes.length===1 && node.childNodes[0].nodeName==='#text' ? {oneTextNode:true} : {}),
-      ...(node.childNodes.some((n: any)=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true, ...(node.tagName==='datalist' ? {} : {spacesBefore:spacesBefore(node)})} : {}),
+      ...(node.childNodes.some((n: HtmlNode)=>n.nodeName==='#text' && n.value && !/[^\t\n\r ]/.test(n.value)) ? {whitespace:true, ...(node.tagName==='datalist' ? {} : {spacesBefore:spacesBefore(node)})} : {}),
       // DOM order of text and child elements: text strings and child indices. In an element with text of its own, a
       // string keeps the white space at its edges (collapsed to one space, as HTML collapses only [\t\n\r ]), a
       // white-space-only text between elements is ' ', and text split by comments is one string (no comment is
@@ -390,9 +395,9 @@ export function htmlBoxTree(html: string,{expandedMarkup=false}: any={}): any {
       runs:htmlRuns(node),
       // Component boundaries an adapter marks (<!--isle-boundary:component Item-->, slot, children, html): content
       // rendered here comes from another component or the caller.
-      ...(node.childNodes.some((n: any)=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)) ? {boundaries:node.childNodes.filter((n: any)=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)).map((n: any)=>{ const m=/^isle-boundary:(\w+)(?: ([^\s=]+))?/.exec(n.data), roots=/ root-class=([\w.%-]+)/.exec(n.data)?.[1].split('.').filter(Boolean).map(c=>{ try { return decodeURIComponent(c); } catch { return c; } }); return {kind:m?.[1] ?? 'component',...(m?.[2] ? {name:m[2]} : {}),...(roots?.length ? {rootClasses:roots} : {})}; })} : {}),
+      ...(node.childNodes.some((n: HtmlNode)=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)) ? {boundaries:node.childNodes.filter((n: HtmlNode)=>n.nodeName==='#comment' && /^isle-boundary:/.test(n.data)).map((n: HtmlNode)=>{ const m=/^isle-boundary:(\w+)(?: ([^\s=]+))?/.exec(n.data), roots=/ root-class=([\w.%-]+)/.exec(n.data)?.[1].split('.').filter(Boolean).map(c=>{ try { return decodeURIComponent(c); } catch { return c; } }); return {kind:m?.[1] ?? 'component',...(m?.[2] ? {name:m[2]} : {}),...(roots?.length ? {rootClasses:roots} : {})}; })} : {}),
       // A datalist's options are never laid out (it is display: none; they show in a field's popup): not converted.
-      children:node.tagName==='datalist' ? [] : node.childNodes.filter((n: any)=>n.tagName).map((child: any)=>convert(child,depth+1))};
+      children:node.tagName==='datalist' ? [] : node.childNodes.filter((n): n is HtmlElement=>n.tagName as any).map(child=>convert(child,depth+1))};
   }
   const tree=convert(roots[0]);
   if(shadow.scopes) { tree.treeScopes=shadow.scopes; if(shadow.sheets.length) tree.shadowSheets=shadow.sheets; }

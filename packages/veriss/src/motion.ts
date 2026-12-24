@@ -37,7 +37,7 @@ export function createMotionTrack<Tag extends string = string>(initial: number, 
     from = to;
   }
   const duration = start, finalValue = from;
-  function sample(time: any) {
+  function sample(time: number) {
     if (!Number.isFinite(time)) throw new RangeError('sample time must be finite');
     const t = Math.max(0, time);
     if (t >= duration) return {value: finalValue, tag: null, done: true};

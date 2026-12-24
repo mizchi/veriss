@@ -5,7 +5,7 @@
 
 // The structure to write instead of nesting `tag` in `inside` (the parser closes `inside` at `tag`'s start tag).
 import type {Box} from '../layout/types.ts';
-const autoClosedFix = (tag: string, inside: any) => ({
+const autoClosedFix = (tag: string, inside: string) => ({
   li: 'list items are siblings; for a nested list write <li>…<ul><li>…</li></ul></li>',
   dt: 'dt and dd are siblings in <dl>; for a nested list write a <dl> inside the <dd>',
   dd: 'dt and dd are siblings in <dl>; for a nested list write a <dl> inside the <dd>',
@@ -20,7 +20,7 @@ const autoClosedFix = (tag: string, inside: any) => ({
   caption: 'a <caption> is the first child of its <table>',
   colgroup: 'a <colgroup> is a child of its <table>, before the rows',
 }[tag] ?? `${tag} and ${inside} annotations are siblings inside <ruby>`);
-const droppedFix = (dropped: any) => dropped.some((t: any) => ['td', 'th'].includes(t)) || dropped.includes('tr')
+const droppedFix = (dropped: string[]) => dropped.some((t: string) => ['td', 'th'].includes(t)) || dropped.includes('tr')
   ? 'write the cells in rows inside a table (<table><tbody><tr><td>…</td></tr></tbody></table>); a component that renders a row or a cell is placed by its caller inside the caller\'s table'
   : 'write the table parts inside a <table> (caption first, then colgroup, thead, tbody, tfoot)';
 
@@ -29,13 +29,13 @@ const earlierFix: Record<string, any> = { fostered: 'put the element in a cell (
 
 /** The kind, message and fix of a W_HTML_RESTRUCTURED (box.restructured: the kind the HTML adapter recorded). */
 export function restructuredDetail(box: Box): any {
-  if (box.restructured in earlierFix) { const b = box; return { kind: box.restructured, fix: earlierFix[box.restructured], message: b.restructured === 'fostered' ? `${b.label} is written inside a <table> but outside its cells, so the HTML parser moves it before the table (foster parenting): it is not in the table in the page. Put it in a cell (<td>) or a <caption>, or outside the table` : b.restructured === 'nested-form' ? `${b.label} has a <form> written inside it: the HTML parser drops the inner <form> start tag, so its fields belong to the outer form and its attributes (action, method) are lost. Forms cannot be nested: close the outer one first, or use the form attribute on the fields` : b.restructured === 'implied' ? `${b.label} is not in the source: the HTML parser made it (a stray </${b.tag}> after an element that cannot be inside a <${b.tag}> — a block in a paragraph — closed the open one, and the end tag became an empty <${b.tag}>). The elements written inside it are siblings in the page: nest only phrasing content in <${b.tag}>` : `${b.label} is closed early by the HTML parser (its </${b.tag}> does not end it: an element it cannot contain — a nested <a>, a <button> in a <button> or a heading in a heading — was written inside), so the elements after that point are not inside it in the page. Fix the nesting` }; }
+  if (box.restructured! in earlierFix) { const b = box; return { kind: box.restructured, fix: earlierFix[box.restructured!], message: b.restructured === 'fostered' ? `${b.label} is written inside a <table> but outside its cells, so the HTML parser moves it before the table (foster parenting): it is not in the table in the page. Put it in a cell (<td>) or a <caption>, or outside the table` : b.restructured === 'nested-form' ? `${b.label} has a <form> written inside it: the HTML parser drops the inner <form> start tag, so its fields belong to the outer form and its attributes (action, method) are lost. Forms cannot be nested: close the outer one first, or use the form attribute on the fields` : b.restructured === 'implied' ? `${b.label} is not in the source: the HTML parser made it (a stray </${b.tag}> after an element that cannot be inside a <${b.tag}> — a block in a paragraph — closed the open one, and the end tag became an empty <${b.tag}>). The elements written inside it are siblings in the page: nest only phrasing content in <${b.tag}>` : `${b.label} is closed early by the HTML parser (its </${b.tag}> does not end it: an element it cannot contain — a nested <a>, a <button> in a <button> or a heading in a heading — was written inside), so the elements after that point are not inside it in the page. Fix the nesting` }; }
   if (box.restructured === 'dropped') {
-    const tags = box.droppedTags.map((t: any) => `<${t}>`).join(', ');
-    return { kind: 'dropped', dropped: [...box.droppedTags], fix: droppedFix(box.droppedTags),
-      message: `${box.label} has ${tags} written inside it, outside a <table>: the HTML parser ignores ${box.droppedTags.length > 1 ? 'those start tags' : 'that start tag'}, so the element${box.droppedTags.length > 1 ? 's do' : ' does'} not exist in the page (the text inside stays, in ${box.label}). A server-rendered page or a template parsed by the browser loses ${box.droppedTags.length > 1 ? 'them' : 'it'}; a DOM built by script keeps ${box.droppedTags.length > 1 ? 'them' : 'it'}, so the two differ` };
+    const tags = box.droppedTags!.map((t: string) => `<${t}>`).join(', ');
+    return { kind: 'dropped', dropped: [...box.droppedTags!], fix: droppedFix(box.droppedTags!),
+      message: `${box.label} has ${tags} written inside it, outside a <table>: the HTML parser ignores ${box.droppedTags!.length > 1 ? 'those start tags' : 'that start tag'}, so the element${box.droppedTags!.length > 1 ? 's do' : ' does'} not exist in the page (the text inside stays, in ${box.label}). A server-rendered page or a template parsed by the browser loses ${box.droppedTags!.length > 1 ? 'them' : 'it'}; a DOM built by script keeps ${box.droppedTags!.length > 1 ? 'them' : 'it'}, so the two differ` };
   }
-  return { kind: 'auto-closed', writtenIn: box.writtenIn, fix: autoClosedFix(box.tag, box.writtenIn),
+  return { kind: 'auto-closed', writtenIn: box.writtenIn, fix: autoClosedFix(box.tag, box.writtenIn!),
     message: `${box.label} is written inside a <${box.writtenIn}>, but its <${box.tag}> start tag closes the open <${box.writtenIn}> (whose end tag is optional), so in the page it is the next sibling of that <${box.writtenIn}>, not inside it; the </${box.writtenIn}> written after it is ignored. A DOM built by script keeps it nested, so the server-rendered page and the hydrated one differ` };
 }
 
@@ -49,7 +49,7 @@ const transparent = new Set(['a', 'audio', 'canvas', 'del', 'ins', 'map', 'noscr
 const labelable = (box: Box) => ['button', 'meter', 'output', 'progress', 'select', 'textarea'].includes(box.tag) || (box.tag === 'input' && box.inputType !== 'hidden');
 
 /** E_HTML_PARAGRAPH_CONTENT on paragraph `p` (a box) holding a `tag` element: a spec-tier error (markup conformance). */
-export function paragraphContent(p: any, tag: string): any {
+export function paragraphContent(p: Box, tag: string): any {
   return { code: 'E_HTML_PARAGRAPH_CONTENT', severity: 'error', box: p.label, path: p.path, tag: 'p', rule: 'html-structure', child: tag,
     fix: 'use a <div> as the container, or <span> inside the paragraph',
     message: `${p.label} is a <p> holding a <${tag}>: a paragraph's content is phrasing content only. Built through the DOM (React, Vue) the browsers render it nested, but the same markup parsed as HTML (server rendering, hydration) closes the <p> before the <${tag}>, so the two trees differ` };
@@ -61,7 +61,7 @@ export function paragraphContent(p: any, tag: string): any {
  * browsers keep it as written and render it).
  * @param boxes the boxes in tree order; parentOf(box) its parent box.
  */
-export function structureWarnings(boxes: Box[], parentOf: any): any {
+export function structureWarnings(boxes: Box[], parentOf: (box: Box) => Box | null | undefined): any {
   const out = [];
   const isRoot = (box: Box) => { const p = parentOf(box); return !p || ['body', 'html'].includes(p.tag); };
   const ancestors = (box: Box) => { const list = []; for (let p = parentOf(box); p; p = parentOf(p)) list.push(p); return list; };

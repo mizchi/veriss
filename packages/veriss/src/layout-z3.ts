@@ -3,6 +3,7 @@
 import {add,mul,number,exact} from './layout/linear.ts';
 import {rational,affine,and,or,interval,region} from './layout/smt.ts';
 import type {LayoutSummary,LayoutDiagnostic,LayoutAffine} from './layout-contracts.ts';
+import type { SerializedExpression } from './layout/region.ts';
 
 export interface LayoutObligation {
   code:string;box?:string;path?:string;axis?:'inline'|'block';variant?:number;scrollbarProfile?:string;
@@ -26,7 +27,7 @@ export function createLayoutModel(report: LayoutSummary): LayoutModel {
   if(report?.version!==1 || !['verified','violated','unknown'].includes(report.status) || !Array.isArray(report.checks)) throw new TypeError('Invalid layout report');
   const terms=interval(report.scope.viewport,'width');
   terms.push(...(report.scope.viewport.height ? interval(report.scope.viewport.height,'height') : ['(= height 0)']));
-  const obligations: any[]=[],unique=new Set();let sourceObligations=0;
+  const obligations: any[]=[],unique=new Set<string>();let sourceObligations=0;
   const append=(obligation: any)=>{
     sourceObligations++;
     const key=obligation.domain+'\0'+obligation.failure;
@@ -57,7 +58,7 @@ export async function verifyLayoutModel(model: LayoutModel,api: LayoutSolverAPI,
   queues.set(key,job);
   try {return await job;} finally {if(queues.get(key)===job) queues.delete(key);}
 }
-async function verifyOneModel(model: any,api: any,{timeoutMs=5000}={}) {
+async function verifyOneModel(model: LayoutModel,api: any,{timeoutMs=5000}={}) {
   if(model?.version!==1 || !Number.isSafeInteger(timeoutMs) || timeoutMs<1 || timeoutMs>30000) throw new TypeError('Invalid Z3 layout verification options');
   let solver,domain,version: any;
   const identity=(result: string)=>({engine:'z3-wasm',...(version ? {version} : {}),result});
@@ -77,15 +78,15 @@ async function verifyOneModel(model: any,api: any,{timeoutMs=5000}={}) {
     const values=solver.model();
     try {
       const read=(name: string)=>values.eval(context.Real.const(name),true).value();
-      const convert=(value: any)=>({n:value.numerator,d:value.denominator});
+      const convert=(value: { numerator: bigint; denominator: bigint })=>({n:value.numerator,d:value.denominator});
       const w=convert(read('width')),h=convert(read('height')),index=read('layout_case');
       if(index.denominator!==1n || !model.obligations[Number(index.numerator)]) return unknown('Invalid counterexample selector','sat');
       const obligation=model.obligations[Number(index.numerator)];
-      const evaluate=(expr: any)=>add(add(mul(rational(expr.coefficient),w),mul(rational(expr.heightCoefficient ?? '0'),h)),rational(expr.constant));
+      const evaluate=(expr: SerializedExpression)=>add(add(mul(rational(expr.coefficient),w),mul(rational(expr.heightCoefficient ?? '0'),h)),rational(expr.constant));
       return {...base,status:model.complete ? 'violated' : 'unknown',witness:{obligationIndex:Number(index.numerator),code:obligation.code,box:obligation.box,path:obligation.path,axis:obligation.axis,
         ...(obligation.variant!==undefined ? {variant:obligation.variant} : {}),...(obligation.scrollbarProfile ? {scrollbarProfile:obligation.scrollbarProfile} : {}),
         viewport:number(w),viewportExact:exact(w),...(model.scope.axis==='both' ? {viewportHeight:number(h),viewportHeightExact:exact(h)} : {}),
-        ...(obligation.available ? {available:number(evaluate(obligation.available)),availableExact:exact(evaluate(obligation.available)),required:number(evaluate(obligation.required)),requiredExact:exact(evaluate(obligation.required))} : {}),
+        ...(obligation.available ? {available:number(evaluate(obligation.available)),availableExact:exact(evaluate(obligation.available)),required:number(evaluate(obligation.required!)),requiredExact:exact(evaluate(obligation.required!))} : {}),
       }};
     } finally {values.release();}
   } catch(error: any) {return unknown(error.message);}

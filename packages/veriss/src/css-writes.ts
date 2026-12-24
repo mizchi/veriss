@@ -47,7 +47,7 @@ define('animation-range','animation-range-start animation-range-end');
 define('animation','animation-name animation-duration animation-timing-function animation-delay animation-iteration-count animation-direction animation-fill-mode animation-play-state animation-timeline animation-range');
 
 const aliases=new Map([['font-stretch','font-width'],['grid-gap','gap'],['grid-row-gap','row-gap'],['grid-column-gap','column-gap'],['word-wrap','overflow-wrap']]);
-function normalize(property: any) {
+function normalize(property: string) {
   const decoded=ident.decode(property);
   if(decoded.startsWith('--')) return decoded;
   const lower=decoded.toLowerCase();
@@ -75,11 +75,11 @@ const resettable=(property: string)=>!property.startsWith('--') && !['direction'
 const hint='Use non-overlapping longhands, or put an intentional override in a separate rule.';
 
 /** At most one diagnostic per later declaration; repeated identical properties are CSS fallbacks. */
-export function findCSSWriteConflicts(properties: any): any {
-  const entries=properties.map((raw: any,index: number)=>{
+export function findCSSWriteConflicts(properties: string[]): any {
+  const entries=properties.map((raw: string,index: number)=>{
     const property=normalize(raw);
     return {index,property,shorthand:property==='all'||shorthands.has(property),
-      writes:orientations.map(mapping=>new Set(expand(property).map((p: any)=>physical(p,mapping))))};
+      writes:orientations.map(mapping=>new Set(expand(property).map((p: string)=>physical(p,mapping))))};
   });
   const indices=orientations.map(()=>new Map()),previous=[],all=[],conflicts=[];
   for(const entry of entries) {
@@ -91,13 +91,13 @@ export function findCSSWriteConflicts(properties: any): any {
       for(const prior of previous) if(resettable(prior.property)) consider(prior);
     } else if(resettable(entry.property)) {
       all.forEach(consider);
-      entry.writes.forEach((writes: any,mode: any)=>{
+      entry.writes.forEach((writes,mode)=>{
         for(const name of writes) for(const prior of indices[mode].get(name)?.values()??[]) consider(prior);
       });
     }
     if(earlier) {
       const longhands=new Set();
-      entry.writes.forEach((writes: any,mode: any)=>{
+      entry.writes.forEach((writes,mode)=>{
         const before=earlier.writes[mode];
         for(const name of entry.property==='all' ? before : writes)
           if(entry.property==='all'||earlier.property==='all'||before.has(name)) longhands.add(name);
@@ -107,7 +107,7 @@ export function findCSSWriteConflicts(properties: any): any {
     previous.push(entry);
     if(entry.property==='all') {all.push(entry);continue;}
     if(entry.property.startsWith('--')) continue;
-    entry.writes.forEach((writes: any,mode: any)=>{
+    entry.writes.forEach((writes,mode)=>{
       for(const name of writes) {
         if(!indices[mode].has(name)) indices[mode].set(name,new Map());
         // The earliest occurrence is enough to point to a conflicting declaration.
@@ -118,6 +118,6 @@ export function findCSSWriteConflicts(properties: any): any {
   return conflicts;
 }
 
-export function cssWriteConflictMessage(conflict: any): string {
+export function cssWriteConflictMessage(conflict: { earlier: number; later: number; properties: string[]; longhands: string[]; hint: string }): string {
   return `${conflict.properties[1]} and ${conflict.properties[0]} may both write ${conflict.longhands.join(', ')} in the same CSS rule`;
 }

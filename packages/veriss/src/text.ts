@@ -12,6 +12,8 @@
 
 import {languageTag, breakingLanguages, breaksModeled} from './layout/text-font.ts';
 import {breakAllCharacters, breakAllPairs} from './text-break-all.ts';
+import type { TextFontSpec } from './layout/types.ts';
+import type { BoxContract } from './layout/types.ts';
 
 
 /** Font settings a text contract was measured with; the core checks the computed CSS against them. */
@@ -37,6 +39,9 @@ export interface TextMetrics {
   resolveBoxes<T extends Record<string, object>>(boxes?: T): Record<string, object>;
   resolveOptions<T extends { boxes?: Record<string, object> }>(options: T): T;
 }
+
+/** A font file the shaper has parsed, at the axes a weight selects. */
+interface LoadedFont { family: string; entry: FontEntry; handle: number; info: any; axes: Record<string, number> }
 
 const UNIT = 64; // Chromium LayoutUnit: 1/64 CSS px
 const contentLanguages = ['ja', 'zh-Hans', 'zh-Hant', 'ko'];
@@ -83,7 +88,7 @@ export function scriptSegments(text: string): string[] {
   for (const c of text) {
     const set = scriptSet(c);
     if (set && current) {
-      const shared: any = current.filter((script: any) => set.includes(script));
+      const shared: string[] = current.filter((script: string) => set.includes(script));
       if (shared.length) current = shared;
       else { segments.push(piece); piece = ''; current = set; }
     } else if (set) current = set;
@@ -264,7 +269,7 @@ const autospaceInvisible = /[\p{DI}\p{Cf}\u{1F3FB}-\u{1F3FF}\t]/u;
 // or halfwidth characters but Hangul (CSS Text 3 §4.1.3), which then meet; Chromium and WebKit keep a space. A superset
 // of those among the characters with a class (Bopomofo, Yi, the plane 1 ideographs and kana); Hangul is left out (measured).
 const autospaceWide = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Bopo}\p{scx=Yiii}\u2E80-\u303F\u3040-\u31FF\uA000-\uA4CF\uF900-\uFAFF\uFE10-\uFE6F\uFF00-\uFFEF\u{16FE0}-\u{18DFF}\u{1AFF0}-\u{1B2FF}\u{1F200}-\u{1F2FF}\u{20000}-\u{3FFFD}]/u, autospaceHangul = /\p{scx=Hang}/u;
-const autospaceWideNotHangul = (c: any) => autospaceWide.test(c) && !autospaceHangul.test(c);
+const autospaceWideNotHangul = (c: string) => autospaceWide.test(c) && !autospaceHangul.test(c);
 /**
  * The text-autospace classes a character may have: in Chromium 1 ideograph, 2 letter or digit; in Firefox or WebKit
  * 4 ideograph, 8 letter or digit. chinese: the text is in a Chinese language (Chromium spaces punctuation, see above).
@@ -297,7 +302,7 @@ export function autospaceIssue(segments: any, {characters, lang}: any = {}): str
   const dynamic = texts.some((t: any) => t.includes('…'));
   if (dynamic && characters === undefined) return 'has dynamic text (…) whose characters are not known (chars in data-veriss)';
   const several = texts.length > 1 || dynamic, edges = [];
-  const bitsOf = (c: any) => autospaceBits(c, chinese);
+  const bitsOf = (c: string) => autospaceBits(c, chinese);
   for (const text of texts) {
     const chars = [...text], bits = chars.map(bitsOf), invisible = chars.map(c => autospaceInvisible.test(c));
     // Whether the side of i is the edge of the piece or a space, looking past invisible characters.
@@ -354,7 +359,7 @@ function breakAllOpportunities(text: string) {
   }
   return out;
 }
-const collapse = (text: any) => text.replace(/[ \t\n\r\f]+/g, ' ').trim();
+const collapse = (text: string) => text.replace(/[ \t\n\r\f]+/g, ' ').trim();
 const codepoints = (text: string) => [...text];
 
 /**
@@ -365,7 +370,7 @@ const codepoints = (text: string) => [...text];
  * The value tags of a font's MVAR table (OpenType: metrics that vary by instance), or [] without one. A table the
  * file does not hold in full counts as varying everything (unreadable: not assumed constant).
  */
-export function mvarTags(data: any): string[] {
+export function mvarTags(data: Uint8Array<ArrayBufferLike>): string[] {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data ?? []);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), tag = (o: number) => String.fromCharCode(...bytes.subarray(o, o + 4));
   if (bytes.length < 12) return [];
@@ -388,7 +393,7 @@ export function mvarTags(data: any): string[] {
 // Latin text too (measured: PingFang, Hoefler Text, Apple Chancery, Skia); the shaping here does not read them.
 // Unreadable data counts as carrying them.
 const aatCache = new WeakMap();
-export function aatLayout(data: any): any {
+export function aatLayout(data: Uint8Array<ArrayBufferLike>): any {
   if (!(data instanceof Uint8Array)) return true;
   if (aatCache.has(data)) return aatCache.get(data);
   let found = true;
@@ -413,16 +418,16 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     if (handle < 0) fail(`Font ${family} could not be parsed`);
     loaded.set(family.trim().toLowerCase(), {family, entry, handle, info: shaper.info(handle)});
   }
-  const lookup = (font: any) => {
+  const lookup = (font: TextFontSpec): LoadedFont => {
     const found = loaded.get(String(font?.family ?? '').trim().toLowerCase());
     if (!found) fail(`No font file is mapped to family ${font?.family}`);
-    const weight = font.weight ?? 400, axis = found.info.axes.find((a: any) => a.tag === 'wght');
+    const weight = font.weight ?? 400, axis = found.info.axes.find((a: { tag: string; min: number; default: number; max: number }) => a.tag === 'wght');
     if (axis) { if (weight < axis.min || weight > axis.max) fail(`font-weight ${weight} is outside the wght axis ${axis.min}..${axis.max}`); }
     else if (weight !== (found.entry.weight ?? 400)) fail(`font-weight ${weight} would be synthesized; map a font file with that weight`);
     // CSS font-weight selects the wght coordinate of a variable font.
     return {...found, axes: axis ? {wght: weight} : {}};
   };
-  const shapeBounds = (font: any, text: string, language = 'und', ligatures = true) => {
+  const shapeBounds = (font: TextFontSpec, text: string, language = 'und', ligatures = true) => {
     const {handle, axes} = lookup(font);
     const shaped: any = shaper.shape(handle, text, font.size, axes, language, ligatures);
     if (shaped.error) fail(`Shaping failed: ${shaped.error}`);
@@ -441,7 +446,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
   // Longer strings (a slice repeated elsewhere in the text) are kept up to a number of characters in all.
   const advances = new Map(), longAdvances = new Map(), longLimit = 4_000_000;
   let longChars = 0;
-  const shape = (font: any, text: string, language?: string, ligatures?: boolean) => {
+  const shape = (font: TextFontSpec, text: string, language?: string, ligatures?: boolean) => {
     if (text.length > 8) {
       const {handle, axes} = lookup(font), key = `${handle}\u0001${axes.wght ?? ''}\u0001${font.size}\u0001${language ?? ''}\u0001${ligatures === false ? 0 : 1}\u0001${text}`;
       let width = longAdvances.get(key);
@@ -467,9 +472,9 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
   // 700 up to 0.094px narrower there, exact at its default 400; Noto Sans JP's Latin letters at 400, its default 100).
   // Returns null (not exact), or {base: the font as is or its default instance to compare a line's width with, dyadic:
   // its advances are exact in binary (2^n units per em)}.
-  const fontExact = (font: any) => {
+  const fontExact = (font: TextFontSpec) => {
     if (!Number.isInteger(font.size)) return null;
-    const {info} = lookup(font), axis = info.axes.find((a: any) => a.tag === 'wght');
+    const {info} = lookup(font), axis = info.axes.find((a: { tag: string; min: number; default: number; max: number }) => a.tag === 'wght');
     return {base: !axis || (font.weight ?? 400) === axis.default ? font : {...font, weight: axis.default}, dyadic: (info.unitsPerEm & (info.unitsPerEm - 1)) === 0};
   };
   // Firefox (Gecko) takes a glyph's own advance in whole font units (the variation deltas of an interpolated weight
@@ -477,16 +482,16 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
   // (measured: Firefox 157 on Linux and macOS, Roboto at 11-28px and wght 300-700, every string exact). Returns the
   // line's width in app units (an integer).
   const ownAdvances = new Map();
-  const ownAdvance = (font: any, cluster: string, language: any, count: any) => {
+  const ownAdvance = (font: TextFontSpec, cluster: string, language: string, count: number) => {
     const key = JSON.stringify([font.family, font.size, font.weight ?? 400, language, cluster]);
     if (!ownAdvances.has(key)) ownAdvances.set(key, shapeBounds(font, cluster, language, true).glyphs.map((g: any) => g.advance_width));
     const own = ownAdvances.get(key);
     return own.length === count ? own : null;
   };
-  const firefoxUnits = (font: any, text: string, language: any, ligatures: boolean) => {
+  const firefoxUnits = (font: TextFontSpec, text: string, language: string, ligatures: boolean) => {
     const scale = font.size / lookup(font).info.unitsPerEm, chars = codepoints(text);
     const glyphs = shapeBounds(font, text, language, ligatures).glyphs;
-    return glyphs.reduce((total: any, g: any) => {
+    return glyphs.reduce((total: number, g: any) => {
       // The glyph's advance on its own: its cluster shaped alone (one glyph each, so no kerning), else the advance.
       const cluster = glyphs.filter((o: any) => o.text_start === g.text_start);
       const own = ownAdvance(font, chars.slice(g.text_start, g.text_end).join(''), language, cluster.length)?.[cluster.indexOf(g)] ?? g.advance_width;
@@ -499,43 +504,43 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
   // ー between hiragana and katakana is shaped with both in Chromium: Noto Sans JP kerns ア|ー and ー|て in アーて (0.12em
   // narrower than アー and て apart) and ー|ア in あーア (measured, macOS and Linux), so the pair across those runs adds
   // its kerning (bridge).
-  const shapeLine = (font: any, text: string, language: any) => {
+  const shapeLine = (font: TextFontSpec, text: string, language: string | undefined) => {
     const ls = font.letterSpacing ?? 0, segments = scriptSegments(text);
     return segments.reduce((total, segment, k) => total + shape(font, segment, language, !ls) + (k ? bridge(font, [...segments[k - 1]].at(-1), [...segment][0], language, !ls) : 0), 0) + ls * [...text].length;
   };
-  const bridge = (font: any, x: string | undefined, y: string, language: any, ligatures: boolean) => bridged(x, y) ? clean(shape(font, x + y, language, ligatures) - shape(font, x!, language, ligatures) - shape(font, y, language, ligatures)) : 0;
+  const bridge = (font: TextFontSpec, x: string | undefined, y: string, language: string | undefined, ligatures: boolean) => bridged(x, y) ? clean(shape(font, x + y, language, ligatures) - shape(font, x!, language, ligatures) - shape(font, y, language, ligatures)) : 0;
   // How much narrower than its shaping Chromium may draw text, beyond the per-run allowance: none where the exact fit
   // rule's conditions hold (a whole px size, glyphs as in the default instance), else 1/512 of its width (lowerBound).
   // Measured (the drawn width of one line in Chromium, Linux and macOS): up to 0.41px under the shaped width less 2k/64
   // at 19.8px, 0.048px at 24px in an interpolated weight.
-  const drift = (font: any, text: string, language: any) => {
+  const drift = (font: TextFontSpec, text: string, language: string | undefined) => {
     if (!text) return 0;
     const exact = rightToLeft.test(text) ? null : fontExact(font), width = shapeLine(font, text, language);
     return exact && (exact.base === font || shapeLine(exact.base, text, language) === width) ? 0 : width / 512;
   };
   // Firefox's line (in app units): each word and each space shaped on its own (no kerning across a space, measured:
   // "a T" in Roboto), letter-spacing in app units too.
-  const firefoxLine = (font: any, text: any, language: any) => { const ls = font.letterSpacing ?? 0; return scriptSegments(text).flatMap(segment => segment.split(/( )/u).filter(Boolean)).reduce((total, word) => total + firefoxUnits(font, word, language, !ls), 0) + appUnits(ls) * [...text].length; };
+  const firefoxLine = (font: TextFontSpec, text: string, language: string) => { const ls = font.letterSpacing ?? 0; return scriptSegments(text).flatMap(segment => segment.split(/( )/u).filter(Boolean)).reduce((total, word) => total + firefoxUnits(font, word, language, !ls), 0) + appUnits(ls) * [...text].length; };
   // The content language selects locl glyphs (Noto Sans JP's apostrophe and
   // quotes differ under ja). The document language is not modeled, so every
   // listed language is measured: bounds take the widest, line profiles keep
   // only counts on which all languages agree. Languages that shape this text
   // exactly like 'und' (every character and adjacent pair) are skipped.
   // A declared content language (`lang`) is measured alone; the core checks the element's lang attribute.
-  const checkLang = (lang: any) => { if (lang !== undefined && (typeof lang !== 'string' || !languageTag.test(lang))) fail(`Invalid lang ${JSON.stringify(lang)}: use a BCP 47 tag such as ja or en`); };
-  const languagesFor = (font: any, chars: any[], lang: any) => lang !== undefined ? [lang] : ['und', ...contentLanguages.filter(language => chars.some((c, i) =>
+  const checkLang = (lang: string | undefined) => { if (lang !== undefined && (typeof lang !== 'string' || !languageTag.test(lang))) fail(`Invalid lang ${JSON.stringify(lang)}: use a BCP 47 tag such as ja or en`); };
+  const languagesFor = (font: TextFontSpec, chars: string[], lang: string | undefined) => lang !== undefined ? [lang] : ['und', ...contentLanguages.filter(language => chars.some((c, i) =>
     shape(font, c, language) !== shape(font, c) || (i && shape(font, chars[i - 1] + c, language) !== shape(font, chars[i - 1] + c))))];
-  const provenance = (font: any) => {
+  const provenance = (font: TextFontSpec) => {
     const {entry, info} = lookup(font);
     // wght: a variable font's weight axis (the weights it serves, and what a browser takes for an @font-face with no
     // font-weight descriptor); a static file has none.
-    const axis = info.axes.find((a: any) => a.tag === 'wght');
+    const axis = info.axes.find((a: { tag: string; min: number; default: number; max: number }) => a.tag === 'wght');
     return {family: font.family, size: font.size, weight: font.weight ?? 400, ...(axis ? {wght: [axis.min, axis.max]} : {}), unitsPerEm: info.unitsPerEm, ...(entry.data ? {aat: aatLayout(entry.data)} : {}),
       ...(entry.file ? {file: entry.file} : {}), ...(entry.sha256 ? {sha256: entry.sha256} : {}), shaper: 'mizchi/font@0.8.0 shape_text (kerning, ligatures)'};
   };
 
   /** Single-line width of a fixed string after white-space collapsing. */
-  function measureText({font, text, lang}: any) {
+  function measureText({font, text, lang}: { font: TextFontSpec; text: string; lang: string | undefined }) {
     checkLang(lang);
     if (typeof text !== 'string') fail('Text content must be a string');
     const collapsed = collapse(text);
@@ -616,7 +621,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     return cache;
   };
   const sliceLimit = 1_500_000;
-  function breakLines({font, text, overflowWrap = 'normal', wordBreak = 'normal', lang, spacing, extra: extraAt, weightAt, edges = false}: any) {
+  function breakLines({font, text, overflowWrap = 'normal', wordBreak = 'normal', lang, spacing, extra: extraAt, weightAt, edges = false}: {font: TextFontSpec; text: string; overflowWrap?: string; wordBreak?: string; lang?: string | undefined; spacing?: any; extra?: any; weightAt?: any; edges?: any}) {
     spacing ??= font.letterSpacing ? {letter: font.letterSpacing, word: 0} : undefined;
     checkLang(lang);
     if (lang !== undefined && !breaksModeled(lang)) fail(`lang ${lang}: line breaking is verified for ${[...breakingLanguages].join(', ')}`);
@@ -651,7 +656,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     // In another instance than the default, the text's glyphs must shape to the same widths in both: every character, every
     // adjacent pair (kerning) and the whole text (longer contextual forms), once per language.
     const sameInstances = new Map();
-    const sameInstance = (language: any) => {
+    const sameInstance = (language: string | undefined) => {
       if (exactFont!.base === font) return true;
       if (!sameInstances.has(language)) {
         const same = (a: string, b: boolean) => shape(font, a, language, b) === shape(exactFont!.base, a, language, b), ligatures = !spacing?.letter;
@@ -661,8 +666,8 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     };
     // Inline box edges (checklist D3): px added at characters (a box's left edges at its first character, its right
     // edges at its last), rounded up to the layout unit; a line counts those of the characters it sets.
-    const edgeSum = (start: any, last: number) => { let t = 0; if (extraAt) for (let i = start; i < last; i++) t += extraAt[i] ?? 0; return Math.ceil(clean(t * UNIT)) / UNIT; };
-    const edgeLow = (start: any, last: number) => { let t = 0; if (extraAt) for (let i = start; i < last; i++) t += extraAt[i] ?? 0; return Math.floor(clean(t * UNIT)) / UNIT; };
+    const edgeSum = (start: number, last: number) => { let t = 0; if (extraAt) for (let i = start; i < last; i++) t += extraAt[i] ?? 0; return Math.ceil(clean(t * UNIT)) / UNIT; };
+    const edgeLow = (start: number, last: number) => { let t = 0; if (extraAt) for (let i = start; i < last; i++) t += extraAt[i] ?? 0; return Math.floor(clean(t * UNIT)) / UNIT; };
     // Chromium segments script runs over the whole paragraph; a line is a
     // slice of those runs, each part shaped and snapped on its own.
     const run: number[] = [];
@@ -671,7 +676,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     // A weight run (checklist D3: an inline box in another weight) is a shaping run of its own too.
     const fontAt = (i: number) => weightAt?.[i] !== undefined ? {...font, weight: weightAt[i]} : font;
     const sameRun = (i: number, j: number) => run[i] === run[j] && (weightAt?.[i] ?? null) === (weightAt?.[j] ?? null);
-    const sliced = (start: any, end: number, last = end) => {
+    const sliced = (start: number, end: number, last = end) => {
       const parts = [], fonts = [];
       for (let i = start; i < last; i++) { if (atomicAt(i)) continue; if (i === start || !sameRun(i, i - 1) || atomicAt(i - 1)) { parts.push(''); fonts.push(fontAt(i)); } parts[parts.length - 1] += chars[i]; }
       return {parts, fonts};
@@ -689,7 +694,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     // (narrowest); widths where their line counts disagree get none (as for the trimmed bracket). The rendered line
     // keeps its kerning (measured), so only line breaking is affected. Weights stay one shaping run each (sameRun).
     const pairKernings = new Map();
-    const pairKerning = (language: any, i: number) => { // the signed kerning of chars[i - 1] toward chars[i], 0 across runs
+    const pairKerning = (language: string | undefined, i: number) => { // the signed kerning of chars[i - 1] toward chars[i], 0 across runs
       if (i <= 0 || i >= n || atomicAt(i - 1) || atomicAt(i) || !sameRun(i - 1, i)) return 0;
       const key = `${language}\u0000${i}`;
       if (!pairKernings.has(key)) {
@@ -699,7 +704,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
       return pairKernings.get(key);
     };
     const prefixes = new Map(); // per language: sums of the positive and of the negative kerning of pairs 1..i
-    const prefixOf = (language: any) => {
+    const prefixOf = (language: string) => {
       if (!prefixes.has(language)) {
         const pos = [0], neg = [0];
         for (let i = 1; i < n; i++) { const k = pairKerning(language, i); pos.push(pos[i - 1] + Math.max(0, k)); neg.push(neg[i - 1] + Math.max(0, -k)); }
@@ -715,11 +720,11 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     // - a line that starts inside a kerned pair (the character or hanging space before it kerns toward its first one)
     //   is reshaped, and may lose its end kerning (T T T T AT … at 22.2px sets T␠T on the first line, T alone on the
     //   second).
-    const lineKerning = (language: any, reading: string, start: any, last: number) => {
+    const lineKerning = (language: string, reading: string, start: number, last: number) => {
       const k = pairKerning(language, last), space = chars[last] === ' ';
       if (reading === 'high') return Math.max(0, k);
       if (reading === 'low') return space ? Math.min(0, k) : pairKerning(language, start) !== 0 ? 0 : Math.max(0, k);
-      const {pos, neg} = prefixOf(language), inside = (from: any) => last - 1 > start ? from[last - 1] - from[start] : 0; // pairs start+1..last-1
+      const {pos, neg} = prefixOf(language), inside = (from: number[]) => last - 1 > start ? from[last - 1] - from[start] : 0; // pairs start+1..last-1
       return reading === 'widest' ? inside(neg) + Math.max(0, k) : -inside(pos) + Math.min(0, k);
     };
     // The exact fit rule (exactFit, test/text-exact-fit.test.mjs) where its conditions hold (exactFont): a line's width
@@ -735,7 +740,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     //   13px, 78.65px, fits from 78.65625px; Linux snaps each run of きぅちも…ギプ on its own), so a line surely fits only
     //   from the sum of its glyphs' snapped advances less a unit.
     const pairShapes = new Map();
-    const pairShape = (language: any, i: number) => { // {first: the kerning on chars[i - 1]'s glyph, plain: none on chars[i]'s}
+    const pairShape = (language: string, i: number) => { // {first: the kerning on chars[i - 1]'s glyph, plain: none on chars[i]'s}
       if (i <= 0 || i >= n || atomicAt(i - 1) || atomicAt(i) || !sameRun(i - 1, i) && !bridged(chars[i - 1], chars[i])) return null;
       const key = `${language}\u0000${i}`;
       if (!pairShapes.has(key)) {
@@ -747,11 +752,11 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
       return pairShapes.get(key);
     };
     // The kerning of the pairs inside a line that Chromium shapes across two of the model's runs (ー, bridge).
-    const bridges = (language: any, start: any, last: number) => { let t = 0; for (let i = start + 1; i < last; i++) if (!sameRun(i - 1, i) && !atomicAt(i - 1) && !atomicAt(i) && !weightAt && bridged(chars[i - 1], chars[i])) t += bridge(font, chars[i - 1], chars[i], language, !spacing?.letter); return t; };
+    const bridges = (language: string, start: number, last: number) => { let t = 0; for (let i = start + 1; i < last; i++) if (!sameRun(i - 1, i) && !atomicAt(i - 1) && !atomicAt(i) && !weightAt && bridged(chars[i - 1], chars[i])) t += bridge(font, chars[i - 1], chars[i], language, !spacing?.letter); return t; };
     // Whether each character starts off the 1/64px grid in the paragraph (its run's glyph positions after the runs
     // before it), per language.
     const offGrids = new Map();
-    const offGrid = (language: any, start: any) => {
+    const offGrid = (language: string, start: number) => {
       if (start <= 0) return false;
       if (!offGrids.has(language)) {
         const off = new Uint8Array(n + 1), ligatures = !spacing?.letter, ls = spacing?.letter ?? 0;
@@ -774,7 +779,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     // Per language: each character's glyph advance in its run's shaping (a cluster's on its first character), and the
     // sums of their snapped advances before each character (exact rule, 1000 units per em).
     const glyphUnitsBy = new Map();
-    const glyphUnits = (language: any) => {
+    const glyphUnits = (language: string) => {
       if (!glyphUnitsBy.has(language)) {
         const advance = new Float64Array(n), units = new Float64Array(n + 1), ligatures = !spacing?.letter;
         let i = 0;
@@ -796,12 +801,12 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     let fitted = false;
     // Element edges split a line into items, each rounded on its own: up to a unit per character after the first
     // (measured, Linux: あい|うえ|おか|きく|けこ at 16px, 160px, fits from 160.140625px; ン<span>ち</span>ン from 48.03125px).
-    const itemUnits = (start: any, last: number) => edges ? Math.max(0, last - start - 1) / UNIT : 0;
+    const itemUnits = (start: number, last: number) => edges ? Math.max(0, last - start - 1) / UNIT : 0;
     const wordsSnap = (() => { const upem = lookup(font).info.unitsPerEm; return (upem & (upem - 1)) !== 0; })();
-    const sizes = (language: any, reading: string) => {
+    const sizes = (language: string, reading: string) => {
       // The slice start..last: its shaped width with spacing, and its allowance in layout units (2k − 1 for k parts).
       const li = languages.indexOf(language);
-      const measure = (start: any, last: number) => {
+      const measure = (start: number, last: number) => {
         const key = li * stride + start * (n + 1) + last;
         let width = slices.get(key), allowance = slices.get(-1 - key);
         if (width === undefined) {
@@ -819,7 +824,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
       };
       // The slice's glyphs' snapped advances (layout units) but its last one's, and that last advance (px, without its
       // kerning toward the next character), from the paragraph's glyphs (glyphUnits); spacing snapped once per part.
-      const snapped = (start: any, last: number) => {
+      const snapped = (start: number, last: number) => {
         const {units, advance} = glyphUnits(language), parts = (measure(start, last)[1] + 1) / 2;
         const ls = spacing ? Math.ceil(clean((spacing.letter * (last - start) + spacing.word * chars.slice(start, last).filter(c => c === ' ').length) * UNIT)) + parts : 0;
         return [units[last - 1] - units[start] + ls, advance[last - 1] - Math.max(0, pairShape(language, last)?.first ?? 0)];
@@ -827,7 +832,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
       // The bound (upper) of a line's width; in `lower` the least width a browser may give it (lowerBound), and with the
       // exact rule in fitFrom the width from which it surely fits and in fitBelow the one below which it surely does not.
       let lower = 0, fitFrom: number | undefined, fitBelow: undefined | number;
-      const partsBound = (start: any, last: number, adjust = 0, exact = false) => {
+      const partsBound = (start: number, last: number, adjust = 0, exact = false) => {
         const [shaped, allowance] = measure(start, last), width = shaped - adjust;
         lower = lowerBound(width, (allowance + 1) / 2);
         if (exact && exactFont && sameInstance(language)) {
@@ -844,7 +849,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         values.set([upper, low, fit, may], used); memo.set(key, used); used += 4;
       };
       const get = (key: number, k: number) => values[memo.get(key) + k];
-      const bound = (start: any, end: any) => {
+      const bound = (start: number, end: number) => {
         const key = start * (n + 1) + end;
         if (!memo.has(key)) {
           let last = end; while (last > start && chars[last - 1] === ' ') last--; // trailing spaces hang
@@ -880,14 +885,14 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
       };
       // fit: the width from which the line surely fits (the exact rule, else the bound); fit.lower: below which it surely
       // does not (the exact rule, else lowerBound).
-      bound.fit = (start: any, end: any) => { bound(start, end); return get(start * (n + 1) + end, 2); };
-      (bound.fit as any).lower = (start: any, end: any) => { bound(start, end); return get(start * (n + 1) + end, 3); };
+      bound.fit = (start: number, end: number) => { bound(start, end); return get(start * (n + 1) + end, 2); };
+      (bound.fit as any).lower = (start: number, end: number) => { bound(start, end); return get(start * (n + 1) + end, 3); };
       (bound.fit as any).lower.lower = (bound.fit as any).lower;
       // allow-end (text-spacing-trim): a closing bracket ending a line that does
       // not otherwise fit may be set half-width. Chromium does so for some
       // languages and fonts only, so both outcomes are computed and widths where
       // they disagree get no line count (Unknown). A partial trim lies between.
-      const trimmed = (start: any, end: any) => {
+      const trimmed = (start: number, end: any) => {
         let i = end - 1; while (i > start && chars[i] === ' ') i--;
         if (!closingBrackets.has(chars[i])) return bound(start, end);
         const key = -(start * (n + 1) + end) - 1;
@@ -895,9 +900,9 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         return get(key, 0);
       };
       // (A trimmed bracket's half width is not the browser's exactly: its fit keeps the bounds.)
-      const trimmedKey = (start: any, end: any) => { let i = end - 1; while (i > start && chars[i] === ' ') i--; return closingBrackets.has(chars[i]) ? -(start * (n + 1) + end) - 1 : null; };
-      trimmed.fit = (start: any, end: any) => trimmedKey(start, end) === null ? bound.fit(start, end) : trimmed(start, end);
-      (trimmed.fit as any).lower = (start: any, end: any) => { const key = trimmedKey(start, end); if (key === null) return (bound.fit as any).lower(start, end); trimmed(start, end); return get(key, 1); };
+      const trimmedKey = (start: number, end: any) => { let i = end - 1; while (i > start && chars[i] === ' ') i--; return closingBrackets.has(chars[i]) ? -(start * (n + 1) + end) - 1 : null; };
+      trimmed.fit = (start: number, end: number) => trimmedKey(start, end) === null ? bound.fit(start, end) : trimmed(start, end);
+      (trimmed.fit as any).lower = (start: number, end: any) => { const key = trimmedKey(start, end); if (key === null) return (bound.fit as any).lower(start, end); trimmed(start, end); return get(key, 1); };
       (trimmed.fit as any).lower.lower = (trimmed.fit as any).lower;
       return chars.some(c => closingBrackets.has(c)) ? [bound, trimmed] : [bound];
     };
@@ -909,7 +914,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     const breakAt = emergency ? chars.map((c, i) => i) : [...new Set([...ends, ...chars.flatMap((c, i) => c === ' ' && i + 1 < n ? [i + 1] : [])])];
     const varies = languages.some(language => chars.some((c, i) => c === ' ' && i > 0 && chars[i - 1] !== ' ' && pairKerning(language, i) !== 0) || breakAt.some(i => i > 0 && pairKerning(language, i) !== 0));
     const readings = edges && kerning ? ['widest', 'narrowest'] : varies ? ['low', 'high'] : ['high'];
-    const variantLanguages: any[] = [], variants = languages.flatMap(language => readings.flatMap(reading => {
+    const variantLanguages: string[] = [], variants = languages.flatMap(language => readings.flatMap(reading => {
       const own = sizes(language, reading);
       variantLanguages.push(...own.map(() => language));
       return own;
@@ -932,11 +937,11 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     // after its last character (Chromium: AVo with letter-spacing 1px at 15px, 29.92px with it, fits 28.90625px): the
     // lower sweep takes a positive one off such a line, the upper adds a negative one, so the widths between are Unknown.
     const trailing = spacing?.letter ?? 0;
-    const greedy = (w: number, size: any, breaks: undefined | any[], lift = 0) => {
+    const greedy = (w: number, size: any, breaks: number[] | undefined, lift = 0) => {
       let start = 0, count = 0, widest = 0, reach = Infinity;
       while (start < n) {
         const ends = endsFrom(start);
-        let next = ends.findIndex((e: any) => e > start), best = -1;
+        let next = ends.findIndex((e: number) => e > start), best = -1;
         for (let k = next; k < ends.length && size(start, ends[k]) <= w; k++) best = k;
         let end;
         if (best >= 0) { end = ends[best]; widest = Math.max(widest, size(start, end)); if (best + 1 < ends.length) reach = Math.min(reach, size.lower(start, ends[best + 1])); }
@@ -1042,7 +1047,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     const layouts = variants.map(size => {
       const list = [];
       for (let w = Infinity; ;) {
-        const breaks: any[] = [], {widest, reach} = greedy(w, size.fit, breaks);
+        const breaks: number[] = [], {widest, reach} = greedy(w, size.fit, breaks);
         // (breaks: null where the line breaks are not known, from the run's reach.)
         if (reach <= w && reach < Infinity) list.push({atLeastInlineSize: Math.max(reach, widest), below: w, breaks: null});
         if (reach > widest) list.push({atLeastInlineSize: widest, below: Math.min(w, reach), breaks});
@@ -1066,37 +1071,37 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
    * Inline pieces in wrapping text: per width interval of a fixed line layout, the piece's line and
    * its bounds within that line (as inlineBounds); a piece split across lines has none there.
    */
-  function wrappedInlineBounds({font, text, lang, inline, lines, extraAt, edges = {}, weights = {}, atomics = []}: any) {
+  function wrappedInlineBounds({font, text, lang, inline, lines, extraAt, edges = {}, weights = {}, atomics = []}: {font: TextFontSpec; text: string; lang?: string | undefined; inline: Record<string, string>; lines: any; extraAt?: any; edges?: Record<string, any>; weights?: Record<string, number>; atomics?: any[]}) {
     // (Atomic placeholders U+FFFC are not shaped: their width is in extraAt.)
-    const strip = (list: any[]) => list.filter(c => c !== '\uFFFC');
-    const edgeSum = (a: any, b: any) => { let t = 0; if (extraAt) for (let i = a; i < b; i++) t += extraAt[i] ?? 0; return t; };
+    const strip = (list: string[]) => list.filter(c => c !== '\uFFFC');
+    const edgeSum = (a: number, b: number) => { let t = 0; if (extraAt) for (let i = a; i < b; i++) t += extraAt[i] ?? 0; return t; };
     const collapsed = lines.text, out: Record<string, any> = {}, cp = [...collapsed];
-    const parts = (from: any, to: number) => cp.slice(from, to).join('').split('\uFFFC').filter(Boolean);
-    const advance = (from: any, to: number, language: any) => parts(from, to).reduce(([low, high], part) => {
+    const parts = (from: number, to: number) => cp.slice(from, to).join('').split('\uFFFC').filter(Boolean);
+    const advance = (from: number, to: number, language: string) => parts(from, to).reduce(([low, high], part) => {
       const width = shapeLine(font, part, language), slack = (2 * scriptRuns(part) + rtlWords(part)) / UNIT;
       return [low + Math.max(0, width - slack - drift(font, part, language)), high + textBound(part, width)];
     }, [0, 0]);
     const languages = languagesFor(font, codepoints(collapsed).filter(c => c !== '\uFFFC'), lang);
     // The width axis split at every variant's layout boundary; each piece holds where every variant keeps the element on one line.
-    const cuts = [...new Set([lines.floor, ...lines.layouts.flatMap((list: any) => list.map((l: any) => l.atLeastInlineSize))])].filter(w => w >= lines.floor).sort((a, b) => a - b);
+    const cuts = [...new Set([lines.floor, ...lines.layouts.flatMap((list: ({ atLeastInlineSize: number; below: number; breaks: number[] | null })[]) => list.map((l: { atLeastInlineSize: number; below: number; breaks: number[] | null }) => l.atLeastInlineSize))])].filter(w => w >= lines.floor).sort((a, b) => a - b);
     // The most any line's widened width exceeds its shaped width (textBound): ceil + (2k − 1 + rtl words)/64, k script runs.
     const allowance = (2 + 2 * scriptRuns(collapsed) + rtlWords(collapsed)) / UNIT;
     const {ascent, descent} = baselineMetrics(font), halfLeading = (font.lineHeight - ascent - descent) / 2, baseline = [ascent + Math.floor(halfLeading), ascent + Math.ceil(halfLeading)];
-    const entries = [...Object.entries(inline ?? {}).map(([selector, piece]) => ({selector, piece})), ...atomics.map((a: any) => ({selector: a.k, atomic: a}))];
+    const entries = [...Object.entries(inline ?? {}).map(([selector, piece]) => ({selector, piece})), ...atomics.map((a: { k: string; w: number; h: number; at: number; index: number }) => ({selector: a.k, atomic: a}))] as { selector: string; piece?: string; atomic?: any }[];
     for (const {selector, piece, atomic} of entries) {
-      const part = atomic ? '\uFFFC' : collapse(piece), at = atomic ? null : collapsed.indexOf(part);
+      const part = atomic ? '\uFFFC' : collapse(piece!), at = atomic ? null : collapsed.indexOf(part);
       if (!atomic && (!part || at < 0 || collapsed.indexOf(part, at + 1) >= 0)) fail(`${selector}: inline text ${JSON.stringify(piece)} must occur exactly once in the content`);
       const start = atomic ? atomic.index : [...collapsed.slice(0, at)].length, end = start + (atomic ? 1 : [...part].length);
-      const place = (layout: any, language: any) => {
-        const line = layout.breaks.findIndex((e: any) => e > start), from = line ? layout.breaks[line - 1] : 0;
-        if (end > layout.breaks[line]) return null;
-        let to = layout.breaks[line]; while (to > end && cp[to - 1] === ' ') to--;
+      const place = (layout: { atLeastInlineSize: number; below: number; breaks: number[] | null; } | undefined, language: string) => {
+        const line = layout!.breaks!.findIndex((e: number) => e > start), from = line ? layout!.breaks![line - 1] : 0;
+        if (end > layout!.breaks![line]) return null;
+        let to = layout!.breaks![line]; while (to > end && cp[to - 1] === ' ') to--;
         // Weighted pieces (checklist D3): the line is shaped as its font runs; a weighted piece split by the line is not
         // modeled there (no bounds).
         const spanOf = (k: string) => { const q = collapse(inline[k]), a = [...collapsed.slice(0, collapsed.indexOf(q))].length; return [a, a + [...q].length]; };
         const lineWeights = Object.keys(weights).filter(k => { const [a, b] = spanOf(k); return a < to && b > from; });
         if (lineWeights.some(k => { const [a, b] = spanOf(k); return a < from || b > to; })) return null;
-        const runsOn = (a: any, b: any) => lineWeights.length ? fontRuns({font, text: strip(cp.slice(a, b)).join(''), lang: language, pieces: Object.fromEntries([...new Set([...lineWeights, selector])].filter(k => { const [x, y] = spanOf(k); return x >= a && y <= b; }).map(k => [k, inline[k]])), weights: Object.fromEntries(lineWeights.map(k => [k, weights[k]])), selector}) : null;
+        const runsOn = (a: number, b: number) => lineWeights.length ? fontRuns({font, text: strip(cp.slice(a, b)).join(''), lang: language, pieces: Object.fromEntries([...new Set([...lineWeights, selector])].filter(k => { const [x, y] = spanOf(k); return x >= a && y <= b; }).map(k => [k, inline[k]])), weights: Object.fromEntries(lineWeights.map(k => [k, weights[k]])), selector}) : null;
         if (atomic && lineWeights.length) return null;
         const lineRuns = atomic ? null : runsOn(from, to);
         let raw;
@@ -1119,7 +1124,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         const b = {...raw, start: [raw.start[0] + before - unit, raw.start[1] + before + unit], end: [raw.end[0] + through - unit, raw.end[1] + through + unit]};
         const shift = line * font.lineHeight;
         // The line's own width without the spaces that hang at its end (checklist D3: text-align moves it by that).
-        let last = layout.breaks[line]; while (last > from && cp[last - 1] === ' ') last--;
+        let last = layout!.breaks![line]; while (last > from && cp[last - 1] === ' ') last--;
         const lineText = strip(cp.slice(from, last)).join(''), w = lineText ? shapeLine(font, lineText, language) : 0, slack = 2 * scriptRuns(lineText) / UNIT, ex = edgeSum(from, last);
         const widthRuns = lineWeights.length && lineText ? runsOn(from, last) : null;
         // The kerning toward the character after the line (breakLines: Chromium may fit the line with it) may be in the
@@ -1129,16 +1134,16 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         const range = widthRuns ? widthRuns.range : atomics.length
           ? advance(from, last, language).map((width, i) => width + (i === 0 ? ex : Math.ceil(clean(ex * UNIT)) / UNIT))
           : [Math.max(0, w - slack - drift(font, lineText, language) + ex), textBound(lineText, w) + Math.ceil(clean(ex * UNIT)) / UNIT];
-        return {line, ...b, top: b.top.map((v: any) => v + shift), bottom: b.bottom.map((v: any) => v + shift), lineWidth: [Math.max(0, range[0] + Math.min(0, kern)), range[1] + Math.max(0, kern)]};
+        return {line, ...b, top: b.top.map((v: number) => v + shift), bottom: b.bottom.map((v: number) => v + shift), lineWidth: [Math.max(0, range[0] + Math.min(0, kern)), range[1] + Math.max(0, kern)]};
       };
       const steps = [];
       cuts.forEach((w, k) => {
         const below = k + 1 < cuts.length ? cuts[k + 1] : null;
         // Variant v (languages × trims × kerning in breakLines order, variantLanguages) at width w.
         // (A layout whose breaks are not known at w, near a line break: no bounds.)
-        const counts = lines.layouts.map((list: any) => list.filter((l: any) => l.atLeastInlineSize <= w).at(-1).breaks?.length);
+        const counts = lines.layouts.map((list: ({ atLeastInlineSize: number; below: number; breaks: number[] | null })[]) => list.filter((l: { atLeastInlineSize: number; below: number; breaks: number[] | null }) => l.atLeastInlineSize <= w).at(-1)!.breaks?.length);
         if (counts.includes(undefined)) { steps.push({atLeastInlineSize: w, below, split: true}); return; }
-        const placed = lines.layouts.map((list: any, v: any) => place(list.filter((l: any) => l.atLeastInlineSize <= w).at(-1), lines.variantLanguages?.[v] ?? languages[Math.floor(v / (lines.layouts.length / languages.length))]));
+        const placed = lines.layouts.map((list: ({ atLeastInlineSize: number; below: number; breaks: number[] | null })[], v: number) => place(list.filter((l: { atLeastInlineSize: number; below: number; breaks: number[] | null }) => l.atLeastInlineSize <= w).at(-1), lines.variantLanguages?.[v] ?? languages[Math.floor(v / (lines.layouts.length / languages.length))]));
         if (placed.some((p: any) => !p) || new Set(placed.map((p: any) => p.line)).size > 1 || new Set(counts).size > 1) { steps.push({atLeastInlineSize: w, below, split: true}); return; }
         const hull = (key: string) => [Math.min(...placed.map((p: any) => p[key][0])), Math.max(...placed.map((p: any) => p[key][1]))];
         // alignBelow (checklist D3): the next layout starts at its widened width, so within the allowance below it the
@@ -1158,7 +1163,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
    */
   function fontRuns({font, text, lang, pieces, weights, selector}: any) {
     const collapsed = collapse(text), cp = [...collapsed];
-    const spans = Object.entries(pieces).map(([k, piece]) => {
+    const spans = (Object.entries(pieces) as [string, string][]).map(([k, piece]) => {
       const part = collapse(piece), at = collapsed.indexOf(part);
       if (!part || at < 0 || collapsed.indexOf(part, at + 1) >= 0) fail(`${selector}: inline text ${JSON.stringify(piece)} must occur exactly once in the content`);
       const start = [...collapsed.slice(0, at)].length;
@@ -1192,8 +1197,8 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     const ascent = typo ? info.os2.typoAscender : info.ascent, descent = Math.abs(typo ? info.os2.typoDescender : info.descent);
     const area = (ascent + descent) / info.unitsPerEm * font.size, top = (font.lineHeight - area) / 2;
     // (Each right-to-left word is rounded on its own, measured in Chromium: one more unit a word, as in textBound.)
-    const width = (value: any) => value ? shapeLine(font, value, lang) : 0, slack = (2 * scriptRuns(collapsed) + rtlWords(collapsed)) / UNIT, narrower = drift(font, collapsed, lang);
-    for (const [selector, piece] of Object.entries(inline ?? {})) {
+    const width = (value: string | null | undefined) => value ? shapeLine(font, value, lang) : 0, slack = (2 * scriptRuns(collapsed) + rtlWords(collapsed)) / UNIT, narrower = drift(font, collapsed, lang);
+    for (const [selector, piece] of Object.entries(inline ?? {}) as [string, string][]) {
       const part = collapse(piece);
       const at = offset !== undefined ? [...collapsed].slice(0, offset).join('').length : collapsed.indexOf(part);
       if (!part || at < 0 || (offset === undefined && collapsed.indexOf(part, at + 1) >= 0) || collapsed.slice(at, at + part.length) !== part) fail(`${selector}: inline text ${JSON.stringify(piece)} must occur exactly once in the content`);
@@ -1206,7 +1211,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
   }
 
   /** Rounded ascent and descent (px) of the font's content area, as Chromium positions a line's baseline. */
-  function baselineMetrics(font: any) {
+  function baselineMetrics(font: TextFontSpec) {
     const {info} = lookup(font);
     const typo = info.os2 && (info.os2.fsSelection & 128);
     const ascent = typo ? info.os2.typoAscender : info.ascent, descent = Math.abs(typo ? info.os2.typoDescender : info.descent);
@@ -1221,13 +1226,13 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
    * (hhea's ascender and descender have no MVAR tags.) A static file covers its one weight.
    */
   const spaceAdvances = new Map();
-  function contractBaseline(font: any) {
+  function contractBaseline(font: TextFontSpec) {
     const {info, entry, handle, axes} = lookup(font);
     const typo = info.os2 && (info.os2.fsSelection & 128);
-    const axis = info.axes.find((a: any) => a.tag === 'wght'), weight = entry.weight ?? 400;
+    const axis = info.axes.find((a: { tag: string; min: number; default: number; max: number }) => a.tag === 'wght'), weight = entry.weight ?? 400;
     const varies = typo && axis && mvarTags(entry.data).some(tag => tag === 'hasc' || tag === 'hdsc');
     const key = JSON.stringify([handle, font.weight ?? 400]);
-    if (!spaceAdvances.has(key) && !info.axes.some((a: any) => a.tag === 'opsz')) {
+    if (!spaceAdvances.has(key) && !info.axes.some((a: { tag: string; min: number; default: number; max: number }) => a.tag === 'opsz')) {
       if (spaceAdvances.size >= 1024) spaceAdvances.clear();
       const space: any = shaper.shape(handle, ' ', info.unitsPerEm, axes, 'und', true);
       const advance = space.bounds?.advance_width;
@@ -1249,9 +1254,9 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
   }
   function resolveBoxesIn(boxes: {}) {
     const out: Record<string, any> = {};
-    for (const [selector, contract] of Object.entries(boxes)) {
+    for (const [selector, contract] of Object.entries(boxes) as [string, any][]) {
       // textRuns: one text contract per anonymous text block of a table cell.
-      if ((contract as any)?.textRuns) { out[selector] = {...(contract as any), textRuns: (contract as any).textRuns.map((run: any, k: any) => resolveBoxes({[`${selector} text ${k}`]: run})[`${selector} text ${k}`])}; continue; }
+      if ((contract as any)?.textRuns) { out[selector] = {...(contract as any), textRuns: (contract as any).textRuns.map((run: { text: { font: TextFontSpec; content: string }; wrap: string }, k: number) => resolveBoxes({[`${selector} text ${k}`]: run})[`${selector} text ${k}`])}; continue; }
       if (!(contract as any)?.text) { out[selector] = contract; continue; }
       const {text, ...rest}: any = contract;
       if (rest.minInlineSize !== undefined || rest.intrinsicBlockSize !== undefined || rest.minBlockSize !== undefined) fail(`${selector}: a text contract derives its own sizes`);
@@ -1266,7 +1271,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         // over, their width extra advance at that character (checklist D3).
         const plainChars = [...collapse(text.content)];
         const wrapAtomics = Object.entries(text.inline ?? {}).filter(([, v]: any) => typeof v !== 'string' && v?.atomic !== undefined).map(([k, v]: any) => {
-          if (!Array.isArray(v.atomic) || v.atomic.length !== 2 || !v.atomic.every((n: any) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000) || !Number.isSafeInteger(v.at) || v.at < 0 || v.at > plainChars.length || v.text !== undefined) fail(`${selector}: inline ${k} must be {atomic: [width, height], at} with at from 0 to ${plainChars.length}`);
+          if (!Array.isArray(v.atomic) || v.atomic.length !== 2 || !v.atomic.every((n: number) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000) || !Number.isSafeInteger(v.at) || v.at < 0 || v.at > plainChars.length || v.text !== undefined) fail(`${selector}: inline ${k} must be {atomic: [width, height], at} with at from 0 to ${plainChars.length}`);
           return {k, w: v.atomic[0], h: v.atomic[1], at: v.at};
         }).sort((a, b) => a.at - b.at);
         let wrapContent = text.content;
@@ -1286,7 +1291,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
           return [k, v.weight];
         }));
         const wrapEdges = Object.fromEntries(Object.entries(text.inline ?? {}).filter(([, v]: any) => typeof v !== 'string' && v?.weight === undefined && v?.atomic === undefined).map(([k, v]: any) => {
-          if (!v || typeof v.text !== 'string' || !Array.isArray(v.edges) || v.edges.length !== 4 || !v.edges.every((n: any) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000)) fail(`${selector}: inline ${k} must be a string or {text, edges: [margin-left, border+padding-left, border+padding-right, margin-right]}`);
+          if (!v || typeof v.text !== 'string' || !Array.isArray(v.edges) || v.edges.length !== 4 || !v.edges.every((n: number) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000)) fail(`${selector}: inline ${k} must be a string or {text, edges: [margin-left, border+padding-left, border+padding-right, margin-right]}`);
           return [k, v.edges];
         }));
         let extraAt: any[] | undefined, weightAt: any[] | undefined;
@@ -1336,7 +1341,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         // 43.078125px alone, up to 44.046875px in items); where none differ the plain contract says so (textMetrics.edges:
         // 'same'), and the engine takes it for a box with inline elements too, unlike a contract resolved before edges
         // were measured.
-        const sizes = (c: any) => JSON.stringify([c.minInlineSize, c.maxInlineSize, c.intrinsicLow ?? null, c.intrinsicBlockSize, c.textMetrics.profile, c.textMetrics.spacedProfile]);
+        const sizes = (c: BoxContract) => JSON.stringify([c.minInlineSize, c.maxInlineSize, c.intrinsicLow ?? null, c.intrinsicBlockSize, c.textMetrics!.profile, c.textMetrics!.spacedProfile]);
         out[selector] = !edged ? plain.contract : sizes(edged.contract) !== sizes(plain.contract) ? {...plain.contract, edgeContract: edged.contract}
           : {...plain.contract, textMetrics: {...plain.contract.textMetrics, edges: 'same'}};
         continue;
@@ -1352,7 +1357,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         // taller than the line's ascent (else the line grows, by amounts browsers differ on).
         const atomics = Object.fromEntries(Object.entries(text.inline ?? {}).filter(([, v]: any) => typeof v !== 'string' && v?.atomic !== undefined).map(([k, v]: any) => {
           const len = [...collapse(text.content)].length;
-          if (!Array.isArray(v.atomic) || v.atomic.length !== 2 || !v.atomic.every((n: any) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000) || !Number.isSafeInteger(v.at) || v.at < 0 || v.at > len || v.text !== undefined) fail(`${selector}: inline ${k} must be {atomic: [width, height], at} with at from 0 to ${len}`);
+          if (!Array.isArray(v.atomic) || v.atomic.length !== 2 || !v.atomic.every((n: number) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000) || !Number.isSafeInteger(v.at) || v.at < 0 || v.at > len || v.text !== undefined) fail(`${selector}: inline ${k} must be {atomic: [width, height], at} with at from 0 to ${len}`);
           return [k, v];
         }));
         const pieces = Object.fromEntries(Object.entries(text.inline ?? {}).filter(([k]) => !atomics[k]).map(([k, v]: any) => [k, typeof v === 'string' ? v : v?.text]));
@@ -1365,12 +1370,12 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
         const runs = Object.keys(weights).length ? fontRuns({font, text: text.content, lang: text.lang, pieces, weights, selector}) : null;
         if (runs) { measured.width = runs.width; measured.bound = runs.bound; measured.range = runs.range; }
         const edges = Object.fromEntries(Object.entries(text.inline ?? {}).filter(([, v]: any) => typeof v !== 'string' && v?.edges !== undefined).map(([k, v]: any) => {
-          if (!v || typeof v.text !== 'string' || !Array.isArray(v.edges) || v.edges.length !== 4 || !v.edges.every((n: any) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000)) fail(`${selector}: inline ${k} must be a string or {text, edges: [margin-left, border+padding-left, border+padding-right, margin-right]}`);
+          if (!v || typeof v.text !== 'string' || !Array.isArray(v.edges) || v.edges.length !== 4 || !v.edges.every((n: number) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000)) fail(`${selector}: inline ${k} must be a string or {text, edges: [margin-left, border+padding-left, border+padding-right, margin-right]}`);
           return [k, v.edges];
         }));
-        const extra = (Object.values(edges).flat().reduce((a: any, b: any) => a + b, 0) as any) + (Object.values(atomics).reduce((a, v: any) => a + v.atomic[0], 0) as any);
+        const extra = Object.values(edges).flat().reduce((a: any, b: any) => a + b, 0) + (Object.values(atomics).reduce((a, v: any) => a + v.atomic[0], 0) as any);
         width = measured.bound + extra;
-        let inline: any = text.inline ? (runs ? runs.inline : Object.keys(pieces).length ? inlineBounds({font, text: text.content, lang: text.lang, inline: pieces}) : {}) : null;
+        let inline = text.inline ? (runs ? runs.inline : Object.keys(pieces).length ? inlineBounds({font, text: text.content, lang: text.lang, inline: pieces}) : {}) : null;
         const placed = Object.entries(atomics).sort((a, b) => (a[1] as any).at - (b[1] as any).at);
         if (inline && placed.length) {
           if (runs || Object.keys(edges).length) fail(`${selector}: atomic inline boxes together with weights or edges are not modeled`);
@@ -1402,7 +1407,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
             if (atom) {
               const [key, {atomic: [w, h]}]: any = atom;
               if (h > baseline[0]) fail(`${selector}: inline ${key} is ${h}px tall, taller than the line's ascent (${baseline[0]}px): the line grows, by amounts browsers differ on`);
-              inline[key] = {start: [low, high], end: [low + w, high + w], top: [baseline[0] - h, baseline[1] - h], bottom: [baseline[0], baseline[1]]};
+              inline![key] = {start: [low, high], end: [low + w, high + w], top: [baseline[0] - h, baseline[1] - h], bottom: [baseline[0], baseline[1]]};
               low += w;
               high += w;
             }
@@ -1411,7 +1416,7 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
           measured.bound = high - extra;
           measured.range = [low - extra, high - extra];
           width = high;
-          for (const [k, piece] of Object.entries(pieces)) {
+          for (const [k, piece] of Object.entries(pieces) as [string, string][]) {
             const at = [...measured.text.slice(0, measured.text.indexOf(collapse(piece)))].length, end = at + [...collapse(piece)].length;
             const segment = segments.find(s => s.start <= at && end <= s.end);
             if (!segment) fail(`${selector}: an atomic inline box inside the inline piece ${k} is not modeled`);
@@ -1426,15 +1431,15 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
           const order = Object.entries(inline).sort((a, b) => (a[1] as any).start[0] - (b[1] as any).start[0]);
           for (let i = 1; i < order.length; i++) if ((order[i][1] as any).start[0] < (order[i - 1][1] as any).end[1] && (edges[order[i][0]] || edges[order[i - 1][0]])) fail(`${selector}: nested inline boxes with edges are not modeled`);
           let before = 0;
-          inline = Object.fromEntries(order.map(([k, b]: any) => {
+          inline = Object.fromEntries(order.map(([k, b]) => {
             const [ml, bl, br, mr] = edges[k] ?? [0, 0, 0, 0], shift = before + ml;
             before += ml + bl + br + mr;
-            return [k, {...b, start: b.start.map((v: any) => v + shift), end: b.end.map((v: any) => v + shift + bl + br)}];
+            return [k, {...b, start: b.start.map((v: number) => v + shift), end: b.end.map((v: number) => v + shift + bl + br)}];
           }));
         }
         // Firefox's width (ua: 'firefox'), for a line with no inline pieces (where those fall is measured in Chromium).
         const engines = measured.firefox && !text.inline ? {engines: {firefox: {width: measured.firefox.width, bound: measured.firefox.bound}}} : {};
-        metrics = {kind: 'content', text: measured.text, width: measured.width + extra, baseline: contractBaseline(font), ...engines, ...(inline ? {inline, lineWidth: measured.range.map((v: any) => v + extra), ...(Object.keys(edges).length ? {inlineEdges: edges} : {}), ...(runs ? {inlineWeights: weights} : {}), ...(Object.keys(atomics).length ? {inlineAtomics: Object.fromEntries(placed.map(([k, v]: any) => [k, v.atomic])), inlineAtomicPositions: Object.fromEntries(placed.map(([k, v]: any, i) => [k, v.at + i]))} : {})} : {})};
+        metrics = {kind: 'content', text: measured.text, width: measured.width + extra, baseline: contractBaseline(font), ...engines, ...(inline ? {inline, lineWidth: measured.range.map((v: number) => v + extra), ...(Object.keys(edges).length ? {inlineEdges: edges} : {}), ...(runs ? {inlineWeights: weights} : {}), ...(Object.keys(atomics).length ? {inlineAtomics: Object.fromEntries(placed.map(([k, v]: any) => [k, v.atomic])), inlineAtomicPositions: Object.fromEntries(placed.map(([k, v]: any, i) => [k, v.at + i]))} : {})} : {})};
       } else {
         const domain = domainBounds({font, characters: text.characters, maxLength: text.maxLength, lang: text.lang});
         width = domain.bounds.at(-1);
@@ -1463,10 +1468,10 @@ export function createTextMetrics({fonts, shaper, limits = {}}: { fonts: Record<
     const boxes = {...options.boxes};
     let changed = false;
     const merged = new Set();
-    for (const selector of new Set(generated.map((g: any) => g.selector).filter(Boolean))) {
-      const contract = boxes[selector! as any], rows = generated.filter((g: any) => g.selector === selector);
+    for (const selector of new Set(generated.map((g: { path: string; box: string; selector: string; kind: string; text: string }) => g.selector).filter(Boolean))) {
+      const contract = boxes[selector! as any], rows = generated.filter((g: { path: string; box: string; selector: string; kind: string; text: string }) => g.selector === selector);
       if (!contract?.text || typeof contract.text.content !== 'string') continue;
-      const one = (kind: string) => { const texts = new Set(rows.filter((g: any) => g.kind === kind).map((g: any) => g.text)); return texts.size > 1 ? null : [...texts][0] ?? ''; };
+      const one = (kind: string) => { const texts = new Set(rows.filter((g: { path: string; box: string; selector: string; kind: string; text: string }) => g.kind === kind).map((g: { path: string; box: string; selector: string; kind: string; text: string }) => g.text)); return texts.size > 1 ? null : [...texts][0] ?? ''; };
       const before = one('before'), after = one('after');
       if (before === null || after === null) continue;
       boxes[selector! as any] = {...contract, text: {...contract.text, content: before + contract.text.content + after}};

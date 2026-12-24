@@ -5,6 +5,8 @@
 import {q, cmp} from './linear.ts';
 import {fontShorthand} from './css.ts';
 import type {Styles} from './types.ts';
+import type { Rational } from './linear.ts';
+import type { BoxContract, TextMeasure } from './types.ts';
 
 // ascent / descent: the font's ascent and descent in px as Chromium rounds them (what /text derives as baseline), for
 // the strut of a line box that holds no text (an inline iframe alone in its block).
@@ -50,7 +52,7 @@ export function validateTextMetrics(metrics: any): void {
   // baseline: the rounded ascent and descent at the text's size; optionally the font's units (unitsPerEm, ascender,
   // descender) and the weights its file serves, from which a strut in another size of the family is derived.
   const units = (b: any) => ['unitsPerEm', 'ascender', 'descender', 'weights'].every(k => b[k] === undefined) || (Number.isSafeInteger(b.unitsPerEm) && b.unitsPerEm >= 16 && b.unitsPerEm <= 16384
-    && ['ascender', 'descender'].every(k => Number.isSafeInteger(b[k]) && b[k] >= 0 && b[k] <= 65535) && Array.isArray(b.weights) && b.weights.length === 2 && b.weights.every((w: any) => finite(w, 1, 1000)) && b.weights[0] <= b.weights[1]);
+    && ['ascender', 'descender'].every(k => Number.isSafeInteger(b[k]) && b[k] >= 0 && b[k] <= 65535) && Array.isArray(b.weights) && b.weights.length === 2 && b.weights.every((w: {}) => finite(w, 1, 1000)) && b.weights[0] <= b.weights[1]);
   if (metrics.baseline !== undefined && (!metrics.baseline || Object.keys(metrics.baseline).some(k => !['ascent', 'descent', 'unitsPerEm', 'ascender', 'descender', 'weights', 'spaceAdvance'].includes(k)) || !['ascent', 'descent'].every(k => Number.isSafeInteger(metrics.baseline[k]) && metrics.baseline[k] >= 0) || !units(metrics.baseline)
     || (metrics.baseline.spaceAdvance !== undefined && (metrics.baseline.unitsPerEm === undefined || !Number.isSafeInteger(metrics.baseline.spaceAdvance) || !finite(metrics.baseline.spaceAdvance, 0, 65535))))) throw new Error('Invalid text baseline metrics');
   if (metrics.inlineEdges !== undefined && !(['content', 'lines'].includes(metrics.kind) && metrics.inline && typeof metrics.inlineEdges === 'object' && Object.entries(metrics.inlineEdges).every(([k, e]) => k in metrics.inline && Array.isArray(e) && e.length === 4 && e.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 10_000)))) throw new Error('Invalid inline edges');
@@ -66,19 +68,19 @@ export function validateTextMetrics(metrics: any): void {
   // engines: the widths another browser engine lays the text out at (firefox: one line {width, bound}, a character
   // domain {bounds}), used under that ua (contractForEngine).
   if (metrics.engines !== undefined) {
-    const firefox = metrics.engines?.firefox, size = (n: any) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1_000_000;
+    const firefox = metrics.engines?.firefox, size = (n: number) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1_000_000;
     const ok = metrics.engines && typeof metrics.engines === 'object' && Object.keys(metrics.engines).every(k => k === 'firefox') && firefox && typeof firefox === 'object'
       && (metrics.kind === 'content' ? !metrics.inline && Object.keys(firefox).every(k => ['width', 'bound'].includes(k)) && size(firefox.width) && size(firefox.bound) && firefox.width <= firefox.bound
-        : metrics.kind === 'domain' && Object.keys(firefox).every(k => k === 'bounds') && Array.isArray(firefox.bounds) && Array.isArray(metrics.bounds) && firefox.bounds.length === metrics.bounds.length && firefox.bounds.every((b: any, n: number) => size(b) && b >= metrics.bounds[n] && (!n || b >= firefox.bounds[n - 1])));
+        : metrics.kind === 'domain' && Object.keys(firefox).every(k => k === 'bounds') && Array.isArray(firefox.bounds) && Array.isArray(metrics.bounds) && firefox.bounds.length === metrics.bounds.length && firefox.bounds.every((b: number, n: number) => size(b) && b >= metrics.bounds[n] && (!n || b >= firefox.bounds[n - 1])));
     if (!ok) throw new Error('Invalid text metrics engines');
   }
   // lineWidth (checklist D3): the width range of the one line of content text, for text-align.
-  if (metrics.lineWidth !== undefined && !(metrics.kind === 'content' && Array.isArray(metrics.lineWidth) && metrics.lineWidth.length === 2 && metrics.lineWidth.every((n: any) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1_000_000) && metrics.lineWidth[0] <= metrics.lineWidth[1])) throw new Error('Invalid text line width');
+  if (metrics.lineWidth !== undefined && !(metrics.kind === 'content' && Array.isArray(metrics.lineWidth) && metrics.lineWidth.length === 2 && metrics.lineWidth.every((n: number) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1_000_000) && metrics.lineWidth[0] <= metrics.lineWidth[1])) throw new Error('Invalid text line width');
   if (metrics.inline !== undefined) {
-    const pair = (v: any) => Array.isArray(v) && v.length === 2 && v.every(n => finite(n, -1_000_000, 1_000_000)) && v[0] <= v[1];
+    const pair = (v: number[]) => Array.isArray(v) && v.length === 2 && v.every(n => finite(n, -1_000_000, 1_000_000)) && v[0] <= v[1];
     const box = (b: any) => b && Object.keys(b).every(k => ['start', 'end', 'top', 'bottom'].includes(k)) && ['start', 'end', 'top', 'bottom'].every(k => pair(b[k]));
     // lines: per width interval [atLeastInlineSize, below) the bounds on one line, or split across lines.
-    const step = (b: any, i: any, all: any) => b && finite(b.atLeastInlineSize, 0, 1_000_000) && (b.below === null ? i === all.length - 1 : finite(b.below, b.atLeastInlineSize, 1_000_000) && i < all.length - 1 && all[i + 1].atLeastInlineSize >= b.below - 1e-9)
+    const step = (b: any, i: number, all: any) => b && finite(b.atLeastInlineSize, 0, 1_000_000) && (b.below === null ? i === all.length - 1 : finite(b.below, b.atLeastInlineSize, 1_000_000) && i < all.length - 1 && all[i + 1].atLeastInlineSize >= b.below - 1e-9)
       && (b.split === true ? Object.keys(b).every(k => ['atLeastInlineSize', 'below', 'split'].includes(k)) : Number.isSafeInteger(b.line) && b.line >= 0 && (b.lines === undefined || (Number.isSafeInteger(b.lines) && b.lines > b.line)) && (b.lineWidth === undefined || pair(b.lineWidth)) && (b.alignBelow === undefined || (b.below !== null && finite(b.alignBelow, b.atLeastInlineSize, b.below))) && box(Object.fromEntries(Object.entries(b).filter(([k]) => !['atLeastInlineSize', 'below', 'line', 'lines', 'lineWidth', 'alignBelow'].includes(k)))));
     if (!['content', 'lines'].includes(metrics.kind) || !metrics.inline || typeof metrics.inline !== 'object' || Array.isArray(metrics.inline) || Object.keys(metrics.inline).length > 32
       || Object.values(metrics.inline).some(b => metrics.kind === 'content' ? !box(b) : !(Array.isArray(b) && b.length && b.length <= 257 && b[0].atLeastInlineSize === 0 && b.every(step)))) throw new Error('Invalid inline bounds');
@@ -134,7 +136,7 @@ export function textFontMismatch(style: Styles, font: any, defaultFontSize: any)
  * text's own size the ascent and descent are the text's (exact: rounded the same way), at
  * another size they are derived from the font's units and rounded as Chromium does.
  */
-export function strutFromText(style: Styles, contract: any, defaultFontSize: any): any {
+export function strutFromText(style: Styles, contract: BoxContract | null | undefined, defaultFontSize: any): any {
   const b = contract?.textMetrics?.baseline, font = contract?.font;
   if (!b || !font) return {reason: 'no text measured with a font file sets the box\'s baseline'};
   for (const key of ['font-family', 'font-size', 'line-height', 'font-weight', 'font-style']) if (style[key] === fontShorthand) return {reason: 'the font shorthand is not modeled'};
@@ -149,7 +151,7 @@ export function strutFromText(style: Styles, contract: any, defaultFontSize: any
   if (style['font-style'] !== 'normal' || (style['font-stretch'] ?? 'normal') !== 'normal' || (style['font-variant'] ?? 'normal') !== 'normal') return {reason: 'its font-style, font-stretch and font-variant must be normal'};
   if (size === font.size) return {ascent: b.ascent, descent: b.descent, lineHeight, size, weight, exact: true};
   if (b.unitsPerEm === undefined) return {reason: `its font-size ${size}px differs from the measured ${font.size}px, and the contract has no font units`};
-  return {ascent: Math.round(b.ascender / b.unitsPerEm * size), descent: Math.round(b.descender / b.unitsPerEm * size), lineHeight, size, weight, exact: false};
+  return {ascent: Math.round(b.ascender! / b.unitsPerEm * size), descent: Math.round(b.descender! / b.unitsPerEm * size), lineHeight, size, weight, exact: false};
 }
 
 /**
@@ -161,7 +163,7 @@ export function strutFromText(style: Styles, contract: any, defaultFontSize: any
  */
 const rightToLeft = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u;
 const cjkPunctuation = /[\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65\u30FB]/u;
-export function textBrowserMismatch(engine: any, style: Styles, contract: any): string | null {
+export function textBrowserMismatch(engine: string | undefined, style: Styles, contract: any): string | null {
   if (!engine || engine === 'chromium') return null;
   const metrics = contract.textMetrics, text = metrics?.text ?? '';
   const about = `text is modeled as Chromium lays it out; ${engine} differs`;
@@ -196,7 +198,7 @@ export function textLinesMismatch(style: Styles, contract: any): string | null {
  * Metrics measured for one content language apply where the element's
  * language (the inherited lang attribute) is that tag, compared without case.
  */
-export function textLangMismatch(lang: string, measured: any): string | null {
+export function textLangMismatch(lang: string, measured: string | undefined): string | null {
   if (measured === undefined) return null;
   if (lang === '<dynamic>') return `lang is dynamic; the text was measured for ${measured}`;
   if (!lang) return `lang is not declared on the element or an ancestor; the text was measured for ${measured}`;
@@ -204,16 +206,16 @@ export function textLangMismatch(lang: string, measured: any): string | null {
 }
 
 /** Line boxes of `lineHeight` that fit `offered` (an exact rational), at most `limit`. */
-export function fittingLines(lineHeight: any, offered: any, limit: number): number {
+export function fittingLines(lineHeight: number, offered: Rational, limit: number): number {
   let n = 0;
   while (n < limit && cmp(q(lineHeight * (n + 1)), offered) <= 0) n++;
   return n;
 }
 
 /** Largest domain length whose bound fits `offered` (an exact rational). */
-export function fittingLength(metrics: any, offered: any): number {
+export function fittingLength(metrics: TextMeasure, offered: Rational): number {
   let n = 0;
-  for (let i = 1; i < metrics.bounds.length; i++) if (cmp(q(metrics.bounds[i]), offered) <= 0) n = i;
+  for (let i = 1; i < metrics.bounds!.length; i++) if (cmp(q(metrics.bounds![i]), offered) <= 0) n = i;
   return n;
 }
 
@@ -221,7 +223,7 @@ export function fittingLength(metrics: any, offered: any): number {
  * The contract as the ua's engine lays the text out: under Firefox, a measured contract's Firefox width replaces the
  * Chromium bound (textMetrics.engines.firefox, docs/adr/0010). Other engines and contracts are returned unchanged.
  */
-export function contractForEngine(contract: any, engine: any): unknown {
+export function contractForEngine(contract: BoxContract | null | undefined, engine: string | undefined): unknown {
   if (!contract || typeof contract !== 'object' || engine !== 'firefox') return contract;
   if (Array.isArray(contract.textRuns)) return {...contract, textRuns: contract.textRuns.map((run: any) => contractForEngine(run, engine))};
   const metrics = contract.textMetrics, firefox = metrics?.engines?.firefox;
@@ -250,13 +252,13 @@ export function contractForEngine(contract: any, engine: any): unknown {
 const faceWeight = (raw: any, font: any) => {
   const v = raw === undefined ? 'auto' : String(raw).trim().toLowerCase();
   if (v === 'auto') return font.wght ?? [400, 400];
-  const one = (w: any) => w === 'normal' ? 400 : w === 'bold' ? 700 : /^\d+(?:\.\d+)?$/.test(w) && Number(w) >= 1 && Number(w) <= 1000 ? Number(w) : null;
+  const one = (w: string) => w === 'normal' ? 400 : w === 'bold' ? 700 : /^\d+(?:\.\d+)?$/.test(w) && Number(w) >= 1 && Number(w) <= 1000 ? Number(w) : null;
   const parts = v.split(/\s+/).map(one);
   if (!parts.length || parts.length > 2 || parts.includes(null)) return null;
   return [Math.min(...(parts as any)), Math.max(...(parts as any))];
 };
 // An @font-face unicode-range as code point ranges, or null where it cannot be read.
-const faceRanges = (raw: any) => {
+const faceRanges = (raw: string | undefined) => {
   if (raw === undefined) return [[0, 0x10ffff]];
   const out = [];
   for (const item of String(raw).split(',').map(s => s.trim())) {

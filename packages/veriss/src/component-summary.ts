@@ -9,6 +9,9 @@ import {parseColor, opaqueValue} from './color/index.ts';
 import {placeholderTags} from './layout/placeholders.ts';
 import type {LayoutAffine, LayoutBoxContract, LayoutDiagnostic, LayoutRange, LayoutSummary} from './layout-contracts.ts';
 import type {Rational} from './layout/linear.ts';
+import type { Finding, SizeRow } from './layout/types.ts';
+import type { Range, SerializedRange } from './layout/linear.ts';
+import type { SerializedExpression } from './layout/region.ts';
 
 /** ADR-0031: what a parent needs of a component analysed on its own, without its source. Plain JSON. */
 export interface ComponentSummary {
@@ -169,11 +172,11 @@ export function heightDependent(css: string, html: string = '', {scrollbars}: { 
 // The analysis writes a rational as n or n/d (minExact, coefficient); a decimal (a host inset) is read by q().
 const rational = (text: string) => { const [n, d] = String(text).split('/'); return d === undefined ? q(n) : div(q(n), q(d)); };
 const zero = {n: 0n, d: 1n}, one = {n: 1n, d: 1n};
-const range = (r: any) => ({min: rational(r.minExact), max: rational(r.maxExact), minInclusive: r.minInclusive, maxInclusive: r.maxInclusive});
-const shift = (r: any, c: any) => ({...r, min: add(r.min, c), max: add(r.max, c)});
+const range = (r: LayoutRange | SerializedRange): Range => ({min: rational(r.minExact), max: rational(r.maxExact), minInclusive: r.minInclusive, maxInclusive: r.maxInclusive});
+const shift = (r: Range, c: Rational) => ({...r, min: add(r.min, c), max: add(r.max, c)});
 const affine = (x: LayoutAffine) => ({a: rational(x.coefficient), b: rational(x.constant), h: rational(x.heightCoefficient ?? '0')});
-const same = (x: { a: Rational; b: Rational; h: Rational; }, y: { a: { n: bigint; d: bigint; }; b: any; h: { n: bigint; d: bigint; }; } | { a: Rational; b: Rational; h: Rational; }) => cmp(x.a, y.a) === 0 && cmp(x.b, y.b) === 0 && cmp(x.h, y.h) === 0;
-const pageBox = (label: any) => /^(?:html|body)(?:@|$)/.test(String(label));
+const same = (x: { a: Rational; b: Rational; h: Rational; }, y: { a: Rational; b: Rational; h: Rational }) => cmp(x.a, y.a) === 0 && cmp(x.b, y.b) === 0 && cmp(x.h, y.h) === 0;
+const pageBox = (label: string) => /^(?:html|body)(?:@|$)/.test(String(label));
 
 function normalize(analysis: any) {
   if (Array.isArray(analysis)) return {states: analysis.map(report => ({report})), unknowns: [], assumptions: [], host: null};
@@ -187,9 +190,9 @@ function normalize(analysis: any) {
 const markupTags = new Set(['html', 'body', 'veriss-child', 'veriss-slot']);
 // (reaching: the keys of the rules that may style elements of other components, where the analysis says which: a
 // scoped stylesheet's own rules do not. Without it, every rule may.)
-function markupOf(input: any, given: any, css: any, reachCSS: any) {
-  const seen = new Map();
-  for (const e of [...input.states.flatMap((st: any) => (st.report?.elements ?? []).filter((e: any) => !e.variant && !markupTags.has(e.tag)).map((e: any) => ({tag: e.tag, classes: [...(e.classes ?? [])].filter(c => !/^__(?:text|child|slot)\d+$|^__slotname-/.test(c)).sort()}))), ...(given?.elements ?? []), ...input.states.flatMap((st: any) => st.report?.childElements ?? [])])
+function markupOf(input: any, given: { elements?: readonly { tag: string; classes: string[]; }[]; } | undefined, css: string, reachCSS: string) {
+  const seen = new Map<string, { analysedWith?: any; tag: any; classes: any; }>();
+  for (const e of [...input.states.flatMap((st: { choices?: { wide?: boolean }; report: LayoutSummary }) => (st.report?.elements ?? []).filter((e) => !e.variant && !markupTags.has(e.tag)).map((e: { path: string; tag: string; classes: string[]; owner: string }) => ({tag: e.tag, classes: [...(e.classes ?? [])].filter(c => !/^__(?:text|child|slot)\d+$|^__slotname-/.test(c)).sort()}))), ...(given?.elements ?? []), ...input.states.flatMap((st: any) => st.report?.childElements ?? [])])
     seen.set(JSON.stringify([e.tag, e.classes, e.analysedWith ?? null]), {tag: e.tag, classes: e.classes, ...(e.analysedWith ? {analysedWith: e.analysedWith} : {})});
   return {elements: [...seen.values()].sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1), rules: typeof css === 'string' ? [...new Map(cssRules(css).map(r => [r.key, r])).values()] : null,
     ...(typeof reachCSS === 'string' ? {reaching: [...new Set(cssRules(reachCSS).map(r => r.key))].sort()} : {})};
@@ -205,12 +208,12 @@ export function cssRules(css: string): CssRule[] {
     // (CSS the analysis cannot read may style anything: one rule that may reach every element.)
     return [{selector: '*', key: sha256(JSON.stringify(['unreadable', String(css ?? '')])).slice(0, 16)}];
   }
-  const out: any[] = [];
-  root.walkRules((rule: any) => {
+  const out: { selector: string; key: string }[] = [];
+  root.walkRules((rule: import('postcss').Rule) => {
     const context = [];
     for (let p = rule.parent; p && p.type !== 'root'; p = p.parent) if (p.type === 'atrule') context.unshift(`@${p.name} ${p.params}`.trim());
     if (context.some(c => /^@(?:-\w+-)?keyframes\b/i.test(c))) return;
-    const declarations = (rule.nodes ?? []).filter((n: any) => n.type === 'decl').map((d: any) => `${d.prop}:${d.value}${d.important ? '!important' : ''}`).join(';');
+    const declarations = (rule.nodes ?? []).filter((n) => n.type === 'decl').map((d) => `${d.prop}:${d.value}${d.important ? '!important' : ''}`).join(';');
     for (const selector of splitSelectors(rule.selector)) out.push({selector, key: sha256(JSON.stringify([context, selector, declarations])).slice(0, 16)});
   });
   return out;
@@ -277,13 +280,13 @@ function paintOf(input: any, css: string | undefined) {
 }
 // What lies behind a placeholder (a child's tag, or the box for the children) in a report: {backdrop, color, canvas,
 // hazard (any layer behind it with an opacity, filter or unreadable rule)}, or null.
-function paintAt(report: any, path: string | null) {
-  const x = report.paintContext?.find((e: any) => e.path === path);
-  if (!x || x.varied || !x.behind.length) return null;
-  return {backdrop: backdropOf(x.behind), color: x.behind.at(-1).color, canvas: report.paintCanvas ?? null, hazard: x.behind.some(hazardous)};
+function paintAt(report: LayoutSummary, path: string | null) {
+  const x = report.paintContext?.find((e) => e.path === path);
+  if (!x || x.varied || !x.behind!.length) return null;
+  return {backdrop: backdropOf(x.behind), color: x.behind!.at(-1)!.color, canvas: report.paintCanvas ?? null, hazard: x.behind!.some(hazardous)};
 }
 // Why an assumed paint (paintOf) does not hold at a place (paintAt), or null where it does.
-function paintDifference(assumed: any, here: any) {
+function paintDifference(assumed: SummaryPaint | null, here: any) {
   if (assumed === undefined) return null; // (a summary made before paints were recorded: its findings stand as they are)
   if (!assumed) return 'its summary does not know what lay behind its text where it was made (it was made without the accessibility checks, or that differed)';
   if (!here) return 'what lies behind it here is not known';
@@ -298,30 +301,30 @@ const describe = (b: any) => b.layers.length ? b.layers.map((l: any) => `${l.bac
 
 function rootOf(report: any) {
   if (report.hosts?.length === 1) return report.hosts[0].path;
-  const rows = (report.sizes ?? []).filter((s: any) => !pageBox(s.box));
+  const rows = (report.sizes ?? []).filter((s: SizeRow) => !pageBox(s.box));
   if (!rows.length) return null;
-  const depth = (p: string) => p.split('/').length, least = Math.min(...rows.map((s: any) => depth(s.path)));
-  const paths = [...new Set(rows.filter((s: any) => depth(s.path) === least).map((s: any) => s.path))];
+  const depth = (p: string) => p.split('/').length, least = Math.min(...rows.map((s: SizeRow) => depth(s.path)));
+  const paths = [...new Set(rows.filter((s: SizeRow) => depth(s.path) === least).map((s: SizeRow) => s.path))];
   return paths.length === 1 ? paths[0] : undefined;
 }
 
 // A check's slack (available - required) at host width h: < 0 fails. Where it depends on the viewport's height, it is
 // decided only when it has the same sign at every vertex of its region (the region is convex and the slack linear).
-function judgeCheck(check: any, h: Rational, c: any) {
+function judgeCheck(check: any, h: Rational, c: Rational) {
   const slack = (() => { const x = affine(check.available), y = affine(check.required); return {a: sub(x.a, y.a), b: sub(x.b, y.b), h: sub(x.h, y.h)}; })();
   const v = sub(h, c);
   if (cmp(slack.h, zero) === 0) return cmp(add(mul(slack.a, v), slack.b), zero) < 0 ? 'fail' : 'hold';
   const vertices = check.region?.vertices;
   if (!vertices?.length) return 'unknown';
   const values = vertices.map((p: any) => cmp(add(add(mul(slack.a, rational(p.width)), slack.b), mul(slack.h, rational(p.height))), zero));
-  return values.every((s: any) => s >= 0) ? 'hold' : values.every((s: any) => s < 0) ? 'fail' : 'unknown';
+  return values.every((s: number) => s >= 0) ? 'hold' : values.every((s: number) => s < 0) ? 'fail' : 'unknown';
 }
 function slackRoot(check: any) {
   const x = affine(check.available), y = affine(check.required), a = sub(x.a, y.a);
   return cmp(sub(x.h, y.h), zero) === 0 && cmp(a, zero) !== 0 ? div(sub(zero, sub(x.b, y.b)), a) : null;
 }
 
-const reasonOf = (row: any, choices?: any) => ({code: row.code, box: row.box ?? row.path ?? 'component', ...(row.path ? {path: row.path} : {}), ...(Number.isInteger(row.line) ? {line: row.line} : {}), ...(choices && Object.keys(choices).length ? {choices} : {})});
+const reasonOf = (row: any, choices?: { wide?: boolean }) => ({code: row.code, box: row.box ?? row.path ?? 'component', ...(row.path ? {path: row.path} : {}), ...(Number.isInteger(row.line) ? {line: row.line} : {}), ...(choices && Object.keys(choices).length ? {choices} : {})});
 const reasonKey = (r: any) => JSON.stringify([r.code, r.box, r.path ?? null, r.choices ?? null]);
 
 // The inherited values of one context, recorded in every report (inheritedContext); null where any is missing, varied
@@ -344,19 +347,19 @@ const inheritedDifferences = (assumed: Record<string, string> | null, given: any
 
 export function inferSummary(analysis: SummaryInput, {component = 'Component', file = '', source, options, css, dependencies = [], blocks, intrinsic, markup}: InferSummaryOptions = {}): ComponentSummary {
   const input = normalize(analysis);
-  const reports = input.states.map((s: any) => s.report).filter(Boolean);
-  const assumptions = [...new Set([...input.assumptions, ...reports.flatMap((r: any) => r.assumptions ?? [])])];
+  const reports = input.states.map((s: { choices?: { wide?: boolean }; report: LayoutSummary }) => s.report).filter(Boolean);
+  const assumptions = [...new Set([...input.assumptions, ...reports.flatMap((r: LayoutSummary) => r.assumptions ?? [])])];
   const viewport = reports[0]?.scope?.viewport ?? {minExact: String(input.host?.min ?? 0), maxExact: String(input.host?.max ?? 0), minInclusive: true, maxInclusive: true};
   // Whole-component Unknowns. broken: the viewport's widths do not map to host widths, so nothing found over them holds
   // for a host (every width Unknown, violations too); whole: an Unknown with no range (a violation still holds there).
-  const broken: any[] = [], whole: any[] = [];
+  const broken: any[] = [], whole: { code: string; box: string }[] = [];
   // The host's width h is the width the root is placed in: its parent's content box (body), or the viewport less the
   // host inset where the root is the analysed tree's own. It must be v + c, the same c in every row of every state.
   let c = null;
   const display = new Set(), roots = new Map(), itemDiffers = new Set();
-  const hostOf = (report: any, root: string) => {
-    const parent = root.split('/').slice(0, -1).join('/'), rows = (report.sizes ?? []).filter((s: any) => s.path === parent);
-    return rows.length ? rows.map((s: any) => affine(s.contentInlineSize)) : [{a: one, b: sub(zero, rational(String(report.scope?.hostInset ?? 0))), h: zero}];
+  const hostOf = (report: LayoutSummary, root: string) => {
+    const parent = root.split('/').slice(0, -1).join('/'), rows = (report.sizes ?? []).filter((s) => s.path === parent);
+    return rows.length ? rows.map((s) => affine(s.contentInlineSize)) : [{a: one, b: sub(zero, rational(String(report.scope?.hostInset ?? 0))), h: zero}];
   };
   for (const [i, {report}] of input.states.entries()) {
     if (!report) continue;
@@ -368,11 +371,11 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
       if (cmp(x.a, one) !== 0 || cmp(x.h, zero) !== 0 || (c && cmp(c, x.b) !== 0)) { broken.push({code: 'U_SUMMARY_HOST', box: 'component'}); break; }
       c = x.b;
     }
-    for (const row of report.sizes.filter((s: any) => s.path === root)) { if (row.display) display.add(row.display); for (const d of row.gridItemDiffers ?? []) itemDiffers.add(d); }
+    for (const row of report.sizes.filter((s: SizeRow) => s.path === root)) { if (row.display) display.add(row.display); for (const d of row.gridItemDiffers ?? []) itemDiffers.add(d); }
   }
   // No root in any state: an analysis that stopped before sizing it says why; otherwise nothing was placed.
   // (An accessibility Unknown does not say why: it is not the layout's.)
-  if (!roots.size && !broken.length) broken.push(input.states.flatMap((st: any) => st.report?.diagnostics ?? []).find((d: any) => d.severity === 'unknown' && !a11yCode(d.code)) ?? {code: 'U_SUMMARY_ROOT', box: 'component'});
+  if (!roots.size && !broken.length) broken.push(input.states.flatMap((st: { report: LayoutSummary }) => st.report?.diagnostics ?? []).find((d: Finding) => d.severity === 'unknown' && !a11yCode(d.code)) ?? {code: 'U_SUMMARY_ROOT', box: 'component'});
   c ??= zero;
   if (!(input.host && input.host.min !== undefined)) {
     // Without a host range the analysis is over the viewport: the viewport stands for the host only if the CSS ignores it.
@@ -388,18 +391,18 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
   if (cmp(analyzed.min, analyzed.max) > 0) analyzed = {...analyzed, max: analyzed.min};
 
   // Per state: the enforced checks of the root's subtree and the error and Unknown diagnostics, in host widths.
-  const judged = input.states.map((state: any, i: number) => {
+  const judged = input.states.map((state: { choices?: { wide?: boolean }; report: LayoutSummary }, i: number) => {
     const report = state.report, root = roots.get(i), choices = state.choices;
     if (!report) return {choices, checks: [], errors: [], unknowns: [{row: {code: 'U_SUMMARY_STATE', box: 'component'}}], status: 'unknown'};
-    const suppressed = new Set((report.suppressed ?? []).map((d: any) => `${d.code}\u0000${d.path ?? d.box}`));
-    const inRoot = (path: any) => root && (path === root || String(path).startsWith(`${root}/`));
-    const checks = (report.checks ?? []).filter((k: any) => k.enforced && inRoot(k.path) && !suppressed.has(`${k.code}\u0000${k.path}`))
-      .map((k: any) => ({row: k, range: shift(range(k.range), c)}));
-    const diagnostics = (report.diagnostics ?? []).map((d: any) => ({row: d, range: d.range ? shift(range(d.range), c) : null}));
-    return {choices, checks, errors: diagnostics.filter((d: any) => d.row.severity === 'error'), unknowns: diagnostics.filter((d: any) => d.row.severity === 'unknown'), status: report.status};
+    const suppressed = new Set((report.suppressed ?? []).map((d) => `${d.code}\u0000${d.path ?? d.box}`));
+    const inRoot = (path: string) => root && (path === root || String(path).startsWith(`${root}/`));
+    const checks = (report.checks ?? []).filter((k) => k.enforced && inRoot(k.path) && !suppressed.has(`${k.code}\u0000${k.path}`))
+      .map((k) => ({row: k, range: shift(range(k.range), c)}));
+    const diagnostics = (report.diagnostics ?? []).map((d: Finding) => ({row: d, range: d.range ? shift(range(d.range), c) : null}));
+    return {choices, checks, errors: diagnostics.filter((d) => d.row.severity === 'error'), unknowns: diagnostics.filter((d) => d.row.severity === 'unknown'), status: report.status};
   });
 
-  const bounds: any[] = [];
+  const bounds: Rational[] = [];
   for (const s of judged) {
     for (const k of s.checks) { bounds.push(k.range.min, k.range.max); const r = slackRoot(k.row); if (r) bounds.push(add(r, c)); }
     for (const d of [...s.errors, ...s.unknowns]) if (d.range) bounds.push(d.range.min, d.range.max);
@@ -408,7 +411,7 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
   // (host) leaves the accessibility findings out; the accessibility column reads them, one without a range at every
   // width. (A page is checked with its children's summaries, not their own checks: a finding left out here would reach
   // no report.)
-  const kept = (d: any, column: string) => column === 'accessibility' ? a11yCode(d.row.code) : !a11yCode(d.row.code);
+  const kept = (d: { row: Finding; range: Range | null }, column: string) => column === 'accessibility' ? a11yCode(d.row.code) : !a11yCode(d.row.code);
   const verdictAt = (h: Rational, column = 'host') => {
     if (broken.length) return {status: 'unknown', reason: reasonOf(broken[0])};
     let unknown = null;
@@ -420,9 +423,9 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
         if (v === 'fail') { failed = k.row; break; }
         if (v === 'unknown') unsure ??= k.row;
       }
-      failed ??= s.errors.find((d: any) => kept(d, column) && (d.range ? contains(d.range, h) : column === 'accessibility' || /^E_LAYOUT_/.test(d.row.code)))?.row;
+      failed ??= s.errors.find((d: { row: Finding; range: Range }) => kept(d, column) && (d.range ? contains(d.range, h) : column === 'accessibility' || /^E_LAYOUT_/.test(d.row.code)))?.row;
       if (failed) return {status: 'violated', reason: reasonOf(failed, s.choices)};
-      unsure ??= s.unknowns.find((d: any) => kept(d, column) && (!d.range || contains(d.range, h)))?.row;
+      unsure ??= s.unknowns.find((d: { row: Finding; range: Range | null }) => kept(d, column) && (!d.range || contains(d.range, h)))?.row;
       // A state the analysis calls violated or Unknown that no row above explains: Unknown, never verified.
       if (column === 'host' && !unsure && s.status && s.status !== 'verified' && !s.errors.length && !s.unknowns.length) unsure = {code: 'U_SUMMARY_STATE', box: 'component'};
       if (unsure) unknown ??= reasonOf(unsure, s.choices);
@@ -437,7 +440,7 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
   const sizedAt = (h: Rational, column = 'host') => {
     if (!sized) return null;
     // (In the accessibility column, its Unknown too: its reason says more than the stop on the inline axis.)
-    for (const status of column === 'host' ? ['violated', 'verified'] : ['violated', 'verified', 'unknown']) { const p = sized[column][status].find((p: any) => contains(range(p), h)); if (p) return {status, ...(p.reason ? {reason: p.reason} : {})}; }
+    for (const status of column === 'host' ? ['violated', 'verified'] : ['violated', 'verified', 'unknown']) { const p = sized[column][status].find((p: SerializedRange) => contains(range(p), h)); if (p) return {status, ...(p.reason ? {reason: p.reason} : {})}; }
     return null;
   };
   if (sized) for (const column of ['host', 'accessibility']) for (const p of [...sized[column].verified, ...sized[column].violated, ...sized[column].unknown]) bounds.push(rational(p.minExact), rational(p.maxExact));
@@ -457,16 +460,16 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
   const {pieces, out: host} = columnOf('host'), accessibility = columnOf('accessibility').out;
 
   // fills: the root's border box is the host's width wherever it is not violated.
-  const outside = (r: any) => pieces.every(p => p.status === 'violated' || !overlaps(p.range, r)), hostWidth = {a: one, b: c, h: zero};
-  const fills = roots.size > 0 && !broken.length && [...roots].every(([i, root]) => input.states[i].report.sizes.filter((s: any) => s.path === root)
-    .every((s: any) => same(affine(s.inlineSize), hostWidth) || outside(shift(range(s.range), c))));
+  const outside = (r: Range) => pieces.every(p => p.status === 'violated' || !overlaps(p.range, r)), hostWidth = {a: one, b: c, h: zero};
+  const fills = roots.size > 0 && !broken.length && [...roots].every(([i, root]) => input.states[i].report.sizes.filter((s: SizeRow) => s.path === root)
+    .every((s: SizeRow) => same(affine(s.inlineSize!), hostWidth) || outside(shift(range(s.range), c))));
   // inherits: the inherited values the root takes from where it was analysed (the body), in every state; null where
   // they are not known or differ (then no parent's values are taken to match).
   // (Where the analysis on the inline axis placed no root, as it stops at an explicit height, the root is the one the
   // analysis with block sizing placed.)
   const placed = !roots.size && sized ? sized.root : null;
   const root = {display: placed ? placed.display : display.size === 1 ? [...display][0] : display.size ? [...display].sort().join(' | ') : 'none', fills: placed ? placed.fills : fills && display.size <= 1,
-    inherits: agreed(input.states.map((st: any) => (st.report?.inheritedContext ?? []).find((x: any) => x.tag === 'body'))),
+    inherits: agreed(input.states.map((st: { choices?: { wide?: boolean }; report: LayoutSummary }) => (st.report?.inheritedContext ?? []).find((x) => x.tag === 'body'))),
     // gridItem: what makes the root lay out otherwise as the only item of a grid cell than in block flow (empty: nothing);
     // null where no root was placed.
     gridItem: placed ? placed.gridItem ?? null : roots.size && !broken.length ? [...itemDiffers].sort() : null,
@@ -474,7 +477,7 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
     // items in the UA's style), no display: list-item in its CSS, and no child component or children passed (they may
     // hold one). Only a list item's marker reads list-style-type and list-style-position, so then the root's inheriting
     // others where it is put changes nothing. (True where a report or its elements are missing.)
-    listItems: reports.length < input.states.length || reports.some((r: any) => !r.elements || r.elements.some((e: any) => e.tag === 'li' || e.tag === 'summary' || placeholderTags.has(e.tag)))
+    listItems: reports.length < input.states.length || reports.some((r: LayoutSummary) => !r.elements || r.elements.some((e) => e.tag === 'li' || e.tag === 'summary' || placeholderTags.has(e.tag)))
       || /list-item/i.test(`${input.analyzedCSS ?? ''}\n${css ?? ''}`),
     block: blocks ? blockSizes(normalize(blocks), css) : null,
     intrinsic: intrinsic ? {min: contentWidth(normalize(intrinsic.min)), max: contentWidth(normalize(intrinsic.max)), children: false} : null,
@@ -486,19 +489,19 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
   const slots = new Map();
   for (const {report} of input.states) {
     if (!report) continue;
-    for (const e of (report.elements ?? []).filter((e: any) => e.classes?.some((cl: any) => /^__slot\d+$/.test(cl)) && !e.variant)) {
+    for (const e of (report.elements ?? []).filter((e: any) => e.classes?.some((cl: string) => /^__slot\d+$/.test(cl)) && !e.variant)) {
       if (!slots.has(e.path)) slots.set(e.path, {name: e.classes.find((cl: string) => cl.startsWith('__slotname-'))?.slice('__slotname-'.length) ?? 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: [], paints: []});
       const slot = slots.get(e.path);
       // item: 'grid' where the children are an item of a grid there (checkSlots admits only a grid whose cell does not
       // depend on its items); they take the cell of the box that stands for them.
       const parent = e.path.split('/').slice(0, -1).join('/');
-      if ((report.sizes ?? []).some((row: any) => row.path === parent && row.display === 'grid')) slot.item = 'grid';
+      if ((report.sizes ?? []).some((row: SizeRow) => row.path === parent && row.display === 'grid')) slot.item = 'grid';
       slot.contexts.push((report.inheritedContext ?? []).find((x: any) => x.path === e.path));
       slot.paints.push(paintAt(report, e.path));
       // (No width of the host is read where the analysis stopped short of the sizes: the slot's width is not known.)
       if (broken.length) { slot.sizedByContent = true; continue; }
-      if ((report.diagnostics ?? []).some((d: any) => d.code === 'U_LAYOUT_SLOT_SIZE' && d.path === e.path || d.code === 'U_LAYOUT_SLOT_SIZE' && d.needs?.some((n: any) => n.path === e.path))) slot.sizedByContent = true;
-      for (const row of (report.sizes ?? []).filter((row: any) => row.path === e.path)) {
+      if ((report.diagnostics ?? []).some((d: Finding) => d.code === 'U_LAYOUT_SLOT_SIZE' && d.path === e.path || d.code === 'U_LAYOUT_SLOT_SIZE' && d.needs?.some((n: { path: string; box: string; contract: string }) => n.path === e.path))) slot.sizedByContent = true;
+      for (const row of (report.sizes ?? []).filter((row: SizeRow) => row.path === e.path)) {
         const x = affine(row.allocatedInlineSize);
         if (cmp(x.h, zero) !== 0) { slot.sizedByContent = true; continue; }
         const piece = {...serializeRange(shift(range(row.range), c)), size: {coefficient: exact(x.a), constant: exact(sub(x.b, mul(x.a, c)))}};
@@ -546,10 +549,10 @@ function contentWidth(input: any) {
 // for each range of s, and every s in the analysed heights has one.
 function blockSizes(input: any, css: string | undefined) {
   const slotMode = Boolean(input.slotHeights);
-  const unknownAll = (reason: any) => [{range: null, reason}];
+  const unknownAll = (reason: Finding) => [{range: null, reason}];
   const pieces: any[] = [], bounds = [];
-  let domain: any = null, H: any = null;
-  const heightReason = (box: string, path: any, message: string) => ({code: 'U_SUMMARY_HEIGHT', box, ...(path ? {path} : {}), message});
+  let domain: any = null, H: Range | null = null;
+  const heightReason = (box: string, path: string | null, message: string) => ({code: 'U_SUMMARY_HEIGHT', box, ...(path ? {path} : {}), message});
   for (const state of input.states) {
     const report = state.report, choices = state.choices;
     if (!report) { pieces.push(unknownAll({code: 'U_SUMMARY_STATE', box: 'component'})); continue; }
@@ -560,12 +563,12 @@ function blockSizes(input: any, css: string | undefined) {
     H = range(heights);
     const root = rootOf(report);
     // (Several boxes at the top, as children passed render: their height is the body's, which holds them.)
-    const body = (report.sizes ?? []).find((x: any) => /^body(?:@|$)/.test(x.box))?.path;
+    const body = (report.sizes ?? []).find((x: SizeRow) => /^body(?:@|$)/.test(x.box))?.path;
     const target = root === undefined ? body : root;
     const parent = target ? target.split('/').slice(0, -1).join('/') : null;
-    const hostRows = target && target !== body ? (report.sizes ?? []).filter((x: any) => x.path === parent).map((x: any) => affine(x.contentInlineSize)) : [];
+    const hostRows = target && target !== body ? (report.sizes ?? []).filter((x: SizeRow) => x.path === parent).map((x: SizeRow) => affine(x.contentInlineSize!)) : [];
     const c = hostRows[0] ? hostRows[0].b : sub(zero, rational(String(report.scope?.hostInset ?? 0)));
-    if (hostRows.some((x: any) => cmp(x.a, one) !== 0 || cmp(x.h, zero) !== 0 || cmp(x.b, c) !== 0)) { pieces.push(unknownAll({code: 'U_SUMMARY_HOST', box: 'component'})); continue; }
+    if (hostRows.some((x: { a: Rational; b: Rational; h: Rational }) => cmp(x.a, one) !== 0 || cmp(x.h, zero) !== 0 || cmp(x.b, c) !== 0)) { pieces.push(unknownAll({code: 'U_SUMMARY_HOST', box: 'component'})); continue; }
     const analysed = shift(range(vp), c);
     domain = domain ? {...domain, min: cmp(analysed.min, domain.min) > 0 ? analysed.min : domain.min, max: cmp(analysed.max, domain.max) < 0 ? analysed.max : domain.max} : analysed;
     const items = [];
@@ -578,29 +581,29 @@ function blockSizes(input: any, css: string | undefined) {
     if (target === undefined) { pieces.push(unknownAll({code: 'U_SUMMARY_ROOT', box: 'component'})); continue; }
     // (In slot mode, the state renders nothing at every height of the children analysed.)
     if (root === null) { items.push({range: null, srange: slotMode ? H : null, size: {a: zero, b: zero, k: zero}}); pieces.push(items); continue; }
-    const page = (report.sizes ?? []).filter((x: any) => x.path === target.split('/')[0]);
-    for (const row of (report.sizes ?? []).filter((x: any) => x.path === target)) {
+    const page = (report.sizes ?? []).filter((x: SizeRow) => x.path === target.split('/')[0]);
+    for (const row of (report.sizes ?? []).filter((x: SizeRow) => x.path === target)) {
       const r = shift(range(row.range), c);
       bounds.push(r.min, r.max);
       // (The layout's height, before a transform; where a margin collapses through the root, its height is not all it adds.)
       if (!row.blockSize || row.childMarginCollapsedThrough) { items.push({range: r, reason: heightReason(row.box, target, row.blockSize ? 'a margin collapses through the root' : 'the root\'s height is not known')}); continue; }
       const size = affine(row.blockSize);
       const rh = row.heightRange ? range(row.heightRange) : null, constraints = row.region?.constraints ?? [];
-      const mixed = constraints.some((k: any) => cmp(rational(k.coefficient ?? '0'), zero) !== 0 && cmp(rational(k.heightCoefficient ?? '0'), zero) !== 0);
+      const mixed = constraints.some((k: SerializedExpression) => cmp(rational(k.coefficient ?? '0'), zero) !== 0 && cmp(rational(k.heightCoefficient ?? '0'), zero) !== 0);
       const whole = rh && cmp(rh.min, H.min) === 0 && cmp(rh.max, H.max) === 0 && rh.minInclusive === H.minInclusive && rh.maxInclusive === H.maxInclusive
-        && !constraints.some((k: any) => cmp(rational(k.heightCoefficient ?? '0'), zero) !== 0);
+        && !constraints.some((k: SerializedExpression) => cmp(rational(k.heightCoefficient ?? '0'), zero) !== 0);
       if (!rh || mixed || (!slotMode && (cmp(size.h, zero) !== 0 || !whole))) {
         items.push({range: r, reason: heightReason(row.box, target, slotMode ? 'the root\'s height depends on the width and the children\'s height together' : 'the root\'s height follows the viewport\'s height')});
         continue;
       }
-      const margins = page.some((p: any) => overlaps(shift(range(p.range), c), r) && (!p.heightRange || overlaps(range(p.heightRange), rh)) && (!p.blockSize || !same(affine(p.blockSize), size)));
+      const margins = page.some((p: SizeRow) => overlaps(shift(range(p.range), c), r) && (!p.heightRange || overlaps(range(p.heightRange), rh)) && (!p.blockSize || !same(affine(p.blockSize), size)));
       if (margins) { items.push({range: r, reason: heightReason(row.box, target, 'the root has a block margin, or the page around it adds to its height')}); continue; }
       items.push({range: r, srange: slotMode ? rh : null, size: {a: size.a, b: sub(size.b, mul(size.a, c)), k: size.h}});
     }
     pieces.push(items);
   }
   if (!domain) return [{...serializeRange({min: zero, max: zero, minInclusive: true, maxInclusive: true}), reason: pieces[0]?.[0]?.reason ?? heightReason('component', null, 'no state was sized')}];
-  const sizeKey = (x: any) => `${exact(x.a)} ${exact(x.b)} ${exact(x.k)}`, rangeKey = (r: any) => r ? `${r.minInclusive ? '[' : '('}${exact(r.min)},${exact(r.max)}${r.maxInclusive ? ']' : ')'}` : '*';
+  const sizeKey = (x: { a: Rational; b: Rational; k: Rational }) => `${exact(x.a)} ${exact(x.b)} ${exact(x.k)}`, rangeKey = (r: any) => r ? `${r.minInclusive ? '[' : '('}${exact(r.min)},${exact(r.max)}${r.maxInclusive ? ']' : ')'}` : '*';
   // At host width h: the sizes over the children's heights (one entry without slotHeights), or the reason none holds.
   const at = (h: Rational) => {
     let first = null;
@@ -685,7 +688,7 @@ export function blockProfile(summary: ComponentSummary, {content}: { content?: C
       if (r) heights.push({r, height: add(rational((p as any).size.constant), mul(rational((p as any).size.children ?? '0'), x.s))});
     }
   }
-  heights.sort((x, y) => cmp(x.r.min, y.r.min) || (y.r.minInclusive - x.r.minInclusive));
+  heights.sort((x, y) => cmp(x.r.min, y.r.min) || ((y.r.minInclusive as any) - (x.r.minInclusive as any)));
   const profile = [];
   let last = null;
   for (const x of heights) {
@@ -706,7 +709,7 @@ export function blockProfile(summary: ComponentSummary, {content}: { content?: C
   return profile.length ? profile : null;
 }
 
-const overlaps = (x: any, y: any) => {
+const overlaps = (x: Range, y: Range) => {
   const lo = cmp(x.min, y.min) > 0 || (cmp(x.min, y.min) === 0 && !y.minInclusive) ? x : y;
   const hi = cmp(x.max, y.max) < 0 || (cmp(x.max, y.max) === 0 && !y.maxInclusive) ? x : y;
   const order = cmp(lo.min, hi.max);
@@ -742,19 +745,19 @@ export function childPlaceholder(name: string, index: number, line?: number, {he
 
 const unbounded = {min: null, max: null, minInclusive: false, maxInclusive: false};
 // {v in within : a(v) in set}: an interval, as a(v) is affine; set may be unbounded on a side (min or max null).
-function preimage(a: any, set: any, within: any) {
+function preimage(a: { a: Rational; b: Rational; h: Rational }, set: any, within: Range) {
   if (cmp(a.a, zero) === 0) {
     const v = a.b, inside = (set.min === null || cmp(v, set.min) > 0 || (cmp(v, set.min) === 0 && set.minInclusive)) && (set.max === null || cmp(v, set.max) < 0 || (cmp(v, set.max) === 0 && set.maxInclusive));
     return inside ? within : null;
   }
-  const at = (x: any) => x === null ? null : div(sub(x, a.b), a.a), up = cmp(a.a, zero) > 0;
+  const at = (x: Rational | null) => x === null ? null : div(sub(x, a.b), a.a), up = cmp(a.a, zero) > 0;
   const lo = up ? {x: at(set.min), inclusive: set.minInclusive} : {x: at(set.max), inclusive: set.maxInclusive};
   const hi = up ? {x: at(set.max), inclusive: set.maxInclusive} : {x: at(set.min), inclusive: set.minInclusive};
   return intersect(within, {min: lo.x ?? within.min, minInclusive: lo.x === null ? within.minInclusive : lo.inclusive, max: hi.x ?? within.max, maxInclusive: hi.x === null ? within.maxInclusive : hi.inclusive});
 }
 // Adjacent or overlapping intervals of one finding as one.
 function merged(list: any) {
-  const out: any[] = [];
+  const out: Range[] = [];
   for (const r of [...list].sort((x, y) => cmp(x.min, y.min) || (y.minInclusive - x.minInclusive))) {
     const last = out.at(-1);
     const meets = last && (cmp(r.min, last.max) < 0 || (cmp(r.min, last.max) === 0 && (r.minInclusive || last.maxInclusive)));
@@ -764,7 +767,7 @@ function merged(list: any) {
   }
   return out;
 }
-const witnessOf = (r: any) => integerIn(r) ?? (cmp(r.min, r.max) === 0 ? r.min : midpoint(r));
+const witnessOf = (r: Range) => integerIn(r) ?? (cmp(r.min, r.max) === 0 ? r.min : midpoint(r));
 const decimalText = (x: Rational) => String(Number(x.n) / Number(x.d));
 
 // Where a width w(v) (affine on each row's viewport range) lands in a summary's host ranges: the violated and Unknown
@@ -772,7 +775,7 @@ const decimalText = (x: Rational) => String(Number(x.n) / Number(x.d));
 // that reach it and the width on each.
 // (column: the summary's host verdicts, or its accessibility column, whose widths outside the analysed ones the host's
 // verdicts already report.)
-function judge(rows: any[] | { r: any; a: { a: Rational; b: Rational; h: { n: bigint; d: bigint; }; }; }[], summary: any, column = 'host') {
+function judge(rows: { r: Range; a: { a: Rational; b: Rational; h: Rational }; fills?: boolean }[], summary: any, column = 'host') {
   const analyzed = range(summary.host.analyzed), verdicts = summary[column];
   if (!verdicts) return [];
   const pieces = [
@@ -783,7 +786,7 @@ function judge(rows: any[] | { r: any; a: { a: Rational; b: Rational; h: { n: bi
       {severity: 'unknown', set: {...unbounded, min: analyzed.max, minInclusive: !analyzed.maxInclusive}, reason: null},
     ] : []),
   ];
-  const found = new Map();
+  const found = new Map<string, any>();
   for (const {r, a} of rows) for (const piece of pieces) {
     const hit = preimage(a, piece.set, r);
     if (!hit) continue;
@@ -791,8 +794,8 @@ function judge(rows: any[] | { r: any; a: { a: Rational; b: Rational; h: { n: bi
     if (!found.has(key)) found.set(key, {...piece, parts: []});
     found.get(key).parts.push({r: hit, a});
   }
-  return [...found.values()].flatMap(f => merged(f.parts.map((part: any) => part.r)).map(r => {
-    const w = witnessOf(r), a = f.parts.find((part: any) => contains(part.r, w)).a, given = add(mul(a.a, w), a.b);
+  return [...found.values()].flatMap(f => merged(f.parts.map((part: { r: Range; a: { a: Rational; b: Rational; h: Rational } }) => part.r)).map(r => {
+    const w = witnessOf(r), a = f.parts.find((part: { r: Range; a: { a: Rational; b: Rational; h: Rational } }) => contains(part.r, w)).a, given = add(mul(a.a, w), a.b);
     const host = f.host ? {min: f.host.min, max: f.host.max, minInclusive: f.host.minInclusive, maxInclusive: f.host.maxInclusive, minExact: f.host.minExact, maxExact: f.host.maxExact}
       : serializeRange(f.set.min === null ? {...f.set, min: given} : {...f.set, max: given});
     return {severity: f.severity, reason: f.reason, host, range: serializeRange(r), witness: {viewport: Number(decimalText(w)), viewportExact: exact(w), allocated: Number(decimalText(given)), allocatedExact: exact(given)}, given};
@@ -800,11 +803,11 @@ function judge(rows: any[] | { r: any; a: { a: Rational; b: Rational; h: { n: bi
 }
 // An accessibility Unknown whose reason is the layout's, over host widths where the host verdict is Unknown: the host's
 // finding already says so.
-const mirrorsHost = (f: any, s: any) => f.severity === 'unknown' && !a11yCode(f.reason?.code) && merged(s.host.unknown.map(range)).some(m => {
+const mirrorsHost = (f: any, s: ComponentSummary) => f.severity === 'unknown' && !a11yCode(f.reason?.code) && merged(s.host.unknown.map(range)).some(m => {
   const x = range(f.host);
   return (cmp(m.min, x.min) < 0 || (cmp(m.min, x.min) === 0 && (m.minInclusive || !x.minInclusive))) && (cmp(m.max, x.max) > 0 || (cmp(m.max, x.max) === 0 && (m.maxInclusive || !x.maxInclusive)));
 });
-const identity = (s: any) => ({component: s.component, file: s.file, fingerprint: s.fingerprint});
+const identity = (s: ComponentSummary) => ({component: s.component, file: s.file, fingerprint: s.fingerprint});
 // A child's accessibility violation as the parent reports it: its own where the parent cannot undo it: a contrast, where
 // the paint its summary assumed holds here (paintHolds), and a target too small, which the parent's targets can only
 // crowd further. Any other may depend on where the child is (a list item outside a list, a label or an id elsewhere):
@@ -812,10 +815,10 @@ const identity = (s: any) => ({component: s.component, file: s.file, fingerprint
 const holdsAnywhere = (code: any, paintHolds: boolean) => code === 'E_A11Y_TARGET_SIZE' || (paintHolds && /CONTRAST$/.test(code));
 // (restyled: a rule here may style the child's elements otherwise than where its summary was made: no violation holds.)
 const placedFinding = (f: any, paintHolds: boolean, restyled = false) => f.severity === 'error' && (restyled || !holdsAnywhere(f.reason.code, paintHolds)) ? {code: 'U_A11Y_CHILD', severity: 'unknown', contextual: true} : {code: f.reason.code, severity: f.severity, contextual: false};
-const where = (s: any, reason: any) => `${reason.code} on ${reason.box}${s.file ? ` in ${s.file}${reason.line ? `:${reason.line}` : ''}` : ''}`;
+const where = (s: ComponentSummary, reason: any) => `${reason.code} on ${reason.box}${s.file ? ` in ${s.file}${reason.line ? `:${reason.line}` : ''}` : ''}`;
 // The viewport ranges and allocations a(v) of a placed box, or the reason none can be read on a row.
-const allocations = (report: any, path: string | null) => (report.sizes ?? []).filter((x: any) => x.path === path).map((row: any) => ({r: range(row.range), a: affine(row.allocatedInlineSize), fills: same(affine(row.allocatedInlineSize), affine(row.inlineSize))}));
-const compose = (outer: { a: Rational; b: Rational; h: Rational; }, inner: any) => ({a: mul(outer.a, inner.a), b: add(mul(outer.a, inner.b), outer.b), h: zero});
+const allocations = (report: LayoutSummary, path: string | null) => (report.sizes ?? []).filter((x: any) => x.path === path).map((row) => ({r: range(row.range), a: affine(row.allocatedInlineSize), fills: same(affine(row.allocatedInlineSize), affine(row.inlineSize))}));
+const compose = (outer: { a: Rational; b: Rational; h: Rational; }, inner: { a: Rational; b: Rational; h: Rational }) => ({a: mul(outer.a, inner.a), b: add(mul(outer.a, inner.b), outer.b), h: zero});
 
 /**
  * The parent's report with each placed child checked against its summary: the width the parent gives the child's tag,
@@ -862,7 +865,7 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
       message: `<${c.name}>: a rule here may style the child's elements otherwise than where its summary was made (${c.reach.slice(0, 3).join(', ')}${c.reach.length > 3 ? ', …' : ''}), so its summary may not hold here`});
     if (c.contentReach?.length) diagnostics.push({code: 'U_SUMMARY_SCOPE', severity: 'unknown', box: `<${c.name}> children`, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {}), selectors: c.contentReach,
       message: `the children passed to <${c.name}>: a rule may style them through the child's markup, or the child's own (${c.contentReach.slice(0, 3).join(', ')}${c.contentReach.length > 3 ? ', …' : ''}), which was not applied where they were analysed`});
-    const unusable = (code: string, why: string) => (r: any) => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
+    const unusable = (code: string, why: string) => (r: Range) => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
     // The child's contrast was measured against what lay behind its root where its summary was made: elsewhere it is
     // Unknown (with the accessibility checks on).
     const paintHere = report.accessibility ? paintAt(report, c.path) : null, paintDiffers = report.accessibility ? paintDifference(s.root.paint, paintHere) : null;
@@ -993,8 +996,8 @@ export function movesPlaceholder({property, value}: { property: string; value: s
   return true;
 }
 // The rules of a report that reach the placeholder at path with a declaration that may move it.
-const movingRules = (report: any, path: string | null) => (report.placeholderRules ?? []).filter((r: any) => r.path === path && r.declarations.some(movesPlaceholder));
-const ruleText = (r: any) => `${r.selector}${r.file ? ` (${r.file}${r.line ? `:${r.line}` : ''})` : ''} sets ${r.declarations.filter(movesPlaceholder).map((d: any) => `${d.property}: ${d.value}`).join(', ')}`;
+const movingRules = (report: LayoutSummary, path: string | null) => (report.placeholderRules ?? []).filter((r) => r.path === path && r.declarations.some(movesPlaceholder));
+const ruleText = (r: any) => `${r.selector}${r.file ? ` (${r.file}${r.line ? `:${r.line}` : ''})` : ''} sets ${r.declarations.filter(movesPlaceholder).map((d: { property: string; value: string }) => `${d.property}: ${d.value}`).join(', ')}`;
 
 const slotClass = (index: number) => `__slot${index}`;
 /** The markup and box contract that stand for the children a component renders ({children}). */
@@ -1065,8 +1068,8 @@ export function unknownSummary({component = 'Component', file = '', reason, max 
 }
 
 // JSON with sorted keys, so equal inputs hash equally whatever order their keys were written in.
-const canonical = (value: any): any => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
-  : value && typeof value === 'object' ? `{${Object.keys(value).sort().filter(k => value[k] !== undefined).map((k): any => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`
+const canonical = (value: any): string => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
+  : value && typeof value === 'object' ? `{${Object.keys(value).sort().filter(k => value[k] !== undefined).map((k): string => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`
   : JSON.stringify(value) ?? 'null';
 
 // SHA-256 (FIPS 180-4) over the UTF-8 bytes; the core runs in browsers too, so it does not import node:crypto.

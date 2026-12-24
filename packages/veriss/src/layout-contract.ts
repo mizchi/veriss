@@ -8,6 +8,7 @@ import {obligationModel as makeModel} from './layout/model.ts';
 import {validateTargetMetadata} from './layout/target-metadata.ts';
 import type {LayoutAffine,LayoutRange,LayoutSummary,LayoutScenarioIdentity,LayoutPosition,LayoutElement} from './layout-contracts.ts';
 import type {LayoutModel,LayoutProof,LayoutSolverAPI} from './layout-z3.ts';
+import type { SizeRow } from './layout/types.ts';
 
 export type Frozen<T> = T extends object ? {readonly [K in keyof T]:Frozen<T[K]>} : T;
 export interface LayoutSpaceBinding {readonly name:string;readonly selector:string}
@@ -76,8 +77,8 @@ export const SafeGrid: {
 }=freeze({id:'safe-grid/1',containers:'grid',positioning:'in-flow',boxSizing:'border-box',geometry:'piecewise-affine',overflowPolicies:['fit']});
 export const PositionedGrid: Omit<typeof SafeGrid,'id'|'positioning'> & {readonly id:'positioned-grid/1';readonly positioning:'local-absolute'}=freeze({...SafeGrid,id:'positioned-grid/1',positioning:'local-absolute'});
 const object=(value: any,keys: string[])=>value && typeof value==='object' && !Array.isArray(value) && Object.keys(value).every(key=>keys.includes(key));
-const identity=(row: any)=>JSON.stringify([row.variant ?? null,row.scrollbarProfile ?? null]);
-const metadata=(row: any)=>({box:row.box,path:row.path,...(row.variant!==undefined ? {variant:row.variant} : {}),...(row.scrollbarProfile!==undefined ? {scrollbarProfile:row.scrollbarProfile} : {})});
+const identity=(row: SizeRow)=>JSON.stringify([row.variant ?? null,row.scrollbarProfile ?? null]);
+const metadata=(row: SizeRow)=>({box:row.box,path:row.path,...(row.variant!==undefined ? {variant:row.variant} : {}),...(row.scrollbarProfile!==undefined ? {scrollbarProfile:row.scrollbarProfile} : {})});
 const unknown=(code: string,message: string)=>({code,severity:'unknown',message});
 
 function range(input: any) {
@@ -110,7 +111,7 @@ export function createLayoutIR(report: LayoutSummary,options: {pageScroll?:boole
   const weakened=[...report.policies.filter(row=>row.overflow!=='fit'),...report.checks.filter(row=>!row.enforced && !(options.pageScroll && row.pageScroll))];
   if(weakened.length) {
     const named=[...new Set(weakened.map(row=>row.box))].slice(0,3).join(', ');
-    diagnostics.push(unknown('U_LAYOUT_PROFILE',`safe-grid/1 cannot import weakened overflow policies: ${named}${weakened.length>3 ? ', …' : ''} may outgrow its box (an overflow policy, or a fit check the layout waived)${weakened.some((row: any)=>row.pageScroll) ? '; the document root outgrowing the viewport is the page scroll, accepted by noshift/1' : ''}`) as any);
+    diagnostics.push(unknown('U_LAYOUT_PROFILE',`safe-grid/1 cannot import weakened overflow policies: ${named}${weakened.length>3 ? ', …' : ''} may outgrow its box (an overflow policy, or a fit check the layout waived)${weakened.some((row)=>(row as any).pageScroll) ? '; the document root outgrowing the viewport is the page scroll, accepted by noshift/1' : ''}`) as any);
   }
   const variants=report.structure?.variants.map(({id})=>({variant:id})) ?? [{}];
   const platforms=report.scope.scrollbarProfiles?.map(({name})=>({scrollbarProfile:name})) ?? [{}];
@@ -174,7 +175,7 @@ function conformance(contract: any,implementation: any,{children=[],path=contrac
   const inputs={inline:{coefficient:'1',constant:exact(q(-(implementation.scope.hostInset ?? 0)))},block:{coefficient:'0',heightCoefficient:'1',constant:exact(q(-(implementation.scope.hostBlockInset ?? 0)))}};
   const extractedDomain=and([...interval(implementation.scope.viewport,'width'),...(implementation.scope.viewport.height ? interval(implementation.scope.viewport.height,'height') : ['false'])]);
   const domain=instance ? extractedDomain : requires(contract,inputs),base={component:contract.component,scope:implementation.scope,complete:implementation.complete,diagnostics:implementation.diagnostics,assumptions:implementation.assumptions};
-  const obligations=implementation.checks.filter((row: any)=>row.code!=='E_LAYOUT_ITEM_SIZE').map((row: any)=>({...metadata(row),code:row.code,axis:row.axis,domain:region(row),failure:`(> ${affine(row.required)} ${affine(row.available)})`,available:row.available,required:row.required}));
+  const obligations=implementation.checks.filter((row: SizeRow)=>row.code!=='E_LAYOUT_ITEM_SIZE').map((row: SizeRow)=>({...metadata(row),code:row.code,axis:row.axis,domain:region(row),failure:`(> ${affine(row.required)} ${affine(row.available)})`,available:row.available,required:row.required}));
   for(const row of implementation.errors) obligations.push({...metadata(row),code:row.code,axis:row.axis,domain:row.range ? region(row) : 'true',failure:'true'});
   for(const box of implementation.boxes) {
     if(box.boxSizing!=='border-box') obligations.push({...metadata(box),code:'E_LAYOUT_PROFILE',domain:region(box),failure:'true'});
@@ -184,7 +185,7 @@ function conformance(contract: any,implementation: any,{children=[],path=contrac
     for(const axis of ['inline','block']) if(box.border[axis] && box.allocated[axis]) obligations.push({...metadata(box),code:'E_LAYOUT_FIT',axis,
       domain:region(box),failure:`(> ${affine(box.border[axis])} ${affine(box.allocated[axis])})`,available:box.allocated[axis],required:box.border[axis]});
   }
-  const coverage=[],groups=new Map(implementation.cases.map((item: any)=>[identity(item),{boxes:[],presence:[]}]));
+  const coverage=[],groups=new Map(implementation.cases.map((item: SizeRow)=>[identity(item),{boxes:[],presence:[]}]));
   for(const key of ['boxes','presence','checks','errors']) for(const row of implementation[key]) {
     const group: any=groups.get(identity(row));if(!group) throw new TypeError('Layout facts contain an undeclared case');if(key in group) group[key].push(row);
   }

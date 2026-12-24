@@ -2,30 +2,31 @@ import { parse } from 'parse5';
 import postcss from 'postcss';
 import type {InlineSVGReport, SVGRange} from './html.ts';
 import { checkSvgBounds, requestedBounds } from './rules/svg-bounds.ts';
+import type { HtmlNode } from './layout/types.ts';
 
 const svgNS = 'http://www.w3.org/2000/svg';
-const val = (n: any, key: string) => n.attrs?.find((a: any) => a.name === key)?.value;
-const hidden = (n: any) => val(n, 'aria-hidden')?.trim().toLowerCase() === 'true';
-const elements = (n: any) => (n.childNodes ?? []).filter((c: any) => c.tagName);
-const flatText = (n: any) =>
-  (n.childNodes ?? []).every((c: any) => c.nodeName === '#text' || c.nodeName === '#comment')
-    ? n.childNodes
-        .map((c: any) => c.value ?? '')
+const val = (n: HtmlNode, key: string) => n.attrs?.find((a: { name: string; value: string }) => a.name === key)?.value;
+const hidden = (n: HtmlNode) => val(n, 'aria-hidden')?.trim().toLowerCase() === 'true';
+const elements = (n: HtmlNode) => (n.childNodes ?? []).filter((c: HtmlNode) => c.tagName);
+const flatText = (n: HtmlNode) =>
+  (n.childNodes ?? []).every((c: HtmlNode) => c.nodeName === '#text' || c.nodeName === '#comment')
+    ? n.childNodes!
+        .map((c: HtmlNode) => c.value ?? '')
         .join('')
         .trim()
     : null;
 
-function nameOf(root: any, ids: Map<any, any>) {
+function nameOf(root: HtmlNode, ids: Map<string, HtmlNode[]>) {
   const refs = (val(root, 'aria-labelledby') ?? '').trim().split(/\s+/).filter(Boolean);
-  const resolved = refs.map((id: any) => ids.get(id)).filter(Boolean);
+  const resolved = refs.map((id: string) => ids.get(id)).filter(Boolean);
   if (resolved.length) {
     let named = false,
       uncertain = false;
     for (const targets of resolved) {
-      const t = targets[0];
+      const t = targets![0];
       if (
-        targets.length !== 1 ||
-        !['span', 'div', 'p', 'title', 'desc', 'text'].includes(t.tagName) ||
+        targets!.length !== 1 ||
+        !['span', 'div', 'p', 'title', 'desc', 'text'].includes(t.tagName!) ||
         val(t, 'role') ||
         val(t, 'aria-label') !== undefined ||
         val(t, 'aria-labelledby') !== undefined ||
@@ -36,19 +37,19 @@ function nameOf(root: any, ids: Map<any, any>) {
     }
     if (named) return true;
     const fallback =
-      val(root, 'aria-label')?.trim() || elements(root).some((n: any) => n.tagName === 'title' && flatText(n));
+      val(root, 'aria-label')?.trim() || elements(root).some((n) => n.tagName === 'title' && flatText(n));
     return uncertain || fallback ? null : false;
   }
   if (val(root, 'aria-label')?.trim()) return true;
-  const title = elements(root).find((n: any) => n.tagName === 'title');
+  const title = elements(root).find((n: HtmlNode) => n.tagName === 'title');
   if (title && flatText(title) === null) return null;
   return Boolean(title && flatText(title));
 }
 
-function checkSvgAccess(root: any, ids: Map<any, any>, ancestorHidden: any, note: any) {
-  const exposureUnknown = (n: any) =>
+function checkSvgAccess(root: HtmlNode, ids: Map<string, HtmlNode[]>, ancestorHidden: boolean, note: (code: string, suffix: string, message: string, extra?: {}) => void) {
+  const exposureUnknown = (n: HtmlNode) =>
     n.tagName === 'switch' ||
-    n.attrs.some((a: any) =>
+    n.attrs!.some((a: { name: string; value: string }) =>
       ['display', 'visibility', 'inert', 'requiredExtensions', 'systemLanguage'].includes(a.name),
     );
   if (exposureUnknown(root)) {
@@ -58,17 +59,17 @@ function checkSvgAccess(root: any, ids: Map<any, any>, ancestorHidden: any, note
   const decorative = ancestorHidden || hidden(root);
   if (!decorative) {
     const role = (val(root, 'role') ?? '').trim();
-    const plainDecoration = (n: any) =>
-      ['g', 'path', 'circle', 'rect', 'ellipse', 'line', 'polyline', 'polygon'].includes(n.tagName) &&
-      !n.attrs.some(
-        (a: any) =>
+    const plainDecoration = (n: HtmlNode) =>
+      ['g', 'path', 'circle', 'rect', 'ellipse', 'line', 'polyline', 'polygon'].includes(n.tagName!) &&
+      !n.attrs!.some(
+        (a: { name: string; value: string }) =>
           a.name === 'role' || a.name === 'tabindex' || a.name === 'focusable' || a.name.startsWith('aria-'),
       ) &&
       elements(n).every(plainDecoration);
     const presentational =
       ['none', 'presentation'].includes(role) &&
-      !root.attrs.some(
-        (a: any) => a.name === 'tabindex' || a.name === 'focusable' || a.name.startsWith('aria-'),
+      !root.attrs!.some(
+        (a: { name: string; value: string }) => a.name === 'tabindex' || a.name === 'focusable' || a.name.startsWith('aria-'),
       ) &&
       elements(root).every(plainDecoration);
     if (presentational) return;
@@ -86,10 +87,10 @@ function checkSvgAccess(root: any, ids: Map<any, any>, ancestorHidden: any, note
         note('U_A11Y_SVG_NAME', '', 'The accessible name refers to complex or ambiguous content.');
     }
   }
-  function focus(n: any, path: string, ariaHidden: any) {
+  function focus(n: HtmlNode, path: string, ariaHidden: boolean) {
     if (
       ['defs', 'metadata', 'title', 'desc', 'clipPath', 'mask', 'symbol', 'pattern', 'marker'].includes(
-        n.tagName,
+        n.tagName!,
       )
     )
       return;
@@ -129,7 +130,7 @@ function checkSvgAccess(root: any, ids: Map<any, any>, ancestorHidden: any, note
         path,
         'Interactive SVG descendants require their own accessibility semantics.',
       );
-    elements(n).forEach((c: any, i: number) => focus(c, path + '/' + c.tagName + '[' + (i + 1) + ']', ariaHidden));
+    elements(n).forEach((c: HtmlNode, i: number) => focus(c, path + '/' + c.tagName + '[' + (i + 1) + ']', ariaHidden));
   }
   focus(root, '', decorative);
 }
@@ -183,7 +184,7 @@ export function analyzeInlineSVG(html: string, options: {bounds?: SVGRange; css?
   let dynamic = false,
     limit = false,
     count = 0;
-  function scan(n: any, depth: number, insideSvg: boolean, ancestorHidden: boolean, inactive: boolean) {
+  function scan(n: HtmlNode, depth: number, insideSvg: boolean, ancestorHidden: boolean, inactive: boolean) {
     if (limit) return;
     if (++count > 8192 || depth > 64) {
       limit = true;
@@ -207,7 +208,7 @@ export function analyzeInlineSVG(html: string, options: {bounds?: SVGRange; css?
         'discard',
         'base',
         'iframe',
-      ].includes(n.tagName) ||
+      ].includes(n.tagName!) ||
       (n.tagName === 'link' && /(?:^|\s)stylesheet(?:\s|$)/i.test(val(n, 'rel') ?? '')) ||
       n.attrs?.some((a: any) => /^on/i.test(a.name))
     )

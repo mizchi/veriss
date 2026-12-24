@@ -4,7 +4,7 @@ const zero={inlineSize:0,blockSize:0};
 // draw one, always taking space (also on an overlay platform), as thick as the bare pseudo-element's width (vertical
 // bar) and height (horizontal bar), 0 with display: none, and the platform's own thickness without a px value
 // (unknown here); not where scrollbar-width (or scrollbar-color) is set. null without one.
-const thicknessOf=(value: any)=>value===undefined || value==='unknown' ? 'unknown' : parseFloat(value);
+const thicknessOf=(value: string | undefined)=>value===undefined || value==='unknown' ? 'unknown' : parseFloat(value);
 function customOf(s: Styles) {
   if (!s || s.$wsb!=='custom') return null;
   if (s['$wsb-variant']==='unknown') return {inline:'unknown',block:'unknown'};

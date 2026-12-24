@@ -11,7 +11,7 @@ const bytes = (value: any[]) => new TextEncoder().encode(JSON.stringify(value)).
 // aliases. Store each alias in fixed tokens; aliases cannot refer to one another.
 function addAliases(css: string, record: any[]) {
   if (record[2].includes('~')) return; // keep escaped literals indivisible
-  const counts = new Map();
+  const counts = new Map<string, any>();
   const rules = /(?:(?:i:nth-child\(\d+\)|div)\{[^{}]+\})+/g;
   for (const pattern of [rules, /\{[^{}]+\}/g, /(?:height|width|top|left):[^;{}]+/g, /calc\([^(){}]+\)/g]) {
     for (const [value] of css.matchAll(pattern)) counts.set(value, (counts.get(value) ?? 0) + 1);

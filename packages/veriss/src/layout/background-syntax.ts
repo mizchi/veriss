@@ -4,7 +4,7 @@
 const split = (text: string, at: RegExp) => { const out = []; let cur = '', depth = 0, quote = null; for (const ch of text) { if (quote) { cur += ch; if (ch === quote) quote = null; continue; } if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; } if (ch === '(') depth++; if (ch === ')') depth--; if (depth === 0 && at.test(ch)) { out.push(cur); cur = ''; continue; } cur += ch; } out.push(cur); return out; };
 const position = /^(?:left|right|top|bottom|center|0|[+-]?(?:\d+\.?\d*|\.\d+)(?:px|%|em|rem|vw|vh|vmin|vmax|ch|ex|cm|mm|in|pt|pc)|(?:calc|min|max|clamp)\(.*\))$/i;
 /** Why the background shorthand is invalid, or null (valid, or not judged). */
-export function backgroundProblem(value: any, isColor: any): string | null {
+export function backgroundProblem(value: string, isColor: (t: string) => boolean): string | null {
   const text = String(value).trim();
   if (!text || /var\(|env\(|attr\(/i.test(text) || /^(?:inherit|initial|unset|revert|revert-layer)$/i.test(text)) return null;
   const unquoted = /url\(\s*([^"')\s][^)]*?\s[^)]*)\)/i.exec(text);
@@ -42,11 +42,11 @@ export function imageProblem(value: string): string | null {
 }
 const imageWhy = (token: string) => /^["']/.test(token) ? `${token} is a quoted string, not an image` : /[:/.]/.test(token) ? `${token} is a bare URL, not an image (a URL needs url())` : `${token} is not an image`;
 /** The URL to suggest in url("…") for an invalid image token. */
-export const imageURL = (token: any): string => String(token).replaceAll(STRAY_COLON, ':').trim().replace(/^(["'])(.*)\1$/, '$2');
+export const imageURL = (token: string): string => String(token).replaceAll(STRAY_COLON, ':').trim().replace(/^(["'])(.*)\1$/, '$2');
 // In the background shorthand, the parts the shorthand never takes that look like an image: a quoted string, or a
 // bare URL (with a scheme, a path or a file extension).
 /** The token of a background shorthand that was meant as an image but is not one, or null. */
-export function shorthandImageToken(value: any): string | null {
+export function shorthandImageToken(value: string): string | null {
   const text = String(value).replaceAll(STRAY_COLON, ':').trim();
   if (/var\(|env\(|attr\(/i.test(text)) return null;
   for (const layer of split(text, /,/)) for (const token of split(layer, /\s/).filter(Boolean)) {

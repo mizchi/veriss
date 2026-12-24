@@ -77,13 +77,13 @@ export const over = (top: any, bottom: any): { r: number; g: number; b: number; 
   const mix = (key: string) => (top[key] * top.a + bottom[key] * bottom.a * (1 - top.a)) / a;
   return { r: mix('r'), g: mix('g'), b: mix('b'), a };
 };
-export const luminance = ({ r, g, b }: any): number => {
-  const lin = (c: any) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+export const luminance = ({ r, g, b }: { r: number; g: number; b: number; a?: number }): number => {
+  const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 };
 export const contrastRatio = (a: { r: number; g: number; b: number; a: number; }, b: { r: number; g: number; b: number; a: number; }): number => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 
-export const opaqueValue = (value: any): boolean | null => { const m = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.exec(String(value)); return m && (m[2] ? Number(m[1]) / 100 : Number(m[1])) >= 1; };
+export const opaqueValue = (value: string): boolean | null => { const m = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.exec(String(value)); return m && (m[2] ? Number(m[1]) / 100 : Number(m[1])) >= 1; };
 /**
  * The text color and its backdrop for a text row: ancestors' backgrounds,
  * innermost first, until an opaque one, over the canvas. Returns
@@ -99,7 +99,7 @@ export const opaqueValue = (value: any): boolean | null => { const m = /^(\d+(?:
 export function backdrop(chain: any[], uaColors: any = null): any {
   const self = chain.at(-1);
   if (String(self.color).toLowerCase() === 'ua-link' && uaColors?.links) {
-    const each = uaColors.links.map((color: any) => backdrop([...chain.slice(0, -1), { ...self, color }], uaColors));
+    const each = uaColors.links.map((color: string) => backdrop([...chain.slice(0, -1), { ...self, color }], uaColors));
     return each.find((result: any) => result.unknown) ?? each.reduce((worst: any, result: any) => contrastRatio(result.fg, result.bg) < contrastRatio(worst.fg, worst.bg) ? result : worst);
   }
   for (const layer of chain) if (!opaqueValue(layer.opacity)) return { unknown: `opacity ${layer.opacity} blends the text with what lies behind it` };
@@ -119,7 +119,7 @@ export function backdrop(chain: any[], uaColors: any = null): any {
     if (color.a >= 1) { bg = color; break; }
   }
   // Every layer translucent: the assumed UA canvas lies under all of them.
-  if (!bg && uaColors) { let base = parseColor(uaColors.canvas); for (const layer of [...layers].reverse()) base = over(layer.color, base); return { fg: over(fg, base), bg: base, opaqueAt: -1, canvas: true }; }
+  if (!bg && uaColors) { let base = parseColor(uaColors.canvas); for (const layer of [...layers].reverse()) base = over(layer.color, base!); return { fg: over(fg, base!), bg: base, opaqueAt: -1, canvas: true }; }
   if (!bg) return { unknown: 'no ancestor has an opaque background color; the canvas color depends on the user agent' };
   // Composite translucent layers bottom-up over the opaque one.
   let base = bg;

@@ -23,6 +23,9 @@ import {analyzeHTML, htmlBoxTree} from './html.ts';
 import {compileSelector, matches, PARENT} from './layout/selectors.ts';
 import {readVerissAttribute, verissValue} from './veriss-attribute.ts';
 import type {LayoutOptions, LayoutScrollbarProfile} from './layout-contracts.ts';
+import type { Box } from './layout/types.ts';
+import type { SelectorPart } from './layout/types.ts';
+import type { HtmlNode, SizeRow } from './layout/types.ts';
 
 /** A viewport range of first views (an inline range and a height range) and the scrollbars of its platforms. */
 export interface FirstViewProfile {
@@ -80,13 +83,13 @@ const blockLevel = new Set(['block', 'flow-root', 'list-item']);
 const startAligned = new Set(['normal', 'start', 'flex-start', 'stretch', 'baseline', 'first baseline', 'safe start']);
 
 // Mark text leaves for sizing contracts and collect the selector subjects used by SVG paint.
-function prepareDocument(html: any) {
+function prepareDocument(html: string) {
   const document = parse(/^\s*<!doctype/i.test(html) ? html : `<!doctype html>${html}`);
-  const leaves: any[] = [];
+  const leaves: { marker: string; free: boolean }[] = [];
   // htmlBoxTree models SVG as a replaced box. Index possible selector subjects inside it, including
   // defs outside the first view that an in-view <use> or paint server can reference.
   const svg = {tag: new Set(), id: new Set(), class: new Set(), inlineInk: false};
-  const visit = (node: any, inSVG = false) => {
+  const visit = (node: HtmlNode, inSVG = false) => {
     let svgPaint = inSVG || node.tagName === 'svg';
     for (const child of node.childNodes ?? []) if (child.tagName) {
       if (visit(child, inSVG || node.tagName === 'svg')) svgPaint = true;
@@ -95,7 +98,7 @@ function prepareDocument(html: any) {
     // referenced gradient even when the element that defines it is below the fold.
     if (svgPaint && node.tagName) {
       svg.tag.add(node.tagName.toLowerCase());
-      for (const {name, value} of node.attrs) {
+      for (const {name, value} of node.attrs!) {
         if (inSVG || node.tagName === 'svg') {
           if ((name === 'style' && inlinePaintsOutsideBox(value)) || (name === 'filter' && value.trim().toLowerCase() !== 'none')) svg.inlineInk = true;
         }
@@ -105,19 +108,19 @@ function prepareDocument(html: any) {
     }
     if (!node.tagName || ['html', 'head', 'body', 'script', 'style', 'template', 'textarea', 'title'].includes(node.tagName)) return svgPaint;
     const kids = node.childNodes ?? [];
-    if (!kids.length || !kids.every((k: any) => k.nodeName === '#text') || !kids.some((k: any) => k.value.trim())) return svgPaint;
-    const marker = `__vtext${leaves.length}`, attrs = node.attrs, cls = attrs.find((a: any) => a.name === 'class');
-    if (cls) cls.value = `${cls.value} ${marker}`.trim(); else attrs.push({name: 'class', value: marker});
-    const declared = readVerissAttribute(attrs.find((a: any) => a.name === 'data-veriss')?.value ?? '').values;
-    leaves.push({marker, free: declared.text === 'free' || declared.maxLength !== undefined || kids.some((k: any) => k.value.includes('…'))});
+    if (!kids.length || !kids.every((k: HtmlNode) => k.nodeName === '#text') || !kids.some((k: HtmlNode) => k.value!.trim())) return svgPaint;
+    const marker = `__vtext${leaves.length}`, attrs = node.attrs, cls = attrs!.find((a: { name: string; value: string }) => a.name === 'class');
+    if (cls) cls.value = `${cls.value} ${marker}`.trim(); else attrs!.push({name: 'class', value: marker});
+    const declared = readVerissAttribute(attrs!.find((a: { name: string; value: string }) => a.name === 'data-veriss')?.value ?? '').values;
+    leaves.push({marker, free: declared.text === 'free' || declared.maxLength !== undefined || kids.some((k: HtmlNode) => k.value!.includes('…'))});
     return svgPaint;
   };
   visit(document);
   return {html: serialize(document), leaves, svg};
 }
 // A contract for a measured text leaf (the same reading of the computed font as the adapters' measuredContract).
-function measured(facts: any, textMetrics: any, fonts: any) {
-  const px = (v: any) => /^\d+(?:\.\d+)?px$/.test(String(v)) ? Number(String(v).slice(0, -2)) : undefined;
+function measured(facts: any, textMetrics: any, fonts: { Roboto: { file: string } } | undefined) {
+  const px = (v: string) => /^\d+(?:\.\d+)?px$/.test(String(v)) ? Number(String(v).slice(0, -2)) : undefined;
   const family = Object.keys(fonts ?? {}).find(name => name.toLowerCase() === String(facts.family).replace(/["']/g, '').split(',')[0].trim().toLowerCase());
   const size = px(facts.size), lineHeight = px(facts.lineHeight) ?? (/^\d+(?:\.\d+)?$/.test(String(facts.lineHeight)) && size ? Number(facts.lineHeight) * size : undefined);
   const weight = facts.weight === 'normal' ? 400 : facts.weight === 'bold' ? 700 : /^\d+$/.test(String(facts.weight)) ? Number(facts.weight) : undefined;
@@ -140,14 +143,14 @@ function paintsOutsideBox(decl: any) {
   return true;
 }
 
-function inlinePaintsOutsideBox(style: any) {
+function inlinePaintsOutsideBox(style: string | undefined) {
   if (!style || !/shadow|outline|filter/i.test(style)) return false;
   try { return postcss.parse(style).nodes.some(paintsOutsideBox); } catch { return true; }
 }
 
 export function extractCriticalCSS(html: string, options: CriticalOptions & {explain: true}): CriticalCSS & {criticalPath: CriticalPath};
 export function extractCriticalCSS(html: string, options: CriticalOptions): CriticalCSS;
-export function extractCriticalCSS(source: any, {css, profiles = firstViewProfiles, explain = false, name = 'page', textMetrics, fonts, ...options}: any = {}): any {
+export function extractCriticalCSS(source: string, {css, profiles = firstViewProfiles, explain = false, name = 'page', textMetrics, fonts, ...options}: any = {}): any {
   if (typeof css !== 'string') throw new TypeError('css is required');
   // Text leaves: measured with the fonts (a first analysis reports each one's computed font), free strings at 0 x 0.
   const {html, leaves, svg} = prepareDocument(source);
@@ -155,7 +158,7 @@ export function extractCriticalCSS(source: any, {css, profiles = firstViewProfil
   const empty = {minInlineSize: 0, intrinsicBlockSize: 0};
   if (leaves.length) {
     const first: any = analyzeHTML(html, {...options, name, css, viewport: profiles[0].viewport, scrollbars: profiles[0].scrollbars, boxes: {...Object.fromEntries(leaves.map(l => [`.${l.marker}`, empty])), ...boxes}, reportTextFonts: true, $textFontsOnly: true});
-    const factsOf = new Map((first.textFonts ?? []).filter((f: any) => f && !f.varied).flatMap((f: any) => (f.classes ?? []).filter((c: any) => /^__vtext\d+$/.test(c)).map((c: any) => [c, f])));
+    const factsOf = new Map((first.textFonts ?? []).filter((f: any) => f && !f.varied).flatMap((f: any) => (f.classes ?? []).filter((c: string) => /^__vtext\d+$/.test(c)).map((c: string) => [c, f])));
     for (const leaf of leaves) {
       const key = `.${leaf.marker}`;
       if (boxes[key]) continue;
@@ -166,17 +169,17 @@ export function extractCriticalCSS(source: any, {css, profiles = firstViewProfil
     }
   }
   // The element tree, with the paths the analysis gives its rows (name/0/1 …) and parent links for selector matching.
-  const {tree} = htmlBoxTree(html), treeBoxes: any[] = [];
-  const walk = (box: any, path: string, parent?: any) => {
+  const {tree} = htmlBoxTree(html), treeBoxes: Box[] = [];
+  const walk = (box: Box, path: string, parent?: Box) => {
     box.path = path; if (parent) box[PARENT] = parent; treeBoxes.push(box);
-    (box.children ?? []).forEach((c: any, i: number) => walk(c, `${path}/${i}`, box));
-    (box.inline ?? []).forEach((c: any, i: number) => walk(c, `${path}/inline-${i}`, box));
+    (box.children ?? []).forEach((c: Box, i: number) => walk(c, `${path}/${i}`, box));
+    (box.inline ?? []).forEach((c, i: number) => walk(c, `${path}/inline-${i}`, box));
   };
   walk(tree, name);
   const sheet = postcss.parse(css);
   // Rules that may paint an element by its height (a background image or gradient sizes with the element's box).
-  const selectors = new Map();
-  function selectorFor(source: any) {
+  const selectors = new Map<string, any>();
+  function selectorFor(source: string) {
     if (!selectors.has(source)) {
       try { selectors.set(source, compileSelector(source)); } catch { selectors.set(source, null); }
     }
@@ -184,12 +187,12 @@ export function extractCriticalCSS(source: any, {css, profiles = firstViewProfil
   }
   // Only a missing required tag, ID or class rules out a match in the omitted subtree. :has()
   // can also select an HTML ancestor or sibling through a descendant inside SVG.
-  const mayUseSVG = (rule: any) => svg.tag.size > 0 && rule.selectors.some((source: any) => {
+  const mayUseSVG = (rule: any) => svg.tag.size > 0 && rule.selectors.some((source: string) => {
     const sel = selectorFor(source);
-    return !sel || /:has\(/i.test(source) || !sel.parts.some((p: any) =>
+    return !sel || /:has\(/i.test(source) || !sel.parts.some((p: SelectorPart) =>
       ['tag', 'id', 'class'].includes(p.kind) && p.value !== '*' && !(svg as any)[p.kind].has(p.value));
   });
-  const ruleMatch = (rule: any, box: any) => {
+  const ruleMatch = (rule: any, box: Box) => {
     let uncertain = false;
     for (const source of rule.selectors) {
       const sel = selectorFor(source);
@@ -199,17 +202,17 @@ export function extractCriticalCSS(source: any, {css, profiles = firstViewProfil
     }
     return uncertain ? null : false;
   };
-  const styleRules: any[] = []; sheet.walkRules(rule => { if (rule.parent?.type !== 'atrule' || !/^(?:keyframes|-webkit-keyframes|font-face|page)$/i.test(rule.parent.name)) styleRules.push(rule); });
-  const paintsBelow = (box: any) => styleRules.some(rule => paintsByHeight.test(rule.toString()) &&
+  const styleRules: import('postcss').Rule[] = []; sheet.walkRules(rule => { if (rule.parent?.type !== 'atrule' || !/^(?:keyframes|-webkit-keyframes|font-face|page)$/i.test(rule.parent.name)) styleRules.push(rule); });
+  const paintsBelow = (box: Box) => styleRules.some(rule => paintsByHeight.test(rule.toString()) &&
     (ruleMatch(rule, box) !== false || (svg.tag.size && /:has\(/i.test(rule.selector))));
 
-  const critical = new Map(), profileResults = [];
+  const critical = new Map<Box, string>(), profileResults = [];
   const contracts = new Map();
   if (explain) for (const box of treeBoxes) {
     const key = verissValue(box.attributes?.['data-veriss'], 'noshift');
     if (key) contracts.set(box.path, {name: key, path: box.path, candidates: []});
   }
-  const mark = (box: any, reason: string) => { if (!critical.has(box)) critical.set(box, reason); };
+  const mark = (box: Box, reason: string) => { if (!critical.has(box)) critical.set(box, reason); };
   for (const profile of profiles) {
     const scrollbars = profile.viewportUnits && viewportUnit.test(css) ? [...(profile.scrollbars ?? []), ...profile.viewportUnits] : profile.scrollbars ?? options.scrollbars;
     const report = analyzeHTML(html, {...options, name, css, viewport: profile.viewport, scrollbars, ...(Object.keys(boxes).length ? {boxes} : {})});
@@ -226,7 +229,7 @@ export function extractCriticalCSS(source: any, {css, profiles = firstViewProfil
     if (unknown.length) { for (const box of treeBoxes) mark(box, `${profile.name}: the layout is Unknown (${unknown[0]?.code ?? 'U_LAYOUT'})`); continue; }
     const rows = new Map();
     for (const row of report.sizes ?? []) { if (!rows.has(row.path)) rows.set(row.path, []); rows.get(row.path).push(row); }
-    const inBlockFlow = (box: any) => { const own = rows.get(box.path); return own?.length && own.every((r: any) => blockLevel.has(String(r.display)) && startAligned.has(String(r.alignContent ?? 'normal')) && ['static', 'relative'].includes(String(r.position ?? 'static')) && [undefined, 'none'].includes(r.float)); };
+    const inBlockFlow = (box: Box) => { const own = rows.get(box.path); return own?.length && own.every((r: SizeRow) => blockLevel.has(String(r.display)) && startAligned.has(String(r.alignContent ?? 'normal')) && ['static', 'relative'].includes(String(r.position ?? 'static')) && [undefined, 'none'].includes(r.float)); };
     for (const box of treeBoxes) {
       const own = rows.get(box.path);
       if (!own?.length) { mark(box, `${profile.name}: no laid-out box (hidden, inline or not analyzed)`); continue; }
@@ -252,7 +255,7 @@ export function extractCriticalCSS(source: any, {css, profiles = firstViewProfil
   });
   const inkSelectors = [...inkRules];
   const inkInSVG = svg.inlineInk || inkSelectors.some(mayUseSVG);
-  const insideInk = new Set();
+  const insideInk = new Set<Box>();
   let lastInk = -1;
   for (const [i, box] of treeBoxes.entries()) {
     if (anyInkTarget || insideInk.has(box[PARENT]) || inlinePaintsOutsideBox(box.inlineStyle) || (box.tag === 'svg' && inkInSVG) ||
@@ -312,6 +315,6 @@ export function extractCriticalCSS(source: any, {css, profiles = firstViewProfil
     css: criticalSheet.toString().trim(), rest: restSheet.toString().trim(), kept, dropped,
     profiles: profileResults, texts,
     ...(explain ? {criticalPath: {rules, contracts: [...contracts.values()]}} : {}),
-    elements: treeBoxes.map(box => ({path: box.path, tag: box.tag, classes: (box.classes ?? []).filter((c: any) => !/^__vtext\d+$/.test(c)), critical: critical.has(box), ...(critical.has(box) ? {reason: critical.get(box)} : {})})),
+    elements: treeBoxes.map(box => ({path: box.path, tag: box.tag, classes: (box.classes ?? []).filter((c: string) => !/^__vtext\d+$/.test(c)), critical: critical.has(box), ...(critical.has(box) ? {reason: critical.get(box)} : {})})),
   };
 }

@@ -39,7 +39,7 @@ const bySet: Record<string, any> = { overflow: { none: 'hidden' }, visibility: {
 const wide = /^(?:inherit|initial|unset|revert|revert-layer)$/i;
 
 /** { keyword, allowed, suggest? } when the value has a keyword the property does not take, else null. */
-export function keywordProblem(property: any, value: any): any {
+export function keywordProblem(property: string, value: string): any {
   const prop = String(property).toLowerCase(), allowed = sets[prop];
   const text = String(value).trim().toLowerCase();
   if (prop === 'will-change') return willChangeProblem(text);

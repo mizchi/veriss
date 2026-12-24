@@ -1,13 +1,14 @@
 import { q, cmp } from './linear.ts';
 import { simpleSelector } from './css.ts';
 import { validateFontContract, validateTextMetrics } from './text-font.ts';
+import type { BoxContract } from './types.ts';
 export const boxTags: Set<string> = new Set('canvas template datalist dialog details summary svg html body button div main aside section article nav header footer p span a strong em b i small h1 h2 h3 h4 h5 h6 output label img input select textarea ul ol li form table caption thead tbody tfoot tr th td fieldset legend iframe video audio track source picture dl dt dd marquee'.split(' '));
 // Form controls and images have UA intrinsic sizes and padding: checked only with resets and explicit sizes.
 export const controlTags: Set<string> = new Set(['button', 'input', 'select', 'textarea']), replacedTags: Set<string> = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
 const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', '$textFontsOnly', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners', 'experimental_plugin']);
 export const supportedContract: Set<string> = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow', 'intrinsicBlockUpperBound']);
-function finiteSize(value: any, name: string) {
+function finiteSize(value: number, name: string) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
   return q(value);
 }
@@ -18,8 +19,8 @@ export function validateOptions(options: any): any {
   if (options.experimental_plugin !== undefined) experimentalPlugins(options.experimental_plugin);
   if (!options || Object.keys(options).some(key => !supportedOptions.has(key))) throw new Error('Invalid layout options');
   if (typeof options.css !== 'string' || options.css.length > 1_000_000) throw new Error('Invalid layout CSS input');
-  if (options.knownFonts !== undefined && (!Array.isArray(options.knownFonts) || options.knownFonts.length > 256 || options.knownFonts.some((f: any) => typeof f !== 'string' || f.length > 256))) throw new Error('Invalid layout knownFonts: a list of font family names');
-  if (options.scope !== undefined && (typeof options.scope !== 'object' || !['scoped', 'global'].includes(options.scope?.mode) || (options.scope.owned !== undefined && (!Array.isArray(options.scope.owned) || options.scope.owned.some((c: any) => typeof c !== 'string'))) || (options.scope.firstLine !== undefined && !Number.isSafeInteger(options.scope.firstLine)) || (options.scope.lastLine !== undefined && !Number.isSafeInteger(options.scope.lastLine)) || (options.scope.ancestors !== undefined && options.scope.ancestors !== 'scoped') || (options.scope.reaching !== undefined && (!Array.isArray(options.scope.reaching) || options.scope.reaching.some((c: any) => typeof c !== 'string'))))) throw new Error("Invalid layout options: scope must be { mode: 'scoped' | 'global', owned?: string[], firstLine?: integer, lastLine?: integer, ancestors?: 'scoped', reaching?: string[] }");
+  if (options.knownFonts !== undefined && (!Array.isArray(options.knownFonts) || options.knownFonts.length > 256 || options.knownFonts.some((f: string) => typeof f !== 'string' || f.length > 256))) throw new Error('Invalid layout knownFonts: a list of font family names');
+  if (options.scope !== undefined && (typeof options.scope !== 'object' || !['scoped', 'global'].includes(options.scope?.mode) || (options.scope.owned !== undefined && (!Array.isArray(options.scope.owned) || options.scope.owned.some((c: string) => typeof c !== 'string'))) || (options.scope.firstLine !== undefined && !Number.isSafeInteger(options.scope.firstLine)) || (options.scope.lastLine !== undefined && !Number.isSafeInteger(options.scope.lastLine)) || (options.scope.ancestors !== undefined && options.scope.ancestors !== 'scoped') || (options.scope.reaching !== undefined && (!Array.isArray(options.scope.reaching) || options.scope.reaching.some((c: any) => typeof c !== 'string'))))) throw new Error("Invalid layout options: scope must be { mode: 'scoped' | 'global', owned?: string[], firstLine?: integer, lastLine?: integer, ancestors?: 'scoped', reaching?: string[] }");
   if (options.scrollIntent !== undefined && !['css', 'contract'].includes(options.scrollIntent)) throw new Error("Invalid layout options: scrollIntent must be 'css' or 'contract'");
   if (options.shorthandConflicts !== undefined && !['error', 'warning'].includes(options.shorthandConflicts)) throw new Error("Invalid layout options: shorthandConflicts must be 'error' or 'warning'");
   if (options.defaultColors !== undefined && typeof options.defaultColors !== 'boolean') throw new Error('Invalid layout options: defaultColors must be a boolean');
@@ -27,7 +28,7 @@ export function validateOptions(options: any): any {
   // devicePixelRatios: the device resolutions (dppx) the page is checked under; resolution media queries and
   // density srcset candidates branch on them.
   if (options.devicePixelRatios !== undefined && (!Array.isArray(options.devicePixelRatios) || !options.devicePixelRatios.length || options.devicePixelRatios.length > 8
-    || options.devicePixelRatios.some((r: any) => typeof r !== 'number' || !/^\d{1,2}(?:\.\d{1,3})?$/.test(String(r)) || r <= 0) || new Set(options.devicePixelRatios).size !== options.devicePixelRatios.length)) throw new Error('Invalid devicePixelRatios option: 1 to 8 distinct positive numbers (dppx, at most three decimals)');
+    || options.devicePixelRatios.some((r: number | string) => typeof r !== 'number' || !/^\d{1,2}(?:\.\d{1,3})?$/.test(String(r)) || r <= 0) || new Set(options.devicePixelRatios).size !== options.devicePixelRatios.length)) throw new Error('Invalid devicePixelRatios option: 1 to 8 distinct positive numbers (dppx, at most three decimals)');
   // $devicePixelRatio (internal): the one ratio of an analysed case, from devicePixelRatios.
   if (options.$devicePixelRatio !== undefined && !options.devicePixelRatios?.includes(options.$devicePixelRatio)) throw new Error('Invalid layout options');
   // $animationFrame (internal): the re-layout of one box at one keyframe's layout declarations.
@@ -51,7 +52,7 @@ export function validateOptions(options: any): any {
   // listeners (#51): the touchstart / touchmove / wheel listeners on a document root (window, document, html, body) of
   // the page or of a frame (frame: a simple selector of the iframe), as a capture step reads them
   // (DOMDebugger.getEventListeners); prevents: the capture step saw the handler cancel a synthetic event.
-  if (options.listeners !== undefined && (!Array.isArray(options.listeners) || options.listeners.length > 256 || options.listeners.some((l: any) => !l || typeof l !== 'object'
+  if (options.listeners !== undefined && (!Array.isArray(options.listeners) || options.listeners.length > 256 || options.listeners.some((l: { frame?: string; target: string; type: string; passive?: boolean; prevents?: boolean } | null | undefined) => !l || typeof l !== 'object'
     || Object.keys(l).some(k => !['frame', 'target', 'type', 'passive', 'prevents'].includes(k)) || !['window', 'document', 'html', 'body'].includes(l.target)
     || !['touchstart', 'touchmove', 'wheel'].includes(l.type) || typeof l.passive !== 'boolean' || (l.prevents !== undefined && typeof l.prevents !== 'boolean')
     || (l.frame !== undefined && (typeof l.frame !== 'string' || !l.frame || l.frame.length > 256 || !simpleSelector.test(l.frame)))))) throw new Error('Invalid listeners option: [{frame?, target: window | document | html | body, type: touchstart | touchmove | wheel, passive, prevents?}]');
@@ -64,15 +65,15 @@ export function validateOptions(options: any): any {
   if (options.trustImageAttributes !== undefined && typeof options.trustImageAttributes !== 'boolean') throw new Error('Invalid layout options: trustImageAttributes must be a boolean');
   if (options.name!==undefined && (typeof options.name!=='string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(options.name))) throw new Error('Invalid layout subject name');
   if (options.scrollbars!==undefined) {
-    if (!Array.isArray(options.scrollbars) || !options.scrollbars.length || options.scrollbars.length>8 || new Set(options.scrollbars.map((p: any)=>p?.name)).size!==options.scrollbars.length) throw new Error('Invalid scrollbar profiles');
+    if (!Array.isArray(options.scrollbars) || !options.scrollbars.length || options.scrollbars.length>8 || new Set(options.scrollbars.map((p: { name: string; inlineSize: number; blockSize: number } | null | undefined)=>p?.name)).size!==options.scrollbars.length) throw new Error('Invalid scrollbar profiles');
     for(const profile of options.scrollbars) {
       if(!profile || typeof profile.name!=='string' || !/^[\w.-]{1,64}$/.test(profile.name) || Object.keys(profile).some(k=>!['name','inlineSize','blockSize','thinInlineSize','thinBlockSize'].includes(k))) throw new Error('Invalid scrollbar profile');
       for(const key of ['inlineSize','blockSize']) finiteSize(profile[key],key);
       for(const key of ['thinInlineSize','thinBlockSize']) if(profile[key]!==undefined) finiteSize(profile[key],key);
     }
   }
-  if (options.reset !== undefined && (!Array.isArray(options.reset) || options.reset.length > 32 || options.reset.some((sheet: any) => !sheet || typeof sheet.css !== 'string' || Object.keys(sheet).some(k => !['css', 'file'].includes(k)) || (sheet.file !== undefined && typeof sheet.file !== 'string')))) throw new Error('Invalid reset stylesheet contract');
-  if ((options.reset ?? []).reduce((n: any, sheet: any) => n + sheet.css.length, options.css.length) > 1_000_000) throw new Error('Reset and app CSS size limit exceeded');
+  if (options.reset !== undefined && (!Array.isArray(options.reset) || options.reset.length > 32 || options.reset.some((sheet: { css: string; file: string } | null | undefined) => !sheet || typeof sheet.css !== 'string' || Object.keys(sheet).some(k => !['css', 'file'].includes(k)) || (sheet.file !== undefined && typeof sheet.file !== 'string')))) throw new Error('Invalid reset stylesheet contract');
+  if ((options.reset ?? []).reduce((n: number, sheet: { css: string; file: string }) => n + sheet.css.length, options.css.length) > 1_000_000) throw new Error('Reset and app CSS size limit exceeded');
   if (options.ancestors !== undefined && (!Array.isArray(options.ancestors) || options.ancestors.length > 32 || options.ancestors.some((ancestor: any) => !ancestor || !ancestorTags.has(ancestor.tag) || Object.keys(ancestor).some(k => !['tag', 'id', 'classes', 'lang'].includes(k)) || (ancestor.id !== undefined && typeof ancestor.id !== 'string') || (ancestor.lang !== undefined && typeof ancestor.lang !== 'string') || (ancestor.classes !== undefined && (!Array.isArray(ancestor.classes) || ancestor.classes.some((c: any) => typeof c !== 'string')))))) throw new Error('Invalid ancestor contract: use supported HTML elements');
   if (!options.viewport || Object.keys(options.viewport).some(key => !['min', 'max', 'height'].includes(key))) throw new Error('Invalid viewport contract');
   const min = finiteSize(options.viewport?.min, 'viewport minimum'), max = finiteSize(options.viewport?.max, 'viewport maximum');
@@ -90,7 +91,7 @@ export function validateOptions(options: any): any {
   if (options.accessibility !== undefined && options.accessibility !== false && options.accessibility !== true && !(options.accessibility && typeof options.accessibility === 'object' && Object.keys(options.accessibility).every(k => ['contrast', 'targetSize', 'targetLevel', 'profile', 'document'].includes(k)) && [undefined, 'all', 'core'].includes(options.accessibility.profile) && [undefined, 'page', 'embedded'].includes(options.accessibility.document) && [undefined, 'AA', 'AAA'].includes(options.accessibility.contrast) && [undefined, 'AA', 'AAA'].includes(options.accessibility.targetLevel) && (options.accessibility.targetSize === undefined || (Number.isFinite(options.accessibility.targetSize) && options.accessibility.targetSize > 0 && options.accessibility.targetSize <= 1000)))) throw new Error("Invalid accessibility option: true or {contrast: 'AA' | 'AAA', targetLevel: 'AA' | 'AAA', targetSize, profile: 'all' | 'core', document: 'page' | 'embedded'}");
   if (options.boxes === null || (options.boxes !== undefined && (typeof options.boxes !== 'object' || Array.isArray(options.boxes)))) throw new Error('Invalid box contracts');
   // A contract; textRuns (a table cell's anonymous text blocks, in DOM order) holds one plain contract per text run.
-  const validateContract = (contract: any, nested: string | boolean) => {
+  const validateContract = (contract: BoxContract | null | undefined, nested: string | boolean) => {
     if (!contract || typeof contract !== 'object' || Object.keys(contract).some(key => !supportedContract.has(key) || (nested && key === 'textRuns'))) throw new Error('Invalid box contract');
     // edgeContract: the same wrapping text measured for element edges inside it (a contract of kind lines whose pairs
     // counts differ with element edges; the engine takes it for a box with inline elements).
@@ -98,7 +99,7 @@ export function validateOptions(options: any): any {
       if (nested === 'edge' || contract.textMetrics?.kind !== 'lines' || typeof contract.textMetrics.kerning !== 'boolean' || contract.edgeContract?.textMetrics?.kind !== 'lines' || contract.edgeContract.textMetrics.text !== contract.textMetrics.text) throw new Error('Invalid edgeContract: it belongs to a wrapping text contract measured for kerning, for the same text');
       validateContract(contract.edgeContract, 'edge');
     }
-    if (contract.textRuns !== undefined) { if (!Array.isArray(contract.textRuns) || !contract.textRuns.length || contract.textRuns.length > 64) throw new Error('Invalid textRuns contract'); contract.textRuns.forEach((run: any) => validateContract(run, true)); }
+    if (contract.textRuns !== undefined) { if (!Array.isArray(contract.textRuns) || !contract.textRuns.length || contract.textRuns.length > 64) throw new Error('Invalid textRuns contract'); contract.textRuns.forEach((run: BoxContract) => validateContract(run, true)); }
       if (contract.minInlineSize !== undefined) finiteSize(contract.minInlineSize, 'minInlineSize');
       // maxInlineSize: the trusted max-content width (one unbroken line), for automatic table columns.
       if (contract.maxInlineSize !== undefined) { finiteSize(contract.maxInlineSize, 'maxInlineSize'); if (contract.minInlineSize === undefined || contract.maxInlineSize < contract.minInlineSize) throw new Error('maxInlineSize needs a minInlineSize no larger than it'); }
@@ -108,7 +109,7 @@ export function validateOptions(options: any): any {
         const low = contract.intrinsicLow;
         if (!low || typeof low !== 'object' || Object.keys(low).some(k => !['minInlineSize', 'maxInlineSize'].includes(k)) || contract.minInlineSize === undefined || (low.maxInlineSize === undefined) !== (contract.maxInlineSize === undefined)) throw new Error('Invalid intrinsicLow: {minInlineSize, maxInlineSize} below the contract\'s');
         finiteSize(low.minInlineSize, 'intrinsicLow.minInlineSize');
-        if (low.minInlineSize > contract.minInlineSize || (low.maxInlineSize !== undefined && (finiteSize(low.maxInlineSize, 'intrinsicLow.maxInlineSize'), low.maxInlineSize > contract.maxInlineSize || low.maxInlineSize < low.minInlineSize))) throw new Error('Invalid intrinsicLow: {minInlineSize, maxInlineSize} below the contract\'s');
+        if (low.minInlineSize > contract.minInlineSize || (low.maxInlineSize !== undefined && (finiteSize(low.maxInlineSize, 'intrinsicLow.maxInlineSize'), low.maxInlineSize > contract.maxInlineSize! || low.maxInlineSize < low.minInlineSize))) throw new Error('Invalid intrinsicLow: {minInlineSize, maxInlineSize} below the contract\'s');
       }
       if (contract.minBlockSize !== undefined) finiteSize(contract.minBlockSize, 'minBlockSize');
       if (contract.intrinsicBlockSize !== undefined) {
@@ -142,7 +143,7 @@ export function validateOptions(options: any): any {
   for (const [selector, contract] of Object.entries(options.boxes ?? {})) {
     // A contract may size a generated box: `.card::before` / `.card::after`.
     if (!selector || !simpleSelector.test(selector.replace(/::(?:before|after)$/, ''))) throw new Error('Invalid box contract');
-    validateContract(contract, false);
+    validateContract(contract!, false);
   }
   return { min, max, minInclusive: true, maxInclusive: true };
 }

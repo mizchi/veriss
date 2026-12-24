@@ -11,7 +11,7 @@ const sized = /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size))$/;
 export const browsers: string[] = ['chromium', 'firefox', 'webkit'];
 
 /** For declarations [{ prop, value }] of one rule (in order): [{ property, used: { chromium, firefox, webkit }, keywords }] where browsers end on different kinds of value. */
-export function sizeKeywordSplits(declarations: any): any {
+export function sizeKeywordSplits(declarations: { prop: string; value: string }[]): any {
   const out = [], byProperty = new Map();
   for (const { prop, value } of declarations) {
     const p = String(prop).toLowerCase();
@@ -19,10 +19,10 @@ export function sizeKeywordSplits(declarations: any): any {
     (byProperty.has(p) ? byProperty.get(p) : byProperty.set(p, []).get(p)).push(String(value).trim().toLowerCase());
   }
   for (const [property, values] of byProperty) {
-    if (!values.some((v: any) => Object.hasOwn(takes, v)) || values.some((v: any) => /var\(|env\(/.test(v))) continue;
-    const used = Object.fromEntries(browsers.map(b => [b, values.findLast((v: any) => !Object.hasOwn(takes, v) || takes[v].includes(b)) ?? null]));
-    const kindOf = (v: any) => v === null ? 'none' : kind[v] ?? v;
-    if (new Set(browsers.map(b => kindOf(used[b]))).size > 1) out.push({ property, used, keywords: values.filter((v: any) => Object.hasOwn(takes, v)) });
+    if (!values.some((v: string) => Object.hasOwn(takes, v)) || values.some((v: string) => /var\(|env\(/.test(v))) continue;
+    const used = Object.fromEntries(browsers.map(b => [b, values.findLast((v: string) => !Object.hasOwn(takes, v) || takes[v].includes(b)) ?? null]));
+    const kindOf = (v: string | null) => v === null ? 'none' : kind[v] ?? v;
+    if (new Set(browsers.map(b => kindOf(used[b]))).size > 1) out.push({ property, used, keywords: values.filter((v: string) => Object.hasOwn(takes, v)) });
   }
   return out;
 }

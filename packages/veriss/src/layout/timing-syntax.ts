@@ -5,7 +5,7 @@
 const time = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:ms|s)$/i, number = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
 const easingWords = new Set(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'step-start', 'step-end']);
 const split = (text: string, at: RegExp) => { const out = []; let cur = '', depth = 0; for (const ch of text) { if (ch === '(') depth++; if (ch === ')') depth--; if (depth === 0 && at.test(ch)) { out.push(cur); cur = ''; continue; } cur += ch; } out.push(cur); return out; };
-function easingProblem(token: any) {
+function easingProblem(token: string) {
   const m = /^(cubic-bezier|steps)\((.*)\)$/i.exec(token);
   if (!m) return null;
   const args = m[2].split(',').map(a => a.trim());
@@ -13,7 +13,7 @@ function easingProblem(token: any) {
   return /^\d+$/.test(args[0]) && args.length <= 2 ? null : `${token} needs a whole number of steps`;
 }
 /** Why the value is invalid, or null (valid, or not judged). */
-export function timingProblem(property: any, value: any): string | null {
+export function timingProblem(property: string, value: string): string | null {
   const prop = String(property).toLowerCase(), text = String(value).trim();
   if (!text || /var\(|env\(|attr\(/i.test(text) || /^(?:inherit|initial|unset|revert|revert-layer)$/i.test(text)) return null;
   const items = split(text, /,/).map(i => i.trim());

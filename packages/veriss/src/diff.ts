@@ -6,6 +6,8 @@ import {rational} from './layout/smt.ts';
 import {add, at, cells, cmp, contains, div, exact, integerIn, intersect, midpoint, minus, mul, number, q, serializeRange, sub} from './layout/linear.ts';
 import type {LayoutOptions, LayoutSummary, LayoutRange, LayoutRectangle} from './layout-contracts.ts';
 import type {Rational} from './layout/linear.ts';
+import type { SerializedRange } from './layout/linear.ts';
+import type { SerializedExpression } from './layout/region.ts';
 
 export interface DiffOptions {
   before: string;
@@ -35,10 +37,10 @@ export interface LayoutDiff {
 
 
 const fields = ['inlineStart', 'blockStart', 'inlineSize', 'blockSize'];
-const rangeOf = (range: any) => ({...range, min: rational(range.minExact), max: rational(range.maxExact)});
+const rangeOf = (range: SerializedRange) => ({...range, min: rational(range.minExact), max: rational(range.maxExact)});
 const budgets = {targets: 128, comparisons: 500000};
 
-function atHeight(field: any, height: Rational) {
+function atHeight(field: SerializedExpression, height: Rational) {
   return {a:rational(field.coefficient), b:add(rational(field.constant),mul(height,rational(field.heightCoefficient ?? '0')))};
 }
 
@@ -66,7 +68,7 @@ function rectAt(state: any, width: Rational) {
 }
 
 const values = (rect: any, width: Rational) => rect && Object.fromEntries(fields.map(key => [key, exact(at(rect[key], width))]));
-function shortfalls(report: any, width: Rational, height: Rational) {
+function shortfalls(report: LayoutSummary, width: Rational, height: Rational) {
   const failures = [];
   for (const check of report.checks) {
     if (!check.enforced || !contains(rangeOf(check.range), width)) continue;
@@ -77,7 +79,7 @@ function shortfalls(report: any, width: Rational, height: Rational) {
   return failures;
 }
 
-function changedRanges(domain: any, left: any, right: any, spend: any) {
+function changedRanges(domain: any, left: any, right: any, spend: (count: number) => void) {
   const bounds = [];
   for (const state of [left, right]) {
     for (const r of [...state.hidden, ...state.rows.map((row: any) => row.range)]) bounds.push(r.min, r.max);
@@ -119,7 +121,7 @@ export function diffLayout(html: string, {before, after, targets, viewport, boxe
   const options = {name:'Diff', reportHiddenBoxes:true, viewport:{...viewport, height:{min:viewport.height, max:viewport.height}},
     scrollbars:[{name:'overlay', inlineSize:0, blockSize:0}], boxes};
   const reports = [before, after].map(css => analyzeHTML(html, {...options, css}));
-  const endpoint = (r: any) => ({status:r.status, diagnostics:r.diagnostics});
+  const endpoint = (r: LayoutSummary) => ({status:r.status, diagnostics:r.diagnostics});
   const result: any = {version:1, viewport:{...viewport}, before:endpoint(reports[0]), after:endpoint(reports[1]),
     changes:[], shots:[], reasons:[], assumptions:[...new Set(reports.flatMap(r => r.assumptions))]};
   try {
@@ -129,7 +131,7 @@ export function diffLayout(html: string, {before, after, targets, viewport, boxe
       return {...result,status:'unknown',reasons:[...new Set(problems.length ? problems : ['Incomplete layout or unsupported endpoint error'])]};
     let remaining = budgets.comparisons;
     const spend = (count: number) => { remaining -= count; if (remaining < 0) throw new Error('Layout diff comparison limit exceeded'); };
-    const height = q(viewport.height), widths = new Set(), changes = [];
+    const height = q(viewport.height), widths = new Set<number>(), changes = [];
     for (const target of targets) {
       const left = targetRows(a, reports[0].hiddenBoxes, target, height), right = targetRows(b, reports[1].hiddenBoxes, target, height);
       for (const group of changedRanges(rangeOf(a.scope.viewport), left, right, spend)) {
@@ -142,7 +144,7 @@ export function diffLayout(html: string, {before, after, targets, viewport, boxe
       }
     }
     return {...result,status:changes.length ? 'changed' : 'equal',changes,
-      shots:[...widths].sort((x: any,y: any) => x-y).map(width => ({width,height:viewport.height}))};
+      shots:[...widths].sort((x: number,y: number) => x-y).map(width => ({width,height:viewport.height}))};
   } catch (error: any) {
     return {...result,status:'unknown',reasons:[error.message]};
   }

@@ -5,6 +5,7 @@ import {rational} from './layout/smt.ts';
 import {add, ceil, cmp, contains, div, exact, floor, integerIn, midpoint, mul, q, serializeRange, sub} from './layout/linear.ts';
 import type {LayoutDiagnostic, LayoutRange, LayoutSummary} from './layout-contracts.ts';
 import type {Rational} from './layout/linear.ts';
+import type { SerializedRange } from './layout/linear.ts';
 
 export interface WitnessWidthsOptions {
   /** Which error diagnostics with a range to sample (default: all of them). The prediction is over these only. */
@@ -54,12 +55,12 @@ export interface WidthPlan {
 }
 
 
-const rangeOf = (range: any) => ({min: rational(range.minExact), max: rational(range.maxExact), minInclusive: range.minInclusive, maxInclusive: range.maxInclusive});
+const rangeOf = (range: SerializedRange) => ({min: rational(range.minExact), max: rational(range.maxExact), minInclusive: range.minInclusive, maxInclusive: range.maxInclusive});
 const integer = (n: bigint) => ({n, d: 1n});
 
 // The widths of a convex region (the serialized LayoutRegion) at height h: the closed polygon cut by the line, its ends
 // open where a strict constraint is zero there. null when the line misses it.
-function slice(region: any, h: Rational | { n: any; d: bigint; }) {
+function slice(region: any, h: Rational) {
   const points = region.vertices.map((v: any) => ({x: rational(v.width), y: rational(v.height)})), xs = [];
   for (let i = 0; i < points.length; i++) {
     const a = points[i], b = points[(i + 1) % points.length], da = cmp(a.y, h), db = cmp(b.y, h);
@@ -80,14 +81,14 @@ function slice(region: any, h: Rational | { n: any; d: bigint; }) {
 
 // Where a diagnostic holds at height h: 'all' (no range: every width), a range, null (nowhere at h), or undefined (it
 // depends on the height and h is not given).
-function widthsAt(d: LayoutDiagnostic, h: Rational | { n: any; d: bigint; } | undefined) {
+function widthsAt(d: LayoutDiagnostic, h: Rational | undefined) {
   if (!d.range) return 'all';
   if (!d.region && !d.heightRange) return rangeOf(d.range);
   if (h === undefined) return undefined;
   if (d.region) return slice(d.region, h);
-  return contains(rangeOf(d.heightRange), h) ? rangeOf(d.range) : null;
+  return contains(rangeOf(d.heightRange!), h) ? rangeOf(d.range) : null;
 }
-const covers = (where: any, w: { n: any; d: bigint; }) => where === 'all' || where === undefined || (where !== null && contains(where, w));
+const covers = (where: any, w: { n: bigint; d: bigint; }) => where === 'all' || where === undefined || (where !== null && contains(where, w));
 
 /** The integer widths on both sides of each end of each violated interval, inside the analysed range. No browser. */
 export function witnessWidths(report: LayoutSummary, {select = () => true, height}: WitnessWidthsOptions = {}): WidthPlan {
@@ -104,7 +105,7 @@ export function witnessWidths(report: LayoutSummary, {select = () => true, heigh
   const selected = report.diagnostics.map((d, index) => ({d, index, where: widthsAt(d, h)}))
     .filter(({d}) => d.severity === 'error' && d.range && select(d));
   const unknowns = report.diagnostics.filter(d => d.severity === 'unknown').map(d => widthsAt(d, h));
-  const rows = new Map(), exactRows = [];
+  const rows = new Map<number, any>(), exactRows = [];
   const identity = (d: LayoutDiagnostic, index: number) => ({diagnostic: index, code: d.code, ...(d.box !== undefined ? {box: d.box} : {}), ...(d.path !== undefined ? {path: d.path} : {})});
   for (const {d, index, where} of selected) {
     if (!where) {
@@ -133,7 +134,7 @@ export function witnessWidths(report: LayoutSummary, {select = () => true, heigh
   }
   // The prediction over the selected diagnostics: violated where one holds; unknown where one may hold (it depends on
   // a height not given) or an Unknown covers the width; clear only otherwise.
-  const predict = (w: { n: any; d: bigint; }) => {
+  const predict = (w: { n: bigint; d: bigint; }) => {
     if (selected.some(({where}) => where && where !== 'all' && contains(where as any, w))) return 'violated';
     if (selected.some(({where}) => where === undefined) || unknowns.some(where => covers(where, w))) return 'unknown';
     return 'clear';
