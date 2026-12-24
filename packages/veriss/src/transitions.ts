@@ -7,6 +7,7 @@ import {obligationModel} from './layout/model.ts';
 import type {LayoutSummary} from './layout-contracts.ts';
 import type {LayoutIR} from './layout-contract.ts';
 import type {LayoutModel,LayoutProof,LayoutSolverAPI,LayoutObligation} from './layout-z3.ts';
+import type { SerializedRange } from './layout/linear.ts';
 
 export type Frozen<T>=T extends object ? {readonly [K in keyof T]:Frozen<T[K]>} : T;
 export type NoShiftReference=string|{id:string;within?:string};
@@ -57,7 +58,7 @@ const unknown=(code: string,message: string)=>({code,severity:'unknown',message}
 /** Intent only: exact border-rectangle equality for explicitly matched targets. */
 export function createNoShiftContract(input: NoShiftInput): NoShiftContract {
   if(!object(input,['name','targets']) || !identifier(input.name) || !Array.isArray(input.targets) || !input.targets.length || input.targets.length>256) throw new TypeError('Invalid noshift contract');
-  const names=new Set(),before=new Set(),after=new Set();
+  const names=new Set(),before=new Set<string>(),after=new Set<string>();
   const targets=input.targets.map(target=>{
     if(!object(target,['name','before','after']) || !identifier(target.name)) throw new TypeError('Invalid noshift target');
     const result={name:target.name,before:reference(target.before),after:reference(target.after)};
@@ -69,7 +70,7 @@ export function createNoShiftContract(input: NoShiftInput): NoShiftContract {
 }
 
 function environment(scope: any) {
-  const range=(value: any)=>value && [value.minExact,value.maxExact,value.minInclusive,value.maxInclusive];
+  const range=(value: SerializedRange | undefined)=>value && [value.minExact,value.maxExact,value.minInclusive,value.maxInclusive];
   return JSON.stringify([scope.axis,range(scope.viewport),range(scope.viewport.height),scope.hostInset,scope.hostBlockInset ?? 0,scope.scrollbarProfiles ?? []]);
 }
 
@@ -108,7 +109,7 @@ export function createTransitionObligation(contract: NoShiftContract,transition:
       const ref=(target as any)[side as any];let selected: any,rows;
       if(typeof ref==='string') {
         selected=ref;rows=(state as any).boxes.filter((row: any)=>row.path===selected);
-        if(!(state as any).elements.some((row: any)=>row.path===selected)) diagnostics.push(unknown('U_NOSHIFT_TARGET',`No native box mapping for ${target.name} in ${side}: ${selected}`));
+        if(!(state as any).elements.some((row: { path: string; tag: string; classes: string[]; owner: string; scrollbarProfile?: string })=>row.path===selected)) diagnostics.push(unknown('U_NOSHIFT_TARGET',`No native box mapping for ${target.name} in ${side}: ${selected}`));
       } else {
         const elements=(state as any).elements.filter((row: any)=>!ref.within || row.path===ref.within || row.path.startsWith(ref.within+'/'));
         if(!elements.length) diagnostics.push(unknown('U_NOSHIFT_TARGET',`No structural inventory for target ${ref.id} in ${side}`));
@@ -149,7 +150,7 @@ export async function verifyTransitionObligation(obligation: TransitionObligatio
   const change=row?.field && proof.witness!.availableExact!==undefined ? {
     target:row.target,field:row.field,beforePath:row.beforePath,afterPath:row.afterPath,
     before:{value:proof.witness!.available,exact:proof.witness!.availableExact},after:{value:proof.witness!.required,exact:proof.witness!.requiredExact},
-    delta:{value:number(sub(rational(proof.witness!.requiredExact),rational(proof.witness!.availableExact))),exact:exact(sub(rational(proof.witness!.requiredExact),rational(proof.witness!.availableExact)))},
+    delta:{value:number(sub(rational(proof.witness!.requiredExact!),rational(proof.witness!.availableExact))),exact:exact(sub(rational(proof.witness!.requiredExact!),rational(proof.witness!.availableExact)))},
   } : null;
   return {version:1,status:proof.status,contract:obligation.contract,coverage,proof,...(change ? {change} : {})} as any;
 }

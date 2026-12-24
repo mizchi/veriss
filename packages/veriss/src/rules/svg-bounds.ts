@@ -1,6 +1,7 @@
 // User units are kept in thousandths. The supported decimals, sums, and half stroke
 // widths remain exactly representable even at the document's maximum nesting depth.
 import { parseColor } from '../color/index.ts';
+import type { HtmlNode } from '../layout/types.ts';
 
 const scalar = /^[-+]?(?:\d{1,7}(?:\.\d{0,3})?|\.\d{1,3})$/;
 function units(value: string) {
@@ -14,12 +15,12 @@ function numbers(value: string) {
   if (!source || /^,|,$|,\s*,/.test(source)) throw Error('invalid SVG number list');
   return source.split(/\s*,\s*|\s+/).map(units);
 }
-const attr = (node: any) => Object.fromEntries(node.attrs.map((a: any) => [a.name, a.value]));
+const attr = (node: HtmlNode) => Object.fromEntries(node.attrs!.map((a: { name: string; value: string }) => [a.name, a.value]));
 const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
-const inside = (a: any, b: any) =>
+const inside = (a: { x: number; y: number; width: number; height: number; conservative?: boolean }, b: { x: number; y: number; width: number; height: number }) =>
   a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
 const publicBox = (b: any) => Object.fromEntries(['x', 'y', 'width', 'height'].map((k) => [k, b[k] / 1000]));
-export function requestedBounds(rect: any): any {
+export function requestedBounds(rect: any): { x: number; y: number; width: number; height: number; } {
   if (
     !rect ||
     ['x', 'y', 'width', 'height'].some((k) => typeof rect[k] !== 'number' || !scalar.test(String(rect[k]))) ||
@@ -29,19 +30,19 @@ export function requestedBounds(rect: any): any {
     throw TypeError('SVG bounds require numeric x, y and positive width, height in supported user units');
   return box(...(['x', 'y', 'width', 'height'].map((k) => units(String(rect[k]))) as [any, any, any, any]));
 }
-function fromViewBox(value: any) {
+function fromViewBox(value: string | null | undefined) {
   const n = numbers(value ?? '');
   if (n.length !== 4 || n[2] <= 0 || n[3] <= 0) throw Error('expected a positive viewBox or explicit bounds');
   return box(...(n as [any, any, any, any]));
 }
-function translate(value: any) {
+function translate(value: string) {
   const m = /^translate\(\s*([^()]+?)\s*\)$/.exec(value);
   if (!m) throw Error('only literal translate transforms are modeled');
   const n = numbers(m[1]);
   if (n.length > 2) throw Error('invalid translate');
   return [n[0], n[1] ?? 0];
 }
-function rectangle(a: { [k: string]: any; }, dx: number, dy: number) {
+function rectangle(a: { [k: string]: string; }, dx: number, dy: number) {
   return box(dx + units(a.x ?? '0'), dy + units(a.y ?? '0'), units(a.width ?? '0'), units(a.height ?? '0'));
 }
 const paintKeys = ['fill', 'stroke', 'stroke-width', 'stroke-linecap'];
@@ -56,7 +57,7 @@ const geometryKeys: Record<string, any> = {
   path: ['d'],
 };
 const metadata = (key: string) => /^(?:id|class|role|tabindex|focusable|lang|aria-[\w-]+|data-[\w-]+)$/.test(key);
-function checkAttrs(tag: any, a: { [k: string]: any; }) {
+function checkAttrs(tag: string, a: { [k: string]: string; }) {
   if (!Object.hasOwn(geometryKeys, tag)) throw Error('unsupported SVG element: ' + tag);
   for (const key of Object.keys(a)) {
     if (
@@ -68,7 +69,7 @@ function checkAttrs(tag: any, a: { [k: string]: any; }) {
       throw Error('unsupported SVG paint or geometry attribute: ' + key);
   }
 }
-function paints(value: any) {
+function paints(value: string) {
   if (value === 'none') return false;
   const color = parseColor(value);
   if (!color) throw Error('unsupported paint: ' + value);
@@ -93,8 +94,8 @@ function pathHull(d: string, dx: number, dy: number) {
   for (let i = 0; i < tokens.length; ) {
     if (/^[a-z]$/i.test(tokens[i])) command = tokens[i++];
     if (!command) throw Error('missing path command');
-    const op: any = command.toUpperCase(),
-      relative: any = op !== command;
+    const op: string = command.toUpperCase(),
+      relative: boolean = op !== command;
     if (op === 'Z') {
       x = startX;
       y = startY;
@@ -157,7 +158,7 @@ function pathHull(d: string, dx: number, dy: number) {
     conservative: curved || subpaths !== 1 || !(triangle || rectangle),
   };
 }
-function shape(tag: any, a: { [k: string]: any; }, paint: any, dx: number, dy: number) {
+function shape(tag: string, a: { [k: string]: string; }, paint: any, dx: number, dy: number) {
   const fill = paints(paint.fill),
     stroke = paints(paint.stroke);
   const width = units(paint['stroke-width']);
@@ -201,13 +202,13 @@ function shape(tag: any, a: { [k: string]: any; }, paint: any, dx: number, dy: n
   if (!b.width || !b.height) return null;
   return box(b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad);
 }
-function clipRectangle(value: any, ids: Map<any, any>, dx: number, dy: number) {
+function clipRectangle(value: string, ids: Map<string, HtmlNode[]>, dx: number, dy: number) {
   const id = /^url\(#([\w-]+)\)$/.exec(value)?.[1];
-  const defs = ids.get(id);
+  const defs = ids.get(id!);
   if (defs?.length !== 1 || defs[0].tagName !== 'clipPath') throw Error('unresolved local clipPath');
   const clip = defs[0],
     ca = attr(clip),
-    children = clip.childNodes.filter((n: any) => n.tagName);
+    children = clip.childNodes!.filter((n: HtmlNode) => n.tagName);
   if (
     Object.keys(ca).some((k) => !['id', 'clipPathUnits'].includes(k)) ||
     (ca.clipPathUnits ?? 'userSpaceOnUse') !== 'userSpaceOnUse' ||
@@ -222,7 +223,7 @@ function clipRectangle(value: any, ids: Map<any, any>, dx: number, dy: number) {
   if (b.width <= 0 || b.height <= 0) throw Error('non-positive clip rectangle');
   return b;
 }
-export function checkSvgBounds(root: any, explicit: any, ids: Map<any, any>, note: any): void {
+export function checkSvgBounds(root: HtmlNode, explicit: { x: number; y: number; width: number; height: number; } | null, ids: Map<any, any>, note: (code: string, suffix: string, message: string, extra?: {}) => void): void {
   let bounds: any;
   try {
     bounds = explicit ?? fromViewBox(attr(root).viewBox);
@@ -230,12 +231,12 @@ export function checkSvgBounds(root: any, explicit: any, ids: Map<any, any>, not
     note('U_SVG_BOUNDS', '', e.message);
     return;
   }
-  function visit(n: any, path: string, dx: number, dy: number, paint: any) {
-    if (['title', 'desc', 'defs', 'metadata'].includes(n.tagName)) return;
+  function visit(n: HtmlNode, path: string, dx: number, dy: number, paint: any) {
+    if (['title', 'desc', 'defs', 'metadata'].includes(n.tagName!)) return;
     try {
       const a = attr(n),
         tag = n.tagName;
-      checkAttrs(tag, a);
+      checkAttrs(tag!, a);
       if (n !== root && tag === 'svg') throw Error('nested SVG viewport');
       if (a.transform) {
         if (n === root) throw Error('root transforms use an outer coordinate system');
@@ -245,7 +246,7 @@ export function checkSvgBounds(root: any, explicit: any, ids: Map<any, any>, not
       }
       if (a['clip-path']) {
         if (inside(clipRectangle(a['clip-path'], ids, dx, dy), bounds)) {
-          const ordinary = (node: any) =>
+          const ordinary = (node: HtmlNode) =>
             [
               'g',
               'a',
@@ -258,7 +259,7 @@ export function checkSvgBounds(root: any, explicit: any, ids: Map<any, any>, not
               'path',
               'title',
               'desc',
-            ].includes(node.tagName) && node.childNodes.filter((c: any) => c.tagName).every(ordinary);
+            ].includes(node.tagName!) && node.childNodes!.filter((c: HtmlNode) => c.tagName).every(ordinary);
           if (!ordinary(n)) throw Error('unmodeled content under a clip');
           return;
         }
@@ -266,15 +267,15 @@ export function checkSvgBounds(root: any, explicit: any, ids: Map<any, any>, not
       }
       const next = { ...paint };
       for (const key of paintKeys) if (Object.hasOwn(a, key)) next[key] = a[key];
-      if (['svg', 'g', 'a'].includes(tag)) {
+      if (['svg', 'g', 'a'].includes(tag!)) {
         let index = 0;
-        for (const c of n.childNodes)
+        for (const c of n.childNodes!)
           if (c.tagName) visit(c, path + '/' + c.tagName + '[' + ++index + ']', dx, dy, next);
         return;
       }
-      if (n.childNodes.some((c: any) => c.tagName && !['title', 'desc'].includes(c.tagName)))
+      if (n.childNodes!.some((c) => c.tagName && !['title', 'desc'].includes(c.tagName)))
         throw Error('unsupported shape child');
-      const actual: any = shape(tag, a, next, dx, dy);
+      const actual: any = shape(tag!, a, next, dx, dy);
       if (actual && !inside(actual, bounds)) {
         if (actual.conservative) throw Error('path control hull crosses the bounds');
         note('E_SVG_BOUNDS', path, 'Painted geometry exceeds the requested SVG user-space bounds.', {

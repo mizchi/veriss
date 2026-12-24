@@ -9,7 +9,7 @@
 
 /** @typedef {{ mode: 'fill' | 'fit', min?: number, max?: number }} AuthoredHost */
 
-const integer = (min: number, max: number) => (text: any) => /^\d+$/.test(text) && Number(text) >= min && Number(text) <= max ? Number(text) : undefined;
+const integer = (min: number, max: number) => (text: string) => /^\d+$/.test(text) && Number(text) >= min && Number(text) <= max ? Number(text) : undefined;
 // host: fill | fit | fill <min>px <max>px (min ≤ max).
 const host = (text: string) => {
   const m = /^(fill|fit)(?:\s+(\d+(?:\.\d+)?)px\s+(\d+(?:\.\d+)?)px)?$/i.exec(text.trim());
@@ -18,12 +18,12 @@ const host = (text: string) => {
 };
 // items: <n> or <min>..<max> (0 ≤ min ≤ max ≤ 1024).
 const range = (text: string) => { const m = /^(\d+)(?:\s*\.\.\s*(\d+))?$/.exec(text.trim()); if (!m) return undefined; const min = Number(m[1]), max = Number(m[2] ?? m[1]); return min <= max && max <= 1024 ? { min, max } : undefined; };
-const string = (text: any) => { const m = /^(["'])((?:\\.|(?!\1).)*)\1$/s.exec(text); return m ? m[2].replace(/\\(.)/gs, '$1') : undefined; };
-const name = (text: any) => /^-?[A-Za-z_][\w-]*$/.test(text) ? text : undefined;
+const string = (text: string) => { const m = /^(["'])((?:\\.|(?!\1).)*)\1$/s.exec(text); return m ? m[2].replace(/\\(.)/gs, '$1') : undefined; };
+const name = (text: string) => /^-?[A-Za-z_][\w-]*$/.test(text) ? text : undefined;
 const names = (text: string) => { const list = text.split(/\s+/).filter(Boolean); return list.length && list.every(t => /^[^\s"'\\]+$/.test(t)) ? list : undefined; };
 const keyword = (...words: any[]) => (text: string) => words.includes(text.toLowerCase()) ? text.toLowerCase() : undefined;
 // A quoted string, or the text as written; empty is not a value.
-const text = (value: any) => { const s = string(value) ?? (/^["']/.test(value) ? undefined : value); return s?.trim() ? s.trim() : undefined; };
+const text = (value: string) => { const s = string(value) ?? (/^["']/.test(value) ? undefined : value); return s?.trim() ? s.trim() : undefined; };
 
 /**
  * Each name an author may write: the key it sets, its parser, and what it takes (for messages). attributeOnly: the
@@ -53,13 +53,13 @@ export const authoredNames: Record<string, any> = {
 };
 
 // A value as a quoted string the grammar reads back (string() above): a backslash and the quote are escaped.
-const quoted = (v: any) => `'${String(v).replace(/[\\']/g, c => `\\${c}`)}'`;
+const quoted = (v: string) => `'${String(v).replace(/[\\']/g, c => `\\${c}`)}'`;
 
 /** The attributes veriss read before data-veriss, and the declaration to write in their place (from the old value). */
 export const retiredAttributes: Record<string, (value: string) => string> = {
   'data-text-max-length': (v: string) => `max-length: ${v.trim() || '<n>'}`,
   // chars: every character counts, a space too, so the value is kept as written.
-  'data-text-chars': (v: any) => `chars: ${quoted(v)}`,
+  'data-text-chars': (v) => `chars: ${quoted(v)}`,
   'data-text-one-line': () => 'lines: 1',
   'data-text-free': () => 'text: free',
   'data-noshift': (v: string) => `noshift: ${name(v.trim()) ?? '<name>'}`,

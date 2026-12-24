@@ -47,7 +47,7 @@ define('animation-range','animation-range-start animation-range-end');
 define('animation','animation-name animation-duration animation-timing-function animation-delay animation-iteration-count animation-direction animation-fill-mode animation-play-state animation-timeline animation-range');
 
 const aliases=new Map([['font-stretch','font-width'],['grid-gap','gap'],['grid-row-gap','row-gap'],['grid-column-gap','column-gap'],['word-wrap','overflow-wrap']]);
-function normalize(property: any) {
+function normalize(property: string) {
   const decoded=ident.decode(property);
   if(decoded.startsWith('--')) return decoded;
   const lower=decoded.toLowerCase();
@@ -76,10 +76,10 @@ const hint='Use non-overlapping longhands, or put an intentional override in a s
 
 /** At most one diagnostic per later declaration; repeated identical properties are CSS fallbacks. */
 export function findCSSWriteConflicts(properties: any): any {
-  const entries=properties.map((raw: any,index: number)=>{
+  const entries=properties.map((raw: string,index: number)=>{
     const property=normalize(raw);
     return {index,property,shorthand:property==='all'||shorthands.has(property),
-      writes:orientations.map(mapping=>new Set(expand(property).map((p: any)=>physical(p,mapping))))};
+      writes:orientations.map(mapping=>new Set(expand(property).map((p: string)=>physical(p,mapping))))};
   });
   const indices=orientations.map(()=>new Map()),previous=[],all=[],conflicts=[];
   for(const entry of entries) {

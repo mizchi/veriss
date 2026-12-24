@@ -20,6 +20,7 @@ import { analyzeHTML } from './html.ts';
 import { analyzeLayout } from './index.ts';
 import { uaProfiles, browserUAs } from './layout/ua-profile.ts';
 import type {LayoutOptions} from './layout-contracts.ts';
+import type { Finding } from './layout/types.ts';
 
 /** A platform-agnostic UA profile (a value Linux and macOS disagree on is not known). */
 export type BrowserUA = 'chromium' | 'firefox' | 'webkit';
@@ -98,13 +99,13 @@ export function describeBranchSet(ids: readonly string[], space: {uas: readonly 
 }
 
 const findingsOf = (report: any) => [
-  ...(report.diagnostics ?? []).filter((d: any) => d.severity === 'error' || d.severity === 'warning'),
+  ...(report.diagnostics ?? []).filter((d: Finding) => d.severity === 'error' || d.severity === 'warning'),
   ...(report.layoutWarnings ?? []),
 ];
 // A finding located only in the branch's reset stylesheet is about the reset's own text (a vendor selector list, an inert
 // declaration in it): kept apart, per reset, out of the comparison of the page across branches.
-const sources = (f: any) => (Array.isArray(f.css) ? f.css : f.css ? [f.css] : []).map((c: any) => c.file);
-const inReset = (f: any) => { const files = sources(f); return files.length > 0 && files.every((file: any) => String(file).startsWith('reset:')); };
+const sources = (f: Finding) => (Array.isArray(f.css) ? f.css : f.css ? [f.css] : []).map((c: any) => c.file);
+const inReset = (f: Finding) => { const files = sources(f); return files.length > 0 && files.every((file: string) => String(file).startsWith('reset:')); };
 const keyOf = (f: any) => JSON.stringify([f.code, f.path ?? f.box ?? f.selector ?? '', f.property ?? f.properties ?? '']);
 // A branch whose analysis has an Unknown does not show a finding absent, whatever its status: a violated report (an
 // undeclared image size, E_LAYOUT_IMAGE_SIZE_UNDECLARED) may still have Unknowns. undecided: set by the caller.
@@ -116,7 +117,7 @@ const undecidedBranch = (b: any) => b.undecided ?? (b.status === 'unknown' || (b
  * one finding across branches; fields picks what an entry keeps of the first one seen. Shared with the component CLI.
  */
 export function compareBranches<F>(branches: readonly {id: string; ua: string; reset: string; status: string; findings: readonly F[]}[], { space = { uas, resets: resets.map(x => x.id) }, keyOf: key = keyOf, fields = f => (({ ...f }) as any), message = (f: any) => f.message }: {space?: {uas: readonly string[]; resets: readonly string[]}; keyOf?: (finding: F) => string; fields?: (finding: F) => object; message?: (finding: F) => string} = {}): {holdsEverywhere: MatrixFinding[]; onlyIn: MatrixFinding[]} {
-  const byKey = new Map();
+  const byKey = new Map<string, any>();
   for (const b of branches) for (const f of b.findings) {
     const k = key(f);
     if (!byKey.has(k)) byKey.set(k, { ...fields(f), in: [], messages: {} });
@@ -132,7 +133,7 @@ export function compareBranches<F>(branches: readonly {id: string; ua: string; r
   }
   return { holdsEverywhere, onlyIn };
 }
-const resultKey = (branch: any) => JSON.stringify([branch.status, branch.findings.map((f: any) => [keyOf(f), f.message]), branch.unknowns.map((u: any) => [u.code, u.message])]);
+const resultKey = (branch: any) => JSON.stringify([branch.status, branch.findings.map((f: Finding) => [keyOf(f), f.message]), branch.unknowns.map((u: Finding) => [u.code, u.message])]);
 
 /**
  * input: { html } (analyzeHTML), { tree } (analyzeLayout), or options.analyze(options) → report. Every other option is
@@ -148,7 +149,7 @@ export function analyzeResetMatrix(input: {html: string; css?: string} | {tree: 
     const sheet = resetById(reset);
     const report = run({ name: 'Document', ...rest, ...options, ua, reset: [...(sheet.css ? [{ css: sheet.css, file: `reset:${reset}` }] : []), ...(options.reset ?? [])] });
     const found = findingsOf(report);
-    return { id, ua, reset, status: report.status, findings: found.filter(f => !inReset(f)), resetFindings: found.filter(inReset), unknowns: (report.diagnostics ?? []).filter((d: any) => d.severity === 'unknown'), report };
+    return { id, ua, reset, status: report.status, findings: found.filter(f => !inReset(f)), resetFindings: found.filter(inReset), unknowns: (report.diagnostics ?? []).filter((d: Finding) => d.severity === 'unknown'), report };
   });
   const { holdsEverywhere, onlyIn } = compareBranches(branches, { space, keyOf, fields: f => ({ code: f.code, severity: f.severity, box: f.box, path: f.path, property: f.property ?? f.properties }) });
   // The resets' own findings, once per reset (the first branch that analysed it).

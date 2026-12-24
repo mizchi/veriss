@@ -6,7 +6,7 @@ function selectorList(parts: any, count: number) {
   let items = ids.map(nth).join(',');
   if (ids.length > 1) {
     const first = ids[0], last = ids.at(-1), step = ids[1] - first;
-    const stride = ids.every((id: any, i: number) => id === first + i * step);
+    const stride = ids.every((id: number, i: number) => id === first + i * step);
     if (stride && last + step > count) {
       const coefficient = step === 1 ? 'n' : step + 'n';
       items = nth(first === step ? coefficient : coefficient + '+' + first);

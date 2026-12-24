@@ -1,14 +1,15 @@
 import {tokenize,tokenTypes as T} from 'css-tree/tokenizer';
 import {mathFunction} from './math-functions.ts';
+import type { Decl } from './types.ts';
 
 const namePattern=/^--[A-Za-z_][\w-]*$/;
 const defaults=new Set(['initial','inherit','unset','revert','revert-layer']);
 const fail=(message: string,code='U_LAYOUT_VARIABLE')=>{throw Object.assign(new Error(message),{code});};
 const limit=(message: string)=>fail(message,'U_LAYOUT_LIMIT');
-export const customName=(name: any): boolean=>namePattern.test(name);
+export const customName=(name: string): boolean=>namePattern.test(name);
 
 /** Parse token boundaries, including fallback edges; never replace raw substrings. */
-export function variableValue(source: any): any {
+export function variableValue(source: string): any {
   if(source.length>65536) limit('CSS variable value exceeds 65536 UTF-16 units');
   // space: white space (not a comment) is written before the token; read where a sign needs it (joined, below).
   const nodes: any[]=[],stack: any[]=[],references=new Set(),fallbackReferences=new Set();let current=nodes,count=0,space=false;
@@ -27,7 +28,7 @@ export function variableValue(source: any): any {
       const frame=stack.pop();if(!frame || frame.close!==type) fail('Unbalanced CSS variable value');
       const node=frame.node;current=frame.parent;
       if(node.type===T.Function && node.raw.slice(0,-1).toLowerCase()==='var') {
-        const comma=node.children.findIndex((child: any)=>child.type===T.Comma),args=comma<0 ? node.children : node.children.slice(0,comma);
+        const comma=node.children.findIndex((child: { type: number; raw: string; space: boolean })=>child.type===T.Comma),args=comma<0 ? node.children : node.children.slice(0,comma);
         if(args.length!==1 || args[0].type!==T.Ident || !customName(args[0].raw)) fail('var() requires an unescaped ASCII custom-property name');
         node.variable=args[0].raw;
         if(comma>=0) node.fallback=node.children.slice(comma+1);
@@ -46,15 +47,15 @@ export function variableValue(source: any): any {
 
 const wide=(nodes: any)=>nodes.length===1 && nodes[0].type===T.Ident && defaults.has(nodes[0].raw.toLowerCase()) ? nodes[0].raw.toLowerCase() : undefined;
 const invalid=(message: string,code='U_LAYOUT_VARIABLE')=>({status:'invalid',message,code});
-const missing=(name: any)=>invalid(`Custom property ${name} has the guaranteed-invalid value`);
+const missing=(name: string)=>invalid(`Custom property ${name} has the guaranteed-invalid value`);
 function resolutionBudget(globalSpend: (n?: number)=>void=()=>{}) {
   let work=0;
   return (n=1)=>{work+=n;if(work>131072) limit('CSS variable resolution work limit exceeded');globalSpend(n);};
 }
 /** The tokens of a value, each {raw, space}: whether white space is before it once every var() is substituted. */
 function evaluate(nodes: any[],lookup: any,spend: any): any {
-  const tokens: any[]=[];let bytes=0,gap=false;
-  const append=(values: any[],space: any)=>{
+  const tokens: { raw: string; space: boolean }[]=[];let bytes=0,gap=false;
+  const append=(values: any[],space: boolean)=>{
     // White space at the ends of a custom property or a fallback is not counted: only what is written around its var().
     gap||=space;
     if(!values.length) return;
@@ -70,7 +71,7 @@ function evaluate(nodes: any[],lookup: any,spend: any): any {
       if(value.status!=='resolved') return value;
       append(value.tokens,node.space);
     } else if(node.children) {
-      const children: any=evaluate(node.children,lookup,spend);if(children.status!=='resolved') return children;
+      const children: { status: string; tokens: { raw: string; space: boolean }[] }=evaluate(node.children,lookup,spend);if(children.status!=='resolved') return children;
       append([node,...children.tokens,{raw:node.close,space:false}],node.space);
     } else append([node],node.space);
   }
@@ -81,32 +82,32 @@ function evaluate(nodes: any[],lookup: any,spend: any): any {
  * two tokens, so a sign without them is Unknown here: calc(100%+var(--x)) is invalid, and browsers differ on
  * calc(100% +var(--x)).
  */
-function joined(tokens: any) {
+function joined(tokens: { raw: string; space: boolean }[]) {
   const open: boolean[]=[];let math=0;
   tokens.forEach(({raw,space}: any,i: number)=>{
     if(raw.endsWith('(')) {const name=mathFunction.test(raw.slice(0,-1));open.push(name);(math+=name as any);}
     else if(raw===')') math-=(open.pop() as any);
     else if(math && (raw==='+' || raw==='-') && !(space && tokens[i+1].space)) fail(`${raw} without white space on both sides in a math function is not evaluated`);
   });
-  return tokens.map(({raw}: any)=>raw).join(' ').trim();
+  return tokens.map(({raw}: { raw: string })=>raw).join(' ').trim();
 }
 
 /** The dependency graph is local to one element and includes dormant fallbacks. */
-function cycles(declarations: Map<any, any>,spend: any) {
+function cycles(declarations: Map<string, Decl>,spend: (n?: number) => void) {
   let next=0;const stack: any[]=[],indices=new Map(),low=new Map(),active=new Set(),result=new Map();
-  function visit(name: any) {
+  function visit(name: string) {
     spend();indices.set(name,next);low.set(name,next++);stack.push(name);active.add(name);
-    for(const target of declarations.get(name).expression.references) {
+    for(const target of declarations.get(name)!.expression.references) {
       spend();
       if(!declarations.has(target)) continue;
       if(!indices.has(target)) {visit(target);low.set(name,Math.min(low.get(name),low.get(target)));}
       else if(active.has(target)) low.set(name,Math.min(low.get(name),indices.get(target)));
     }
     if(low.get(name)!==indices.get(name)) return;
-    const members: any[]=[];let member;
+    const members: string[]=[];let member;
     do {member=stack.pop();active.delete(member);members.push(member);} while(member!==name);
-    if(members.length>1 || declarations.get(name).expression.references.includes(name)) {
-      const conditional=members.some(member=>declarations.get(member).expression.fallbackReferences.some((target: any)=>members.includes(target)));
+    if(members.length>1 || declarations.get(name)!.expression.references.includes(name)) {
+      const conditional=members.some(member=>declarations.get(member)!.expression.fallbackReferences.some((target: string)=>members.includes(target)));
       for(const member of members) result.set(member,{members:members.toSorted(),conditional});
     }
   }
@@ -117,10 +118,10 @@ function cycles(declarations: Map<any, any>,spend: any) {
 // key: what an environment resolves is fixed by its declarations (the objects), its parent's key, the registry and whether
 // it is the root's. Environments made by separate style computations of the same element compare equal by it (the
 // engine's style memo); the budget each one spends is not part of what it resolves.
-const ids=new WeakMap();let nextId=0;
-const idOf=(value: Map<any, any>)=>{let id=ids.get(value);if(id===undefined) ids.set(value,id=++nextId);return id;};
+const ids=new WeakMap<object, number>();let nextId=0;
+const idOf=(value: Map<string, { syntax: string; inherits: boolean; initial: string | null }> | Decl)=>{let id=ids.get(value);if(id===undefined) ids.set(value,id=++nextId);return id;};
 const closed={closed:true,lookup:missing,key:'closed'};
-const external={closed:false,key:'external',lookup:(name: any)=>({status:'unknown',code:'U_LAYOUT_VARIABLE',message:`Cannot resolve inherited ${name}; provide the real ancestor chain starting at html`})};
+const external={closed:false,key:'external',lookup:(name: string)=>({status:'unknown',code:'U_LAYOUT_VARIABLE',message:`Cannot resolve inherited ${name}; provide the real ancestor chain starting at html`})};
 
 /** Parent closures are immutable: inherited aliases cannot rebind to child vars. */
 /**
@@ -128,18 +129,18 @@ const external={closed:false,key:'external',lookup:(name: any)=>({status:'unknow
  * property that does not inherit reads its initial value where it is not set; one that inherits reads it at the root.
  * initial, and (when it does not inherit) unset and revert give it too.
  */
-export function variableEnvironment(declarations: Map<any, any>,parent: any,documentRoot: any,globalSpend: (n?: number)=>void=()=>{},registry: Map<any, any>=new Map()): any {
+export function variableEnvironment(declarations: Map<any, any>,parent: any,documentRoot: boolean,globalSpend: (n?: number)=>void=()=>{},registry: Map<any, any>=new Map()): any {
   parent=documentRoot ? closed : parent ?? external;
   if(!declarations.size && !registry.size) return parent;
   if(declarations.size>256) limit('An element has more than 256 custom-property bindings');
   const spend=resolutionBudget(globalSpend);
   const cyclic=cycles(declarations,spend),cache=new Map();
-  const registered=(name: any)=>registry.get(name);
-  const initialOf=(name: any)=>{const r=registered(name);return !r || r.initial===null ? missing(name) : evaluate(variableValue(r.initial).nodes,missing,spend);};
+  const registered=(name: string)=>registry.get(name);
+  const initialOf=(name: string)=>{const r=registered(name);return !r || r.initial===null ? missing(name) : evaluate(variableValue(r.initial).nodes,missing,spend);};
   // The parent's value (inherit). At the root a registered property that is not set there has its initial value; a
   // value invalid at computed-value time stays the guaranteed-invalid value (measured in Chromium, Firefox and WebKit).
-  const inherited=(name: any)=>registered(name) && documentRoot ? initialOf(name) : parent.lookup(name);
-  function lookup(name: any) {
+  const inherited=(name: string)=>registered(name) && documentRoot ? initialOf(name) : parent.lookup(name);
+  function lookup(name: string) {
     spend();
     if(cache.has(name)) return cache.get(name);
     const r=registered(name);
@@ -174,14 +175,14 @@ export function variableEnvironment(declarations: Map<any, any>,parent: any,docu
  * `{invalid}`: the declaration is invalid at computed-value time and the
  * caller treats it as unset. Undecidable lookups still throw (Unknown).
  */
-export function substituteDeclaration(expression: any,environment: any,spend: any): any {
+export function substituteDeclaration(expression: any,environment: any,spend: (n?: number) => void): any {
   const value=evaluate(expression.nodes,environment.lookup,resolutionBudget(spend));
   if(value.status==='invalid') return {invalid:{code:value.code,message:value.message}};
   if(value.status!=='resolved') fail(value.message,value.code);
   return {value:joined(value.tokens)};
 }
 
-export function substituteVariables(expression: any,environment: any,spend: any): any {
+export function substituteVariables(expression: any,environment: any,spend: (n?: number) => void): string {
   const value=evaluate(expression.nodes,environment.lookup,resolutionBudget(spend));
   if(value.status!=='resolved') fail(value.message,value.code);
   // Whitespace preserves CSS tokens: Number(40) + Ident(px) is never Dimension(40px).

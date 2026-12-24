@@ -1,6 +1,6 @@
 // CLI presentation only. The complete machine-readable report remains unchanged.
 const interval = (value: any) => `${value.minInclusive === false ? '(' : '['}${value.minExact ?? value.min}, ${value.maxExact ?? value.max}${value.maxInclusive === false ? ')' : ']'}`;
-function location(source: any, file: any, offset: any) {
+function location(source: string, file: string, offset: any) {
   if (!Number.isInteger(offset)) return file;
   const before = source.slice(0, offset), line = before.split('\n').length;
   return `${file}:${line}:${before.length - before.lastIndexOf('\n')}`;
@@ -32,7 +32,7 @@ export function explanationLines(explanation: any, limit = 6): string[] {
   return lines;
 }
 
-export function formatLayoutSummary(report: any, {file, source}: any): string {
+export function formatLayoutSummary(report: any, {file, source}: { file: string; source: string }): string {
   const lines = [`Layout ${report.component ?? file}: ${report.status ?? 'invalid'}`];
   const viewport = report.scope?.viewport;
   if (viewport) lines.push(`Deployment: width ${interval(viewport)}px${viewport.height ? `; height ${interval(viewport.height)}px` : ''}`);

@@ -25,20 +25,20 @@ const up = (y: number) => trim((Math.ceil(y * 1e4) + 1) / 1e4);
 const unit = { min: '0', max: '1', extremes: [] };
 const number = (v: string) => /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(v.trim()) ? Number(v) : NaN;
 
-function bezier(x1: any, y1: any, x2: any, y2: any) {
+function bezier(x1: number, y1: number, x2: number, y2: number) {
   if (![x1, y1, x2, y2].every(Number.isFinite) || x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1) return undefined;
   // y(s) = 3(1−s)²s·y1 + 3(1−s)s²·y2 + s³ for s in [0, 1]; x(s) is non-decreasing (x1, x2 in [0, 1]), so s runs with t.
   // y'(s)/3 = a s² + b s + c with c = y1, b = 2(y2 − 2y1), a = 3y1 − 3y2 + 1.
-  const y = (s: any) => 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s ** 2 * y2 + s ** 3;
-  const x = (s: any) => 3 * (1 - s) ** 2 * s * x1 + 3 * (1 - s) * s ** 2 * x2 + s ** 3;
+  const y = (s: number) => 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s ** 2 * y2 + s ** 3;
+  const x = (s: number) => 3 * (1 - s) ** 2 * s * x1 + 3 * (1 - s) * s ** 2 * x2 + s ** 3;
   const a = 3 * y1 - 3 * y2 + 1, b = 2 * (y2 - 2 * y1), c = y1;
   let roots: number[] = [];
   if (Math.abs(a) < 1e-12) { if (Math.abs(b) > 1e-12) roots = [-c / b]; }
   else { const d = b * b - 4 * a * c; if (d >= 0) roots = [(-b - Math.sqrt(d)) / (2 * a), (-b + Math.sqrt(d)) / (2 * a)]; }
   // Interior roots where y' changes sign (a double root is no extreme).
   const extremes = [...new Set(roots.filter(s => (s > 1e-9) && (s < 1 - 1e-9)))].sort((p, q) => p - q)
-    .filter((s: any) => { const e = 1e-6; return Math.sign(3 * (a * (s - e) ** 2 + b * (s - e) + c)) !== Math.sign(3 * (a * (s + e) ** 2 + b * (s + e) + c)); })
-    .map((s: any) => ({ at: s, t: x(s), kind: 3 * (a * (s - 1e-6) ** 2 + b * (s - 1e-6) + c) > 0 ? 'max' : 'min', low: down(y(s)), high: up(y(s)) }));
+    .filter((s) => { const e = 1e-6; return Math.sign(3 * (a * (s - e) ** 2 + b * (s - e) + c)) !== Math.sign(3 * (a * (s + e) ** 2 + b * (s + e) + c)); })
+    .map((s) => ({ at: s, t: x(s), kind: 3 * (a * (s - 1e-6) ** 2 + b * (s - 1e-6) + c) > 0 ? 'max' : 'min', low: down(y(s)), high: up(y(s)) }));
   const lows = extremes.map(e => Number(e.low)), highs = extremes.map(e => Number(e.high));
   const min = Math.min(0, ...lows), max = Math.max(1, ...highs);
   return { min: min === 0 ? '0' : extremes.find(e => Number(e.low) === min)!.low, max: max === 1 ? '1' : extremes.find(e => Number(e.high) === max)!.high, extremes };
@@ -57,7 +57,7 @@ function linearPointList(args: string) {
     if (!inputs.length) points.push({ value, input: null }); else for (const input of inputs) points.push({ value, input });
   }
   if (points.length < 2) return undefined;
-  if (points[0].input === null) points[0].input = (0 as any);
+  if (points[0].input === null) points[0].input = 0 as any;
   if (points.at(-1)!.input === null) points.at(-1)!.input = 1;
   let largest = -Infinity;
   for (const p of points) if (p.input !== null) { p.input = Math.max(p.input, largest); largest = p.input; }
@@ -80,7 +80,7 @@ function linearPoints(args: string) {
   return { min: String(Math.min(0, ...values)), max: String(Math.max(1, ...values)), extremes };
 }
 
-export function easingRange(text: any): any {
+export function easingRange(text: string | null | undefined): any {
   const value = String(text ?? '').trim().toLowerCase();
   if (keywords[value]) return bezier(...(keywords[value] as [number, number, number, number]));
   if (['step-start', 'step-end'].includes(value) || /^steps\(\s*\d+\s*(?:,\s*(?:jump-start|jump-end|jump-none|jump-both|start|end)\s*)?\)$/.test(value)) return unit;
@@ -97,7 +97,7 @@ export const overshoots = (range: any): boolean => Boolean(range) && (Number(ran
 // The eased progress at input progress u in [0, 1] (to place a property at the moment another one peaks). A cubic-bezier
 // is solved for s with x(s) = u by bisection (x is non-decreasing), to 1e-12; linear() interpolates its points; steps()
 // follows CSS Easing 2 §2.3 (the step at u, with the jumps of its position keyword).
-export function easingAt(text: any, u: number): number | undefined {
+export function easingAt(text: string | null | undefined, u: number): number | undefined {
   const value = String(text ?? '').trim().toLowerCase();
   if (value === 'linear') return Math.min(1, Math.max(0, u));
   const curve = keywords[value] ?? (/^cubic-bezier\(([^)]*)\)$/.exec(value)?.[1].split(',').map(number));

@@ -8,6 +8,7 @@ import {obligationModel as makeModel} from './layout/model.ts';
 import {validateTargetMetadata} from './layout/target-metadata.ts';
 import type {LayoutAffine,LayoutRange,LayoutSummary,LayoutScenarioIdentity,LayoutPosition,LayoutElement} from './layout-contracts.ts';
 import type {LayoutModel,LayoutProof,LayoutSolverAPI} from './layout-z3.ts';
+import type { SizeRow } from './layout/types.ts';
 
 export type Frozen<T> = T extends object ? {readonly [K in keyof T]:Frozen<T[K]>} : T;
 export interface LayoutSpaceBinding {readonly name:string;readonly selector:string}
@@ -77,7 +78,7 @@ export const SafeGrid: {
 export const PositionedGrid: Omit<typeof SafeGrid,'id'|'positioning'> & {readonly id:'positioned-grid/1';readonly positioning:'local-absolute'}=freeze({...SafeGrid,id:'positioned-grid/1',positioning:'local-absolute'});
 const object=(value: any,keys: string[])=>value && typeof value==='object' && !Array.isArray(value) && Object.keys(value).every(key=>keys.includes(key));
 const identity=(row: any)=>JSON.stringify([row.variant ?? null,row.scrollbarProfile ?? null]);
-const metadata=(row: any)=>({box:row.box,path:row.path,...(row.variant!==undefined ? {variant:row.variant} : {}),...(row.scrollbarProfile!==undefined ? {scrollbarProfile:row.scrollbarProfile} : {})});
+const metadata=(row: SizeRow)=>({box:row.box,path:row.path,...(row.variant!==undefined ? {variant:row.variant} : {}),...(row.scrollbarProfile!==undefined ? {scrollbarProfile:row.scrollbarProfile} : {})});
 const unknown=(code: string,message: string)=>({code,severity:'unknown',message});
 
 function range(input: any) {
@@ -174,7 +175,7 @@ function conformance(contract: any,implementation: any,{children=[],path=contrac
   const inputs={inline:{coefficient:'1',constant:exact(q(-(implementation.scope.hostInset ?? 0)))},block:{coefficient:'0',heightCoefficient:'1',constant:exact(q(-(implementation.scope.hostBlockInset ?? 0)))}};
   const extractedDomain=and([...interval(implementation.scope.viewport,'width'),...(implementation.scope.viewport.height ? interval(implementation.scope.viewport.height,'height') : ['false'])]);
   const domain=instance ? extractedDomain : requires(contract,inputs),base={component:contract.component,scope:implementation.scope,complete:implementation.complete,diagnostics:implementation.diagnostics,assumptions:implementation.assumptions};
-  const obligations=implementation.checks.filter((row: any)=>row.code!=='E_LAYOUT_ITEM_SIZE').map((row: any)=>({...metadata(row),code:row.code,axis:row.axis,domain:region(row),failure:`(> ${affine(row.required)} ${affine(row.available)})`,available:row.available,required:row.required}));
+  const obligations=implementation.checks.filter((row: any)=>row.code!=='E_LAYOUT_ITEM_SIZE').map((row: SizeRow)=>({...metadata(row),code:row.code,axis:row.axis,domain:region(row),failure:`(> ${affine(row.required)} ${affine(row.available)})`,available:row.available,required:row.required}));
   for(const row of implementation.errors) obligations.push({...metadata(row),code:row.code,axis:row.axis,domain:row.range ? region(row) : 'true',failure:'true'});
   for(const box of implementation.boxes) {
     if(box.boxSizing!=='border-box') obligations.push({...metadata(box),code:'E_LAYOUT_PROFILE',domain:region(box),failure:'true'});

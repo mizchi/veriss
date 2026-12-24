@@ -2,12 +2,13 @@
 // other: the accessibility rules (occlusion, obscured text) and the integrity rules (text collision).
 import { parseColor, opaqueValue } from '../color/index.ts';
 import type {Row} from './types.ts';
+import type { Paint } from './types.ts';
 
 // (Each path split once: tree order compares the same paths for every pair a judge asks about. Read only.)
-const segmented = new Map();
+const segmented = new Map<string, readonly string[]>();
 const segments = (path: string) => { let parts = segmented.get(path); if (!parts) { if (segmented.size > 100_000) segmented.clear(); segmented.set(path, parts = Object.freeze(path.split('/'))); } return parts; };
 export const isAncestor = (a: string, b: string): boolean => b.startsWith(a + '/');
-export const related = (a: any, b: any): boolean => a === b || isAncestor(a, b) || isAncestor(b, a);
+export const related = (a: string, b: string): boolean => a === b || isAncestor(a, b) || isAncestor(b, a);
 export const parentPath = (p: string): string => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 /** Pre-order tree comparison of two paths. */
 export function treeOrder(a: string, b: string): number {
@@ -28,7 +29,7 @@ const replacedTags = new Set(['img', 'svg', 'video', 'canvas', 'iframe', 'object
 
 // A box that paints a fully opaque background (no image, no opacity below 1 on it or an ancestor): what lies below it
 // in paint order does not show through its border box.
-export const opaqueBackground = (row: Row): boolean => { const c = parseColor(row.paint.backgroundColor); return Boolean(c && c.a >= 1 && row.paint.backgroundImage === 'none' && opaqueValue(row.paint.opacity ?? '1') && (row.chain ?? []).every((layer: any) => opaqueValue(layer.opacity ?? '1'))); };
+export const opaqueBackground = (row: Row): boolean => { const c = parseColor(row.paint.backgroundColor); return Boolean(c && c.a >= 1 && row.paint.backgroundImage === 'none' && opaqueValue(row.paint.opacity ?? '1') && (row.chain ?? []).every((layer: Paint) => opaqueValue(layer.opacity ?? '1'))); };
 
 /**
  * Paint order over `everything` (all geometry rows, generated boxes included).
@@ -37,23 +38,28 @@ export const opaqueBackground = (row: Row): boolean => { const c = parseColor(ro
  * z. Two boxes compare inside their deepest common context, by the layers that hold them there; inside one layer the
  * tree-order rules apply.
  */
-export function paintOrder(everything: any): any {
+export function paintOrder(everything: Row[]): {
+  rowAt: (path: string) => Row | undefined;
+  /** The path of the positioned box whose layer a row paints in, or null. */
+  layer: (row: Row) => string | null; contexts: (row: Row) => any[]; layerIn: (row: Row, within: string) => string | null;
+  paintsAbove: (cover: Row, above: string | null, target: Row, own: string | null) => boolean; paintsOverText: (cover: Row, target: Row) => boolean;
+} {
   // Rows by path (the first row of a path, as a scan would find it). The rows are complete when the judges ask: layout
   // has pushed every geometry row by then. A lookup for each ancestor of each compared pair made a scan O(N³) (#12).
-  const byPath = new Map();
+  const byPath = new Map<string, Row>();
   for (const g of everything) if (!byPath.has(g.path)) byPath.set(g.path, g);
   const rowAt = (path: string) => byPath.get(path);
   // The nearest positioned ancestor-or-self (its path), or null.
   const layer = (row: Row) => { for (let p = row.path; p; p = parentPath(p)) { const r = rowAt(p); if (r && r.position !== 'static') return p; } return null; };
   // Each row's stacking contexts, kept: the judges ask for them once per compared pair, and the rows do not change.
   // (Read only by the callers below.)
-  const contextsOf = new Map(), creates = new Map();
+  const contextsOf = new Map<Row, any>(), creates = new Map<any, boolean>();
   const createsOnce = (r: any) => { let c = creates.get(r); if (c === undefined) creates.set(r, c = createsContext(r)); return c; };
   const contexts = (row: Row) => { let out = contextsOf.get(row); if (out) return out; out = []; for (let p = row.path; p; p = parentPath(p)) { const r = p === row.path ? row : rowAt(p); if (r && createsOnce(r)) out.unshift(r); } contextsOf.set(row, out); return out; };
   // The nearest positioned ancestor-or-self strictly inside `within` (a context path, or '' for the root).
   // (By row, then by context: a key joining the two paths in one string could make two pairs one.)
-  const layersIn = new Map();
-  const layerIn = (row: Row, within: any) => {
+  const layersIn = new Map<Row, Map<any, any>>();
+  const layerIn = (row: Row, within: string) => {
     let of = layersIn.get(row);
     if (!of) layersIn.set(row, of = new Map());
     if (of.has(within)) return of.get(within);
@@ -62,13 +68,13 @@ export function paintOrder(everything: any): any {
     of.set(within, found);
     return found;
   };
-  const keyIn = (row: Row, representative: any, within: any) => {
+  const keyIn = (row: Row, representative: Row | undefined, within: string) => {
     if (representative) { const z = representative.zIndex ?? 0; return { tier: z < 0 ? 1 : z > 0 ? 4 : 3, z, path: representative.path, context: true }; }
     const l = layerIn(row, within);
     return l ? { tier: 3, z: 0, path: l } : { tier: 2, z: 0, path: row.path };
   };
   /** Whether `cover` (in layer `above`) paints above `target` (in layer `own`). */
-  const paintsAbove = (cover: any, above: string | null, target: any, own: string | null) => {
+  const paintsAbove = (cover: Row, above: string | null, target: Row, own: string | null) => {
     const ca = contexts(cover), cb = contexts(target);
     let k = 0; while (k < ca.length && k < cb.length && ca[k] === cb[k]) k++;
     const within = k ? ca[k - 1].path : '';
@@ -92,7 +98,7 @@ export function paintOrder(everything: any): any {
    * Inside one positioned layer the same holds.
    * Hit testing differs (the later block's box takes the pointer away from the glyphs): occlusion keeps paintsAbove.
    */
-  const paintsOverText = (cover: any, target: any) => {
+  const paintsOverText = (cover: Row, target: Row) => {
     if (!paintsAbove(cover, layer(cover), target, layer(target))) return false;
     const ca = contexts(cover), cb = contexts(target);
     let k = 0; while (k < ca.length && k < cb.length && ca[k] === cb[k]) k++;

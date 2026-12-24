@@ -23,7 +23,7 @@ const sizeToken = /^(?:(?:\d+\.?\d*|\.\d+)(?:px|em|rem|%|pt|pc|in|cm|mm|q|ex|ch|
 const prefix = /^(?:normal|italic|oblique|small-caps|bold|bolder|lighter|[1-9]00|ultra-condensed|extra-condensed|condensed|semi-condensed|semi-expanded|expanded|extra-expanded|ultra-expanded)$/i;
 const system = /^(?:caption|icon|menu|message-box|small-caption|status-bar)$/i;
 // Why a font shorthand is invalid ('size', 'family' or the bad family as written), or null when it is fine or not judged.
-export function fontShorthandProblem(value: any): any {
+export function fontShorthandProblem(value: string): { missing: string; } | null | { missing: string; } | { family: string; } | null | null {
   const text = String(value).trim();
   if (!text || wide.test(text) || system.test(text) || /\(/.test(text)) return null;
   const words = text.replace(/\s*\/\s*/g, '/').split(/\s+/);

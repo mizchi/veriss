@@ -43,7 +43,7 @@ export function deviceChecks({ region = 'jp', kinds = kindsAll, minShare = 1, or
   if (!['jp', 'worldwide'].includes(region)) throw new TypeError(`Unknown region: ${region}`);
   if (!['browser', 'fullscreen'].includes(mode)) throw new TypeError(`Unknown mode: ${mode}`);
   const checks = [];
-  const range = (height: any) => ({ min: height.min, max: height.max });
+  const range = (height: { min: number; max: number }) => ({ min: height.min, max: height.max });
   for (const profile of data.profiles) {
     if (!kinds.includes(profile.kind as any)) continue;
     const isSpecial = ['foldable', 'dual-screen'].includes(profile.kind);
@@ -98,7 +98,7 @@ export function analyzeDevices(html: string, options: Omit<LayoutOptions, 'viewp
     const report = analyzeHTML(html, { ...shared, viewport, ...(safeArea ? { safeArea } : {}), ...(hinge ? { hinge } : {}) });
     return { check, report };
   });
-  const findings = new Map();
+  const findings = new Map<string, any>();
   for (const { check, report } of results)
     for (const d of [...report.diagnostics, ...(report.accessibility?.warnings ?? [])]) {
       if ((d.severity === 'info' as any)) continue;

@@ -10,13 +10,13 @@
 //   → { unknown: message } where an extreme exists but its value is not known (not px, several properties at once).
 import { easingRange, easingAt } from './easing.ts';
 
-const declarations = (layout: any) => String(layout ?? '').split(';').map(d => d.trim()).filter(Boolean).map(d => { const i = d.indexOf(':'); return [d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).trim()]; });
+const declarations = (layout: string | undefined) => String(layout ?? '').split(';').map(d => d.trim()).filter(Boolean).map(d => { const i = d.indexOf(':'); return [d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).trim()]; });
 // A length with its unit (0 takes the other end's unit): the value interpolates linearly in that unit.
 // rem converts to px where the root font size is known (the box's own value is computed in px).
-const lengthValue = (v: any, rem: any) => { const m = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(px|%|em|rem|vw|vh)$|^(0)$/.exec(String(v ?? '').trim()); if (!m) return null; if (m[2] === 'rem' && rem) return { n: Number(m[1]) * rem, unit: 'px' }; return { n: Number(m[1] ?? 0), unit: m[2] ?? null }; };
+const lengthValue = (v: string | null | undefined, rem: number | undefined) => { const m = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(px|%|em|rem|vw|vh)$|^(0)$/.exec(String(v ?? '').trim()); if (!m) return null; if (m[2] === 'rem' && rem) return { n: Number(m[1]) * rem, unit: 'px' }; return { n: Number(m[1] ?? 0), unit: m[2] ?? null }; };
 // Properties whose interpolated value is clamped at zero (CSS Values: negative lengths are invalid there).
 const nonNegative = /^(?:width|height|min-width|min-height|max-width|max-height|inline-size|block-size|min-inline-size|min-block-size|max-inline-size|max-block-size|padding(?:-.*)?|border(?:-(?:top|right|bottom|left))?-width|gap|row-gap|column-gap|flex-basis)$/;
-const percent = (x: any) => `${Math.round(x * 10000) / 100}%`;
+const percent = (x: number) => `${Math.round(x * 10000) / 100}%`;
 // Checklist A5: a value between lengths of different units (px and %, vw or vh) is calc(), each unit's amount
 // interpolated on its own: a·(1−y) of the one and b·y of the other. At an extreme each amount is rounded outward (as
 // if y were further out) to the six decimals layout numbers take. Where a property may not go negative and an amount
@@ -47,7 +47,7 @@ export function easedFrames(frames: any, { easing = 'ease', base = {}, rem }: an
     const points = frames.filter((f: any) => declarations(f.layout).some(([p]) => p === property)).map((f: any) => ({ offset: f.offset, value: declarations(f.layout).findLast(([p]) => p === property)![1], easing: f.easing }));
     if (!points.length || points[0].offset > 0) points.unshift({ offset: 0, value: base[property! as any], easing: frames.find((f: any) => f.offset === 0)?.easing, implicit: true });
     if (points.at(-1).offset < 1) points.push({ offset: 1, value: base[property! as any] });
-    const intervals = points.slice(0, -1).map((from: any, i: number) => {
+    const intervals = points.slice(0, -1).map((from: { offset: number; value: string; easing: string | undefined; implicit?: boolean }, i: number) => {
       const to = points[i + 1];
       // The easings that may ease this interval: its start keyframe's (or the box's), and — browsers differ here
       // (measured: Chromium uses the easing of a keyframe that does not set the property, Firefox and WebKit do not) —
@@ -68,7 +68,7 @@ export function easedFrames(frames: any, { easing = 'ease', base = {}, rem }: an
   if (moving.length > 1 && moving.some(t => shape(t) !== shape(moving[0]))) {
     const joint = jointFrames(tracks, rem);
     if (joint.frames) return joint;
-    if (joint.unknown && tracks.some(t => t.intervals.some((i: any) => i.moves && i.candidates.some((c: any) => easingRange(c)?.extremes.length)))) return joint;
+    if (joint.unknown && tracks.some(t => t.intervals.some((i: any) => i.moves && i.candidates.some((c: string | null | undefined) => easingRange(c)?.extremes.length)))) return joint;
     return { frames: layoutFrames }; // no extremes: the keyframes alone, as before
   }
   for (const track of tracks) for (const interval of track.intervals) {
@@ -109,11 +109,11 @@ export function easedFrames(frames: any, { easing = 'ease', base = {}, rem }: an
 // The whole state at each moment that matters, for properties whose keyframes differ (see easedFrames). Every value is a
 // length interpolated in its unit; an interval eased by more than one candidate (browsers differ), or a value that is
 // not a length, is reported as unknown.
-function jointFrames(tracks: any, rem: any): any {
+function jointFrames(tracks: any, rem: number | undefined): any {
   // An interval that browsers ease differently (several candidates): each choice is a scenario, and the frames of all
   // scenarios together cover every browser (at most 8 scenarios).
   const choices = tracks.flatMap((t: any) => t.intervals.filter((i: any) => i.moves && i.candidates.length > 1));
-  const count = choices.reduce((n: any, i: any) => n * i.candidates.length, 1);
+  const count = choices.reduce((n: number, i: any) => n * i.candidates.length, 1);
   if (count > 8) return { unknown: `${count} combinations of easings that browsers choose differently: not modeled` };
   if (choices.length) {
     const all = [];
@@ -128,7 +128,7 @@ function jointFrames(tracks: any, rem: any): any {
     return { frames: all.sort((a, b) => a.offset - b.offset) };
   }
   const moments = new Map(); // offset → the property at its extreme there (if any)
-  const intervalAt = (t: any, offset: any) => t.intervals.find((i: any) => offset >= i.from.offset && offset <= i.to.offset) ?? t.intervals.at(-1);
+  const intervalAt = (t: any, offset: number) => t.intervals.find((i: any) => offset >= i.from.offset && offset <= i.to.offset) ?? t.intervals.at(-1);
   for (const t of tracks) for (const i of t.intervals) {
     moments.set(i.from.offset, moments.get(i.from.offset) ?? null); moments.set(i.to.offset, moments.get(i.to.offset) ?? null);
     if (!i.moves) continue;

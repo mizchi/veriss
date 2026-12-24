@@ -43,7 +43,8 @@ CSS の書き間違いを、ページを描かずに静的に検査するライ�
 - レイアウトの計算は TS で書く(MoonBit へは移さない)。`packages/veriss/src/` はすべて `.ts`(`.mjs` と手書きの `.d.mts` は置かない。宣言は build がソースから作る)。
   adapter(`packages/*-adapter`、`adapter-core`)の `src/` は `.mjs` のまま(adapter-core は build なしの git 依存で使われ、Node は node_modules の型を消さない)。
   - import は拡張子どおり(`./linear.ts`)。Node が型を消すだけで動く書き方に限る(`erasableSyntaxOnly`)。検査は `pnpm --filter veriss typecheck`。
-    段どうしで渡す形は `layout/types.ts`。`.mjs` から移した module には `any` が多く残る。触るところから具体的な型にする(型だけの変更で動作を変えない)。
+    段どうしで渡す形は `layout/types.ts`(`Box`、`Styles`、`Row`、`Available`、`StyleState` など)。新しく形を書く前にここを見る。
+    `any` はまだ残る(利用者の入力を検査する前の値、`$` で始まる印、`textMetrics`、報告など)。触るところから具体的な型にする(型だけの変更で動作を変えない)。
   - ブラウザーへソースから配る module(`runtime.ts` など)は `tools/browser-module.mjs` で型を消して渡す。
   - `exports` と `bin` は `dist/` を指す。手元の `dist/` は `src/` を再 export する stub(root の `prepare` が書く。編集しても build は要らない)。
     pack と git 依存では `prepack` が本物を build する。`src/` にファイルを足したり名前を変えたら `pnpm --filter veriss stub`。

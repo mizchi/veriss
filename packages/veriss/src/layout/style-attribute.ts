@@ -14,7 +14,7 @@
 const closers: Record<string, any> = { '(': ')', '[': ']', '{': '}' };
 const identStart = /[A-Za-z_\-\u0080-￿\\]/;
 
-export function styleDeclarations(text: any): any {
+export function styleDeclarations(text: string): any {
   const source = String(text);
   let i = 0;
   // Reads one component value at i (a string, a comment, a block or one character) and returns its CSS text and what

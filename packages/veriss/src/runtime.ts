@@ -19,7 +19,7 @@ export interface ObservedShift {
 
 
 const noshift = (el: any) => el.hasAttribute('data-veriss') ? verissValue(el.getAttribute('data-veriss'), 'noshift') : undefined;
-const rect = ({x, y, width, height}: any) => ({x, y, width, height});
+const rect = ({x, y, width, height}: { x: number; y: number; width: number; height: number }) => ({x, y, width, height});
 
 function locate(node: any) {
   if (!node?.isConnected || node.getRootNode() !== node.ownerDocument) return null;
@@ -63,7 +63,7 @@ export function observeLayoutShifts({criticalPath, onShift}: {
 } {
   const Observer = globalThis.PerformanceObserver;
   const supported = Observer?.supportedEntryTypes?.includes('layout-shift') ?? false;
-  const contracts = new Map();
+  const contracts = new Map<string, ShiftTarget | null>();
   for (const target of criticalPath?.contracts ?? []) contracts.set(target.name, contracts.has(target.name) ? null : target);
   let first: any, previous: any, largest: any, peakShift: any, sum = 0, peak = 0;
   function consume(entries: any) {
@@ -102,7 +102,7 @@ export function observeLayoutShifts({criticalPath, onShift}: {
   };
 }
 
-const loadingOutlets = new WeakMap();
+const loadingOutlets = new WeakMap<HTMLElement, { busy: any; }>();
 
 /** Show a compiled route in an outlet owned by the SPA. Only the current request may commit. */
 export function applySkeleton(outlet: HTMLElement, plan: import('./skeleton.ts').SkeletonPlan, {nonce}: {nonce?: string} = {}): {

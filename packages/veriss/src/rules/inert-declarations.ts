@@ -8,7 +8,13 @@
 //   tools:  selector matching, and whether a flex factor is positive (read as the layout reads it)
 import type {Region} from '../layout/region.ts';
 import type {Box, Styles} from '../layout/types.ts';
-export function createInertDeclarations({ report, facts, tools }: any): any {
+import type { Ancestor, Finding, SizeRow } from '../layout/types.ts';
+import type { Decl, Rule, Selector } from '../layout/types.ts';
+export function createInertDeclarations({ report, facts, tools }: {
+  report: { warnings: Finding[]; ranges: (region: Region) => Partial<Finding> };
+  facts: { rules: Rule[] };
+  tools: { matches: (selector: Selector, box: Box, states?: Set<string>, ...rest: any[]) => any; compileSelector: (source: string, ...rest: any[]) => Selector; dynamicStates: any; positive: (...sizes: any[]) => any };
+}): any {
   const { warnings: layoutWarnings, ranges } = report;
   const { rules } = facts;
   const { matches, compileSelector, dynamicStates, positive } = tools;
@@ -17,21 +23,21 @@ export function createInertDeclarations({ report, facts, tools }: any): any {
    * placement: the layout's facts about where the box is: parents (the ancestors laid out, nearest last, {box, style}),
    *   parentDisplay ('block' for a block container, else the parent's display) and inFlow (not position: absolute).
    */
-  return function inertDeclarations(box: Box, style: Styles, { parents, parentDisplay, inFlow }: any, region: Region) {
-    if (box.pseudo || layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path)) return;
+  return function inertDeclarations(box: Box, style: Styles, { parents, parentDisplay, inFlow }: { parents: Ancestor[]; parentDisplay: string | undefined; inFlow: boolean }, region: Region) {
+    if (box.pseudo || layoutWarnings.some((w: SizeRow | Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === box.path)) return;
     const initial: Record<string, any> = { 'grid-column': 'auto', 'grid-row': 'auto', 'flex-grow': '0', 'flex-shrink': '1', 'flex-basis': 'auto', 'grid-template-columns': 'none', 'grid-template-rows': 'none', 'grid-auto-rows': 'auto', 'grid-auto-flow': 'row', 'flex-direction': 'row', 'flex-wrap': 'nowrap' };
     const written = (key: string) => style.$sources?.[key] && String(style[key]) !== initial[key];
-    const reasons: (string[] | any[])[] = [];
-    if (inFlow && parentDisplay === 'block') for (const key of ['flex-grow', 'flex-shrink', 'flex-basis']) if (written(key)) reasons.push([key, `its parent ${parents.at(-1).box.label} is display: block, not flex`]);
+    const reasons: string[][] = [];
+    if (inFlow && parentDisplay === 'block') for (const key of ['flex-grow', 'flex-shrink', 'flex-basis']) if (written(key)) reasons.push([key, `its parent ${parents.at(-1)!.box.label} is display: block, not flex`]);
     // top/right/bottom/left move only a positioned box.
     if (style.position === 'static') for (const key of ['top', 'left', 'bottom', 'right']) if (style.$sources?.[key] && String(style[key]) !== 'auto') reasons.push([key, 'it is position: static (add position: relative, or use a margin or transform)']);
     // z-index stacks a positioned box or a grid/flex item; a static block-level box in block flow has no z-order.
-    if (style.position === 'static' && parentDisplay === 'block' && style.$sources?.['z-index'] && String(style['z-index']) !== 'auto') reasons.push(['z-index', `it is position: static and its parent ${parents.at(-1).box.label} is display: block (add position: relative)`]);
+    if (style.position === 'static' && parentDisplay === 'block' && style.$sources?.['z-index'] && String(style['z-index']) !== 'auto') reasons.push(['z-index', `it is position: static and its parent ${parents.at(-1)!.box.label} is display: block (add position: relative)`]);
     // gap spaces grid and flex items; a block container has none.
     // (F92: also a block with nothing inside, which is not turned into a one-column grid; measured in Chromium, Firefox and WebKit.)
     if (style.$blockFlow || (['block', 'inline-block', 'list-item'].includes(String(style.display)) && !box.tablePart)) for (const key of ['row-gap', 'column-gap']) if (style.$sources?.[key] && !['normal', '0', '0px'].includes(String(style.$sources[key].specified ?? '').trim())) reasons.push([key, 'it is display: block, not grid or flex (use margins, or display: grid / flex)']);
-    if (inFlow && parentDisplay === 'flex') for (const key of ['grid-column', 'grid-row']) if (written(key)) reasons.push([key, `its parent ${parents.at(-1).box.label} is display: flex, not grid`]);
-    if (inFlow && parentDisplay === 'grid') for (const key of ['flex-grow', 'flex-shrink', 'flex-basis']) if (written(key)) reasons.push([key, `its parent ${parents.at(-1).box.label} is display: grid, not flex`]);
+    if (inFlow && parentDisplay === 'flex') for (const key of ['grid-column', 'grid-row']) if (written(key)) reasons.push([key, `its parent ${parents.at(-1)!.box.label} is display: flex, not grid`]);
+    if (inFlow && parentDisplay === 'grid') for (const key of ['flex-grow', 'flex-shrink', 'flex-basis']) if (written(key)) reasons.push([key, `its parent ${parents.at(-1)!.box.label} is display: grid, not flex`]);
     if (style.display === 'flex') for (const key of ['grid-template-columns', 'grid-template-rows', 'grid-auto-rows', 'grid-auto-flow']) if (written(key)) reasons.push([key, 'it is display: flex, not grid']);
     if (style.display === 'grid' && !style.$blockFlow) for (const key of ['flex-direction', 'flex-wrap']) if (written(key)) reasons.push([key, 'it is display: grid, not flex']);
     // Flex and grid container properties on a block container (display: flex forgotten, or overridden): they do
@@ -44,7 +50,7 @@ export function createInertDeclarations({ report, facts, tools }: any): any {
     // aspect-ratio sizes an auto dimension; with both sizes set there is none to size.
     if (style.$sources?.['aspect-ratio'] && style['aspect-ratio'] !== 'auto' && ['inline-size', 'block-size'].every(key => style.$sources?.[key] && style[key] !== 'auto')) reasons.push(['aspect-ratio', 'both its width and height are set']);
     // vertical-align applies to inline boxes and table cells; a grid or flex item (blockified) ignores it.
-    if (style.$sources?.['vertical-align'] && !['baseline'].includes(String(style['vertical-align'])) && ['grid', 'flex', 'block'].includes(parentDisplay) && !box.tablePart && !box.tableCell && !style.$inlineLevel) reasons.push(['vertical-align', parentDisplay === 'block' ? 'it is a block-level box, not inline or a table cell' : `it is a ${parentDisplay} item, not inline or a table cell (use align-self)`]);
+    if (style.$sources?.['vertical-align'] && !['baseline'].includes(String(style['vertical-align'])) && ['grid', 'flex', 'block'].includes(parentDisplay!) && !box.tablePart && !box.tableCell && !style.$inlineLevel) reasons.push(['vertical-align', parentDisplay === 'block' ? 'it is a block-level box, not inline or a table cell' : `it is a ${parentDisplay} item, not inline or a table cell (use align-self)`]);
     // Paint declarations that only work together with another one: text-overflow marks inline overflow that is
     // clipped, -webkit-line-clamp clamps a -webkit-box. (z-index always applies here: every parent is grid or flex.)
     const set = (key: string, unset: string) => style.$sources?.[key] && String(style[key]) !== unset;
@@ -62,22 +68,22 @@ export function createInertDeclarations({ report, facts, tools }: any): any {
       if (inFlow && ps && ['flex', 'inline-flex'].includes(String(ps.display)) && !String(ps['flex-direction'] ?? 'row').startsWith('column') && String(ps['flex-wrap']) === 'nowrap'
         && ps.$sources?.['justify-content'] && !['normal', 'flex-start', 'start', 'left', 'stretch'].includes(String(ps['justify-content']))
         && positive(String(style['flex-grow'] ?? '0')) && String(style['max-inline-size']) === 'none'
-        && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === pbox.path && w.properties.includes('justify-content')))
-        layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: pbox.label, path: pbox.path, properties: ['justify-content'],
+        && !layoutWarnings.some((w: Finding) => w.code === 'W_LAYOUT_DECLARATION_INERT' && w.path === pbox!.path && w.properties.includes('justify-content')))
+        layoutWarnings.push({ code: 'W_LAYOUT_DECLARATION_INERT', severity: 'warning', box: pbox!.label, path: pbox!.path, properties: ['justify-content'],
           css: [{ property: 'justify-content', file: ps.$sources['justify-content'].file, line: ps.$sources['justify-content'].line, selector: ps.$sources['justify-content'].selector }],
-          message: `${pbox.label}: justify-content: ${ps['justify-content']} has no effect (${box.label} grows with flex-grow: ${style['flex-grow']} and takes all the free space, so there is none to distribute)`, ...ranges(region) });
+          message: `${pbox!.label}: justify-content: ${ps['justify-content']} has no effect (${box.label} grows with flex-grow: ${style['flex-grow']} and takes all the free space, so there is none to distribute)`, ...ranges(region) });
     }
     // justify-content (align-content) on a grid with an fr column (row, in a definite height): the fr track takes all
     // the free space, so there is none to distribute (measured: the same layout without it).
     if (style.display === 'grid' && !style.$blockFlow) {
-      const fr = (v: any) => /(?:^|[\s(,])\d*\.?\d+fr\b/.test(String(v ?? ''));
+      const fr = (v: string | null | undefined) => /(?:^|[\s(,])\d*\.?\d+fr\b/.test(String(v ?? ''));
       if (set('justify-content', 'normal') && !['start', 'flex-start', 'left', 'stretch'].includes(String(style['justify-content'])) && fr(style['grid-template-columns'])) reasons.push(['justify-content', 'an fr column takes all the free space, so there is none to distribute']);
       if (set('align-content', 'normal') && !['start', 'flex-start', 'stretch'].includes(String(style['align-content'])) && fr(style['grid-template-rows']) && /^\d+(?:\.\d+)?px$/.test(String(style['block-size']))) reasons.push(['align-content', 'an fr row takes all the free space, so there is none to distribute']);
     }
     // overflow-y: auto/scroll on a box of block flow with an auto height and no max-height: the box grows with its
     // content, so it never scrolls vertically (measured: scrollHeight equals clientHeight); the page scrolls
     // instead. (In a column flex or grid with a definite height it is shrunk and does scroll: not reported.)
-    if (['block', 'list-item'].includes(String(parentDisplay)) && inFlow && ['auto', 'scroll'].includes(String(style['overflow-y'])) && style.$sources?.['overflow-y'] && String(style['block-size']) === 'auto' && String(style['max-block-size']) === 'none' && box.tag !== 'html' && box.tag !== 'body' && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_SCROLL_NEVER' && w.path === box.path))
+    if (['block', 'list-item'].includes(String(parentDisplay)) && inFlow && ['auto', 'scroll'].includes(String(style['overflow-y'])) && style.$sources?.['overflow-y'] && String(style['block-size']) === 'auto' && String(style['max-block-size']) === 'none' && box.tag !== 'html' && box.tag !== 'body' && !layoutWarnings.some((w) => w.code === 'W_LAYOUT_SCROLL_NEVER' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_SCROLL_NEVER', severity: 'warning', box: box.label, path: box.path, css: [{ property: 'overflow-y', file: style.$sources['overflow-y'].file, line: style.$sources['overflow-y'].line, selector: style.$sources['overflow-y'].selector }],
         message: `${box.label} is overflow-y: ${style['overflow-y']} with an auto height and no max-height in block flow: it grows with its content, so it never scrolls (the page does instead). Give it a max-height (or a height)`, ...ranges(region) });
     // text-overflow marks the overflow of the box's own lines; a flex container has none (its text is in its items,
@@ -85,29 +91,29 @@ export function createInertDeclarations({ report, facts, tools }: any): any {
     // ellipsis is drawn). A grid container is judged as a block (WebKit draws the ellipsis on its anonymous item's text when it clips).
     if (set('text-overflow', 'clip') && ['flex', 'inline-flex'].includes(String(style.display)) && !style.$blockFlow) reasons.push(['text-overflow', `it is display: ${style.display}, whose text is laid out in its items: put text-overflow (with overflow: hidden and white-space: nowrap) on the item that holds the text`]);
     else if (set('text-overflow', 'clip') && !['hidden', 'clip', 'auto', 'scroll'].includes(String(style['overflow-x']))) reasons.push(['text-overflow', `its overflow-x is ${style['overflow-x']}, so nothing is clipped to mark`]);
-    if (inFlow && ['flex', 'inline-flex'].includes(parentDisplay) && set('justify-self', 'auto')) reasons.push(['justify-self', `its parent ${parents.at(-1).box.label} is display: flex, which ignores justify-self (use margin-inline-start: auto, or justify-content on the parent)`]);
+    if (inFlow && ['flex', 'inline-flex'].includes(parentDisplay!) && set('justify-self', 'auto')) reasons.push(['justify-self', `its parent ${parents.at(-1)!.box.label} is display: flex, which ignores justify-self (use margin-inline-start: auto, or justify-content on the parent)`]);
     if (['flex', 'inline-flex'].includes(style.display) && set('justify-items', 'normal')) reasons.push(['justify-items', 'it is display: flex, which ignores justify-items (use justify-content)']);
-    if (style['content-visibility'] === 'auto' && String(style['contain-intrinsic-block-size']) === 'none' && style['block-size'] === 'auto' && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_CONTENT_VISIBILITY_SIZE' && w.path === box.path))
+    if (style['content-visibility'] === 'auto' && String(style['contain-intrinsic-block-size']) === 'none' && style['block-size'] === 'auto' && !layoutWarnings.some((w) => w.code === 'W_LAYOUT_CONTENT_VISIBILITY_SIZE' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_CONTENT_VISIBILITY_SIZE', severity: 'warning', box: box.label, path: box.path,
         ...(style.$sources?.['content-visibility'] ? { css: [{ property: 'content-visibility', file: style.$sources['content-visibility'].file, line: style.$sources['content-visibility'].line, selector: style.$sources['content-visibility'].selector }] } : {}),
         message: `${box.label} is content-visibility: auto with no contain-intrinsic-size and an auto height: offscreen it is 0px tall, so the page's scroll height and the scrollbar jump as it comes into view (and an in-page link past it lands in the wrong place). Add contain-intrinsic-size: auto <its usual height>`, ...ranges(region) });
     // A main size under a non-auto flex-basis (flex: 1; width: 200px): flex-basis replaces it (inertMainSize).
     if (style.$inertMain) reasons.push([style.$inertMain.property, `flex-basis: ${style['flex-basis']} sets its main size instead (use flex: 1 1 auto, or flex-basis: ${style.$inertMain.value})`]);
-    if (style.$svgUnsized && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_SVG_UNSIZED' && w.path === box.path))
+    if (style.$svgUnsized && !layoutWarnings.some((w) => w.code === 'W_LAYOUT_SVG_UNSIZED' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_SVG_UNSIZED', severity: 'warning', box: box.label, path: box.path,
         message: style.$svgUnsized === 'fills'
           ? `${box.label} is an svg with a viewBox but no width or height (attribute or CSS): it fills its container's width, so an icon grows with the layout. Give it a width and height (e.g. width="24" height="24")`
           : `${box.label} is an svg with no width, height or viewBox: it is drawn at the default 300×150. Give it a width and height`, ...ranges(region) });
-    if (style.$embedDefaultHeight && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_EMBED_NO_RATIO' && w.path === box.path))
+    if (style.$embedDefaultHeight && !layoutWarnings.some((w) => w.code === 'W_LAYOUT_EMBED_NO_RATIO' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_EMBED_NO_RATIO', severity: 'warning', box: box.label, path: box.path,
         message: `${box.label} sets its width (${style.$sources['inline-size'].specified ?? style['inline-size']}) but not its height: an iframe has no aspect ratio of its own, so it stays 150px tall at every width and the embedded page (a video, a map) is cut or letterboxed. Add aspect-ratio (e.g. 16 / 9) or a height`, ...ranges(region) });
-    if (style.$containerCollapse && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_CONTAINER_COLLAPSE' && w.path === box.path))
+    if (style.$containerCollapse && !layoutWarnings.some((w) => w.code === 'W_LAYOUT_CONTAINER_COLLAPSE' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_CONTAINER_COLLAPSE', severity: 'warning', box: box.label, path: box.path,
         message: `${box.label} is position: absolute and container-type: ${style['container-type']} with no width: an absolute box shrinks to fit its content, which size containment ignores, so it is only as wide as its padding and border and its content overflows. Give it a width (or both left and right)`, ...ranges(region) });
     // container-type: inline-size on a flex item sized by its content (auto width and basis, not growing): the
     // containment drops the content's size, so it collapses to its padding and border.
-    if (inFlow && ['flex', 'inline-flex'].includes(parentDisplay) && !String(parents.at(-1).style['flex-direction']).startsWith('column') && ['inline-size', 'size'].includes(style['container-type'])
-      && style['inline-size'] === 'auto' && ['auto', 'content'].includes(String(style['flex-basis'])) && String(style['flex-grow']) === '0' && !layoutWarnings.some((w: any) => w.code === 'W_LAYOUT_CONTAINER_COLLAPSE' && w.path === box.path))
+    if (inFlow && ['flex', 'inline-flex'].includes(parentDisplay!) && !String(parents.at(-1)!.style['flex-direction']).startsWith('column') && ['inline-size', 'size'].includes(style['container-type'])
+      && style['inline-size'] === 'auto' && ['auto', 'content'].includes(String(style['flex-basis'])) && String(style['flex-grow']) === '0' && !layoutWarnings.some((w) => w.code === 'W_LAYOUT_CONTAINER_COLLAPSE' && w.path === box.path))
       layoutWarnings.push({ code: 'W_LAYOUT_CONTAINER_COLLAPSE', severity: 'warning', box: box.label, path: box.path,
         message: `${box.label} is container-type: ${style['container-type']} with no width in a flex row: size containment ignores its content, so it is only as wide as its padding and border and its content overflows. Give it a width (or flex: 1, or a flex-basis)`, ...ranges(region) });
     // align-content distributes flex lines: a single-line (nowrap) flex container has one line and nothing to distribute.
@@ -125,7 +131,7 @@ export function createInertDeclarations({ report, facts, tools }: any): any {
     if (style.$sources?.['object-position'] && !['50% 50%', 'center', 'center center', 'initial', 'unset', 'revert', 'revert-layer', 'inherit'].includes(String(style['object-position'])) && ['img', 'video', 'canvas', 'iframe', 'embed', 'object', 'svg', 'input'].includes(box.tag) && String(style['object-fit']) === 'fill')
       reasons.push(['object-position', 'object-fit is fill, so the image is stretched to the whole box and there is nothing to place; set object-fit: cover or contain']);
     // order reorders grid and flex items; children in block flow keep the source order.
-    if (inFlow && parentDisplay === 'block' && set('order', '0')) reasons.push(['order', `its parent ${parents.at(-1).box.label} is display: block, not grid or flex, so the boxes keep the source order`]);
+    if (inFlow && parentDisplay === 'block' && set('order', '0')) reasons.push(['order', `its parent ${parents.at(-1)!.box.label} is display: block, not grid or flex, so the boxes keep the source order`]);
     // table-layout chooses the column algorithm of a table box.
     if (set('table-layout', 'auto') && box.tag !== 'table' && !['table', 'inline-table'].includes(style.display)) reasons.push(['table-layout', `it is display: ${style.$blockFlow ? 'block' : style.display}, not table`]);
     // list-style-type draws the marker of a list item; it is inherited, so on a list it styles the items. A box that
@@ -163,10 +169,10 @@ export function createInertDeclarations({ report, facts, tools }: any): any {
     // F83: transform-origin is the fixed point of a transform; a box that no rule transforms in any state (and that no
     // animation moves) never uses it (measured in Chromium, Firefox and WebKit). An SVG element can be transformed by its
     // transform attribute, so it is not checked; a rule whose selector cannot be read without its states counts as moving it.
-    if (style.$sources?.['transform-origin'] && !box.pseudo && box.tag !== 'svg' && !parents.some((p: any) => p.box.tag === 'svg')
+    if (style.$sources?.['transform-origin'] && !box.pseudo && box.tag !== 'svg' && !parents.some((p: Ancestor) => p.box.tag === 'svg')
       && ['transform', 'translate', 'rotate', 'scale'].every(key => [undefined, 'none'].includes(style[key])) && String(style['animation-name'] ?? 'none') === 'none'
-      && !rules.some((rule: any) => (rule.declarations ?? []).some((d: any) => ['transform', 'translate', 'rotate', 'scale', 'animation', 'animation-name'].includes(d.property) && !['none', 'initial', 'unset', 'revert', 'revert-layer'].includes(String(d.value).trim()))
-        && (rule.selectors ?? []).some((sel: any) => { try { return matches(compileSelector(String(sel.source).replace(dynamicStates, '')), box); } catch { return true; } })))
+      && !rules.some((rule: Rule) => (rule.declarations ?? []).some((d: Decl) => ['transform', 'translate', 'rotate', 'scale', 'animation', 'animation-name'].includes(d.property) && !['none', 'initial', 'unset', 'revert', 'revert-layer'].includes(String(d.value).trim()))
+        && (rule.selectors ?? []).some((sel: Selector) => { try { return matches(compileSelector(String(sel.source).replace(dynamicStates, '')), box); } catch { return true; } })))
       reasons.push(['transform-origin', 'no rule gives it a transform (transform, translate, rotate or scale) in any state, so there is nothing to place the origin of']);
     // F88: list-style-position places the marker of a list item; an element that is not one, with nothing inside to inherit
     // it, has no marker (measured in Chromium, Firefox and WebKit).
