@@ -103,3 +103,16 @@ test('a collapsed margin written back as px keeps its exact value', async () => 
   assert.equal(r.status, 'verified', JSON.stringify(r.diagnostics.map(d => d.message)));
   assert.equal(r.sizes.find(s => s.box === '.a' && s.rect).rect.blockStart.constant, exact(add(q(10), q('0.30000000000000001'))));
 });
+
+test('the flex shorthand takes the basis lengths flex-basis takes (rem and em included)', () => {
+  // The root's 16px: a 14rem basis is the 224px one.
+  const flex = item => box(`.p{display:flex;width:400px}.a{flex:${item}}.b{flex:none;width:100px}`);
+  assert.deepEqual(flex('0 0 14rem'), flex('0 0 224px'));
+  assert.deepEqual(flex('0 0 14rem'), {'.a': ['0', '224'], '.b': ['224', '100']});
+  assert.deepEqual(flex('1 1 14REM'), flex('1 1 224px'));
+  assert.deepEqual(box('.p{display:flex;width:400px}.a{font-size:20px;flex:0 0 5em}.b{flex:none;width:100px}'), {'.a': ['0', '100'], '.b': ['100', '100']});
+  // A unit flex-basis leaves Unknown is Unknown for that reason, not as an invalid shorthand.
+  assert.match(flex('0 0 10vmin'), /^unknown: flex-basis 10vmin is outside the subset/);
+  // Not a length: still an invalid declaration.
+  assert.match(flex('1 1 14foo'), /^unknown: Invalid flex: 1 1 14foo/);
+});

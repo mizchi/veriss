@@ -1208,6 +1208,11 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   未訪問の色になる。color-scheme: light dark の下の dark の色は、Chromium と WebKit が #9e9eff、Firefox が #00cadb と #ffadff で
   違うので、仮定の外のまま。解析はリンクを未訪問として扱い `:visited` のルールを当てないので、`:visited` のルールがあるページでは
   訪問済みの色が UA の色とは限らず、Unknown のままにする。
+- [x] **I54. `flex` の省略形の basis の rem と em**(以前は `U_LAYOUT_CSS`「Invalid flex」): 省略形の basis は px・%・vw・vh と関数しか
+  受け付けず、有効な `flex: 1 1 14rem` を誤りとして Unknown にしていた。`flex-basis` が受け付ける長さの単位をすべて受け付け、
+  どれを読むかは longhand に任せる(rem と em は px に解決し、vmin・ch などは longhand の理由で Unknown)。3 ブラウザーで
+  `flex: 1 1 14rem` と `flex: 1 1 224px`(root 16px)の配置が同じことを `tools/browser-diff.cjs` で確かめた(200px との対照は違う)。
+  単体 `packages/veriss/test/relative-lengths.test.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
