@@ -2780,18 +2780,20 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // the descendants laid out before that part are still where they were measured: their positions are withheld there.
   // (Their sizes do not depend on the move. A fixed box, and an absolute box whose containing block is outside, are not moved.)
   function withholdUnmoved(box: Box, regions: Region[], finished: Sized[]) {
+    // (A row that reaches past the unmoved part is withheld whole.)
     const unmoved = finished.reduce((rest: Region[], result) => rest.flatMap(region => subtract(region, result.region)), regions);
     if (!unmoved.length) return;
     const inside = (path: string, region: Region | undefined) => isDescendant(box.path, path) && region && unmoved.some(r => intersectRegions(region, r));
     const rows = geometry.slice(box.$starts!.geometry).filter(row => inside(row.path, row.region));
-    const stays = rows.filter(row => row.fixed || (row.position === 'absolute' && row.containingPath && !isDescendant(box.path, row.containingPath) && row.containingPath !== box.path)).map(row => row.path);
-    const kept = (path: string) => stays.some(p => path === p || isDescendant(p, path));
-    for (const row of rows) if (!kept(row.path)) {
+    const stays = rows.filter(row => row.fixed || (row.position === 'absolute' && row.containingPath && !isDescendant(box.path, row.containingPath) && row.containingPath !== box.path));
+    // (Only where it is out of flow: the same box may be in flow, and moved, at other widths.)
+    const kept = (path: string, region: Region) => stays.some(s => (path === s.path || isDescendant(s.path, path)) && !subtract(region, s.region!).length);
+    for (const row of rows) if (!kept(row.path, row.region!)) {
       row.origin = null; row.clipOrigin = null;
       if (row.focusStates) row.focusStates = row.focusStates.map((state: FocusState) => state.origin ? (({ origin, inline, block, ...rest }) => ({ ...rest, originUnknown: true }))(state) : state);
       if (row.bounds) row.bounds = null;
     }
-    for (const row of sizes.slice(box.$starts!.sizes)) if (row.$shown && inside(row.path, row.$shown.region) && !kept(row.path)) {
+    for (const row of sizes.slice(box.$starts!.sizes)) if (row.$shown && inside(row.path, row.$shown.region) && !kept(row.path, row.$shown.region)) {
       row.$shown = { ...row.$shown, origin: null };
       delete row.rect;
     }

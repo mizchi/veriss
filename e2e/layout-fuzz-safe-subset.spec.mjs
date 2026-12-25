@@ -58,13 +58,12 @@ const regressions = [
   {"width":400,"height":600,"fixed":[],"root":{"id":0,"decl":{},"kids":[{"id":6,"decl":{"max-width":"360px","display":"flex"},"kids":[{"id":7,"decl":{"width":"230px"},"kids":[],"parentKind":"flex","depth":3},{"id":8,"decl":{"flex":"1"},"kids":[],"parentKind":"flex","depth":3},{"id":9,"decl":{"flex":"1","min-width":"0","padding":"8px"},"kids":[{"id":10,"decl":{"padding":"16px","white-space":"nowrap","line-height":"16px"},"kids":[],"parentKind":"flex","depth":4,"text":"OK"}],"parentKind":"flex","depth":3}],"parentKind":"block","depth":2}]}},
   // Firefox on Linux: nowrap text just outside a percentage-sized child of a flex item.
   {"width":400,"height":600,"fixed":[],"root":{"id":0,"decl":{},"kids":[{"id":21,"decl":{"width":"100px","display":"flex"},"kids":[{"id":24,"decl":{"flex":"2"},"kids":[{"id":26,"decl":{"width":"50%","white-space":"nowrap","line-height":"20px"},"kids":[],"parentKind":"block","depth":4,"text":"OK"}],"parentKind":"flex","depth":3},{"id":27,"decl":{"flex":"2"},"kids":[],"parentKind":"flex","depth":3}],"parentKind":"grid","depth":2}]}},
-  // A box that its ancestor moves once its content is laid out (align-items, rtl, a transform) kept the place it was
+  // A box that its ancestor moves once its content is laid out (align-items, rtl; transforms are in the unit test, this check compares untransformed sizes) kept the place it was
   // measured at when a later part of that ancestor was Unknown; now it has no position (#u: a percentage max-width with auto margins).
   ...[
     [{display: 'flex', height: '100px', 'align-items': 'center'}, {width: '50px'}],
     [{display: 'grid', 'grid-template-columns': '200px', 'grid-template-rows': '80px', 'align-items': 'end'}, {}],
     [{height: '100px'}, {direction: 'rtl', display: 'grid', height: '50px', 'grid-template-columns': '100px minmax(0,1fr)', 'grid-template-rows': '20px'}],
-    [{display: 'grid', 'grid-template-columns': '200px', 'grid-template-rows': '80px'}, {transform: 'scale(0.5)'}],
   ].map(([outer, moved]) => ({width: 400, height: 600, fixed: [], undecided: true, root: leaf(0, outer, [leaf(1, moved, [leaf(2, {height: '20px'}), leaf(3, {direction: 'ltr'}, [leaf(4, {width: '10px', 'max-width': '50%', margin: '0 auto'})])])])})),
   // ... and a grid item whose justify alignment is not modeled gave its content the width of its column.
   {width: 400, height: 600, fixed: [], undecided: true, root: leaf(0, {display: 'grid', 'grid-template-rows': '10px', 'justify-items': 'end'}, [leaf(1, {}, [leaf(2)])])},
