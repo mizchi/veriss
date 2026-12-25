@@ -130,7 +130,7 @@ export interface Source {
   column?: number;
   selector?: string;
   layer?: string | undefined;
-  specified?: string;
+  specified?: string | undefined;
   substituted?: string;
   [fact: string]: any;
 }
@@ -174,46 +174,36 @@ export interface TextMeasure {
 /** The line count of a text from a width on; null where it is not known. */
 export interface LineStep { atLeastInlineSize: number; lines: number | null }
 
-/** One declaration of a rule as the cascade reads it (css.ts). */
+/**
+ * One declaration of a rule as the cascade reads it (css.ts). A marker stands for what the analysis does not model
+ * ($unmodeled, $paintUnmodeled, $droppedImage): it has no value, and computeStyle takes it before it reads one.
+ */
 export interface Decl {
   property: string;
-  value: string;
+  /** Absent on a marker. */
+  value?: string;
   file?: string;
   line?: number;
-  allowed?: string;
-  bare?: string;
-  box?: string;
-  code?: string;
-  color?: string;
-  contexts?: RuleContext[];
-  dormant?: any[];
-  easing?: string;
-  family?: string;
-  flip?: string;
-  from?: string;
   important?: number;
-  keyword?: string;
-  missing?: string;
-  origin?: string;
-  overridden?: any[];
-  owner?: string;
-  path?: string;
-  percent?: string;
-  problem?: string;
-  reason?: string;
-  selector?: string;
-  selectors?: Selector[];
+  /** The value as written, where `value` is what stands for it. */
   specified?: string;
-  suggest?: string;
-  to?: string;
-  token?: string;
-  url?: string;
-  variable?: string;
-  where?: string;
-  word?: string;
+  /** The side a logical property means in an rtl box. */
+  flip?: string;
+  /** The value of text-wrap as written, on its longhands. */
   wrapShorthand?: string;
-  written?: string;
-  y?: number;
+  /** A style attribute's value bound at run time. */
+  dynamic?: { id: number; written: string };
+  /** A custom property's parsed value, and a value with var() to substitute (variables.ts). */
+  expression?: any;
+  pending?: any;
+  /** Markers: why the declaration, or the paint of its rule, is not modeled. */
+  unmodeled?: string;
+  paintUnmodeled?: string;
+  droppedImage?: { property: string; value: string };
+  code?: string;
+  outOfFlowHide?: boolean;
+  /** The property that an unmodeled declaration writes. */
+  write?: { property: string; important: number };
   [fact: string]: any;
 }
 

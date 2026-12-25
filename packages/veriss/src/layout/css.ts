@@ -215,7 +215,7 @@ function contestedProperties(rules: Rule[]) {
   // (Keyed by the list and its length: the engine appends the style attributes' rules to the sheet's list.)
   const cached = contestedCache.get(rules);
   if (cached?.length === rules.length) return cached.set;
-  const set = new Set(rules.flatMap(rule => rule.declarations.filter((d) => d.write).map((d) => d.write.property)));
+  const set = new Set(rules.flatMap(rule => rule.declarations.filter((d) => d.write).map((d) => d.write!.property)));
   contestedCache.set(rules, { length: rules.length, set });
   return set;
 }
