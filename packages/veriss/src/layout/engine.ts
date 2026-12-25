@@ -2766,6 +2766,36 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const painted = scaled(focused, resolvedOrigin(focused, available, inline, blockSize, parents), inline, blockSize);
     return painted.origin ? { origin: painted.origin, inline: painted.inline, block: painted.block } : { originUnknown: true };
   }
+  // Justify alignment is modeled as the default (stretch / start) only: where it applies — a grid container's items,
+  // a grid item, an absolute box — any other value is Unknown; on a flex item or container it does nothing.
+  // (Checked before the box's content is laid out: such a box is as wide as its content, not as the space it is given.)
+  function refuseJustify(box: Box, style: Styles, available: Available, parents: Ancestor[]) {
+    const parentStyle = parents.at(-1)?.style, aligned = (value: string | undefined) => !['auto', 'normal', 'stretch', 'legacy'].includes(String(value ?? 'auto'));
+    const ownSelf = aligned(style['justify-self']), fromItems = String(style['justify-self'] ?? 'auto') === 'auto' && aligned(parentStyle?.['justify-items']);
+    const where = style.position === 'absolute' ? 'an absolute box' : ['grid', 'inline-grid'].includes(parentStyle?.display!) ? 'a grid item' : null;
+    if (where && (ownSelf || fromItems) && !available.justifyHandled) throw Object.assign(new Error(`${box.label}: justify alignment ${ownSelf ? `justify-self: ${style['justify-self']}` : `justify-items: ${parentStyle!['justify-items']} (from its parent)`} of ${where} is not modeled`), { code: 'U_LAYOUT_CSS', box });
+  }
+  // finish moves the descendants of an aligned box whose height is its content's (deferredAligns), of an rtl box and of
+  // a transformed one, once the box itself is laid out. Where a later part of the box is Unknown, finish never ran and
+  // the descendants laid out before that part are still where they were measured: their positions are withheld there.
+  // (Their sizes do not depend on the move. A fixed box, and an absolute box whose containing block is outside, are not moved.)
+  function withholdUnmoved(box: Box, regions: Region[], finished: Sized[]) {
+    const unmoved = finished.reduce((rest: Region[], result) => rest.flatMap(region => subtract(region, result.region)), regions);
+    if (!unmoved.length) return;
+    const inside = (path: string, region: Region | undefined) => isDescendant(box.path, path) && region && unmoved.some(r => intersectRegions(region, r));
+    const rows = geometry.slice(box.$starts!.geometry).filter(row => inside(row.path, row.region));
+    const stays = rows.filter(row => row.fixed || (row.position === 'absolute' && row.containingPath && !isDescendant(box.path, row.containingPath) && row.containingPath !== box.path)).map(row => row.path);
+    const kept = (path: string) => stays.some(p => path === p || isDescendant(p, path));
+    for (const row of rows) if (!kept(row.path)) {
+      row.origin = null; row.clipOrigin = null;
+      if (row.focusStates) row.focusStates = row.focusStates.map((state: FocusState) => state.origin ? (({ origin, inline, block, ...rest }) => ({ ...rest, originUnknown: true }))(state) : state);
+      if (row.bounds) row.bounds = null;
+    }
+    for (const row of sizes.slice(box.$starts!.sizes)) if (row.$shown && inside(row.path, row.$shown.region) && !kept(row.path)) {
+      row.$shown = { ...row.$shown, origin: null };
+      delete row.rect;
+    }
+  }
   function finish(box: Box, style: Styles, region: Region, inline: Expression, contentInline: Expression, blockSize: null | Expression, contentBlock: Expression | null, available: Available, parents: Ancestor[], emit: boolean) {
     const contract = box.contract ?? {};
     // WebKit draws a button that keeps its native look (appearance other than none, and no author background-color,
@@ -2791,14 +2821,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         if (!measured || clip(region, diff(measured, times(height, div(q(vh[1]), q(100)))), true)) throw Object.assign(new Error(`${box.label}: max-height ${style['max-block-size']} may cap its height in this viewport range; that clamp is not modeled`), { code: 'U_LAYOUT_GEOMETRY', box: box.label, path: box.path });
       }
     }
-    // Justify alignment is modeled as the default (stretch / start) only: where it applies — a grid container's items,
-    // a grid item, an absolute box — any other value is Unknown; on a flex item or container it does nothing.
-    {
-      const parentStyle = parents.at(-1)?.style, aligned = (value: string | undefined) => !['auto', 'normal', 'stretch', 'legacy'].includes(String(value ?? 'auto'));
-      const ownSelf = aligned(style['justify-self']), fromItems = String(style['justify-self'] ?? 'auto') === 'auto' && aligned(parentStyle?.['justify-items']);
-      const where = style.position === 'absolute' ? 'an absolute box' : ['grid', 'inline-grid'].includes(parentStyle?.display!) ? 'a grid item' : null;
-      if (where && (ownSelf || fromItems) && !available.justifyHandled) throw Object.assign(new Error(`${box.label}: justify alignment ${ownSelf ? `justify-self: ${style['justify-self']}` : `justify-items: ${parentStyle!['justify-items']} (from its parent)`} of ${where} is not modeled`), { code: 'U_LAYOUT_CSS', box });
-    }
+    refuseJustify(box, style, available, parents);
     // An absolute box against a positioned ancestor or the initial containing block (not a fixed box: the viewport).
     const hangsOut = Boolean(available.containingBlock && available.containingBlock.path !== 'viewport');
     if (emit) {
@@ -4805,6 +4828,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   }
   function solveOnce(box: Box, available: Available, region: Region, parents: Ancestor[] = [], inherited: any, emit = true): Sized[] {
     let results: Sized[] = [];
+    const movedLater: Region[] = [];
     if (emit) box.$starts = { geometry: geometry.length, sizes: sizes.length };
     try {
       // A table with measured rowspan cells whose width varies: split the region where a cell's line count changes.
@@ -5212,6 +5236,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             // and finish moves the box's descendants by the alignment offset once the height is known.
             const deferAlign = !bs.value && available.alignBlock !== undefined && Boolean(available.origin) && emit;
             if (deferAlign) { if (!deferredAligns.has(available)) deferredAligns.set(available, []); deferredAligns.get(available).push(bs.region); }
+            refuseJustify(box, style, available, parents);
+            if (emit && (deferAlign || style.direction === 'rtl' || linearOf(style) || /^(?:rotate|linear)-any\(/.test(String(style.transform)))) movedLater.push(bs.region);
             const origin=resolvedOrigin(style,deferAlign ? { ...available, $startForNow: true } : available,inline,bs.value ? sum(bs.value,blockEdges) : null,parents);
             const contentOrigin=offset(origin,edge(['left']),edge(['top']));
             // A transformed box is the containing block of its absolute descendants, like a positioned one.
@@ -6026,6 +6052,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       else if (error.code === 'U_LAYOUT_SUBGRID') diagnostics.push({ code: error.code, severity: 'unknown', message: error.message, box: error.box.label, path: error.box.path, source: error.box.source, axis: error.axis, ...ranges(error.region) });
       else { unknown(error.code?.startsWith('U_LAYOUT_') ? error.code : 'U_LAYOUT_GEOMETRY', error.message, error.css?.line, error.box ?? box,error.css?.file); if (error.work) diagnostics.at(-1)!.work = error.work; if (error.needs) diagnostics.at(-1)!.needs = error.needs; }
     }
+    if (movedLater.length) withholdUnmoved(box, movedLater, results);
     return results;
   }
   // The environments of the root: the region and inherited style each state of options.ancestors gives it.
