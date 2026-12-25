@@ -5,8 +5,8 @@ import {analyzeHTML} from '../src/html.ts';
 // Mismatches the safe-subset fuzzer (e2e/layout-fuzz-safe-subset.spec.mjs) found against Chromium, Firefox and WebKit,
 // each shrunk to its smallest page. The browser truth is written next to each one; the e2e spec replays the same pages.
 const base = '*{box-sizing:border-box;margin:0}html{scrollbar-width:none;font-size:16px}html,body{display:grid;grid-template-columns:minmax(0,1fr)}';
-const run = (css, body = '<div id="n0"><div id="n1"></div></div>', width = 400, height = 600) =>
-  analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css: base + css, viewport: {min: width, max: width, height: {min: height, max: height}}, scrollIntent: 'css'});
+const run = (css, body = '<div id="n0"><div id="n1"></div></div>', width = 400, height = 600, options = {}) =>
+  analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css: base + css, viewport: {min: width, max: width, height: {min: height, max: height}}, scrollIntent: 'css', ...options});
 const num = t => t === undefined ? 0 : Number(String(t).split('/').reduce((x, y) => x / y));
 const rect = (report, box, width = 400, height = 600) => {
   const row = report.sizes.find(s => s.box === box);
@@ -118,4 +118,54 @@ test('a deficit within layout rounding is Unknown, not a violation: Firefox show
   // A shortfall past rounding is still a violation; one that fits is verified.
   assert.deepEqual(codes(at(58)), ['E_LAYOUT_CONTENT #n12 inline']);
   assert.equal(at(57).status, 'verified');
+});
+// A box that an aligned, mirrored or transformed ancestor moves is laid out from the start edge and moved once that
+// ancestor's own layout is complete. When a later part of the ancestor is Unknown it never completes, and the boxes laid
+// out before it kept the place they were measured at (73 mismatches a day in the fuzz since a measuring pass stopped
+// laying items out). #u is what is Unknown here: auto margins with a percentage max-width.
+const unknownBox = '#u{width:10px;max-width:50%;margin:0 auto}';
+const partly = (css, body = '<div id="n0"><div id="n1"><div id="n2"></div><div id="n3"><div id="u"></div></div></div></div>') => run(css + unknownBox, body, 400, 600, {accessibility: true}); // (transforms are laid out for the accessibility rules only)
+
+test('no position is given inside a box that is moved after its content, when a later part of its content is Unknown', () => {
+  const area = '#n0{display:grid;grid-template-columns:200px;grid-template-rows:80px;height:100px}#n2{height:20px}';
+  for (const [name, css] of Object.entries({
+    // Chromium: #n2 is at (0, 40), (0, 60), (300, 0), (50, 20) at half its size, and turned about the centre of #n1.
+    // It was given (0, 0) in each.
+    'flex align-items: center': '#n0{display:flex;height:100px;align-items:center}#n1{width:50px}#n2{height:20px}',
+    'grid align-items: end': `${area}#n0{align-items:end}`,
+    'rtl': '#n0{height:100px}#n1{direction:rtl;display:grid;height:50px;grid-template-columns:100px minmax(0,1fr);grid-template-rows:20px}#n3{direction:ltr}#n2{height:20px}',
+    'scale': `${area}#n1{transform:scale(0.5)}`,
+    'rotate': `${area}#n1{transform:rotate(20deg)}`,
+  })) {
+    const r = partly(css);
+    assert.deepEqual(r.diagnostics.filter(d => d.severity === 'unknown').map(d => d.box), ['#u'], name);
+    // Its size is known and stays.
+    const row = r.sizes.find(s => s.box === '#n2');
+    assert.ok(row?.inlineSize && row.blockSize, name);
+    assert.equal(row.rect, undefined, name);
+  }
+});
+
+test('a position stays inside a box that nothing moves, when a later part of its content is Unknown', () => {
+  const r = partly('#n0{display:grid;grid-template-columns:200px;grid-template-rows:80px;height:100px}#n2{height:20px}');
+  assert.equal(r.status, 'unknown');
+  assert.deepEqual(rect(r, '#n2'), [0, 0, 200, 20]);
+  // Aligned, with all of its content decided: moved as before.
+  assert.deepEqual(rect(run('#n0{display:flex;height:100px;align-items:center}#n1{width:50px}#n2{height:20px}', '<div id="n0"><div id="n1"><div id="n2"></div></div></div>'), '#n2'), [0, 40, 50, 20]);
+});
+
+test('no size is given inside a grid item whose justify alignment is not modeled', () => {
+  // Chromium, Firefox, WebKit: #n1 is as wide as its content at end, so #n2 is 0px wide at 400 (it was 400px wide at 0).
+  const r = run('#n0{display:grid;grid-template-rows:10px;justify-items:end}', '<div id="n0"><div id="n1"><div id="n2"></div></div></div>');
+  assert.ok(r.diagnostics.some(d => d.code === 'U_LAYOUT_CSS' && d.box === '#n1'), JSON.stringify(r.diagnostics));
+  assert.equal(r.sizes.find(s => s.box === '#n2'), undefined);
+});
+
+test('a box that is out of flow at some widths keeps its position there only', () => {
+  // #n2 is absolute against #n0, which #n1 does not move, from 600px on; below it is in flow and moved with #n1.
+  const css = '#n0{position:relative;display:flex;height:100px;align-items:center}#n1{width:50px}#n2{height:20px}@media(min-width:600px){#n2{position:absolute;top:5px;left:0;width:30px}#n3{position:absolute;top:30px;left:0;width:30px}}';
+  const r = analyzeHTML('<html lang="en"><body><div id="n0"><div id="n1"><div id="n2"></div><div id="n3"><div id="u"></div></div></div></div></body></html>',
+    {name: 'P', css: base + css + unknownBox, viewport: {min: 400, max: 800, height: {min: 600, max: 600}}, scrollIntent: 'css', accessibility: true});
+  const rows = r.sizes.filter(s => s.box === '#n2');
+  assert.deepEqual(rows.map(s => [s.position ?? 'static', Boolean(s.rect)]).sort(), [['absolute', true], ['static', false]], JSON.stringify(rows));
 });
