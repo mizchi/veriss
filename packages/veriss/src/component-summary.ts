@@ -988,7 +988,7 @@ function withDiagnostics(report: any, diagnostics: any, keep: any, extra = {}) {
 const paints = /^(?:color|background(?:-(?:color|image|position(?:-[xy])?|size|repeat|attachment|origin|clip))?|box-shadow|text-shadow|text-decoration(?:-[a-z]+)*|outline-(?:color|style)|border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-color|cursor|caret-color|accent-color|pointer-events|user-select|opacity|--.*)$/;
 const zeroable = /^(?:margin|padding)(?:-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end))?$|^border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-width$/;
 /** Whether a declaration of a rule that reaches a placeholder box may change where it is (ADR 0031): conservative. */
-export function movesPlaceholder({property, value}: { property: string; value: string }): boolean {
+export function movesPlaceholder({property, value}: { property: string; value?: string | undefined }): boolean {
   const v = String(value ?? '').trim().toLowerCase();
   if (paints.test(property) || property === 'box-sizing') return false;
   if (zeroable.test(property) && /^0(?:\.0+)?(?:px|em|rem|%)?$/.test(v)) return false;
@@ -997,7 +997,7 @@ export function movesPlaceholder({property, value}: { property: string; value: s
 }
 // The rules of a report that reach the placeholder at path with a declaration that may move it.
 const movingRules = (report: LayoutSummary, path: string | null) => (report.placeholderRules ?? []).filter((r) => r.path === path && r.declarations.some(movesPlaceholder));
-const ruleText = (r: any) => `${r.selector}${r.file ? ` (${r.file}${r.line ? `:${r.line}` : ''})` : ''} sets ${r.declarations.filter(movesPlaceholder).map((d: { property: string; value: string }) => `${d.property}: ${d.value}`).join(', ')}`;
+const ruleText = (r: any) => `${r.selector}${r.file ? ` (${r.file}${r.line ? `:${r.line}` : ''})` : ''} sets ${r.declarations.filter(movesPlaceholder).map((d: { property: string; value?: string }) => `${d.property}: ${d.value}`).join(', ')}`;
 
 const slotClass = (index: number) => `__slot${index}`;
 /** The markup and box contract that stand for the children a component renders ({children}). */

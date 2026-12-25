@@ -231,7 +231,7 @@ export interface LayoutSummary {
   paintContext?: {path:string;tag:string;behind?:PaintLayer[];own?:PaintLayer;varied?:true}[];
   /** 'default' where the contrast assumed the UA canvas and text colors (defaultColors), else null. */
   paintCanvas?: 'default'|null;
-  placeholderRules?: {path:string;tag:'veriss-child'|'veriss-slot';selector:string;file?:string;line?:number;declarations:{property:string;value:string}[]}[];
+  placeholderRules?: {path:string;tag:'veriss-child'|'veriss-slot';selector:string;file?:string;line?:number;declarations:{property:string;value?:string}[]}[];
   /** Structural identities, including CSS-hidden boxes; never contract assumptions. */
   elements?:LayoutElement[];
   layoutBindings?:(LayoutScenarioIdentity & {path:string;declaration:LayoutDeclaration})[];
