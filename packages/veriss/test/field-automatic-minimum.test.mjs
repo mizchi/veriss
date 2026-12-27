@@ -20,3 +20,13 @@ for (const [name, field] of Object.entries(fields)) {
     assert.match(run(field, 'display:flex', 'flex:0 0 240px').diagnostics[0].message, /flex-basis with min-width: 0/);
   });
 }
+
+test('overflow does not let a field shrink: Chromium and Firefox do not take it on an input, nor Chromium on a select', () => {
+  const at = (field, css, more = {}) => analyzeHTML(`<html lang="en"><body><div class="w">${field}</div></body></html>`, {name: 'P', css: `*{box-sizing:border-box;margin:0}.w{width:20px;display:grid}.i{font:16px/20px Arial;padding:3px;border:1px solid;${css}}`, viewport: {min: 320, max: 1280}, ...more}).status;
+  for (const field of [fields.text, fields.number, '<input class="i" type="date">', '<select class="i"><option>Solid line</option></select>']) {
+    for (const overflow of ['hidden', 'auto', 'clip']) for (const ua of [{}, {ua: 'chromium'}, {ua: 'firefox'}]) assert.equal(at(field, `overflow:${overflow}`, ua), 'unknown', `${field} ${overflow}`);
+    assert.equal(at(field, 'overflow:hidden;min-width:0'), 'verified');
+    assert.equal(at(field, 'overflow:hidden', {ua: 'webkit-macos'}), 'verified');
+  }
+  assert.equal(at(fields.textarea, 'overflow:hidden'), 'verified');
+});

@@ -41,6 +41,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   contract in `needs`. An `<input>` with `flex: 1` and no `min-width` is measured on a copy in an empty page of the same
   browser. A text whose `font-optical-sizing` a media query sets is no longer measured: a row that overflows
   at another width could pass.
+- `veriss`: a drop-down `<select>` and an `<input type="color">` with a definite width are checked as boxes of that width
+  (#317); a select's options no longer make its row Unknown. A list box (`multiple`, `size`), `appearance: base-select`,
+  `box-sizing: content-box` and a width taken from the options stay Unknown.
 - `veriss`: an `<input>` or `<textarea>` with a percentage `flex-basis` and a `min-width` (`flex: 1; min-width: 0`) is
   checked at the width its row gives it. It was Unknown.
 - `veriss-react`, with a `store`, reads modules as it does without one: a stylesheet a CSS module composes from
@@ -199,6 +202,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss`: an `<input>` with `overflow: hidden` in an automatic grid column was `verified` where Chromium and Firefox,
+  which do not take `overflow` on an input, keep it at its default width and it overflows. It is Unknown now, except with
+  a WebKit `ua`.
 - `veriss`: the `flex` shorthand takes the basis lengths `flex-basis` takes (`flex: 1 1 14rem`, `flex: 0 0 5em`). It took
   only px, %, vw, vh and functions, so a valid rem basis was `U_LAYOUT_CSS` ("Invalid flex"). The longhand decides what
   is modeled: rem and em resolve to px, and the other units stay Unknown for their own reason.

@@ -25,8 +25,11 @@ test('the Unknown names the contract, and the measured width decides the row', (
 });
 
 test('where a value that may decide the width differs, the width is not used', () => {
-  for (const d of ['font-size:20px', 'font-family:monospace', 'font-weight:700', 'letter-spacing:1px', 'padding-left:20px', 'border-width:5px', 'background:#eee', 'background-image:linear-gradient(red,red)', 'direction:rtl', 'overflow:hidden', 'font-stretch:50%', 'appearance:none', 'font-synthesis:none', 'scrollbar-width:none', 'box-sizing:content-box', 'border-color:red', 'aspect-ratio:2'])
+  for (const d of ['font-size:20px', 'font-family:monospace', 'font-weight:700', 'letter-spacing:1px', 'padding-left:20px', 'border-width:5px', 'background:#eee', 'background-image:linear-gradient(red,red)', 'direction:rtl', 'font-stretch:50%', 'appearance:none', 'font-synthesis:none', 'scrollbar-width:none', 'box-sizing:content-box', 'border-color:red', 'aspect-ratio:2'])
     assert.equal(given(`@media(max-width:600px){.i{${d}}}`).status, 'unknown', d);
+  // (Only WebKit takes overflow on an input.)
+  assert.equal(given('@media(max-width:600px){.i{overflow:hidden}}', {ua: 'webkit-macos'}).status, 'unknown');
+  assert.equal(given('@media(max-width:600px){.i{overflow:hidden}}', {ua: 'firefox'}).status, 'verified');
   for (const d of ['margin-left:4px', 'color:red', 'line-height:30px', 'opacity:.5'])
     assert.equal(given(`@media(max-width:600px){.i{${d}}}`).status, 'verified', d);
 });
