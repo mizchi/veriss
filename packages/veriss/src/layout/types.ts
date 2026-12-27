@@ -361,7 +361,7 @@ export interface Row {
   fontSize?: string;
   lineHeight?: string;
   extent?: Expression;
-  content?: { left: Rational; top: Rational; inline: Expression; [fact: string]: any };
+  content?: { left: Expression; top: Expression; inline: Expression; [fact: string]: any };
   contentBlockSize?: Expression | null;
   uaControl?: boolean;
   /** The states laid out again: hovered, focused, checked, under prefers-reduced-motion. */
@@ -381,8 +381,8 @@ export interface Row {
   imageRatio?: { width: number; height: number; basis: string; follows: boolean };
   outsideMarker?: string;
   pad?: string;
-  paddingBlockEnd?: Rational;
-  paddingInlineEnd?: Rational;
+  paddingBlockEnd?: Expression;
+  paddingInlineEnd?: Expression;
   painted?: boolean;
   paintsInline?: boolean;
   parentText?: string;

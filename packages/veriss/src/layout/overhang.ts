@@ -75,11 +75,11 @@ export function judgeOverhangs({ geometry, overhangs }: { geometry: Row[]; overh
   const content = (top: string | null, axis: string) => geometry.filter((row: Row) => at(row) && row[axis] && !overlaid(row.path) && (top === null || isUnder(top, row.path)) && !clippedBetween(top ?? '', row.path, axis) && !(skip && isUnder(skip, row.path)));
   const holdsAt = (region: Region, p: Point) => region.constraints.every(c => cmp(evaluate(c.slack, p), q(0)) >= 0);
   // The end of the scrollable overflow without the box at a point: the limit (padding box or viewport) or the content.
-  const extentAt = (p: Point, top: string | null, axis: string, padEnd: number, limit: Expression) => content(top, axis).filter((row: Row) => holdsAt(row.region, p))
-    .map((row: Row) => evaluate(sum(sum((at(row)! as any)[axis], row[axis]), scalar(padEnd ?? 0)), p)).reduce((m: Rational, v: Rational) => cmp(v, m) > 0 ? v : m, evaluate(limit, p));
-  const pastContent = (pieces: any[], top: string | null, end: Expression, axis: any, padEnd: number) => {
+  const extentAt = (p: Point, top: string | null, axis: string, padEnd: Expression | undefined, limit: Expression) => content(top, axis).filter((row: Row) => holdsAt(row.region, p))
+    .map((row: Row) => evaluate(sum(sum((at(row)! as any)[axis], row[axis]), (padEnd ?? scalar(0))), p)).reduce((m: Rational, v: Rational) => cmp(v, m) > 0 ? v : m, evaluate(limit, p));
+  const pastContent = (pieces: any[], top: string | null, end: Expression, axis: any, padEnd: Expression | undefined) => {
     for (const row of content(top, axis)) {
-      const rowEnd = sum(sum((at(row)! as any)[axis], row[axis]), scalar(padEnd ?? 0));
+      const rowEnd = sum(sum((at(row)! as any)[axis], row[axis]), (padEnd ?? scalar(0)));
       pieces = pieces.flatMap(piece => {
         const shared = intersect(piece, row.region);
         if (!shared) return [piece];
@@ -145,14 +145,14 @@ export function judgeOverhangs({ geometry, overhangs }: { geometry: Row[]; overh
       return;
     }
     const padding = axis === 'inline' ? owner.paddingInlineEnd : owner.paddingBlockEnd;
-    const grows = pastContent([below(region, padEnd, e)].filter(Boolean), owner.path, e, axis, padding as any);
-    graded(entry, grows, owner, owner.path, e, axis, padding as any, padEnd, entry.strut !== undefined ? (p: Point, n: string, fits: boolean) => `${strutText(entry)} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} at ${where(p)}` : (p: Point, n: string, fits: boolean) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} on the ${axis} axis at ${where(p)}`);
+    const grows = pastContent([below(region, padEnd, e)].filter(Boolean), owner.path, e, axis, padding);
+    graded(entry, grows, owner, owner.path, e, axis, padding, padEnd, entry.strut !== undefined ? (p: Point, n: string, fits: boolean) => `${strutText(entry)} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} at ${where(p)}` : (p: Point, n: string, fits: boolean) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the scroll container ${name} and past its content: it ${fits ? `makes ${name} scroll (its content fits) by ${n}px` : `grows ${name}'s scroll range by ${n}px`} on the ${axis} axis at ${where(p)}`);
     if (!grows.length) exempt(entry, region);
   }
 
   // Growing a scroll range: an error where the content fits without the box (a scroll range from nothing) or where it
   // grows by more than the tolerance; otherwise a warning with the amount.
-  function graded(entry: Row, grows: Region[], owner: Row | null, top: string | null, e: Expression, axis: string, padEnd: number, limit: Expression, message: any) {
+  function graded(entry: Row, grows: Region[], owner: Row | null, top: string | null, e: Expression, axis: string, padEnd: Expression | undefined, limit: Expression, message: any) {
     for (const piece of grows) {
       const fits = pastContent([piece], top, sum(limit, scalar('0.015625')), axis, padEnd);
       const far = pastContent([piece], top, diff(e, scalar(SCROLL_GROWTH_TOLERANCE)), axis, padEnd).map(r => below(r, sum(limit, scalar(SCROLL_GROWTH_TOLERANCE)), e)).filter(Boolean);
@@ -184,8 +184,8 @@ export function judgeOverhangs({ geometry, overhangs }: { geometry: Row[]; overh
       else exempt(entry, region);
       return;
     }
-    const grows = past ? pastContent([past], null, e, axis, 0) : [];
-    graded(entry, grows, null, null, e, axis, 0, limit, entry.strut !== undefined ? (p: Point, n: string, fits: boolean) => `${strutText(entry)} past the bottom edge of the viewport and the page's content: ${fits ? `the page scrolls vertically for it by ${n}px` : `it grows the page's vertical scroll range by ${n}px`} at ${where(p)}` : (p: Point, n: string, fits: boolean) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the viewport and the page's content: ${fits ? `the page scrolls ${axis === 'inline' ? 'horizontally' : 'vertically'} for it by ${n}px` : `it grows the page's ${axis === 'inline' ? 'horizontal' : 'vertical'} scroll range by ${n}px`} at ${where(p)}`);
+    const grows = past ? pastContent([past], null, e, axis, undefined) : [];
+    graded(entry, grows, null, null, e, axis, undefined, limit, entry.strut !== undefined ? (p: Point, n: string, fits: boolean) => `${strutText(entry)} past the bottom edge of the viewport and the page's content: ${fits ? `the page scrolls vertically for it by ${n}px` : `it grows the page's vertical scroll range by ${n}px`} at ${where(p)}` : (p: Point, n: string, fits: boolean) => `${entry.box.label} hangs out of its containing block ${cb} past the ${endEdge[axis]} edge of the viewport and the page's content: ${fits ? `the page scrolls ${axis === 'inline' ? 'horizontally' : 'vertically'} for it by ${n}px` : `it grows the page's ${axis === 'inline' ? 'horizontal' : 'vertical'} scroll range by ${n}px`} at ${where(p)}`);
     if (!grows.length) exempt(entry, region);
   }
   return { findings, warnings, exempted, deferred };

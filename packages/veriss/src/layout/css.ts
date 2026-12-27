@@ -13,7 +13,7 @@ import { timingProblem } from './timing-syntax.ts';
 import { propertyTypo, mediaFeatureTypo, mediaFeatureNames } from './name-syntax.ts';
 import {findCSSWriteConflicts,cssWriteConflictMessage} from '../css-writes.ts';
 import { q, cmp, add, mul, div, exact, decimal } from './linear.ts';
-import { px, pxSyntax, rootFontSize, safeArea } from './lengths.ts';
+import { px, pxSyntax, spacingSyntax, isViewportSpacing, rootFontSize, safeArea } from './lengths.ts';
 export { px, setRootFontSize, setSafeArea } from './lengths.ts';
 import { parseCondition, preferenceValues } from './conditions.ts';
 import { supportsCondition, supportsFunctionToken } from './supports.ts';
@@ -408,7 +408,7 @@ function expand(property: string, value: string): any {
   if (property === 'content') { if (['none', 'normal'].includes(value)) return [['content', 'none']]; if (/^(?:""|'')$/.test(value)) return [['content', 'empty']]; if (/^(?:"[^"]*"|'[^']*')$/.test(value)) return [['content', `text:${cssString(value)}`]]; throw new Error(`Unsupported content: ${value}`); }
   if (property === 'gap') {
     const parts = postcss.list.space(value); if (parts.length > 2) throw new Error('Unsupported gap');
-    parts.forEach(part => { if (part !== 'normal') pxSyntax(part); }); return [['row-gap', parts[0]], ['column-gap', parts.at(-1)]];
+    parts.forEach(part => { if (part !== 'normal') spacingSyntax(part); }); return [['row-gap', parts[0]], ['column-gap', parts.at(-1)]];
   }
   if (property === 'overflow') {
     const parts = postcss.list.space(value); if (parts.length > 2) throw new Error('Unsupported overflow');
@@ -416,14 +416,14 @@ function expand(property: string, value: string): any {
   }
   if (property === 'padding') {
     const p = postcss.list.space(value); if (p.length < 1 || p.length > 4) throw new Error('Unsupported padding');
-    if (!wide.has(value)) p.forEach(pxSyntax); return [['padding-top', p[0]], ['padding-right', p[1] ?? p[0]], ['padding-bottom', p[2] ?? p[0]], ['padding-left', p[3] ?? p[1] ?? p[0]]];
+    if (!wide.has(value)) p.forEach(spacingSyntax); return [['padding-top', p[0]], ['padding-right', p[1] ?? p[0]], ['padding-bottom', p[2] ?? p[0]], ['padding-left', p[3] ?? p[1] ?? p[0]]];
   }
   if (property === 'padding-inline' || property === 'padding-block') {
     const p = postcss.list.space(value); if (p.length > 2) throw new Error('Unsupported padding-inline');
-    if (!wide.has(value)) p.forEach(pxSyntax); return property === 'padding-inline' ? [['padding-left', p[0]], ['padding-right', p[1] ?? p[0]]] : [['padding-top', p[0]], ['padding-bottom', p[1] ?? p[0]]];
+    if (!wide.has(value)) p.forEach(spacingSyntax); return property === 'padding-inline' ? [['padding-left', p[0]], ['padding-right', p[1] ?? p[0]]] : [['padding-top', p[0]], ['padding-bottom', p[1] ?? p[0]]];
   }
   if (['padding-left', 'padding-right', 'padding-inline-start', 'padding-inline-end', 'padding-top', 'padding-bottom', 'padding-block-start', 'padding-block-end'].includes(property)) {
-    if (!wide.has(value)) pxSyntax(value); return [[property.replace('inline-start', 'left').replace('inline-end', 'right').replace('block-start', 'top').replace('block-end', 'bottom'), value]];
+    if (!wide.has(value)) spacingSyntax(value); return [[property.replace('inline-start', 'left').replace('inline-end', 'right').replace('block-start', 'top').replace('block-end', 'bottom'), value]];
   }
   if (/^margin(?:-(?:inline|block|left|right|top|bottom|inline-start|inline-end|block-start|block-end))?$/.test(property)) {
     const sides = property === 'margin' ? ['top', 'right', 'bottom', 'left'] : property === 'margin-inline' ? ['left', 'right'] : property === 'margin-block' ? ['top', 'bottom'] : [property.slice(7).replace('inline-start', 'left').replace('inline-end', 'right').replace('block-start', 'top').replace('block-end', 'bottom')];
@@ -434,7 +434,7 @@ function expand(property: string, value: string): any {
     // Zero, or auto (only flex items may use it on their main axis; checked by the engine).
     // Zero, auto, or a non-negative px length (grid items take px margins; checked by the engine).
     // An rem or em margin (negative too) stays so until computeStyle resolves it against the root's or the element's font size.
-    const margin = (v: string) => { if (v === 'auto') return 'auto'; if (/^-?\d+(?:\.\d{1,20})?r?em$/.test(v)) return /^-?0+(?:\.0+)?r?em$/.test(v) ? '0' : v; if (/^-\d+(?:\.\d{1,20})?px$/.test(v)) return v; /* a negative px margin: the engine models it on a flex row's main axis only */ const n = px(v); if (cmp(n, q(0)) === 0) return '0'; if (cmp(n, q(0)) < 0) throw new Error('Negative margins are not modeled'); if (!/^\d+(?:\.\d+)?px$/.test(v)) throw new Error('Only px, zero or auto margins are supported'); return v; };
+    const margin = (v: string) => { if (v === 'auto' || isViewportSpacing(v)) return v; if (/^-?\d+(?:\.\d{1,20})?r?em$/.test(v)) return /^-?0+(?:\.0+)?r?em$/.test(v) ? '0' : v; if (/^-\d+(?:\.\d{1,20})?px$/.test(v)) return v; /* a negative px margin: the engine models it on a flex row's main axis only */ const n = px(v); if (cmp(n, q(0)) === 0) return '0'; if (cmp(n, q(0)) < 0) throw new Error('Negative margins are not modeled'); if (!/^\d+(?:\.\d+)?px$/.test(v)) throw new Error('Only px, zero or auto margins are supported'); return v; };
     const values = property === 'margin' ? [parts[0], parts[1] ?? parts[0], parts[2] ?? parts[0], parts[3] ?? parts[1] ?? parts[0]] : sides.length === 2 ? [parts[0], parts[1] ?? parts[0]] : [parts[0]];
     return sides.map((side, i) => [`margin-${side}`, margin(values[i])]);
   }

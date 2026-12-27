@@ -98,6 +98,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   from two files no longer repeat its analyses. `veriss-vue` on `examples/vue-app` makes 236 analyses instead of 316.
 - `veriss`: a column flex item with `flex: 1` (a zero or px basis) and no `min-height` is laid out: its automatic minimum
   is its content's height. It was Unknown.
+- `veriss`: `padding` and `gap` take viewport units, `calc()`, `min()`, `max()` and `clamp()`
+  (`padding: clamp(24px, 5vw, 64px)`), which were `U_LAYOUT_CSS`: the analysis splits where the function changes its
+  argument. `margin` takes them where the value is constant over the analysed range. Still Unknown: a percentage inside, a margin that
+  varies with the viewport, and a varying padding on a flex item or in a content-sized track or box.
 
 ### Added
 

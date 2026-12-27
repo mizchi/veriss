@@ -1242,6 +1242,12 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   Unknown のまま: 中身より高い `min-height` を持ち中身から伸びる item が、ほかの伸びる item と並ぶとき(WebKit だけ min-height から伸ばす)、
   `max-height`、`height` と `flex-basis` の両方。単体 `packages/veriss/test/flex-column-auto-minimum.test.mjs`、
   e2e `e2e/layout-flex-column-auto-minimum.spec.mjs`。
+- [x] **I59. 画面の大きさで変わる余白**(以前は `U_LAYOUT_CSS`): `padding` と `gap` の `vw`・`vh`・`calc()`・`min()`・`max()`・`clamp()`。
+  スタイルを決める段で、関数が選ぶ引数の変わる幅(と高さ)で範囲を分ける。範囲の中で定数なら px に、変わるなら画面の大きさの一次式にする。
+  `margin` は解析する範囲の全体で定数のときだけ判定し、一部でも変われば Unknown。`%` を含む式、flex item の変わる `padding`、中身で決まる列や幅の中の変わる
+  `padding` も Unknown。式 14 と置き場所 62 の組み合わせを 10 の幅で 3 ブラウザーと比べ、判定できた 5,930 通りはすべて一致。
+  比べる途中で、負になる `margin`(`min(-5px, 1vw)`)を 0 と読む誤りを見つけて直した。
+  単体 `packages/veriss/test/spacing-viewport-lengths.test.mjs`、照合 `e2e/layout-spacing-viewport-lengths.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

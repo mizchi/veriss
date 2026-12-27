@@ -3,6 +3,7 @@
 // decided and are never read by the proof, the region split or Z3.
 
 import type {Styles, Box} from './types.ts';
+import {writtenLength} from './lengths.ts';
 const sides = (axis: string) => axis === 'inline' ? ['left', 'right'] : ['top', 'bottom'];
 const sizeProperty = (axis: string) => axis === 'inline' ? 'inline-size' : 'block-size';
 /** Properties that determine a box's own border/content size on one axis. */
@@ -19,7 +20,7 @@ const fixedTracks = (value: string) => value !== 'none' && !/fr|auto|%|min-conte
 export function fact(box: Box, style: Styles, property: string): any {
   const css = style.$sources[property], dormant = style.$dormant?.[property];
   const overridden = style.$overridden?.[property]?.filter((entry: any) => entry !== css);
-  return {path: box.path, box: box.label, owner: box.owner, property, value: style[property],
+  return {path: box.path, box: box.label, owner: box.owner, property, value: typeof style[property] === 'string' ? writtenLength(style[property]) : style[property],
     ...(css ? {origin: 'author', css: clean(css)} : {origin: 'default'}),
     ...(overridden?.length ? {overridden: overridden.map((css: any) => ({css: clean(css)}))} : {}),
     ...(dormant?.length ? {dormant: dormant.map((css: any) => ({css: clean(css)}))} : {})};

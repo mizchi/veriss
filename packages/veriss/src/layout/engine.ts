@@ -26,6 +26,7 @@ import { placeholderRules, placeholderTags, paintsOnly } from './placeholders.ts
 import { customValue } from './variables.ts';
 import type { PlacementFacts } from '../layout-contracts.ts';
 import { viewportFont, zoomShortfall } from './zoom-font.ts';
+import { isViewportSpacing, linearLength, isSpacing, spacing, positiveSpacing } from './lengths.ts';
 import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.ts';
 import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.ts';
 import { scrollbarFrames } from './scrollbars.ts';
@@ -87,7 +88,7 @@ const negativeMarginReplaced = new Set(['img', 'svg', 'video', 'audio', 'canvas'
 // An absolutely positioned box with both insets of an axis auto: it sits at its static position on that axis.
 const staticAxis = (style: Styles) => ['left', 'right'].every(side => [undefined, 'auto'].includes(style[side])) || ['top', 'bottom'].every(side => [undefined, 'auto'].includes(style[side]));
 const total = (values: Expression[]) => values.reduce(sum, scalar(0));
-const trackStart = (values: Expression[],gap: Rational,index: number) => sum(total(values.slice(0,index)),scalar(mul(gap,q(index))));
+const trackStart = (values: Expression[],gap: Expression,index: number) => sum(total(values.slice(0,index)),times(gap,q(index)));
 // A box painted with the in-flow inline content of its stacking context (CSS 2 Appendix E step 7), atomically and in
 // tree order, rather than as a block whose background paints first (step 4): a flex or grid item (they paint like
 // inline blocks), or an inline-level box. Measured in Chromium, Firefox and WebKit (e2e/layout-in-flow-paint-order).
@@ -101,6 +102,9 @@ const paintsInline = (style: Styles, parents: Ancestor[]) => {
 const visuallyHiddenStyle = (style: Styles) => style['clip-path'] === 'empty' || style.clip === 'empty' || (['hidden', 'clip'].includes(style['overflow-x']) && /^\d+(?:\.\d+)?px$/.test(String(style['block-size'])) && Number(String(style['block-size']).slice(0, -2)) <= 1);
 const offset = (origin: Axes | null | undefined,inline: Expression,block: Expression) => origin ? {inline:sum(origin.inline,inline),block:sum(origin.block,block)} : null;
 const inlineFeature = (feature: string) => ['width', 'inline-size'].includes(feature);
+const constantOf = (e: Expression) => cmp(e.x, zero) === 0 && cmp(e.y, zero) === 0;
+const isZero = (e: Expression) => constantOf(e) && cmp(e.b, zero) === 0;
+const spacingProperties = ['row-gap', 'column-gap', ...['top', 'right', 'bottom', 'left'].flatMap(side => [`padding-${side}`, `margin-${side}`])];
 const compare = (value: number, relation: string) => relation === '>=' ? value >= 0 : relation === '>' ? value > 0 : relation === '<=' ? value <= 0 : relation === '<' ? value < 0 : value === 0;
 // Lengths as affine functions of the viewport (W, H): px, % of the containing size, vw, vh, vmin, vmax, rem (the
 // html root's px font-size), em (the element's px font-size), and calc() with + − × ÷ and min()/max()/clamp().
@@ -108,7 +112,7 @@ const compare = (value: number, relation: string) => relation === '>=' ? value >
 const unitContext: { rootFontSize: Rational | null; heightKnown: boolean } = { rootFontSize: null, heightKnown: false };
 let uaEngine: any; // the engine of the ua option's profile (set per analysis, like the UA profile in css.ts)
 let uaResolved: any; // the ua option's profile itself
-function lengthPieces(value: string, parent: Expression | null | undefined, region: Region, style: Styles) {
+function lengthPieces(value: string, parent: Expression | null | undefined, region: Region, style: Styles, signed = false) {
   const text = String(value).trim().toLowerCase();
   let i = 0;
   const fail = () => { throw new Error(`Unsupported CSS length: ${value}`); };
@@ -185,6 +189,7 @@ function lengthPieces(value: string, parent: Expression | null | undefined, regi
   };
   const out = sumExpr(); space();
   if (i !== text.length || out.some((piece: Piece) => piece.number && text !== '0')) fail();
+  if (signed) return out;
   // A size is never negative: the top-level result clamps at 0 (CSS Values 4 §10.12), splitting where it crosses 0.
   return out.flatMap((piece: any) => {
     if (!piece.region) return [{ region: null, value: cmp(piece.value.b, zero) < 0 && !cmp(piece.value.x, zero) && !cmp(piece.value.y, zero) ? scalar(zero) : piece.value }];
@@ -974,6 +979,27 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     return made;
   };
   function styles(box: Box, ...rest: any[]): StyleState[] { const out = cascadeStyles(box, ...(rest as [Region, any[], any, any])); return box.$collapsed ? out.map(s => ({ ...s, style: { ...s.style, ...box.$collapsed } })) : out; }
+  // Padding, gap and margin that depend on the viewport, each a px constant or a linear length per region.
+  // A margin that varies is not modeled. (The style checks read what is written.)
+  function spacingStates(box: Box, style: Styles, region: Region): Piece<Styles>[] {
+    const keys = readingStyles || style.$unmodeled?.length || style.$dynamic?.length ? [] : spacingProperties.filter(key => typeof style[key] === 'string' && isViewportSpacing(style[key]));
+    let states: Piece<Styles>[] = [{ region, value: style }];
+    for (const key of keys) {
+      const refuse = (message: string): never => { const source = style.$sources?.[key]; throw Object.assign(new Error(`${box.label}: ${key}: ${style[key]} ${message}`), { code: 'U_LAYOUT_CSS', box, ...(source ? { css: { file: source.file, line: source.line } } : {}) }); };
+      const margin = key.startsWith('margin-');
+      const pieces = (r: Region): Piece[] => { try { return lengthPieces(style[key], null, r, style, margin); } catch (error: any) { return refuse(`is not resolved (${error.message})`); } };
+            states = states.flatMap(state => pieces(state.region).flatMap((piece): Piece<Styles>[] => {
+        const used = margin ? { yes: [piece.region], no: [] } : partition(piece.region, piece.value, '>');
+        const constant = constantOf(piece.value) ? decimal(piece.value.b) : null;
+        if (constantOf(piece.value) && constant === null) refuse('has no exact px value');
+        const text = constant === '0' ? '0' : constant !== null ? `${constant}px` : linearLength(piece.value);
+        return [...used.yes.map(r => ({ region: r, value: { ...state.value, [key]: text } })), ...used.no.map(r => ({ region: r, value: { ...state.value, [key]: '0' } }))];
+      }));
+      if (states.length > 512) throw new Error('Conditional region limit exceeded');
+      if (margin && states.some(state => !state.value[key].endsWith('px') && state.value[key] !== '0')) refuse('varies with the viewport, which is not modeled for a margin');
+    }
+    return states;
+  }
   function cascadeStyles(box: Box, region: Region, ancestors: Ancestor[], inherited: any, emit: boolean, gridItem = true, state?: Set<string>): StyleState[] {
     // What the input could not model on this box (an element with no size adapter, an attribute that renders here,
     // text mixed with elements): Unknown where the layout reaches it.
@@ -1024,14 +1050,16 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       regions = regions.flatMap(r => { const p = partition(r, atom.slack, atom.relation); return [...p.yes, ...p.no]; });
       if (regions.length > 512) throw new Error('Conditional region limit exceeded');
     }
-    return regions.map(r => {
+    return regions.flatMap(r => {
       // (Each condition once per region: the rules that share one ask it again.)
       const p = sample(r), activeOf = new Map();
       const activeContext = (compiled: any) => { let on = activeOf.get(compiled); if (on === undefined) activeOf.set(compiled, on = compiled.groups.some((group: { slack: Expression; relation: string }[]) => group.every((atom: { slack: Expression; relation: string }) => compare(cmp(evaluate(atom.slack, p), zero), atom.relation)))); return on; };
       const active = (rule: Rule) => rule.contexts.every((condition: RuleContext) => activeContext(contexts.get(condition)));
-      let style: Styles;
-      try {style=memoStyle(relevant,box,active,inherited,state);}
+      let cascaded: Styles;
+      try {cascaded=memoStyle(relevant,box,active,inherited,state);}
       catch(error: any) {error.box ??= box;throw error;}
+      return spacingStates(box, cascaded, r).map(({ region: r, value: resolved }) => {
+      let style = resolved;
       // A declaration the analysis does not model applies to this box: what is laid out from this style is Unknown. The
       // style checks (readingStyles: the style stage's walk) still read the rest.
       // A rule that only hides the box in a state not laid out (F49) is waived on an absolutely positioned or fixed box
@@ -1343,6 +1371,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       }
       if (style.transform !== 'none' && !box.pseudo) { if (untransformed) style = { ...style, transform: 'none' }; else sawTransform = true; }
       return { region: r, style };
+      });
     });
   }
   const maximum = (region: Region, a: Expression, b: Expression) => {
@@ -1819,7 +1848,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     return true;
   }
 
-  function flex(region: Region, available: Expression, definitions: TrackDefinition[], gap: Rational, bases: Expression[], stretchAuto: boolean) {
+  function flex(region: Region, available: Expression, definitions: TrackDefinition[], gap: Expression, bases: Expression[], stretchAuto: boolean) {
     // Content-sized columns (Grid §12.5–12.7): each starts at its base; the free space (with fr tracks at their
     // minimum) is shared equally among them up to their growth limits (freezing each at its limit); fr tracks then
     // take what is left, or, without fr tracks, auto tracks stretch into it equally.
@@ -1827,7 +1856,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (definitions.some((t: TrackDefinition) => t.autoTable || t.auto)) throw new Error('Content-sized columns with automatic table or auto row tracks are not modeled');
       const content = definitions.map((t: TrackDefinition, i: number) => t.content ? i : -1).filter((i: number) => i >= 0);
       const frBase = (t: TrackDefinition, i: number) => t.min !== undefined ? scalar(t.min) : t.autoMin ? bases[i] : scalar(0);
-      const fixedTotal = definitions.reduce((acc: Expression, t: any, i: number) => t.content ? sum(acc, scalar(t.content.base)) : t.weight ? sum(acc, frBase(t, i)) : sum(acc, bases[i]), scalar(gap));
+      const fixedTotal = definitions.reduce((acc: Expression, t: any, i: number) => t.content ? sum(acc, scalar(t.content.base)) : t.weight ? sum(acc, frBase(t, i)) : sum(acc, bases[i]), gap);
       const free0 = diff(available, fixedTotal);
       const out: { region: Region; values: Expression[]; required: Expression }[] = [];
       const finish = (r: Region, growth: any) => {
@@ -1839,7 +1868,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         }
         const stretching = content.filter((i: number) => definitions[i].content.stretch);
         if (!stretching.length) { out.push({ region: r, values, required: fixedTotal }); return; }
-        const used = sum(scalar(gap), values.reduce((acc: Expression, v: Expression) => sum(acc, v), scalar(0)));
+        const used = sum(gap, values.reduce((acc: Expression, v: Expression) => sum(acc, v), scalar(0)));
         for (const piece of clamp(r, diff(available, used))) out.push({ region: piece.region, values: values.map((v: Expression, i: number) => stretching.includes(i) ? sum(v, times(piece.value, div(one, q(String(stretching.length))))) : v), required: fixedTotal });
       };
       const grow = (r: Region, frozen: Set<number>, depth: number) => {
@@ -1869,9 +1898,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (definitions.some((t: TrackDefinition) => t.autoTable?.percent)) {
       if (!definitions.every((t: TrackDefinition) => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
       // Percentage columns: the width distribution of auto-table.ts, piece by piece of the assignable width S.
-      const S = diff(available, scalar(gap));
+      const S = diff(available, gap);
       const columns = definitions.map((t: TrackDefinition) => ({ min: t.autoTable.min, max: t.autoTable.max, ...(t.autoTable.fixed ? { fixed: t.autoTable.max } : {}), ...(t.autoTable.percent ? { percent: t.autoTable.percent } : {}) }));
-      const required = scalar(add(columns.map((c: any) => c.min).reduce(add, zero), gap)), out = [];
+      const required = sum(scalar(columns.map((c: any) => c.min).reduce(add, zero)), gap), out = [];
       for (const piece of autoTableColumns(columns)) {
         let r: any = region;
         if (r && piece.from) r = clip(r, diff(S, scalar(piece.from)));
@@ -1885,19 +1914,19 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (definitions.some((t: TrackDefinition) => t.autoTable)) {
       if (!definitions.every((t: TrackDefinition) => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
       const mins = definitions.map((t: TrackDefinition) => t.autoTable.min), tops = definitions.map((t: TrackDefinition) => t.autoTable.max), fixed = definitions.map((t: TrackDefinition) => Boolean(t.autoTable.fixed));
-      const S = diff(available, scalar(gap)), total = (list: Rational[]) => list.reduce(add, zero);
+      const S = diff(available, gap), total = (list: Rational[]) => list.reduce(add, zero);
       const A = total(mins), B = total(definitions.map((t: TrackDefinition, i: number) => fixed[i] ? tops[i] : mins[i])), C = total(tops);
       const autoMax = total(tops.filter((_: Rational, i: number) => !fixed[i])), autoCount = fixed.filter((f: boolean) => !f).length;
       const out = [], within = (lo: Rational, hi: Rational) => region && clip(clip(region, diff(S, scalar(lo)))!, diff(scalar(hi), S), true);
       const under = clip(region, diff(scalar(A), S), true);
-      if (under) out.push({ region: under, values: mins.map(scalar), required: scalar(add(A, gap)) });
+      if (under) out.push({ region: under, values: mins.map(scalar), required: sum(scalar(A), gap) });
       const phase = (lo: Rational, hi: Rational, grows: any) => { const spread = sub(hi, lo); if (cmp(spread, zero) <= 0) return; const r = within(lo, hi); if (!r) return;
-        out.push({ region: r, values: definitions.map((t: TrackDefinition, i: number) => grows(i) ? sum(scalar(mins[i]), times(diff(S, scalar(lo)), div(sub(tops[i], mins[i]), spread))) : scalar(fixed[i] && lo === B ? tops[i] : mins[i])), required: scalar(gap) }); };
+        out.push({ region: r, values: definitions.map((t: TrackDefinition, i: number) => grows(i) ? sum(scalar(mins[i]), times(diff(S, scalar(lo)), div(sub(tops[i], mins[i]), spread))) : scalar(fixed[i] && lo === B ? tops[i] : mins[i])), required: gap }); };
       phase(A, B, (i: any) => fixed[i]);
       // Phase 3: px columns at px, auto columns grow.
-      { const spread = sub(C, B), r = cmp(spread, zero) > 0 ? within(B, C) : null; if (r) out.push({ region: r, values: definitions.map((t: TrackDefinition, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(mins[i]), times(diff(S, scalar(B)), div(sub(tops[i], mins[i]), spread)))), required: scalar(gap) }); }
+      { const spread = sub(C, B), r = cmp(spread, zero) > 0 ? within(B, C) : null; if (r) out.push({ region: r, values: definitions.map((t: TrackDefinition, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(mins[i]), times(diff(S, scalar(B)), div(sub(tops[i], mins[i]), spread)))), required: gap }); }
       const over = clip(region, diff(S, scalar(C)));
-      if (over) out.push({ region: over, values: definitions.map((t: TrackDefinition, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(tops[i]), times(diff(S, scalar(C)), cmp(autoMax, zero) > 0 ? div(tops[i], autoMax) : div(one, q(autoCount))))), required: scalar(gap) });
+      if (over) out.push({ region: over, values: definitions.map((t: TrackDefinition, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(tops[i]), times(diff(S, scalar(C)), cmp(autoMax, zero) > 0 ? div(tops[i], autoMax) : div(one, q(autoCount))))), required: gap });
       return out;
     }
     // minmax(L, fr) tracks (css-grid-1 §12.7.1, find the size of an fr): each flexible track takes its share of the
@@ -1906,7 +1935,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (definitions.some((t: TrackDefinition) => t.min !== undefined || t.autoMin)) {
       // (Auto tracks keep their measured base: the fr tracks take all the free space, none is left to stretch them.)
       if (definitions.some((t: TrackDefinition) => t.autoTable) || (definitions.some((t: TrackDefinition) => t.auto) && definitions.some((t: TrackDefinition) => t.min !== undefined))) throw new Error('minmax(px, fr) tracks with auto tracks are not modeled');
-      const fixedTotal = sum(definitions.reduce((acc: Expression, t: any, i: any) => t.weight ? acc : sum(acc, bases[i]), scalar(0)), scalar(gap));
+      const fixedTotal = sum(definitions.reduce((acc: Expression, t: any, i: any) => t.weight ? acc : sum(acc, bases[i]), scalar(0)), gap);
       const out: any[] = [];
       let pieces = [{ region, mins: definitions.map((t: TrackDefinition, i: number) => t.min !== undefined ? scalar(t.min) : t.autoMin ? bases[i] : t.weight ? scalar(0) : null) }];
       for (const L of [...new Set(definitions.filter((t: TrackDefinition) => t.minCap).map((t: TrackDefinition) => exact(t.min!)))]) pieces = pieces.flatMap(piece => {
@@ -1930,7 +1959,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       for (const piece of pieces) resolve(piece.region, piece.mins, new Set(), 0);
       return out;
     }
-    const overhead = sum(total(bases), scalar(gap));
+    const overhead = sum(total(bases), gap);
     return clamp(region, diff(available, overhead)).map(({ region, value: free }) => {
       const weights = definitions.filter((t: { auto?: boolean; fixed?: Rational | boolean; weight?: Rational }) => t.weight).map(t => t.weight!).reduce(add, zero);
       const denominator = cmp(weights, one) < 0 ? one : weights;
@@ -1948,7 +1977,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // minimum" for each unfrozen item; violators freeze at their minimum and the
   // rest is redistributed. Frozen items never thaw, so it ends within
   // items+1 rounds. Returns outer sizes and the remaining free space.
-  function resolveFlexLine(region: Region, available: Expression, lineItems: LineItem[], gap: Rational) {
+  function resolveFlexLine(region: Region, available: Expression, lineItems: LineItem[], gap: Expression) {
     // A constant maximum below the constant minimum: the min wins (CSS 2.1 §10.4), so the effective maximum is the
     // minimum. Step 4d–e then clamps (and freezes) a target above the max at the min, not at the max.
     const items = lineItems.map((item: LineItem) => item.maximum && constantLess(item.maximum, item.minimum) ? { ...item, maximum: item.minimum } : item);
@@ -1957,7 +1986,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const capped = (item: LineItem) => item.maximum && (item.baseAboveMaximum || constantLess(item.maximum, item.base)) ? item.maximum : item.base;
     // (baseAtLeastMinimum: an affine base already checked to be at least the minimum, a percentage flex-basis.)
     const hypothetical = items.map((item: LineItem) => item.baseBelowMinimum ? item.minimum : (item.minimum === item.base || item.baseAtLeastMinimum) && (!item.maximum || (item.percentItem && !item.baseAboveMaximum)) ? item.base : maximumConstant(capped(item), item.minimum));
-    const sumHypothetical = sum(total(hypothetical), scalar(gap));
+    const sumHypothetical = sum(total(hypothetical), gap);
     const modes = partition(region, diff(available, sumHypothetical), '>');
     const results = [];
     for (const [mode, regions] of [['grow', modes.yes], ['shrink', modes.no]]) for (const start of regions) {
@@ -1975,7 +2004,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         for (const state of states) {
           const unfrozen = items.map((_: any, index: number) => index).filter((index: any) => !state.frozen.has(index));
           const used = items.map((item: LineItem, index: number) => state.frozen.get(index) ?? item.base);
-          const free = diff(available, sum(total(used), scalar(gap)));
+          const free = diff(available, sum(total(used), gap));
           // Shrink mode where the free space is exactly 0 (the line fits as it is): nothing shrinks, every item keeps its
           // size (§9.7 distributes no space), whatever its shrink weight or minimum.
           // (Not with a maximum or a base below the minimum among the unfrozen items: those are clamped first.)
@@ -2025,7 +2054,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             }));
           }
           for (const part of parts) {
-            if (!part.under.length && !part.over.length) { results.push({ region: part.region, values: targets, free: diff(available, sum(total(targets), scalar(gap))), mode }); continue; }
+            if (!part.under.length && !part.over.length) { results.push({ region: part.region, values: targets, free: diff(available, sum(total(targets), gap)), mode }); continue; }
             const clampOf = (index: any) => part.under.includes(index) ? items[index].minimum : items[index].maximum;
             if (!part.over.length || !part.under.length) { next.push({ region: part.region, frozen: new Map(([...state.frozen, ...[...part.under, ...part.over].map(index => [index, clampOf(index)])] as any)) }); continue; }
             const violation = [...part.under, ...part.over].map(index => diff(clampOf(index)!, targets[index])).reduce((a, b) => sum(a, b));
@@ -2062,7 +2091,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           if (p!.end >= n) { next.push({ region: p!.region, start: n, lines: [...state.lines, line] }); continue; }
           // Sizes may be affine in the viewport (a percentage flex-basis): the break is then a width threshold too.
           const first = state.start, end = p!.end + 1;
-          const need = sum(hypothetical.slice(first, end).map((h: Expression | Rational | null | undefined) => h && typeof h === 'object' && 'b' in h ? h : scalar(h!)).reduce(sum, scalar(zero)), scalar(gapBetween(first, end)));
+          const need = sum(hypothetical.slice(first, end).map((h: Expression | Rational | null | undefined) => h && typeof h === 'object' && 'b' in h ? h : scalar(h!)).reduce(sum, scalar(zero)), gapBetween(first, end));
           const slack = diff(available, need), upper = band?.space(first, end) ?? zero;
           const split = partition(p!.region, diff(slack, scalar(upper)), '>=');
           for (const r of split.yes) pending.push({ region: r, end: p!.end + 1 });
@@ -2079,15 +2108,15 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   }
   // Main-axis start offsets of a line's items: auto margins absorb positive free
   // space, otherwise justify-content distributes it. null = not modeled there.
-  function mainStarts(region: Region, values: any, free: Expression, flags: any, gap: Rational, main: string, justify: string) {
+  function mainStarts(region: Region, values: any, free: Expression, flags: any, gap: Expression | Expression[], main: string, justify: string) {
     const count = values.length, autos = flags.reduce((n: any, f: any) => n + Number(f.autoStart) + Number(f.autoEnd), 0);
     const place = (lead: Expression, extra: Expression, margin: Expression) => {
       let position = lead; const starts: Expression[] = [];
       values.forEach((value: Expression, i: number) => {
         if (flags[i].autoStart) position = sum(position, margin);
         starts.push(position);
-        const nextGap = Array.isArray(gap) ? gap[i + 1] ?? zero : gap;
-        position = sum(sum(position, value), sum(scalar(nextGap), extra));
+        const nextGap = Array.isArray(gap) ? gap[i + 1] ?? scalar(0) : gap;
+        position = sum(sum(position, value), sum(nextGap, extra));
         if (flags[i].autoEnd) position = sum(position, margin);
       });
       return starts;
@@ -2113,10 +2142,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const fitInline = (box.contract?.overflow ?? 'fit') === 'fit', fitBlock = (box.contract?.overflowBlock ?? 'fit') === 'fit';
     const mainGap = gapSize(style[main === 'inline' ? 'column-gap' : 'row-gap']), crossGap = gapSize(style[main === 'inline' ? 'row-gap' : 'column-gap']);
     const explainTracks = (axis: string) => () => explanation(sizeChain([...parents, { box, style }], axis, { hostInset: options.hostInset }), trackProperties(axis).map(property => fact(box, style, property)));
-    const gaps = (gap: Rational, count: number) => mul(gap, q(Math.max(0, count - 1)));
+    const gaps = (gap: Expression, count: number) => times(gap, q(Math.max(0, count - 1)));
     const spaces = style.$inlineRowSpaces;
     const spaceCount = (first: any, end: any) => spaces ? spaces.count[end] - spaces.count[first + 1] : 0;
-    const rowGap = (first: any, end: any) => spaces ? mul(spaces.size, q(spaceCount(first, end))) : gaps(mainGap, end - first);
+    const rowGap = (first: any, end: any) => spaces ? scalar(mul(spaces.size, q(spaceCount(first, end)))) : gaps(mainGap, end - first);
     const lineGap = (indices: any) => rowGap(indices[0], indices.at(-1) + 1);
     // Checklist D2: in a column whose height is declared and one constant, the items' percentage heights and bases
     // (and min/max heights) are shares of it: written as px before the items are modeled.
@@ -2378,11 +2407,11 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
               if (split.no.length && !fixed) throw Object.assign(new Error(`${box.label}: one of its inline-level boxes is wider than its line, where it shrinks to fit the line if its content can wrap; that width is not modeled (give it a px width)`), { code: 'U_LAYOUT_INLINE', box, region: split.no[0] });
               return [...split.yes.map(region => ({ ...r, region, justify: style['justify-content'] })), ...split.no.map(region => ({ ...r, region, justify: 'flex-start' }))];
             })() : [{ ...r, justify: style['justify-content'] }])
-            .flatMap(r => mainStarts(r.region, r.values, r.free, indices.map((i: any) => items[i]), spaces ? indices.map((i: any) => spaces.indices.has(i) ? spaces.size : zero) : mainGap, main, r.justify)
+            .flatMap(r => mainStarts(r.region, r.values, r.free, indices.map((i: any) => items[i]), spaces ? indices.map((i: any) => spaces.indices.has(i) ? scalar(spaces.size) : scalar(0)) : mainGap, main, r.justify)
               .map(m => ({ region: m.region, lines: [...c.lines, { indices, values: r.values, starts: m.starts }] })))));
           for (const combo of combos) {
             // The last item's end margin may stick out (it hides nothing; measured for grid and flex items).
-            for (const line of combo.lines) if (emit) obligation(contentInline, diff(sum(total(line.values), scalar(lineGap(line.indices))), scalar(line.indices.length ? model[line.indices.at(-1)].margins.right : zero)), box, combo.region, 'E_LAYOUT_TRACKS', 'inline', mustFit(box, style, 'x'), explainTracks('inline'), () => ({ layout: 'flex' }));
+            for (const line of combo.lines) if (emit) obligation(contentInline, diff(sum(total(line.values), lineGap(line.indices)), scalar(line.indices.length ? model[line.indices.at(-1)].margins.right : zero)), box, combo.region, 'E_LAYOUT_TRACKS', 'inline', mustFit(box, style, 'x'), explainTracks('inline'), () => ({ layout: 'flex' }));
             if (!block) {
               let endings = [combo.region];
               for (const line of combo.lines) line.indices.forEach((i: any, k: number) => { endings = bounded(endings.flatMap(r => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], fitInline }), r, ancestors, inheritedOf(model[i]), emit).map((result: any) => result.region))); });
@@ -2402,7 +2431,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             }));
             else measured = [{ region: combo.region, sizes: [knownBlock] }];
             for (const m of measured) {
-              const crossGaps = scalar(gaps(crossGap, combo.lines.length)), used = sum(total(m.sizes), crossGaps);
+              const crossGaps = gaps(crossGap, combo.lines.length), used = sum(total(m.sizes), crossGaps);
               let stretched = [{ region: m.region, sizes: m.sizes }];
               if (wrap && knownBlock && ['normal', 'stretch'].includes(style['align-content'])) stretched = clamp(m.region, diff(knownBlock, used)).map(({ region: r, value: extra }) => ({ region: r, sizes: m.sizes.map((v: Expression) => sum(v, times(extra, div(one, q(combo.lines.length))))) }));
               for (const st of stretched) {
@@ -2417,7 +2446,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                     const origin = line.starts ? offset(contentOrigin, line.starts[k], sum(top, scalar(lower))) : null;
                     endings = bounded(endings.flatMap(r => solve(model[i].child.box, itemAvailable(model[i], { inline: line.values[k], block: diff(st.sizes[l], scalar(lower)), origin, fitInline, fitBlock }), r, ancestors, inheritedOf(model[i]), emit).map((result: Sized) => result.region)));
                   });
-                  lineStart = sum(sum(lineStart, st.sizes[l]), scalar(crossGap));
+                  lineStart = sum(sum(lineStart, st.sizes[l]), crossGap);
                 });
                 endings = placeOutOfFlow(endings, contentBlock, blockSize);
                 for (const r of endings) out.push(finish(box, style, r, inline, contentInline, blockSize, contentBlock, available, parents, emit));
@@ -2471,7 +2500,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           lines = [{ region: m.region, values, free: scalar(0) }];
         }
         for (const line of lines) for (const placed of mainStarts(line.region, line.values, line.free, m.items, mainGap, main, style['justify-content'])) {
-          const used = sum(total(line.values), scalar(gaps(mainGap, line.values.length)));
+          const used = sum(total(line.values), gaps(mainGap, line.values.length));
           const contentBlock = knownBlock ?? used, blockSize = sum(contentBlock, blockEdges);
           // The last item's bottom margin may stick out (it hides nothing).
           if (emit && knownBlock) pageFlowObligation(ancestors.at(-1), contentOrigin, knownBlock, diff(used, scalar(model.length ? model.at(-1).margins.bottom : zero)), placed.region, mustFit(box, style, 'y'), explainTracks('block'), () => ({ layout: 'flex' }));
@@ -2554,7 +2583,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (!(metrics.kind === 'content' && ['nowrap', 'one-line'].includes(leaf.contract!.wrap!)) && metrics.kind !== 'lines') return null;
     const entry = Object.entries(metrics.inline).find(([selector]) => matches(compileSelector(selector), child));
     if (!entry) return null;
-    const x = sum(leafRow.origin.inline, scalar(leafRow.content!.left));
+    const x = sum(leafRow.origin.inline, leafRow.content!.left);
     // A table cell aligns its lines by vertical-align within its (stretched) content box (measured: middle by default).
     const L = leaf.contract!.font?.lineHeight, align = leaf.tableCell ? leafStyle['vertical-align'] : 'top';
     if (!['top', 'middle', 'bottom'].includes(align) || (align !== 'top' && (!leafRow.block || !L))) return null;
@@ -2562,7 +2591,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const shift = (lines: number) => align === 'top' ? scalar(zero) : times(diff(contentBlock!, scalar(mul(q(String(L)), q(lines)))), align === 'middle' ? div(q(1), q(2)) : q(1));
     // (A button's text starts below its content box's top by its centring lead, $contentLead.)
     if (leafRow.contentLeadUnknown) return null;
-    let y = sum(sum(leafRow.origin.block, scalar(leafRow.content!.top)), leafRow.contentLead ?? scalar(zero));
+    let y = sum(sum(leafRow.origin.block, leafRow.content!.top), leafRow.contentLead ?? scalar(zero));
     // The inline box's vertical padding and border do not move the line but extend its box (painted and hit) above and
     // below the content area (measured: padding: 4px 0 makes a 19px link 27px tall).
     const vertical = (side: string) => { const v = ['padding', 'border'].map(k => String(childStyle[`${k}-${side}`] ?? '0')); return v.every(x => /^(?:0|\d+(?:\.\d+)?px)$/.test(x)) ? v.map(x => x === '0' ? zero : px(x)).reduce(add, zero) : null; };
@@ -3200,8 +3229,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         ...(pageFlow(box, style, available, parents) ? { pageFlow: true } : {}),
         // Content aligned towards the end (center, end): overflowing content may lie before the start edge.
         ...(['justify-content', 'align-content', 'align-items'].some(key => /^(?:center|end|flex-end|unsafe\b)/.test(String(style[key] ?? ''))) ? { alignsContent: true } : {}),
-        ...(/^(?:0|\d+(?:\.\d+)?px)$/.test(String(style['padding-bottom'])) ? { paddingBlockEnd: px(String(style['padding-bottom']) === '0' ? '0px' : style['padding-bottom']) } : {}),
-        ...(/^(?:0|\d+(?:\.\d+)?px)$/.test(String(style['padding-right'])) ? { paddingInlineEnd: px(String(style['padding-right']) === '0' ? '0px' : style['padding-right']) } : {}),
+        ...(isSpacing(style['padding-bottom']) ? { paddingBlockEnd: spacing(style['padding-bottom']) } : {}),
+        ...(isSpacing(style['padding-right']) ? { paddingInlineEnd: spacing(style['padding-right']) } : {}),
         // overflow: clip clips without scrolling (hidden still scrolls a focused descendant into view).
         clipAxes: { inline: style['overflow-x'] === 'clip', block: style['overflow-y'] === 'clip' },
         // The axes on which its overflow clips its content (a visible axis beside a hidden/auto/scroll one computes to
@@ -3214,7 +3243,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         })()),
         overflow: ['hidden','clip'].includes(overflowValue) ? 'clip' : ['auto','scroll'].includes(overflowValue) ? 'scroll' : 'visible', overflowValue,
         // Where a single line of text starts inside the box (font-derived text extents).
-        content: { left: add(px(style['border-left']), px(style['padding-left'])), top: add(px(style['border-top']), px(style['padding-top'])), inline: contentInline },
+        content: { left: sum(scalar(px(style['border-left'])), spacing(style['padding-left'])), top: sum(scalar(px(style['border-top'])), spacing(style['padding-top'])), inline: contentInline },
         textAlign: style['text-align'], lineHeight: style['line-height'], whiteSpace: style['white-space'], direction: style.direction, overflowX: style['overflow-x'], overflowY: style['overflow-y'], painted: paints(style),
         // z-index applies to positioned boxes and to grid/flex items.
         zIndex: style['z-index'] !== 'auto' && (style.position !== 'static' || ['grid', 'flex'].includes(parents.at(-1)?.style.display!)) ? Number(style['z-index']) : null,
@@ -3461,7 +3490,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     }
     if (emit) for (const geometryRegion of geometryRegions) for (const [axis, inheritedAxis] of Object.entries(axes)) subgrids.push({ box: box.label, path: box.path, axis,
       parent: inheritedAxis.box.label, parentPath: inheritedAxis.box.path, startLine: inheritedAxis.startLine, span: inheritedAxis.values.length,
-      gap: exact(inheritedAxis.gap), insets: inheritedAxis.insets.map(exact), tracks: inheritedAxis.values.map(affine), ...ranges(geometryRegion) });
+      gap: constantOf(inheritedAxis.gap) ? exact(inheritedAxis.gap.b) : affine(inheritedAxis.gap), insets: inheritedAxis.insets.map(exact), tracks: inheritedAxis.values.map(affine), ...ranges(geometryRegion) });
     return { axes, regions: geometryRegions };
   }
 
@@ -4056,7 +4085,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // (gridItem: the style of a grid or flex item, blockified; false: in flow, as written.)
     // (Where they change, the error carries the parts of the range where they hold: the caller may solve each part.)
     const single = (target: Box, at: StyledBox[], inherited: Styles, gridItem = true) => { const list = styles(target, region, at, inherited, false, gridItem); const keys = new Set(list.map(x => JSON.stringify(x.style))); if (keys.size !== 1) { try { unknown(`has an item whose styles change across the viewport range (${target.label})`); } catch (error: any) { error.styleParts = list.map(x => x.region); throw error; } } return list[0].style; };
-    const length = (value: string, what: string) => { if (value === 'ua') unknown(`has an item with UA ${what}`); if (['0', '0px'].includes(String(value))) return zero; if (!/^\d+(?:\.\d+)?px$/.test(String(value))) unknown(`has an item whose ${what} is ${value}`); return px(value); };
+    const length = (value: string, what: string) => { if (value === 'ua') unknown(`has an item with UA ${what}`); if (['0', '0px'].includes(String(value))) return zero; if (!/^\d+(?:\.\d+)?px$/.test(String(value))) unknown(`has an item whose ${what} ${isSpacing(value) ? 'varies with the viewport' : `is ${value}`}`); return px(value); };
     const edges = (st: Readonly<Record<string, string>>) => ['left', 'right'].map(side => add(length(st[`padding-${side}`], 'padding'), length(st[`border-${side}`], 'border'))).reduce(add, zero);
     // A negative inline margin subtracts from the contribution (measured in Chromium, Firefox and WebKit); where
     // contributions are compared, the widest one, at least 0, wins.
@@ -5092,8 +5121,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         if (block && ['grid', 'inline-grid', 'flex', 'inline-flex'].includes(style.display) && !['auto', '0', '0px'].includes(String(style['min-block-size'])) && style['block-size'] === 'auto'
           // (Also an aligned item of a flex row: its cross size is its content raised to the minimum, like a grid item's.)
           && !available.$minNatural && !available.$minRaised && !available.root && !(available.flexItem && !(available.flexItem.main === 'inline' && available.alignBlock !== undefined)) && !available.flexBlockMinimum && !(available.block && available.alignBlock === undefined)) {
-          const edge = (key: any) => style[key] === 'ua' ? zero : px(style[key]);
-          const edges = scalar(['padding-top', 'padding-bottom', 'border-top', 'border-bottom'].map(edge).reduce(add, zero));
+          const edge = (key: any) => style[key] === 'ua' ? scalar(0) : spacing(style[key]);
+          const edges = ['padding-top', 'padding-bottom', 'border-top', 'border-bottom'].map(edge).reduce(sum, scalar(0));
           for (const natural of solve(box, { ...available, $minNatural: true }, state.region, parents, inherited, false)) {
             if (!natural.block) throw new Error('CSS min-block-size on a container whose height is not known is not modeled');
             for (const m of lengthPieces(style['min-block-size'], available.percentBlock ?? available.block, natural.region, style)) {
@@ -5111,8 +5140,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // bounds the box is laid out again at the bound.
         const boundOf = (key: string) => !['auto', 'none', '0', '0px', undefined].includes(style[key] === undefined ? undefined : String(style[key]));
         if (block && style.position === 'absolute' && style['block-size'] === 'auto' && !available.$minNatural && !available.$minRaised && (boundOf('min-block-size') || boundOf('max-block-size'))) {
-          const edge = (key: any) => style[key] === 'ua' ? zero : px(style[key]);
-          const edges = scalar(['padding-top', 'padding-bottom', 'border-top', 'border-bottom'].map(edge).reduce(add, zero));
+          const edge = (key: any) => style[key] === 'ua' ? scalar(0) : spacing(style[key]);
+          const edges = ['padding-top', 'padding-bottom', 'border-top', 'border-bottom'].map(edge).reduce(sum, scalar(0));
           const outer = (value: Expression) => style['box-sizing'] === 'content-box' ? sum(value, edges) : value;
           const basis = available.percentBlock ?? available.containingBlock?.block ?? available.block;
           for (const natural of solve(box, { ...available, $minNatural: true }, state.region, parents, inherited, false)) {
@@ -5235,7 +5264,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // Root scrollbars reduce the viewport; local scrollbars reduce the content box.
         const available=box.documentRoot ? {...incoming,inline:diff(incoming.inline,scalar(frame.inlineSize)),block:incoming.block ? diff(incoming.block,scalar(frame.blockSize)) : null,scrollbarFrame:active,...(record ? {$rootFrame:record} : {})} : {...incoming,scrollbarFrame:active};
         if(emit && (active || ['auto','scroll'].includes(style['overflow-x']) || ['auto','scroll'].includes(style['overflow-y']))) scrollbars.push({box:box.label,path:box.path,...frame,viewport:Boolean(box.documentRoot),...ranges(state.region)});
-        const edge = (sides: string[]) => scalar(sides.map(side => add(px(style[`padding-${side}`]), px(style[`border-${side}`]))).reduce(add, zero));
+        const edge = (sides: string[]) => sides.map(side => sum(spacing(style[`padding-${side}`]), scalar(px(style[`border-${side}`])))).reduce(sum, scalar(0));
         const cssInlineEdges=edge(['left','right']),cssBlockEdges=edge(['top','bottom']);
         const inlineEdges = sum(cssInlineEdges,scalar(box.documentRoot ? 0 : frame.inlineSize)), blockEdges = sum(cssBlockEdges,scalar(box.documentRoot ? 0 : frame.blockSize));
         // The preferred width (a viewport unit or calc() may split the region), as a border-box size.
@@ -5536,15 +5565,15 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                 const [track]: any[] = tracks(autoRepeat[2].trim());
                 const size = track.fixed ?? track.min;
                 if (!size || cmp(size, zero) <= 0) throw Object.assign(new Error(`repeat(auto-fill, ${autoRepeat[2].trim()}) needs a px or minmax(px, fr) track`), { code: 'U_LAYOUT_CSS' });
-                const gapPx = gapSize(style['column-gap']), step = add(size, gapPx);
-                const widest = Math.max(...geometryRegion.vertices.map(v => Number(number(evaluate(contentInline, v)))));
-                const most = Math.min(64, Math.max(1, Math.floor((widest + Number(number(gapPx))) / Number(number(step)))));
+                const gapPx = gapSize(style['column-gap']), step = sum(scalar(size), gapPx);
+                
+                const most = Math.min(64, Math.max(1, Math.floor(Math.max(...geometryRegion.vertices.map(v => Number(number(div(evaluate(sum(contentInline, gapPx), v), evaluate(step, v)))))))));
                 plans = [];
                 for (let n = 1; n <= most; n++) {
                   // n tracks: n·size + (n−1)·gap ≤ W < (n+1)·size + n·gap (n = 1 also below one track: at least one).
                   let r = [geometryRegion];
-                  if (n > 1) r = r.flatMap(x => partition(x, diff(contentInline, scalar(sub(mul(q(n), step), gapPx))), '>=').yes);
-                  if (n < most) r = r.flatMap(x => partition(x, diff(contentInline, scalar(sub(mul(q(n + 1), step), gapPx))), '>=').no);
+                  if (n > 1) r = r.flatMap(x => partition(x, diff(contentInline, diff(times(step, q(n)), gapPx)), '>=').yes);
+                  if (n < most) r = r.flatMap(x => partition(x, diff(contentInline, diff(times(step, q(n + 1)), gapPx)), '>=').no);
                   for (const region of r) plans.push({ region, columns: Array.from({ length: fitItems === null ? n : Math.max(1, Math.min(n, fitItems)) }, () => track), ...(fitItems !== null ? { fitItems } : {}) });
                 }
               } else plans = [{ region: geometryRegion, columns: sharedColumns ? sharedColumns.values.map((value: Expression) => ({ definite: value })) :
@@ -5554,12 +5583,12 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
               const columnGap = gapSize(style['column-gap'], sharedColumns);
               const columnBases = columns.map((track: any) => scalar(track.fixed ?? track.edges ?? zero));
               const columnLayouts = sharedColumns ? [{ region: plan.region, values: sharedColumns.values, required: trackArea(sharedColumns.values, columnGap, 0, columns.length) }] :
-                flex(plan.region, contentInline, columns, mul(columnGap, q(Math.max(0, columns.length - 1))), columnBases, false);
+                flex(plan.region, contentInline, columns, times(columnGap, q(Math.max(0, columns.length - 1))), columnBases, false);
               // justify-content distributes free space between tracks (positions only).
               const justified = columnLayouts.flatMap(cs => {
                 const d = sharedColumns ? { lead: zero, extra: zero, negative: 'start' } : distribution(style['justify-content'], 'inline', columns.length);
                 if (cmp(d.lead, zero) === 0 && cmp(d.extra, zero) === 0) return [{ ...cs, shift: { lead: scalar(0), extra: scalar(0) } }];
-                const free = diff(contentInline, sum(total(cs.values), scalar(mul(columnGap, q(Math.max(0, columns.length - 1))))));
+                const free = diff(contentInline, sum(total(cs.values), times(columnGap, q(Math.max(0, columns.length - 1)))));
                 const split = partition(cs.region, free, '>=');
                 return [...split.yes.map(region => ({ ...cs, region, shift: { lead: times(free, d.lead), extra: times(free, d.extra) } })),
                   ...split.no.map(region => ({ ...cs, region, shift: d.negative === 'start' ? { lead: scalar(0), extra: scalar(0) } : null }))];
@@ -5652,7 +5681,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                     // (last) child's top (bottom) margin collapse through it: its own margin becomes the larger of the
                     // two, and it lays that grandchild out without it (collapsedTop / collapsedBottom). The grandchild's
                     // style must be the same across this region.
-                    const zeroEdge = (st: any, side: string) => cmp(add(px(st[`padding-${side}`] === 'ua' ? '0' : st[`padding-${side}`]), px(st[`border-${side}`] === 'ua' ? '0' : st[`border-${side}`])), zero) === 0;
+                    const zeroEdge = (st: any, side: string) => !positiveSpacing(st[`padding-${side}`] === 'ua' ? '0' : st[`padding-${side}`]) && cmp(px(st[`border-${side}`] === 'ua' ? '0' : st[`border-${side}`]), zero) === 0;
                     // (A button lays its content out in a formatting context of its own (HTML "button layout"): never plain.)
                     const plainBlock = (st: any) => st.display === 'block' && !st.$buttonCentre && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static' && !/\b(?:layout|paint)\b/.test(String(st.contain ?? 'none'));
                     // An empty block box (CSS 2.2 §8.3.1): nothing in it, no padding or border, an auto height and no
@@ -5750,7 +5779,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                     if (available.collapsedTop && flow.length) { const index = children.children.indexOf(flow[0]); children.children[index] = { ...flow[0], style: { ...flow[0].style, 'margin-top': '0' } }; flow[0] = children.children[index]; }
                     if (available.collapsedBottom && flow.length) { const index = children.children.indexOf(flow.at(-1)!); children.children[index] = { ...flow.at(-1), style: { ...flow.at(-1)!.style, 'margin-bottom': '0' } } as any; flow[flow.length - 1] = children.children[index]; }
                     if (flow.some((child: StyledBox) => cmp(add(mv(child, 'top'), mv(child, 'bottom')), zero) > 0)) {
-                      const edge = (side: string) => cmp(add(px(style[`padding-${side}`] === 'ua' ? '0' : style[`padding-${side}`]), px(style[`border-${side}`] === 'ua' ? '0' : style[`border-${side}`])), zero) > 0;
+                      const edge = (side: string) => positiveSpacing(style[`padding-${side}`] === 'ua' ? '0' : style[`padding-${side}`]) || cmp(px(style[`border-${side}`] === 'ua' ? '0' : style[`border-${side}`]), zero) > 0;
                       const unknownCollapse = (why: string) => { throw Object.assign(new Error(`${box.label}: ${why}; that margin collapsing is not modeled`), { code: 'U_LAYOUT_CSS', box, region: children.region }); };
                       // A container that establishes a formatting context (a grid or flex item, overflow hidden/auto/
                       // scroll, absolute, contain: layout or paint) keeps its children's margins inside it (measured): nothing collapses through.
@@ -6014,7 +6043,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                   const implicit = sharedRows ? [] : tracks(style['grid-auto-rows'], true);
                   while (rows.length < rowCount) rows.push(implicit[(rows.length - explicitRowCount) % implicit.length]);
                   if (rows.length > 2048) throw new Error('Grid row limit exceeded');
-                  const rowGap = gapSize(style['row-gap'], sharedRows), gaps = mul(rowGap, q(Math.max(0, rows.length - 1)));
+                  const rowGap = gapSize(style['row-gap'], sharedRows), gaps = times(rowGap, q(Math.max(0, rows.length - 1)));
                   for (const item of placed) if (rows.slice(item.row, item.row + item.rowSpan).some((row: Row) => row.auto || (!knownBlock && row.weight)) &&
                     (item.rowSpan > 1 || item.style['grid-template-rows'] === 'subgrid')) {
                     throw subgridError('Intrinsic row contributions across subgrids or row spans are not modeled; use independently sized parent rows', item.box, children.region, 'block');
@@ -6042,7 +6071,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                     }
                     const layouts = sharedRows ? [{ region: m.region, values: sharedRows.values, required: trackArea(sharedRows.values, rowGap, 0, rows.length) }] : knownBlock ? flex(m.region, knownBlock, rows, gaps, m.bases, !['start', 'center', 'end'].includes(style['align-content'])) : fractions.map(f => {
                       const values = rows.map((row: Row, i: number) => row.weight ? times(f.value, row.weight) : m.bases[i]);
-                      return { region: f.region, values, required: sum(total(values), scalar(gaps)) };
+                      return { region: f.region, values, required: sum(total(values), gaps) };
                     });
                     // A block-flow container raised by min-block-size: its rows stay at the top (align-content: start).
                     // A block-flow container with an auto height capped by a px max-height: min(content, max-height), its
@@ -6096,7 +6125,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                       // align-content center/end (unstretched rows in a known height): the rows move by part of the free space.
                       // The free space is what the resolved rows leave (fr rows take it all, so they do not move; measured), not the
                       // rows' required minimum.
-                      const rowsUsed = rs.values ? sum(total(rs.values), scalar(gaps)) : rs.required;
+                      const rowsUsed = rs.values ? sum(total(rs.values), gaps) : rs.required;
                       // A button's content ($buttonCentre) is centred in its content box (known, stretched or raised by
                       // min-height), and stays at the top where it overflows: half the free space, or 0.
                       const leads = style.$buttonCentre ? clamp(rs.region, times(diff(contentBlock, rowsUsed), div(one, q(2))))
@@ -6668,7 +6697,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   if (block && relayout === undefined && !options.$animationFrame && !options.$slideVariant) for (const row of geometry.filter(row => row.sticky?.parent && row.origin && row.block)) {
     const parent = geometry.find(other => other.path === row.sticky!.parent && other.origin && other.contentBlockSize && intersect(other.region, row.region));
     if (!parent || layoutWarnings.some(w => w.code === 'W_LAYOUT_STICKY_INERT' && w.path === row.path)) continue;
-    const room = diff(sum(sum(parent.origin!.block, scalar(parent.content!.top)), parent.contentBlockSize!), sum(row.origin!.block, row.block!));
+    const room = diff(sum(sum(parent.origin!.block, parent.content!.top), parent.contentBlockSize!), sum(row.origin!.block, row.block!));
     const shared = intersect(row.region, parent.region);
     if (!shared || clip(shared, room, true)) continue;
     layoutWarnings.push({ code: 'W_LAYOUT_STICKY_INERT', severity: 'warning', box: row.box.label, path: row.path, parent: parent.box.label,
@@ -6768,7 +6797,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // differs from the picture's (by more than 2%) draws it stretched. Boxes with padding or borders are not judged.
   if (relayout === undefined && !options.$animationFrame && !options.$slideVariant) for (const row of geometry.filter(row => row.imageRatio && !row.imageRatio.follows && row.paint?.objectFit === 'fill' && row.inline && row.block && !row.box.pseudo)) {
     if (layoutWarnings.some(w => w.code === 'W_LAYOUT_IMAGE_DISTORTED' && w.path === row.path)) continue;
-    if ((['left', 'right', 'top', 'bottom'] as (keyof Sides)[]).some(side => cmp(row.borders?.[side] ?? zero, zero) !== 0) || cmp(row.content!.left, zero) !== 0 || cmp(row.content!.top, zero) !== 0) continue;
+    if ((['left', 'right', 'top', 'bottom'] as (keyof Sides)[]).some(side => cmp(row.borders?.[side] ?? zero, zero) !== 0) || !isZero(row.content!.left) || !isZero(row.content!.top)) continue;
     const { width: w, height: h } = row.imageRatio!;
     // inline·h vs block·w: wider when inline·h·50 > block·w·51, taller when inline·h·51 < block·w·50.
     const wide = clip(row.region, diff(times(row.inline!, q(String(h * 50))), times(row.block!, q(String(w * 51)))), true);

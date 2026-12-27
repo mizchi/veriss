@@ -1,7 +1,9 @@
 // lengths.ts: px, rem against the analysed root, and env(safe-area-inset-*) against the declared safe area.
 import {afterEach, expect, test} from 'vite-plus/test';
-import {q} from '../src/layout/linear.ts';
-import {px, pxSyntax, rootFontSize, safeArea, setRootFontSize, setSafeArea} from '../src/layout/lengths.ts';
+import {div, q} from '../src/layout/linear.ts';
+import type {Rational} from '../src/layout/linear.ts';
+import {scalar} from '../src/layout/region.ts';
+import {isSpacing, isViewportSpacing, linearLength, positiveSpacing, px, pxSyntax, rootFontSize, safeArea, setRootFontSize, setSafeArea, spacing, spacingSyntax, writtenLength} from '../src/layout/lengths.ts';
 
 afterEach(() => { setRootFontSize(null); setSafeArea(null); });
 const unsupported = 'Unsupported CSS pixel length';
@@ -42,4 +44,33 @@ test('pxSyntax accepts what resolves later, whatever is known now', () => {
   setSafeArea('unknown');
   for (const text of ['1px', '0', '11.25rem', '11.25em', '2em', 'env(safe-area-inset-top)', 'max(1px, env(safe-area-inset-top))']) expect(() => pxSyntax(text), text).not.toThrow();
   for (const text of ['auto', '5', '-1em', 'x1em', '1emx', '1.em', '1vw', `1.${'1'.repeat(21)}em`]) expect(() => pxSyntax(text), text).toThrow(`${unsupported}: ${text}`);
+});
+
+test('viewport spacing: a math function or a viewport unit, with nothing that needs more than the viewport', () => {
+  for (const text of ['5vw', '+5vw', '-5vw', '.5vh', '.25vh', '1.25vmin', '10vmax', '5svw', '5lvh', '5dvh', 'calc(5vw + 4px)', 'min(1px, 2vw)', 'max(1px, 2vw)', 'clamp(1px, 2vw, 3px)']) expect(isViewportSpacing(text), text).toBe(true);
+  for (const text of ['5px', '0', '5%', 'vw', '5vwx', 'x5vw', '5.vw', 'auto', 'normal', 'xcalc(5vw)', 'max(1px, 5%)', 'calc(1px + env(safe-area-inset-bottom))', 'max(1px, var(--a))']) expect(isViewportSpacing(text), text).toBe(false);
+  expect(() => spacingSyntax('max(24px, 5vw)')).not.toThrow();
+  expect(() => spacingSyntax('24px')).not.toThrow();
+  expect(() => spacingSyntax('5%')).toThrow('Unsupported CSS pixel length: 5%');
+});
+
+test('a linear length is read back exactly as spacing, and by nothing that needs a px constant', () => {
+  const value = {x: q('0.55'), y: div(q(-10), q(33)), b: div(q(-900), q(11))}, text = linearLength(value);
+  expect(spacing(text)).toEqual(value);
+  expect(spacing('12.5px')).toEqual(scalar(q('12.5')));
+  expect(() => spacing('5vw')).toThrow('Unsupported CSS pixel length: 5vw');
+  expect(() => px(text)).toThrow('A padding or gap that varies with the viewport is not modeled here');
+  for (const near of [`x${text}`, `${text}x`]) expect(() => spacing(near)).toThrow('Unsupported CSS pixel length');
+  expect(['0', '12px', '12.5px', '12.25px', text].map(isSpacing)).toEqual(Array(5).fill(true));
+  expect(['ua', '5vw', '-1px', '12pxx', 'x12px', '00', '1.px', undefined as unknown as string].map(isSpacing)).toEqual(Array(8).fill(false));
+  expect(['0', '0px', '0.5px', text].map(positiveSpacing)).toEqual([false, false, true, true]);
+});
+
+test('writtenLength: a linear length as CSS, any other value as it is', () => {
+  const written = (x: Rational, y: Rational, b: Rational) => writtenLength(linearLength({x, y, b})), zero = q(0);
+  expect(written(q('0.05'), zero, zero)).toBe('5vw');
+  expect(written(zero, q('0.1'), zero)).toBe('10vh');
+  expect(written(q('0.05'), q('0.1'), q(-4))).toBe('calc(5vw + 10vh + -4px)');
+  expect(written(div(q(1), q(3)), zero, zero)).toBe('calc(100/3 * 1vw)');
+  expect(['24px', 'auto', 'clamp(1px, 2vw, 3px)'].map(writtenLength)).toEqual(['24px', 'auto', 'clamp(1px, 2vw, 3px)']);
 });
