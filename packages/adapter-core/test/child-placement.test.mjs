@@ -190,3 +190,28 @@ test('without the viewport\'s height, a child\'s small target and its ids are st
 test('a rule whose attribute value has :root in it may still style the child', () => {
   missed(check({html: '<div class="t" data-x="]:root"></div>', css: '.t{height:10px}'}, main, '.t[data-x="]:root"]{width:2000px}'), 'a quoted :root');
 });
+
+test('a custom property whose fallback is a keyword is still read', () => {
+  // --a is the page's 10px while --missing is not set, and --missing's value where the parent sets it.
+  const child = {html: '<div class="r"><div class="i"></div></div>', css: '.i{--a:var(--missing,inherit);height:10px;width:var(--a,10px)}'};
+  const more = {pageCSS: `${pageCSS}:root{--a:10px}`};
+  missed(check(child, main, '.d{--missing:2000px}', more), 'the fallback\'s property');
+  holds(check(child, main, '', more), 'not set');
+});
+
+test('an id passed to a slot only some states render is not a certain duplicate; to one every state renders twice, it is', () => {
+  const all = {...options, host}, page = '<p id="a">y</p>';
+  const some = inferSummary(analyzeStates({states: [{html: `<section>${slot}</section>`, choices: {open: true}}, {html: '<section></section>', choices: {open: false}}], css: ''}, all), {component: 'C', css: pageCSS});
+  const run = summary => codes(analyzeStates({states: states(`<main>${tag('C', page)}<p id="a">z</p></main>`), css: ''}, {...options, viewport: {min: 320, max: 1200}, summaries: {C: summary}}));
+  assert.ok(!run(some).includes('E_A11Y_DUPLICATE_ID') && run(some).includes('U_A11Y_CHILD'), `${run(some)}`);
+  assert.ok(run(summarize('C', {html: `<section>${slot}</section>`})).includes('E_A11Y_DUPLICATE_ID'));
+  const twice = analyzeStates({states: states(main(tag('C', page))), css: ''}, {...options, viewport: {min: 320, max: 1200}, summaries: {C: summarize('C', {html: `<section>${slot}${slot}</section>`})}});
+  assert.ok(codes(twice).includes('E_A11Y_DUPLICATE_ID'), `${codes(twice)}`);
+});
+
+test('a summary made before the custom properties were recorded is not taken to read none', () => {
+  const summary = structuredClone(summarize('C', {html: '<div class="t"></div>', css: '.t{height:10px;padding-left:var(--w,0px)}'}));
+  delete summary.root.custom;
+  const r = analyzeStates({states: states(main(tag('C'))), css: '.d{--w:2000px}'}, {...options, viewport, summaries: {C: summary}});
+  assert.equal(r.status, 'unknown');
+});

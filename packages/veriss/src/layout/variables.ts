@@ -161,8 +161,10 @@ export function variableEnvironment(declarations: Map<string, Decl>,parent: any,
     else {
       result=evaluate(declaration!.expression.nodes,lookup,spend);
       if(result.status==='resolved' && result.tokens.length===1 && defaults.has(result.tokens[0].raw.toLowerCase())) {
-        const value=result.tokens[0].raw.toLowerCase();
+        const value=result.tokens[0].raw.toLowerCase(),reads=result.reads ?? [];
         result=value==='initial' ? initialOf(name) : value==='revert-layer' ? {status:'unknown',code:'U_LAYOUT_VARIABLE',message:'Custom-property revert-layer is outside the checked subset'} : r && !r.inherits && value!=='inherit' ? initialOf(name) : inherited(name);
+        // (What gave the keyword was read too.)
+        if(reads.length) result={...result,reads:[...new Set([...reads,...result.reads ?? []])]};
       }
     }
     cache.set(name,result);return result;

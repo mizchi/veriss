@@ -88,6 +88,8 @@ export interface SummarySlot {
   item?: 'grid';
   /** The inherited values the children get at the slot (from its ancestors in the component); null where not known. */
   inherits: Record<string, string> | null;
+  /** Whether every state of the component renders it. */
+  always?: boolean;
   /** The custom properties the component sets on the slot's ancestors, and their values at the slot. */
   custom?: Record<string, string | null | false>;
   /** What lies behind the box for the children (the children's contrast is judged against it); null where not known. */
@@ -573,7 +575,7 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
       }
     }
   }
-  const body = {host, accessibility, root, placement: joinPlacement([...input.states, ...blocks ? normalize(blocks).states : []].map((s: any) => s.report?.placement)), ids: idsOf(input.states), markup: markupOf(input, markup, input.analyzedCSS ?? css, input.reachCSS), slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, customs, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts), custom: agreedCustom(customs),
+  const body = {host, accessibility, root, placement: joinPlacement([...input.states, ...blocks ? normalize(blocks).states : []].map((s: any) => s.report?.placement)), ids: idsOf(input.states), markup: markupOf(input, markup, input.analyzedCSS ?? css, input.reachCSS), slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, customs, ...slot}) => ({...slot, always: contexts.length === input.states.length, inline: [...slot.inline.values()], inherits: agreed(contexts), custom: agreedCustom(customs),
     paint: paints.every((p: any) => p && JSON.stringify(p) === JSON.stringify(paints[0])) ? paints[0] : null})), assumptions, dependencies: [...dependencies]};
   if (root.intrinsic) root.intrinsic.children = body.slots.length > 0;
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
@@ -924,10 +926,10 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
   }
   // The ids each child (and the markup passed to it) renders, against each other's and this component's own.
   const contentsOf = (c: ChildPlacement) => Object.values(c.contents ?? (c.content ? {children: c.content} : {}));
-  // (What is passed to a slot the child renders in several places is there once for each; whether they render together,
-  // or in different states of the child, is not known.)
+  // (What is passed to a slot is there once for each place the child renders it, and for certain only where every state
+  // of the child does.)
   const childIds = placed.flatMap(c => [...(c.summary.ids ?? []), ...Object.entries(c.contents ?? (c.content ? {children: c.content} : {})).flatMap(([name, content]) =>
-    Array.from({length: Math.max(1, c.summary.slots?.filter(slot => slot.name === name).length ?? 1)}, (_, i) => (content.ids ?? []).map(x => i ? {...x, always: false} : x)).flat())].map(x => ({...x, c})));
+    (c.summary.slots ?? []).filter(slot => slot.name === name).flatMap(slot => (content.ids ?? []).map(x => ({...x, always: x.always && slot.always === true}))))].map(x => ({...x, c})));
   if (report.accessibility) {
     const own = new Set((report.elements ?? []).filter(e => e.id && !e.variant).map(e => e.id));
     for (const id of new Set(childIds.map(x => x.id))) {
@@ -952,7 +954,8 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
     // one to report, even where its root's size or inherited values were never read.)
     const unknownEverywhere = !s.host.verified.length && !s.host.violated.length && s.host.unknown.length > 0;
     const inheritedHere = (report.inheritedContext ?? []).find(x => x.path === c.path), customAt = (name: string) => customHere(report, c.path, name),
-      differs = unknownEverywhere ? [] : [...inheritedDifferences(s.root.inherits, inheritedHere, {noListItems: s.root.listItems === false}), ...customDifferences(s.root.custom, customAt, true)];
+      differs = unknownEverywhere ? [] : [...inheritedDifferences(s.root.inherits, inheritedHere, {noListItems: s.root.listItems === false}), ...customDifferences(s.root.custom, customAt, true),
+        ...(s.root.custom ? [] : ['the summary does not say which custom properties it reads (it was made by an earlier version)'])];
     for (const [name, read] of Object.entries(s.root.custom ?? {})) readsThrough(c.path, name, read.layout);
     for (const [slotName, content] of Object.entries(c.contents ?? (c.content ? {children: c.content} : {}))) for (const [name, read] of Object.entries(content.root?.custom ?? {}))
       if (!Object.hasOwn(s.slots?.find(x => x.name === slotName)?.custom ?? {}, name)) readsThrough(c.path, name, read.layout);
