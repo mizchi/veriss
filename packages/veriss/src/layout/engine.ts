@@ -1606,6 +1606,12 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const buttonLike = box.tag === 'button' || (box.tag === 'input' && ['button', 'submit', 'reset'].includes(box.inputType!));
     // A range slider keeps the same box with its default appearance (no padding or border; measured).
     const rangeLike = box.tag === 'input' && box.inputType === 'range';
+    // A drop-down and a colour input are boxes of the width the CSS gives them, whatever their look (measured in Chromium,
+    // Firefox and WebKit). Not with content-box: WebKit drops a select's padding with some looks.
+    const pickerLike = !box.pseudo && (box.tag === 'select' || (box.tag === 'input' && box.inputType === 'color')) && style['box-sizing'] === 'border-box' && style.appearance !== 'base-select';
+    if (pickerLike && block && uaEngine !== 'chromium' && uaEngine !== 'firefox' && style['block-size'] !== 'auto'
+      && !(/^\d+(?:\.\d+)?px$/.test(String(style['block-size'])) && Number.parseFloat(String(style['block-size'])) >= 18 && ['0', '0px', 'auto'].includes(String(style['min-block-size'])) && style['max-block-size'] === 'none'))
+      throw Object.assign(new Error(`${box.label}: WebKit may give it a minimum height of its own (up to 18px) in place of its min-height; set a px height of 18px or more, without min-height and max-height`), { code: 'U_LAYOUT_BROWSER' });
     // A platform-agnostic profile (ua: 'webkit') does not know a value its platforms disagree on (WebKit's field,
     // textarea and button padding: Linux and macOS differ): a control that keeps it is Unknown, naming both values.
     if (uaResolved && !box.pseudo && (textField || buttonLike || box.tag === 'select')) {
@@ -1619,7 +1625,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (uaResolved.nativePadding === true && ['top', 'right', 'bottom', 'left'].some(side => style[`padding-${side}`] === 'ua'))
         throw Object.assign(new Error(`${box.label}: its UA padding in ${uaResolved.name} follows its ${buttonLike ? 'appearance' : 'font-size and appearance'} (it is known at the UA control font and an appearance other than none only); set its padding`), { code: 'U_LAYOUT_BROWSER' });
     }
-    if(!box.pseudo && ['button', 'input', 'select', 'textarea'].includes(box.tag) && ((style.appearance!=='none' && !(textField && authoredEdges) && !buttonLike && !rangeLike) || (style.display!=='block' && !(box.tag === 'button' && ['grid', 'flex'].includes(style.display) && (box.children ?? []).length)))) throw new Error(`Checked ${box.tag === 'button' ? 'buttons' : 'form controls'} require appearance:none, display:block and explicit box-sizing/min-size/padding/border resets`);
+    if(!box.pseudo && ['button', 'input', 'select', 'textarea'].includes(box.tag) && ((style.appearance!=='none' && !(textField && authoredEdges) && !pickerLike && !buttonLike && !rangeLike) || (style.display!=='block' && !(box.tag === 'button' && ['grid', 'flex'].includes(style.display) && (box.children ?? []).length)))) throw new Error(`Checked ${box.tag === 'button' ? 'buttons' : 'form controls'} require appearance:none, display:block and explicit box-sizing/min-size/padding/border resets`);
     if (!box.pseudo && ['button', 'input', 'select', 'textarea'].includes(box.tag)) {
       const left = [['box-sizing', ['box-sizing']], ['min-width', ['min-inline-size']], ['min-height', ['min-block-size']], ['padding', ['top', 'right', 'bottom', 'left'].map(side => `padding-${side}`)], ['border-width', ['top', 'right', 'bottom', 'left'].map(side => `border-${side}`)]]
         .filter(([, keys]: any) => keys.some((key: string) => style[key] === 'ua')).map(([name]) => name);
@@ -1638,12 +1644,13 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // stretched to its area like a block (measured in Chromium: 368px in a 368px column; in block flow it keeps its
     // intrinsic width instead, which is not modeled). Its intrinsic minimum stays Unknown where a track probes it.
     // (A grid's justify-items other than normal/stretch is Unknown for its items, checked with the item's alignment.)
-    const stretchedField = (textField || rangeLike) && available.gridItem && !available.blockFlowChild && style['inline-size'] === 'auto'
+    // (Not a colour input: Firefox does not make it narrower than its default 64px there.)
+    const stretchedField = (textField || rangeLike || (pickerLike && box.tag === 'select')) && available.gridItem && !available.blockFlowChild && style['inline-size'] === 'auto'
       && ['auto', 'normal', 'stretch'].includes(String(style['justify-self'] ?? 'auto'));
     // A replaced element or field in a flex row with a px or percentage flex-basis (flex: 1 is 0%; the row's width is
     // definite here, or the row was Unknown before; or auto, with a measured width) and a non-auto min-width: the flex algorithm
     // sizes its main axis from those alone (its intrinsic width is neither its base size nor its automatic minimum).
-    const flexSized = (textField || rangeLike) && available.flexItem?.main === 'inline' && available.inline && (/^\d+(?:\.\d+)?(?:px|%)$/.test(String(style['flex-basis'])) || style.$measuredBasis)
+    const flexSized = (textField || rangeLike || pickerLike) && available.flexItem?.main === 'inline' && available.inline && (/^\d+(?:\.\d+)?(?:px|%)$/.test(String(style['flex-basis'])) || style.$measuredBasis)
       && /^\d+(?:\.\d+)?px$|^0$/.test(String(style['min-inline-size']));
     if(!box.pseudo && ['img', 'input', 'select', 'textarea', 'iframe', 'svg', 'video', 'audio', 'marquee', 'canvas'].includes(box.tag) && (style.display!=='block' || (style['inline-size']==='auto' && !stretchedField && !flexSized) || (block && style['block-size']==='auto' && !(['img', 'video', 'iframe', 'svg'].includes(box.tag) && ratioOf(style))))) throw Object.assign(new Error(`Checked ${box.tag} elements require display:block and an explicit inline-size${block ? ' and block-size' : ''}; intrinsic sizes are not modeled`), style['inline-size'] === 'auto' && isSizedField(box) ? { needs: [{ path: box.path, box: box.label, contract: 'control' }] } : {});
     // A translate moves painted and hit-tested coordinates, which the accessibility and integrity checks use; layout
@@ -5428,7 +5435,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                 if (box.tag === 'details' && box.detailsOpen === 'dynamic') throw Object.assign(new Error(`${box.label}: whether this details is open is decided at run time`), { code: 'U_LAYOUT_ELEMENT', box });
                 // An open one renders that summary first and the rest after it, whatever the DOM order (measured).
                 const summary = box.tag === 'details' ? box.children.find(child => child.tag === 'summary') : null;
-                for (const child of summary ? [summary, ...box.children.filter(child => child !== summary)] : box.children) if (child !== rendered?.box && !(box.tag === 'details' && box.detailsOpen === false && child !== summary)) visit(child, style);
+                // (A select's options are drawn by the control, not laid out in it.)
+                for (const child of summary ? [summary, ...box.children.filter(child => child !== summary)] : box.tag === 'select' && !box.pseudo ? [] : box.children) if (child !== rendered?.box && !(box.tag === 'details' && box.detailsOpen === false && child !== summary)) visit(child, style);
                 if (!box.pseudo) pseudo('after');
                 if (style.$inlineRow) for (const state of states) for (const child of state.children) if (child.box.pseudo) throw Object.assign(new Error(`${child.box.label} is generated on the line of ${box.label}'s inline-level boxes: that line layout is not modeled`), { code: 'U_LAYOUT_INLINE', box, region: state.region });
                 // order: items are laid out (and painted) in order-modified document order, a stable sort by order. Modeled

@@ -199,9 +199,10 @@ export function normalizeTree(tree: any,name: string,{lightElements=new Set()}: 
       box.children=input.runs.filter((run: number | string)=>typeof run==='number' || /[^\t\n\r ]/.test(run)).map((run: string)=>typeof run==='number' ? box.children[run] : {tag:'#anonymous',classes:[],anonymous:true,text:true,textContent:htmlTrim(run),children:[],path:`${path}/t${k}`,label:`${box.label}::text(${k++})`,owner:box.owner});
       box.anonymousRuns=k; box.text=false;
     }
-    // A select's options are not laid out as boxes, but its size depends on them: what is not modeled in them is
-    // Unknown on the select.
-    if(box.tag==='select') { const inner=[]; (function walk(b){ for(const c of b.children ?? []) { if(c.$unknowns) inner.push(...c.$unknowns); walk(c); } })(box); if(inner.length) (box.$unknowns ??= []).push(...inner); }
+    // A drop-down's options are not laid out as boxes, and a width the CSS gives it does not depend on them. A list box
+    // shows them. What is not modeled in them (an element other than an option or an hr) is Unknown on the select.
+    if(box.tag==='select') for(const name of ['multiple','size']) if(input.attributes && Object.hasOwn(input.attributes,name) && !box.$unknowns?.length) unknown('U_LAYOUT_ELEMENT',`Native or foreign element needs a size adapter: select with ${name} (a list box)`);
+    if(box.tag==='select') { const inner=[]; (function walk(b){ for(const c of b.children ?? []) { if(c.tag==='hr') continue; if(['option','optgroup'].includes(c.tag)) { c.$unknowns=c.$unknowns?.filter((u: { message: string })=>!u.message.endsWith(`size adapter: ${c.tag}`)); if(!c.$unknowns?.length) delete c.$unknowns; } if(c.$unknowns) inner.push(...c.$unknowns); walk(c); } })(box); if(inner.length) (box.$unknowns ??= []).push(...inner); }
     if(box.text && box.children.length) unknown('U_LAYOUT_STRUCTURE',`${box.label} mixes text with child elements: wrap the text in its own element (a span) so it is not an anonymous box (anonymous flex, grid and block boxes beside elements are not modeled)`);
     return box;
   }

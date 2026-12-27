@@ -87,8 +87,9 @@ Nothing is measured where a media or container query sets something the analysis
 depend on: `font-optical-sizing` on the element or above it, and a `border-radius`, a border style or a
 `background-clip` on a field (WebKit drops the native look and its padding).
 
-A `<select>`, a colour, file, checkbox or radio input, and a field with a `size`, `cols` or `rows` attribute are not measured: they stay
-in the Unknowns.
+The default width of a `<select>`, of a colour, file, checkbox or radio input, and of a field with a `size`, `cols` or
+`rows` attribute is not measured: it stays in the Unknowns. (A `<select>` or a colour input to which the CSS gives a
+width needs no measuring.)
 
 What the snapshot takes, all in one task (no await in between, so the CSS and the HTML are of one moment):
 
