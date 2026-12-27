@@ -37,8 +37,9 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
   geometry の記録(`content.left` など)を accessibility.ts が数値として読むので、1 次式の padding を通すにはそれらを型ごと変える。
   margin は `auto` を 0 とみなす読み方が多く、黙って 0 になる危険が大きいので、padding と gap より後に回す
 - [ ] `env(safe-area-inset-bottom)` を含む `calc()`。291 箱、2 ページ(sites-dashboard、sites-shop)
-- [ ] grid の track の `minmax()` の中の rem と `min()`(`minmax(16rem, 1fr)`、`minmax(min(100%, 21rem), 1fr)`)。root が px でも読めない。
-  253 箱、3 ページ(sites-gallery、responsive-container-card、responsive-card-grid)
+- [ ] grid の track の `minmax()` の中の `calc()`・`max()`・`clamp()` と、`minmax(48px, max-content)`。55 箱(sites-magazine、2026-12-28)
+- [ ] `repeat(auto-fill, …)` の grid が、`1fr`・`auto` の列や flex item の中にある形(`Use a bounded integer grid repeat`)。
+  27 箱(responsive-card-grid、2026-12-28)
 - [ ] `ch` の長さ(`width: 22ch`)。1 箱(sites-gallery)
 
 ### grid

@@ -1220,6 +1220,10 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   どれを読むかは longhand に任せる(rem と em は px に解決し、vmin・ch などは longhand の理由で Unknown)。3 ブラウザーで
   `flex: 1 1 14rem` と `flex: 1 1 224px`(root 16px)の配置が同じことを `tools/browser-diff.cjs` で確かめた(200px との対照は違う)。
   単体 `packages/veriss/test/relative-lengths.test.mjs`。
+- [x] **I55. grid の track の rem・em と `min(100%, L)`**(以前は `U_LAYOUT_GEOMETRY`「Unsupported CSS pixel length」): track の
+  rem と em を計算スタイルで px にし、`min(100%, L)` を読める順の `min(L, 100%)` に揃える。12 種の書き方 × 6 幅 × 3 種の padding・border の
+  216 通りを Chromium・Firefox・WebKit で測り、px で書いた grid と全部同じ配置だった。root の font-size が分からない rem、px でない
+  font-size の em、`minmax()` の中の `calc()`・`max()`・`clamp()` は Unknown のまま。`e2e/layout-grid-font-relative-tracks.spec.mjs`
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
