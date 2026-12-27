@@ -4045,7 +4045,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // The min-content (or max-content) width (border box) of a box, or Unknown.
     const minContent = (target: Box, st: Styles, at: Ancestor[], max = false): any => {
       if (target.tag === 'img' && st?.$untrustedImageRatio) untrustedImageRatio(target, st, region);
-      if (replaced.has(target.tag)) unknown(`has a replaced or form element (${target.label}) without a px width`);
+      if (replaced.has(target.tag)) unknown(`has a replaced or form element (${target.label}) without a px width${!probe && ['input', 'textarea'].includes(target.tag) ? ' (its default width is its automatic minimum; min-width: 0 lets it shrink)' : ''}`);
       // Inline-size containment (container-type: inline-size or size) sizes the box as if it were empty: its content adds
       // nothing to its min- or max-content width, or contain-intrinsic-width when it is a length (CSS Containment 2 §3.2,
       // CSS Sizing 4 §6; measured in Chromium, Firefox and WebKit, e2e/layout-grid-cyclic-percentage.spec.mjs). Only a
