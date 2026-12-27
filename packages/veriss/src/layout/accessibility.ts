@@ -119,7 +119,7 @@ import { languageTag } from './text-font.ts';
 import { placeholderTags } from './placeholders.ts';
 import { matches } from './selectors.ts';
 import { q, add, mul, cmp, div } from './linear.ts';
-import { intersect, subtract, textTop } from './integrity.ts';
+import { cellsOf, intersect, subtract, textTop } from './integrity.ts';
 import { createContrast, unplacedContrast, requiredRatio } from '../rules/contrast.ts';
 
 export const accessibilityRules: string[] = ['accessible-name', 'text-contrast', 'occluded-target', 'target-overlap', 'visual-order', 'hidden-focusable',
@@ -1259,7 +1259,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
     // start: a cover there is Unknown, not an error.
     const aligned = !['start', 'left'].includes(String(target.textAlign)) ? overflowWidth(target) : null, unplaced = aligned === null && centredUnmeasured(target);
     const own = layer(target), half = Number(String(target.lineHeight).slice(0, -2)) / 2;
-    const x = sum(target.origin!.inline, scalar(target.content!.left)), y = sum(textTop(target), scalar(q(String(half))));
+    const x = sum(target.origin!.inline, target.content!.left), y = sum(textTop(target), scalar(q(String(half))));
     // Where a cover was already reported: the next covers are looked at only in the rest (another cover may hide the text
     // start at other widths).
     const done = [];
@@ -1306,7 +1306,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       const metrics = target.box.contract!.textMetrics, lineHeight = q(String(target.lineHeight).slice(0, -2)), fontSize = px(target.paint.fontSize);
       const advance = metrics!.kind === 'domain' ? null : metrics!.width;
       if (advance === undefined || advance === null || fontSize === undefined) continue;
-      const x = sum(target.origin!.inline, scalar(target.content!.left)), y = textTop(target);
+      const x = sum(target.origin!.inline, target.content!.left), y = textTop(target);
       const oneLine = target.box.contract!.maxInlineSize !== undefined ? q(String(target.box.contract!.maxInlineSize)) : null;
       const word = metrics!.minContent !== undefined ? q(String(Math.ceil(metrics!.minContent * 1e6) / 1e6)) : null;
       const start = span(target.region, x), probe = [start && [start[0], Infinity], span(target.region, y, sum(y, scalar(lineHeight)))];
@@ -1383,14 +1383,17 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       crossStart: (row: Row) => row.origin!.block, crossEnd: bottom, crossPad: (s: Row) => s.paddingBlockEnd, crossBorder: (s: Row) => s.borders!.bottom },
   };
   if (scrollZero) for (const s of placed.filter((row: Row) => row.overflow === 'scroll' && row.path !== root?.path && !row.box.documentRoot && ['auto', 'scroll'].includes(String(row.overflowValue)) && row.paddingBlockEnd !== undefined && row.paddingInlineEnd !== undefined && row.direction !== 'rtl')) {
-    const inside = placed.filter((row: Row) => isAncestor(s.path, row.path) && row.origin && visible(row) && !hiddenFrom(row.path) && row.position !== 'fixed');
-    for (const [axisName, a] of Object.entries(axes)) {
+    const content = placed.filter((row: Row) => isAncestor(s.path, row.path) && row.origin && visible(row) && !hiddenFrom(row.path) && row.position !== 'fixed');
+    const covers = placed.filter((row: Row) => !related(row.path, s.path) && visible(row) && row.painted && opaque(row) && row.origin);
+    // Each part of the viewport where the same rows hold: a row of another part has another geometry.
+    for (const cell of cellsOf(s.region, [...content, ...covers])) for (const [axisName, a] of Object.entries(axes)) {
+      const inside = content.filter((row: Row) => intersect(row.region, cell));
       const innerEnd = diff(a.end(s), scalar(a.border(s))), crossInnerEnd = diff(a.crossEnd(s), scalar(a.crossBorder(s)));
       for (const target of inside.filter((row: Row) => (row.box.text || focusable(row)) && !row.box.pseudo)) {
-        let base: Region | null = target.region;
+        let base: Region | null = cell;
         // Nothing overflows the other axis (it does not scroll there).
-        let crossOk: Region | null = target.region;
-        for (const other of inside) { crossOk = atMost(crossOk, sum(a.crossEnd(other), scalar(a.crossPad(s)!)), crossInnerEnd); if (!crossOk) break; }
+        let crossOk: Region | null = cell;
+        for (const other of inside) { crossOk = atMost(crossOk, sum(a.crossEnd(other), a.crossPad(s)!), crossInnerEnd); if (!crossOk) break; }
         if (!crossOk) continue;
         // A box anywhere in the content (not only its end): scrolled to the end, the content moves by its end minus the
         // scrollport's end, so a box whose start is at or past the cover's start at offset 0, with no more than the
@@ -1399,26 +1402,26 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
         const middle = (cover: Row) => {
           let r = atMost(atMost(atMost(crossOk, a.crossStart(cover), a.crossStart(target))!, a.crossEnd(target), a.crossEnd(cover))!, a.start(cover), a.start(target));
           if (r) r = atMost(r, innerEnd, a.end(cover));
-          for (const other of inside) { if (!r) break; r = atMost(r, sum(a.end(other), scalar(a.pad(s)!)), sum(a.start(target), diff(innerEnd, a.start(cover)))); }
+          for (const other of inside) { if (!r) break; r = atMost(r, sum(a.end(other), a.pad(s)!), sum(a.start(target), diff(innerEnd, a.start(cover)))); }
           return r;
         };
         // The target is the content's end on this axis.
         for (const other of inside) {
           if (!base) break;
           if (other !== target && !isAncestor(other.path, target.path)) base = atMost(base, a.end(other), a.end(target));
-          if (base) base = atMost(base, sum(a.crossEnd(other), scalar(a.crossPad(s)!)), crossInnerEnd);
+          if (base) base = atMost(base, sum(a.crossEnd(other), a.crossPad(s)!), crossInnerEnd);
         }
-        if (!base) {
-          for (const cover of placed) {
-            if (related(cover.path, s.path) || !visible(cover) || !cover.painted || !opaque(cover) || !cover.origin || !paintsOverSeen(cover, target)) continue;
-            const r = middle(cover);
+        for (const rest of base ? subtract(cell, base) : [cell]) {
+          for (const cover of covers) {
+            if (!intersect(cover.region, cell) || !paintsOverSeen(cover, target)) continue;
+            const covered = middle(cover), r = covered && intersect(covered, rest);
             if (r) report(findings, 'E_A11Y_SCROLL_END_COVERED', 'error', `${target.box.label} is near the ${axisName === 'block' ? 'bottom' : 'end'} of ${s.box.label}'s scrolling content, and ${cover.box.label} covers it at every scroll offset, even scrolled to the ${axisName === 'block' ? 'bottom' : 'end'} (less content follows it than ${cover.box.label} covers): it can never be seen. Give ${s.box.label} a ${axisName === 'block' ? 'padding-bottom' : 'padding-inline-end'} at least as ${axisName === 'block' ? 'tall' : 'wide'} as ${cover.box.label}`, target, r, { rule: 'scroll-end-covered', cover: cover.path, coverBox: cover.box.label, scroller: s.box.label, axis: axisName, part: 'within' });
           }
-          continue;
         }
-        const contentEnd = sum(a.end(target), scalar(a.pad(s)!));
-        for (const cover of placed) {
-          if (related(cover.path, s.path) || !visible(cover) || !cover.painted || !opaque(cover) || !cover.origin) continue;
+        if (!base) continue;
+        const contentEnd = sum(a.end(target), a.pad(s)!);
+        for (const cover of covers) {
+          if (!intersect(cover.region, cell)) continue;
           // What it hides is the target (its text, or its box), not the scroll container's box.
           if (!paintsOverSeen(cover, target)) continue;
           // The cover spans the target on the other axis.
@@ -1426,19 +1429,21 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
           // No overflow: the target stays where it is.
           const still = region && atMost(atMost(atMost(region, contentEnd, innerEnd)!, a.start(cover), a.start(target))!, a.end(target), a.end(cover));
           // Overflow: scrolled to the end, the target ends at innerEnd − padding.
-          const lifted = diff(innerEnd, scalar(a.pad(s)!));
+          const lifted = diff(innerEnd, a.pad(s)!);
           const scrolled = region && atMost(atMost(atMost(region, innerEnd, contentEnd)!, a.start(cover), diff(lifted, a.size(target)!))!, lifted, a.end(cover));
           // Partly covered: the start of the first line of text (its first glyph) stays under a cover that reaches the
           // end of the scrollport, at the end of the scroll range and so at every offset (earlier offsets put the text
           // further into the cover or past the end): the text never shows its start. Block axis, ltr start-aligned text.
-          if (!still && !scrolled && axisName === 'block' && target.box.text && target.content && /^\d+(?:\.\d+)?px$/.test(String(target.lineHeight)) && ['start', 'left'].includes(String(target.textAlign)) && target.direction !== 'rtl') {
-            const half = scalar(div(q(String(target.lineHeight).slice(0, -2)), q(2))), x = sum(target.origin!.inline, scalar(target.content.left));
+          // (Only where it is not covered whole.)
+          const rest = [still, scrolled].reduce((parts: Region[], whole) => whole ? parts.flatMap(part => subtract(part, whole)) : parts, [base]);
+          for (const partly of rest) if (axisName === 'block' && target.box.text && target.content && /^\d+(?:\.\d+)?px$/.test(String(target.lineHeight)) && ['start', 'left'].includes(String(target.textAlign)) && target.direction !== 'rtl') {
+            const half = scalar(div(q(String(target.lineHeight).slice(0, -2)), q(2))), x = sum(target.origin!.inline, target.content.left);
             const coversStart = (r0: Region | null) => atMost(atMost(atMost(r0!, cover.origin!.inline, x)!, sum(x, scalar(sliver)), right(cover))!, innerEnd, a.end(cover));
-            const startAt = (top: Expression) => sum(sum(sum(top, scalar(target.content!.top)), target.contentLead ?? scalar(0)), half);
+            const startAt = (top: Expression) => sum(sum(sum(top, target.content!.top), target.contentLead ?? scalar(0)), half);
             // (A button whose text has an unknown centring lead: where its first line starts is not known.)
-            if (target.contentLeadUnknown) { const r = coversStart(base); if (r) report(unknowns, 'U_A11Y_TEXT_UNPLACED', 'unknown', `${cover.box.label} covers the bottom of ${s.box.label}'s scrolling content, where ${target.box.label} is, a button whose text is centred by a lead that is not known (its text height is not: give it an intrinsicBlockSize contract): whether its first words can be read is not checked`, target, r, { rule: 'scroll-end-covered', cover: cover.path }); continue; }
-            const stillStart = coversStart(atMost(atMost(base, contentEnd, innerEnd)!, cover.origin.block, startAt(target.origin!.block)));
-            const scrolledStart = coversStart(atMost(atMost(base, innerEnd, contentEnd)!, cover.origin.block, startAt(diff(diff(innerEnd, scalar(a.pad(s)!)), target.block!))));
+            if (target.contentLeadUnknown) { const r = coversStart(partly); if (r) report(unknowns, 'U_A11Y_TEXT_UNPLACED', 'unknown', `${cover.box.label} covers the bottom of ${s.box.label}'s scrolling content, where ${target.box.label} is, a button whose text is centred by a lead that is not known (its text height is not: give it an intrinsicBlockSize contract): whether its first words can be read is not checked`, target, r, { rule: 'scroll-end-covered', cover: cover.path }); continue; }
+            const stillStart = coversStart(atMost(atMost(partly, contentEnd, innerEnd)!, cover.origin!.block, startAt(target.origin!.block)));
+            const scrolledStart = coversStart(atMost(atMost(partly, innerEnd, contentEnd)!, cover.origin!.block, startAt(diff(diff(innerEnd, a.pad(s)!), target.block!))));
             for (const r of [stillStart, scrolledStart].filter(Boolean))
               report(findings, 'E_A11Y_SCROLL_END_COVERED', 'error', `the start of ${target.box.label}'s text, at the bottom of ${s.box.label}'s scrolling content, stays under ${cover.box.label} at every scroll offset, even scrolled to the bottom: its first words can never be read. Give ${s.box.label} a padding-bottom at least as tall as ${cover.box.label}`, target, r!, { rule: 'scroll-end-covered', cover: cover.path, coverBox: cover.box.label, scroller: s.box.label, axis: axisName, part: 'text-start' });
           }

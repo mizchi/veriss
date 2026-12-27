@@ -28,6 +28,12 @@ export function intersect(a: Region, b: Region): Region | null {
   for (const constraint of b.constraints) { region = region && clip(region, constraint.slack, constraint.strict); if (!region) return null; }
   return region;
 }
+/** The parts of a region in each of which every row holds throughout or not at all. */
+export function cellsOf(region: Region, rows: readonly Row[]): Region[] {
+  let cells = [region];
+  for (const other of new Set(rows.map(row => row.region))) if (other !== region) cells = cells.flatMap(cell => { const shared = intersect(cell, other); return shared ? [shared, ...subtract(cell, other)] : [cell]; });
+  return cells;
+}
 const negate = (constraint: Constraint) => ({ slack: times(constraint.slack, q(-1)), strict: !constraint.strict });
 /** region \ cut, as convex pieces. */
 export function subtract(region: Region, cut: any): Region[] {
@@ -50,7 +56,7 @@ const box = (row: Row) => ({ inline: [[row.origin!.inline, right(row)]], block: 
 const pxValue = (value: string) => /^\d+(?:\.\d+)?px$/.test(String(value)) ? q(String(value).slice(0, -2)) : null;
 /** Where a text leaf's first line starts: its content box's top, lowered by a button's centring lead (contentLead). */
 export function textTop(row: Row): Expression {
-  const top = sum(row.origin!.block, scalar(row.content!.top));
+  const top = sum(row.origin!.block, row.content!.top);
   return row.contentLead ? sum(top, row.contentLead) : top;
 }
 /**
@@ -61,12 +67,12 @@ export function textTop(row: Row): Expression {
  */
 function contentExtent(row: Row) {
   // (A button's text starts below the content box's top by its centring lead: textTop.)
-  const left = sum(row.origin!.inline, scalar(row.content!.left)), top = textTop(row);
-  const end = row.paddingInlineEnd !== undefined ? diff(diff(right(row), scalar(row.borders!.right)), scalar(row.paddingInlineEnd)) : right(row);
+  const left = sum(row.origin!.inline, row.content!.left), top = textTop(row);
+  const end = row.paddingInlineEnd !== undefined ? diff(diff(right(row), scalar(row.borders!.right)), row.paddingInlineEnd) : right(row);
   const lineHeight = pxValue(row.lineHeight!);
   // (A button's text with an unknown centring lead (contentLeadUnknown) may sit anywhere in its content box.)
   const oneLine = row.whiteSpace === 'nowrap' && !row.contentLeadUnknown && !row.box.inline?.length && !row.alignsContent && !['td', 'th'].includes(row.box.tag) && lineHeight;
-  const blockEnd = oneLine ? sum(top, scalar(lineHeight)) : row.paddingBlockEnd !== undefined ? diff(diff(bottom(row), scalar(row.borders!.bottom)), scalar(row.paddingBlockEnd)) : bottom(row);
+  const blockEnd = oneLine ? sum(top, scalar(lineHeight)) : row.paddingBlockEnd !== undefined ? diff(diff(bottom(row), scalar(row.borders!.bottom)), row.paddingBlockEnd) : bottom(row);
   const extent = { inline: [[left, end]], block: [[top, blockEnd]], basis: oneLine ? 'line' : 'content-box' };
   // A box that clips its overflow cuts its line to its own box.
   if (oneLine && row.overflow !== 'visible') { const own = box(row); extent.block.push(own.block[0]); }
@@ -83,7 +89,7 @@ function textExtents(row: Row) {
   const contract = row.box.contract, factor = alignments[row.textAlign!];
   // Wrapped lines (kind 'lines') are bounded by the content box.
   if (!contract?.textMetrics || row.contentLeadUnknown || contract.textMetrics.kind === 'lines' || !contract.font || factor === undefined) return [{ region: row.region, extent: row.content ? contentExtent(row) : box(row) }];
-  const start = sum(row.origin!.inline, scalar(row.content!.left)), top = textTop(row);
+  const start = sum(row.origin!.inline, row.content!.left), top = textTop(row);
   const width = scalar(contract.minInlineSize!), block = [[top, sum(top, scalar(contract.font.lineHeight!))]];
   const place = (left: Expression) => {
     const extent = { inline: [[left, sum(left, width)]], block: [...block], basis: 'text' };
