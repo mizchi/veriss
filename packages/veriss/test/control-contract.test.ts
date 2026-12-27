@@ -59,3 +59,17 @@ test('an invalid control contract is an error', () => {
   for (const control of [{}, {inlineSize: 10}, {inlineSize: -1, style: {}}, {inlineSize: 1, style: {a: 1}}, {inlineSize: 1, style: {}, more: 1}])
     assert.throws(() => run('', {boxesByPath: {[path]: {control}}}), /control/, JSON.stringify(control));
 });
+
+test('a declaration the analysis otherwise drops, but which may decide the width, tells the styles apart', () => {
+  const media = (d: string, on = '.i') => `@media(min-width:900px){${on}{${d}}}`;
+  for (const d of ['border-radius:4px', 'border-style:dashed', 'border-image:none', 'background-clip:padding-box', 'background-size:2px', 'font-optical-sizing:none'])
+    assert.equal(given(media(d)).status, 'unknown', d);
+  assert.equal(given(media('font-optical-sizing:none', '.w')).status, 'unknown', 'inherited');
+  // The font shorthand resets it.
+  assert.equal(given(`.i{font-optical-sizing:none}${media('font:16px/20px Arial')}`).status, 'unknown');
+  assert.equal(given(media('font:16px/20px Arial')).status, 'verified');
+  assert.equal(given('.i{font-optical-sizing:var(--o)}').status, 'unknown', 'a variable');
+  // The same at every width, or on a box that does not pass it on.
+  for (const css of ['.i{border-radius:4px;border-style:dashed;font-optical-sizing:none}', media('border-radius:4px', '.w'), media('accent-color:red')])
+    assert.equal(given(css).status, 'verified', css);
+});

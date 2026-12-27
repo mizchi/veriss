@@ -298,3 +298,21 @@ test3('a condition is seen in nested CSS and in a sheet\'s media, and a supports
   for (const css of ['@supports(display:grid){.i{border-radius:4px}}', '@layer a{.i{border-radius:4px}}', '@media(min-width:900px){.other{border-radius:4px}}', '.panel{@media(min-width:900px){& .other{border-radius:4px}}}'])
     assert.doesNotMatch((await reasons(css)).join(), /under a condition/, css);
 });
+
+// A box that is not drawn at the measured viewport has no width there, not a width of 0.
+for (const [name, el] of [['input', '<input class="i">'], ['textarea', '<textarea class="i"></textarea>'], ['range', '<input class="i" type="range">'], ['button', '<button class="i">Waffle AVAT</button>'], ['span', '<span class="i">Waffle AVAT</span>']])
+  for (const hidden of ['.i', '.sw']) test3(`${name}: hidden (${hidden}) at the measured viewport, it does not pass where it is shown`, {skip}, () =>
+    live(`<style>*{box-sizing:border-box}body{margin:0;font:16px/20px Arial}.panel{width:30px}.sw{display:flex}.i{flex:none;font:16px/20px Arial;padding:4px;border:1px solid #000;margin:0}@media(min-width:900px){${hidden}{display:none}}</style><body><div class="panel"><div class="sw">${el}</div></div></body>`, async page => {
+      const m = await outcome(page, {...ranged, ua: await uaOf(page)});
+      assert.ok(!/pass|verified/.test(m.outcome), JSON.stringify(m.supplied));
+      assert.ok(!m.supplied.some(s => s.control?.inlineSize === 0));
+    }));
+
+test3('a font shorthand in a media query does not stop the text from being measured, unless it resets the optical sizing', {skip}, async () => {
+  const page = css => `<style>*{box-sizing:border-box}body{margin:0}.panel{display:flex;width:300px}.i{flex:none;font:16px/20px Arial}${css}@media(min-width:900px){body,.i{font:16px/20px Arial}}</style><body><div class="panel"><span class="i">Waffle AVAT</span></div></body>`;
+  const run = css => live(page(css), async p => outcome(p, {...ranged, ua: await uaOf(p)}));
+  assert.equal((await run('')).outcome, 'observed-pass');
+  assert.match((await run('.i{font-optical-sizing:none}')).unresolved.map(u => u.reason).join(), /font-optical-sizing/);
+  const inline = await live(page('').replace('<span class="i">', '<span class="i" style="font-optical-sizing:none">'), async p => outcome(p, {...ranged, ua: await uaOf(p)}));
+  assert.match(inline.unresolved.map(u => u.reason).join(), /font-optical-sizing/);
+});
