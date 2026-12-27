@@ -4350,7 +4350,15 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // Each item counts in the column the grid places it in, as the layout places it (place: Grid §8.5, named areas
     // and grid-row too). An item spanning a column sized from its items is not modeled.
     if (!/^row(?:\s+dense)?$/.test(String(style['grid-auto-flow'] ?? 'row'))) unknown('is not auto-placed by rows');
-    const flow = (box.children ?? []).filter(k => !k.pseudo && !k.anonymous).map(item => ({ box: item, style: single(item, ancestors, style) })).filter(({ style: st }) => st.display !== 'none' && !['absolute', 'fixed'].includes(st.position));
+    // (The items as the layout has them: the children of a display: contents box in its place, in order-modified order.)
+    // (Of an open details, its first summary and then the rest; of a closed one, only that summary.)
+    const summary = box.tag === 'details' ? (box.children ?? []).find(k => k.tag === 'summary') : undefined;
+    const childrenOf = (parent: Box) => parent !== box || !summary ? parent.children ?? [] : [summary, ...(box.detailsOpen === false ? [] : box.children!.filter(k => k !== summary))];
+    const itemsOf = (parent: Box, inherited: Styles): { box: Box; style: Styles }[] => childrenOf(parent).filter(k => !k.pseudo && !k.anonymous).flatMap(item => {
+      const st = single(item, ancestors, inherited);
+      return st.display === 'contents' && !item.text && !item.contract ? itemsOf(item, st) : [{ box: item, style: st }];
+    });
+    const flow = itemsOf(box, style).filter(({ style: st }) => st.display !== 'none' && !['absolute', 'fixed'].includes(st.position)).sort((a, b) => Number(a.style.order) - Number(b.style.order));
     let placedItems: any;
     try {
       let explicitRows; try { explicitRows = String(style['grid-template-rows'] ?? 'none') === 'none' ? undefined : expandTracks(String(style['grid-template-rows'])).length; } catch { explicitRows = undefined; }

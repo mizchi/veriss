@@ -1258,6 +1258,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   列 6・並べ方 12・item 11・コンテナ 6・幅 4 の 19,008 通りを 3 ブラウザーと比べ、位置まで判定できた 13,679 通りはすべて一致(5,184 は Unknown、
   145 は中央寄せの列があふれる違反で位置を出さない)。
   単体 `packages/veriss/test/grid-px-to-content-tracks.test.mjs`、照合 `e2e/layout-grid-px-to-content-tracks.spec.mjs`。
+  中身から幅を決める列はどれも、`order` と `display: contents` を反映した配置と同じ並びで item を数える(以前は DOM の順で数え、
+  誤った `E_LAYOUT_ITEM_SIZE` や、位置を誤ったままの verified があった)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

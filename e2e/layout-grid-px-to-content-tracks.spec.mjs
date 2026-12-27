@@ -30,3 +30,26 @@ test('px-to-content columns are as wide as in the browser', async ({page}) => {
   }
   expect(compared).toBe(tracks.length * templates.length * items.length * containers.length * 9);
 });
+
+// The items count in the column the layout places them in: in order-modified order, the children of display: contents in
+// its place.
+test('columns sized from their items follow order and display: contents', async ({page}) => {
+  const [a, b, c] = ['a', 'b', 'c'].map(k => `<div class="${k}"></div>`);
+  const orders = [['.a{order:1}', a + b + c], ['.b{order:-1}', a + b + c], ['@media(min-width:400px){.a{order:1}}', a + b + c], ['', `<div class="z"></div>${a}${b}${c}`],
+    ['.c{width:200px}', `${a}<div class="z">${b}${c}</div>`], ['.z{order:3}.b{order:-1}', `<div class="z">${a}${b}</div>${c}`]];
+  for (const column of [...tracks, 'auto', 'max-content', 'min-content', 'fit-content(200px)', '1fr']) for (const [extra, body] of orders) {
+    const css = `*{box-sizing:border-box;margin:0}.o{display:grid;font-size:20px;grid-template-columns:${column} minmax(0, 1fr)}.z{display:contents}.a,.b,.c{height:20px}.a{width:120px}.b{width:30px}.c{width:70px}${extra}`;
+    const report = analyzeHTML(`<html lang="en"><body><div class="o">${body}</div></body></html>`, {name: 'P', css, block: true, viewport: {min: 200, max: 800, height: {min: 600, max: 600}}});
+    await page.setContent(`<!doctype html><style>${css}</style><div class="o">${body}</div>`);
+    for (const width of [330, 800]) {
+      await page.setViewportSize({width, height: 600});
+      for (const name of ['a', 'b', 'c']) {
+        const rect = await page.evaluate(k => { const r = document.querySelector(`.${k}`).getBoundingClientRect(); return [r.x, r.y, r.width]; }, name);
+        const row = report.sizes.find(({box, range: r}) => box.endsWith(`.${name}`) && r.min <= width && width <= r.max);
+        expect(row, `${column} / ${extra} / ${body} at ${width}px: .${name}, ${report.status} ${report.diagnostics.map(d => d.message).join('; ')}`).toBeDefined();
+        const mine = [row.rect.inlineStart, row.rect.blockStart, row.inlineSize].map(e => n(e.coefficient) * width + n(e.constant));
+        expect(Math.max(...mine.map((v, i) => Math.abs(v - rect[i]))), `${column} / ${extra} / ${body} at ${width}px: .${name} is ${rect}, not ${mine}`).toBeLessThan(0.07);
+      }
+    }
+  }
+});
