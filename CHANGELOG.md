@@ -41,6 +41,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   contract in `needs`. An `<input>` with `flex: 1` and no `min-width` is measured on a copy in an empty page of the same
   browser. A text whose `font-optical-sizing` a media query sets is no longer measured: a row that overflows
   at another width could pass.
+- `veriss`: grid tracks in rem and em are read (`repeat(auto-fill, minmax(16rem, 1fr))`), and so is `min(100%, 21rem)`: only
+  `min(21rem, 100%)`, in px, was. rem needs a known root font size, and em a px font size on the grid.
 - `veriss`: a drop-down `<select>` and an `<input type="color">` with a definite width are checked as boxes of that width
   (#317); a select's options no longer make its row Unknown. A list box (`multiple`, `size`), `appearance: base-select`,
   `box-sizing: content-box` and a width taken from the options stay Unknown.

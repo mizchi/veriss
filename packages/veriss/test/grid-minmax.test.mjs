@@ -44,3 +44,29 @@ test('auto-fit: with fewer items than tracks the items share the width', () => {
   assert.equal(run('repeat(auto-fit,minmax(200px,1fr))', 2, '@media (max-width:500px){.c{display:none}}').status, 'unknown');
   assert.equal(run('repeat(auto-fit,minmax(200px,1fr))', 2, '.c{grid-column:span 2}').status, 'unknown');
 });
+
+test('rem and em in a track are px, and min(100%, L) is min(L, 100%)', () => {
+  const root = 'html{font-size:20px}.grid{font-size:15px}';
+  const same = (written, px, n = 4) => {
+    const a = run(written, n, root), b = run(px, n, root);
+    assert.notEqual(b.status, 'unknown', px);
+    assert.equal(a.status, b.status, `${written}: ${JSON.stringify(a.diagnostics.slice(0, 2))}`);
+    for (const w of [320, 500, 800, 1280]) assert.deepEqual(widths(a, w), widths(b, w), `${written} at ${w}px`);
+  };
+  same('repeat(auto-fill,minmax(16rem,1fr))', 'repeat(auto-fill,minmax(320px,1fr))');
+  same('repeat(auto-fit,minmax(11.5rem,1fr))', 'repeat(auto-fit,minmax(230px,1fr))', 2);
+  same('repeat(auto-fill,minmax(min(100%, 21rem),1fr))', 'repeat(auto-fill,minmax(min(420px,100%),1fr))');
+  same('repeat(auto-fit,minmax(min( 100% , 10em ),1fr))', 'repeat(auto-fit,minmax(min(150px,100%),1fr))', 3);
+  same('minmax(min(100%,300px),1fr)', 'minmax(min(300px,100%),1fr)');
+  same('minmax(10rem,2fr) minmax(8em,1fr)', 'minmax(200px,2fr) minmax(120px,1fr)');
+  same('MINMAX(MIN(100%, 5REM), 1FR)', 'minmax(min(100px,100%),1fr)');
+  same('minmax(.5rem,1fr) minmax(0,1fr)', 'minmax(10px,1fr) minmax(0,1fr)');
+  same('repeat(2,6em) minmax(0,1fr)', 'repeat(2,90px) minmax(0,1fr)');
+});
+
+test('a rem track needs a known root font size, an em track a px font-size', () => {
+  assert.equal(run('repeat(auto-fill,minmax(16rem,1fr))').status, 'unknown');
+  assert.equal(run('repeat(auto-fill,minmax(16em,1fr))').status, 'unknown');
+  // A rem track that does not fit is still found.
+  assert.equal(run('repeat(auto-fill,minmax(20rem,1fr))', 2, 'html{font-size:20px}').status, 'violated');
+});

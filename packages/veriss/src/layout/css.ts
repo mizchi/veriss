@@ -51,6 +51,23 @@ export function foldScrollLengths(values: Styles, root: Rational | null): Styles
   }
   return values;
 }
+// The track lists: a rem or em length is px where the font size is known and the product is an exact decimal, and
+// min(100%, Lpx) is written min(Lpx, 100%), the one form the track parser reads (measured the same in Chromium, Firefox
+// and WebKit). A length left over is Unknown where the tracks are read.
+const trackLists = ['grid-template-columns', 'grid-template-rows', 'grid-auto-rows'];
+function foldTrackLengths(values: Styles, root: Rational | null): void {
+  const own = /^(\d+(?:\.\d{1,20})?)px$/.exec(String(values['font-size'])), em = own ? q(own[1]) : null;
+  for (const key of trackLists) {
+    const written = values[key];
+    if (typeof written !== 'string' || !/\dr?em\b|min\(\s*100%/i.test(written)) continue;
+    values[key] = written
+      .replace(/(?<![\w.+-])(\d+(?:\.\d{1,20})?|\.\d{1,20})(r?em)\b/gi, (length, n, unit) => {
+        const base = unit.toLowerCase() === 'rem' ? root : em, text = base ? decimal(mul(q(n.replace(/^\./, '0.')), base)) : null;
+        return text === null ? length : `${text}px`;
+      })
+      .replace(/\bmin\(\s*100%\s*,\s*(\d+(?:\.\d+)?px)\s*\)/gi, 'min($1, 100%)');
+  }
+}
 // The form-control UA profile of the analysis (layout option ua), or null for the historical Chromium defaults.
 let uaProfile: Record<string, any> | null = null;
 export function setUAProfile(profile: Record<string, any> | null): void { uaProfile = profile; }
@@ -2108,6 +2125,7 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
     const text = decimal(mul(q(m[1]), q(values['font-size'].slice(0, -2))));
     if (text !== null) values[key] = text === '0' ? '0' : `${text}px`;
   }
+  foldTrackLengths(values, rootFontSize);
   // An em length left over (the font-size is not px): Unknown, attributed to the declaration that set it.
   for (const key of remLengths.filter(k => k !== 'font-size')) if ((key.startsWith('margin-') ? signedEmPattern : emPattern).test(String(values[key] ?? '')))
     throw Object.assign(new Error(`${key}: ${values[key]} needs a px font-size to resolve (font-size is ${values['font-size']})`), { code: 'U_LAYOUT_CSS', css: sources[key] ? { file: sources[key].file, line: sources[key].line } : undefined });
