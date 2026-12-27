@@ -4096,7 +4096,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     let tokens; try { tokens = probe ? ['auto'] : expandTracks(source); } catch { return style; }
     const frOf = (token: string) => { const m = token.match(/^(\d+(?:\.\d+)?)fr$/) ?? token.match(/^minmax\(\s*auto\s*,\s*(\d+(?:\.\d+)?)fr\s*\)$/); return m ? m[1] : null; };
     const bare = tokens.map(frOf);
-    const kindOf = (token: string) => token === 'auto' ? 'auto' : token === 'min-content' ? 'min' : token === 'max-content' ? 'max' : /^fit-content\(\s*\d+(?:\.\d+)?px\s*\)$/.test(token) ? 'fit' : null;
+    // minmax(px, max-content | auto | min-content): the px width, grown by the free space up to its content's width.
+    const pxFloor = (token: string) => /^minmax\(\s*(0|\d+(?:\.\d+)?px)\s*,\s*(max-content|auto|min-content)\s*\)$/.exec(token);
+    const kindOf = (token: string) => token === 'auto' ? 'auto' : token === 'min-content' ? 'min' : token === 'max-content' ? 'max' : /^fit-content\(\s*\d+(?:\.\d+)?px\s*\)$/.test(token) ? 'fit' : pxFloor(token) ? 'floor' : null;
     const kinds = tokens.map(kindOf);
     if (!bare.some(Boolean) && !kinds.some(Boolean)) return style;
     if (!bare.some(Boolean)) columnWhat = 'a content-sized column (auto, min-content, max-content or fit-content())';
@@ -4360,10 +4362,15 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (span > 1) unknown(`has an item spanning ${span} columns (${item.label})`);
       const column = start;
       if (bare[column] || ['auto', 'fit'].includes(kinds[column]!)) { const c = minimum(item, st); if (cmp(c, mins[column]) > 0) mins[column] = c; }
-      if (kinds[column] === 'min') { const c = intrinsic(item, st, ancestors, false, false); if (cmp(c, minContents[column]) > 0) minContents[column] = c; }
-      if (['max', 'auto', 'fit'].includes(kinds[column]!) && !loneStretch) { const c = intrinsic(item, st, ancestors, true, false); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }
+      const floor = kinds[column] === 'floor' ? pxFloor(tokens[column])![2] : null;
+      if (kinds[column] === 'min' || floor === 'min-content') { const c = intrinsic(item, st, ancestors, false, false); if (cmp(c, minContents[column]) > 0) minContents[column] = c; }
+      if ((['max', 'auto', 'fit'].includes(kinds[column]!) && !loneStretch) || (floor && floor !== 'min-content')) { const c = intrinsic(item, st, ancestors, true, false); if (cmp(c, maxContents[column]) > 0) maxContents[column] = c; }
     }
     const rewritten = tokens.map((token, i) => {
+      if (kinds[i] === 'floor') {
+        const [, floor, to] = pxFloor(token)!, base = px(floor), content = to === 'min-content' ? minContents[i] : maxContents[i];
+        return `-isle-content(${lengthText(base)},${lengthText(cmp(content, base) > 0 ? content : base)},${to === 'auto' && stretch ? 1 : 0})`;
+      }
       if (bare[i]) return cmp(mins[i], zero) > 0 ? `minmax(${lengthText(mins[i])}px, ${bare[i]}fr)` : `minmax(0, ${bare[i]}fr)`;
       if (kinds[i] === 'min') return `${lengthText(minContents[i])}px`;
       if (kinds[i] === 'max') return `${lengthText(maxContents[i])}px`;

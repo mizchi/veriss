@@ -105,6 +105,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss`: `env(safe-area-inset-*)` is read inside `calc()`, `min()`, `max()` and `clamp()` in paddings, gaps, widths and
   heights (`calc(64px + env(safe-area-inset-bottom))`), as it was alone and in insets: the `safeArea` option's value on a
   `viewport-fit=cover` page, Unknown there without the option, 0 elsewhere.
+- `veriss`: grid columns `minmax(<px>, max-content)`, `minmax(<px>, auto)` and `minmax(<px>, min-content)` are laid out: from
+  the px width up to their items' content width, by the free space.
 
 ### Added
 
