@@ -1799,11 +1799,13 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
     values.$uaBorder = true;
     for(const side of ['left','right','top','bottom']) {values[`padding-${side}`]='ua';values[`border-${side}`]='ua';}
     for(const key of ['display','box-sizing','min-inline-size','min-block-size']) values[key]='ua';
-    // Text fields: Chromium's UA values are known (measured): inline-block, content-box (search: border-box), no min size.
+    // Text fields: Chromium's UA values are known (measured): inline-block, content-box (search: border-box). min-width is
+    // auto, which is 0 in block flow but the default width in a flex row or an auto-minimum grid column (measured in
+    // Chromium, Firefox and WebKit, e2e/layout-field-automatic-minimum.spec.mjs).
     // Date and time fields (date, time, datetime-local, month, week) take the same box as a text field: content-box,
     // their author size even below their content (measured in Chromium: 218×42 for 200×40 + 8px padding + 1px border).
     if (box.tag === 'textarea' || (box.tag === 'input' && ['text', 'email', 'search', 'password', 'tel', 'url', 'number', 'date', 'time', 'datetime-local', 'month', 'week', undefined].includes(box.inputType))) {
-      values.display = 'inline-block'; values['box-sizing'] = box.inputType === 'search' ? 'border-box' : 'content-box'; values['min-inline-size'] = '0'; values['min-block-size'] = '0';
+      values.display = 'inline-block'; values['box-sizing'] = box.inputType === 'search' ? 'border-box' : 'content-box'; values['min-inline-size'] = 'auto'; values['min-block-size'] = '0';
       // With a UA profile (ua option) the field's padding and border are known.
       const edges = uaProfile && (box.tag === 'textarea' ? uaProfile.textarea : box.inputType === 'number' ? uaProfile.numberField : uaProfile.textField);
       if (edges) ['top', 'right', 'bottom', 'left'].forEach((side, i) => { values[`padding-${side}`] = edges.padding[i]; values[`border-${side}`] = edges.border[i]; });
@@ -1813,7 +1815,7 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
     // and it takes its author width and height whatever they are (measured: 160×24, 20×4; 296px wide in a 300px column
     // with the UA margin).
     if (box.tag === 'input' && box.inputType === 'range') {
-      values.display = 'inline-block'; values['box-sizing'] = 'content-box'; values['min-inline-size'] = '0'; values['min-block-size'] = '0';
+      values.display = 'inline-block'; values['box-sizing'] = 'content-box'; values['min-inline-size'] = 'auto'; values['min-block-size'] = '0';
       ['top', 'right', 'bottom', 'left'].forEach((side, i) => { values[`padding-${side}`] = '0'; values[`border-${side}`] = '0'; values[`margin-${side}`] = uaProfile ? uaProfile.range.margin[i] : '2px'; });
     }
     // Buttons: Chromium's UA box is padding 1px 6px, a 2px border, inline-block, border-box (measured, with or without

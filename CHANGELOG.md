@@ -22,6 +22,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   Unknown. A container is no longer `E_LAYOUT_TRACKS` by the width of a text whose font differs from its contract's.
 - `veriss`: `text-indent` and `text-align-last` on an inline element that is a flex or grid item, floated or absolutely
   positioned were left out as doing nothing, and the page could be `verified`; they are Unknown, as on a block.
+- `veriss`: an `<input>` (text-like or range) or `<textarea>` without `min-width` in a flex row or a grid column with an
+  automatic minimum (`1fr`, `auto`, no `grid-template-columns`) was taken to shrink to nothing, and a layout that it
+  overflows could be `verified`. Its default width is its minimum there and is not known, so the layout is Unknown;
+  `min-width: 0` decides it.
 - `veriss-playwright`, `measure: true`: a width that is not the text's content width is no longer supplied
   (`text-indent`, a break inside a word such as `)(`, a transform or zoom, another fallback font or `white-space` at other
   widths), which passed rows that overflow (#257). A box named by several Unknowns is measured once, `unresolved` names

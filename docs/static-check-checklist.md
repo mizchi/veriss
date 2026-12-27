@@ -52,6 +52,12 @@
   p(1em)の margin。`analyzeResetMatrix` で 21 の枝を解析し、`e2e/layout-reset-matrix.spec.mjs` で 9 つの部品 × 7 つの reset を
   3 ブラウザーで描いて、決まった枝の箱がすべて一致することを確かめた。残り(Unknown): 見出し・リスト・dl の UA の margin、
   spin button、`overflow: auto` の textarea のスクロールバー、reset のないチェックボックスの大きさ。
+- [x] **C7. 入力欄の自動最小幅**: 文字の入力欄・textarea・range の UA の `min-width` は `auto`。block の中では 0 だが、flex の行と、最小が自動の
+  grid の列(`1fr`、`auto`、`grid-template-columns` なし)では既定の幅(`size` / `cols` とフォントで決まる)より縮まない。`0` として扱い、
+  はみ出す配置を `verified` にしていた(幅 60px の `display: grid` の入力欄は Chromium 176px、Firefox 202px、WebKit 188px)。
+  4 種類の欄 × 8 つの配置 × 11 の指定 × 2 つの幅の 704 通りを 3 ブラウザーと比べ、誤った `verified` は 64 件から 0 件になった。
+  既定の幅は求めないので Unknown(実際には収まる 64 通りも含む)。`min-width: 0` を書けば決まる。
+  textarea は Chromium と WebKit ではスクロールする箱なので縮み、Firefox では縮まない。`e2e/layout-field-automatic-minimum.spec.mjs`
 - [x] **C6. UA profile のプラットフォーム**([CSS ベースライン](css-baseline.md)の「プラットフォームの違い」): `webkit` の profile は Linux
   (WebKitGTK)で測った値で、macOS の WebKit は違う(入力欄 2px 5px、textarea 2px 5px、数値 2px 2px 2px 5px、ボタン 0 6px 1px、
   system-ui 11px)。107px の列の textarea を `webkit` で「収まる」と決めたが、macOS では 5px はみ出した(vlmkit の `check reset`)。
