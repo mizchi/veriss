@@ -58,11 +58,11 @@ test3('a font that changes with the viewport keeps the measured row Unknown at t
   assert.notEqual(report.status, 'verified');
 }));
 
-test3('text whose width cannot be measured on its own stays unresolved, with the reason', {skip}, () => withPage(row(194, '.label{line-height:normal}'), async page => {
+test3('text whose width cannot be measured on its own stays unresolved, with the reason', {skip}, () => withPage(row(194, '.label{letter-spacing:1px}'), async page => {
   const report = await analyzePage(page, options);
   assert.equal(report.measurement.outcome, 'unknown');
   assert.deepEqual(report.measurement.supplied, []);
-  assert.match(report.measurement.unresolved[0].reason, /line-height/);
+  assert.match(report.measurement.unresolved[0].reason, /letter-spacing/);
   assert.equal(report.measurement.unresolved[0].box, '.label');
 }));
 
@@ -151,7 +151,7 @@ test3('a box named by two Unknowns is measured once, and its measurement is used
   assert.equal(report.measurement.supplied.length, 1);
 }));
 
-test3('an unresolved need keeps the contract it asked for', {skip}, () => live(row(300, '.label{line-height:normal}'), async page => {
+test3('an unresolved need keeps the contract it asked for', {skip}, () => live(row(300, '.label{letter-spacing:1px}'), async page => {
   const m = await outcome(page, wide), key = n => `${n.path} ${n.contract}`;
   assert.deepEqual(m.unresolved.map(key).sort(), [...new Set(m.first.diagnostics.flatMap(d => d.needs ?? []).map(key))].sort());
 }));
@@ -181,4 +181,53 @@ test3('a contract the caller gave a box is not replaced by a measured one', {ski
   const given = {'P/0/0/0/0': {wrap: 'normal'}}, m = await outcome(page, {...wide, boxesByPath: given});
   assert.deepEqual(m.supplied, []);
   assert.match(m.unresolved[0].reason, /boxesByPath/);
+}));
+
+// #231: buttons without a px width, in the browser's own font and line height.
+const uaOf = async page => (await page.evaluate(() => navigator.userAgent)).includes('Firefox') ? 'firefox' : browser.browserType().name() === 'webkit' ? (process.platform === 'darwin' ? 'webkit-macos' : 'webkit-linux') : 'chromium';
+const buttons = (width, css = '') => row(width, css).replace(/<button>.*<\/button>/, '<button class="ok">Save changes</button><button class="no">Cancel</button>').replace('.sw button{flex:none;width:40px;padding:0;border:0}', '.sw button{flex:none}');
+const fit = page => page.evaluate(() => { const r = document.querySelector('.row'); r.style.width = 'min-content'; const w = r.getBoundingClientRect().width; r.style.width = ''; return w; });
+
+test3('text with line-height: normal is measured: the width does not depend on it', {skip}, () => withPage(row(194, '.label{line-height:normal}'), async page => {
+  const m = await outcome(page, options);
+  assert.equal(m.outcome, 'violated', JSON.stringify(m.unresolved));
+  assert.equal(m.supplied[0].font.lineHeight, undefined);
+}));
+
+test3('buttons in the UA font are measured, and the row needs what it needs in the browser', {skip}, () => live(buttons(150), async page => {
+  const report = await analyzePage(page, {...wide, ua: await uaOf(page)}), m = report.measurement;
+  assert.deepEqual(m.supplied.map(s => s.box).sort(), ['.label', '.no', '.ok'], JSON.stringify(m.unresolved));
+  assert.deepEqual(m.supplied.find(s => s.box === '.ok').font.ua, ['family', 'size']);
+  assert.equal(m.outcome, 'violated', JSON.stringify(report.diagnostics));
+  const d = report.diagnostics.find(x => x.code === 'E_LAYOUT_TRACKS' && x.box === '.row') ?? report.diagnostics.find(x => x.code === 'E_LAYOUT_TRACKS');
+  assert.ok(Math.abs(d.witness.required - await fit(page)) < 1, `${d.message} vs ${await fit(page)}`);
+}));
+
+// (With a background: WebKit's native look has a height that is not modeled.)
+test3('buttons that fit pass as observed', {skip}, () => live(buttons(400, '.sw button{background:#eee}'), async page => {
+  const m = await outcome(page, {...wide, ua: await uaOf(page)});
+  assert.equal(m.outcome, 'observed-pass', JSON.stringify(m.unresolved));
+}));
+
+for (const [name, css] of [['size', 'font-size:30px'], ['family', 'font-family:"Courier New"'], ['font', 'font:inherit']])
+  test3(`a button whose ${name} is the author's at another width does not pass on the UA font's width`, {skip}, () => live(buttons(260, `@media(max-width:600px){.sw button{${css}}}`), async page => {
+    const m = await outcome(page, {...ranged, ua: await uaOf(page)});
+    assert.equal(m.outcome, 'unknown', JSON.stringify(m.violations));
+  }));
+
+test3('a button measured while a state gives it another font is refused', {skip}, () => live(buttons(400, '.ok:hover{font-size:30px}'), async page => {
+  await page.hover('.ok');
+  const m = await outcome(page, {...wide, ua: await uaOf(page)});
+  assert.equal(m.outcome, 'unknown');
+  assert.match(m.unresolved.find(u => u.box === '.ok').reason, /default font/);
+}));
+
+// The analysis takes Chromium's UA padding unless told otherwise; Firefox's button is 4px narrower.
+test3('a button is not judged with another browser\'s UA padding', {skip}, () => live(buttons(400).replace('Save changes', 'Save'), async page => {
+  await page.evaluate(w => { document.querySelector('.panel').style.width = `${w}px`; }, Math.ceil(await fit(page)) + 1);
+  assert.equal(await over(page, 1280), 0);
+  const m = await outcome(page, wide);
+  if (browser.browserType().name() === 'chromium') return assert.equal(m.outcome, 'observed-pass', JSON.stringify(m.unresolved));
+  assert.notEqual(m.outcome, 'violated', JSON.stringify(m.violations));
+  if (m.outcome === 'unknown') assert.match(m.unresolved[0].reason, /ua: '/);
 }));

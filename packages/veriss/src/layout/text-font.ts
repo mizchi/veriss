@@ -10,7 +10,7 @@ import type { BoxContract, TextMeasure } from './types.ts';
 
 // ascent / descent: the font's ascent and descent in px as Chromium rounds them (what /text derives as baseline), for
 // the strut of a line box that holds no text (an inline iframe alone in its block).
-const fontKeys = new Set(['family', 'size', 'lineHeight', 'weight', 'style', 'letterSpacing', 'stack', 'ascent', 'descent']);
+const fontKeys = new Set(['family', 'size', 'lineHeight', 'weight', 'style', 'letterSpacing', 'stack', 'ua', 'ascent', 'descent']);
 const metricKeys = new Set(['linesBound', 'kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics', 'inlineAtomicPositions', 'engines', 'kerning']);
 export const languageTag: RegExp = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 // Languages whose break opportunities were compared with Chromium (e2e). Chinese differs (e.g. !〜).
@@ -22,8 +22,9 @@ const finite = (value: unknown, min: number, max: number) => typeof value === 'n
 export function validateFontContract(font: any): void {
   if (!font || typeof font !== 'object' || Object.keys(font).some(key => !fontKeys.has(key))) throw new Error('Invalid font contract');
   if (typeof font.family !== 'string' || !font.family.trim() || font.family.length > 256) throw new Error('Invalid font family');
-  if (!finite(font.size, 1, 4096) || !finite(font.lineHeight, 0, 1_000_000) || (font.weight !== undefined && !finite(font.weight, 1, 1000))) throw new Error('Invalid font metrics contract');
+  if (!finite(font.size, 1, 4096) || (font.lineHeight !== undefined && !finite(font.lineHeight, 0, 1_000_000)) || (font.weight !== undefined && !finite(font.weight, 1, 1000))) throw new Error('Invalid font metrics contract');
   if (font.stack !== undefined && (typeof font.stack !== 'string' || !font.stack.trim() || font.stack.length > 4096)) throw new Error('Invalid font stack');
+  if (font.ua !== undefined && !(Array.isArray(font.ua) && font.ua.length && new Set(font.ua).size === font.ua.length && font.ua.every((v: unknown) => v === 'family' || v === 'size'))) throw new Error('Invalid font ua');
   if (font.style !== undefined && font.style !== 'normal') throw new Error('Only normal font-style is modeled');
   if (['ascent', 'descent'].some(key => font[key] !== undefined && !(Number.isSafeInteger(font[key]) && font[key] >= 0 && font[key] <= 100_000)) || (font.ascent === undefined) !== (font.descent === undefined)) throw new Error('Invalid font ascent/descent (whole px, both or neither)');
   if (font.letterSpacing !== undefined && !(typeof font.letterSpacing === 'number' && Number.isFinite(font.letterSpacing) && Math.abs(font.letterSpacing) <= 100)) throw new Error('Invalid font letterSpacing');
@@ -107,21 +108,30 @@ const weightValue = (value: string) => value === 'normal' ? 400 : value === 'bol
  * The computed font of `style` must equal the contract. Returns a reason when
  * the derived metrics cannot apply (the caller reports Unknown), else null.
  */
-export function textFontMismatch(style: Styles, font: any, defaultFontSize: any): string | null {
+export function textFontMismatch(style: Styles, font: any, defaultFontSize: any, tag?: string): string | null {
+  // A form control's UA font values are fixed for the control (they follow neither its parent nor the viewport); the
+  // UA size of another element (a heading, small) is relative to its parent's.
+  const uaValue = (key: 'family' | 'size') => Boolean(font.ua?.includes(key)) && ['button', 'input', 'select', 'textarea'].includes(tag!);
+  const uaFamily = uaValue('family'), uaSize = uaValue('size');
   for (const key of ['font-family', 'font-size', 'line-height', 'font-weight', 'font-style', 'font-stretch', 'font-variant']) {
     if (style[key] === fontShorthand) return 'The font shorthand is not modeled; use font-family/font-size/line-height/font-weight longhands';
   }
-  if (style['font-family'] === 'ua-control') return 'a form control keeps the user-agent control font (Arial, or monospace in a textarea), not the page font; set font: inherit (or font-family) on it';
+  if (uaFamily ? style['font-family'] !== 'ua-control' : font.ua?.includes('family')) return `font-family ${style['font-family']} is not the control font of the browser its width was measured in`;
+  if (uaSize ? style['font-size'] !== 'ua' : font.ua?.includes('size')) return `font-size ${style['font-size']} is not a form control's size in the browser its width was measured in`;
+  if (!uaFamily && style['font-family'] === 'ua-control') return 'a form control keeps the user-agent control font (Arial, or monospace in a textarea), not the page font; set font: inherit (or font-family) on it';
   if (style['font-family'] === 'ua-default') return 'font-family is the user-agent default; declare the measured family';
-  if (family(style['font-family']) !== font.family.trim().toLowerCase()) return `font-family ${style['font-family']} differs from the measured family ${font.family}; fallback fonts are not modeled`;
-  if (font.stack !== undefined && familyList(style['font-family']) !== familyList(font.stack)) return `font-family ${style['font-family']} differs from the measured list ${font.stack}`;
+  if (!uaFamily && family(style['font-family']) !== font.family.trim().toLowerCase()) return `font-family ${style['font-family']} differs from the measured family ${font.family}; fallback fonts are not modeled`;
+  if (!uaFamily && font.stack !== undefined && familyList(style['font-family']) !== familyList(font.stack)) return `font-family ${style['font-family']} differs from the measured list ${font.stack}`;
   // medium: the user's default font size, which the analysis assumes (defaultFontSize).
-  const size = pxValue(style['font-size']) ?? (style['font-size'] === 'medium' && defaultFontSize ? defaultFontSize : undefined);
+  const size = uaSize ? font.size : pxValue(style['font-size']) ?? (style['font-size'] === 'medium' && defaultFontSize ? defaultFontSize : undefined);
   if (size === undefined) return `font-size ${style['font-size']} must be a px length`;
   if (size !== font.size) return `font-size ${style['font-size']} differs from the measured ${font.size}px`;
-  const lineHeight = pxValue(style['line-height']) ?? (/^\d+(?:\.\d+)?$/.test(style['line-height']) ? Number(style['line-height']) * size : undefined);
-  if (lineHeight === undefined) return `line-height ${style['line-height']} must be a px length or a number; normal depends on font and platform metrics`;
-  if (Math.abs(lineHeight - font.lineHeight) > 1e-9) return `line-height ${style['line-height']} differs from the measured ${font.lineHeight}px`;
+  // (A contract without a line height gives widths only, which do not depend on it.)
+  if (font.lineHeight !== undefined) {
+    const lineHeight = pxValue(style['line-height']) ?? (/^\d+(?:\.\d+)?$/.test(style['line-height']) ? Number(style['line-height']) * size : undefined);
+    if (lineHeight === undefined) return `line-height ${style['line-height']} must be a px length or a number; normal depends on font and platform metrics`;
+    if (Math.abs(lineHeight - font.lineHeight) > 1e-9) return `line-height ${style['line-height']} differs from the measured ${font.lineHeight}px`;
+  }
   const weight = weightValue(style['font-weight']);
   if (weight === undefined) return `font-weight ${style['font-weight']} must be absolute`;
   if (weight !== (font.weight ?? 400)) return `font-weight ${weight} differs from the measured ${font.weight ?? 400}`;

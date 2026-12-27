@@ -109,8 +109,10 @@ export interface LayoutBoxContract {
   overflowBlock?: 'fit' | 'scroll' | 'clip' | 'visible';
   /** Font the size bounds were measured with (`/text`); the computed CSS font must match or the box is Unknown. */
   /** stack: the whole font-family list, where the widths were measured as a browser resolved it (the first family may not be there). */
+  /** lineHeight: left out where the contract gives widths only (they do not depend on it); the CSS line-height is then any. */
+  /** ua: the values that are the UA's for a form control; the CSS must leave exactly these to the UA, on a form control. */
   /** ascent / descent: the font's whole-px ascent and descent as Chromium rounds them (both or neither), for the strut of a line that holds only an inline replaced box. */
-  font?: { family: string; size: number; lineHeight: number; weight?: number; style?: 'normal'; stack?: string; ascent?: number; descent?: number };
+  font?: { family: string; size: number; lineHeight?: number; weight?: number; style?: 'normal'; stack?: string; ua?: readonly ('family' | 'size')[]; ascent?: number; descent?: number };
   /** Provenance of font-derived bounds. A domain bound table indexed by character count. */
   textMetrics?: { kind: 'content'; text: string; width: number; font?: object; allowance?: string }
     | { kind: 'domain'; characters: string; maxLength: number; perCharacter: number; pairAdjustment: number; widest: string; bounds: number[]; font?: object; allowance?: string; linesBound?: { lines: number; provenFrom: number; fits?: number } }

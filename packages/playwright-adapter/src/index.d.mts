@@ -48,7 +48,7 @@ export interface Measurement {
   /** The analysis before anything was measured. */
   first: LayoutSummary;
   /** Each measured contract, given to the analysis in options.boxesByPath (with the font and the wrapping it was measured with). */
-  supplied: { path: string; box: string; code: string; minInlineSize: number; maxInlineSize: number; font: { family: string; size: number; lineHeight: number; weight: number; style: 'normal'; stack: string }; wrapping: { whiteSpace: string; overflowWrap: string }; source: 'range' }[];
+  supplied: { path: string; box: string; code: string; minInlineSize: number; maxInlineSize: number; font: { family: string; size: number; lineHeight?: number; weight: number; style: 'normal'; stack: string; ua?: ('family' | 'size')[] }; wrapping: { whiteSpace: string; overflowWrap: string }; source: 'range' }[];
   /** A contract an Unknown needs that was not measured, and why. */
   unresolved: { path: string; box: string; contract: 'minInlineSize' | 'maxInlineSize'; code: string; reason: string }[];
   /** The violations of the first and the last analysis, each once. */
