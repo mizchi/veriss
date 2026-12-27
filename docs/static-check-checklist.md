@@ -1249,6 +1249,10 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   判定できた 5,930 通りはすべて一致(下の照合はその一部を CI で続けるもの)。負の値をそのまま書いた `padding` と `gap` は無効で、Unknown。
   比べる途中で、負になる `margin`(`min(-5px, 1vw)`)を 0 と読む誤りを見つけて直した。
   単体 `packages/veriss/test/spacing-viewport-lengths.test.mjs`、照合 `e2e/layout-spacing-viewport-lengths.spec.mjs`。
+- [x] **I60. 式の中の `env(safe-area-inset-*)`**(以前は `U_LAYOUT_CSS`): `padding`・`gap`・幅・高さの `calc(64px + env(safe-area-inset-bottom))` など。
+  値は端末で違うので決めつけない。`viewport-fit=cover` のページでは `safeArea` option の値を使い、宣言がなければ Unknown。cover でなければ 0。
+  Chromium は DevTools の上書きで 3 種類の inset、Firefox と WebKit は 0 の inset で、式 9 と置き場所 9 と幅 3 を比べて一致。
+  単体 `packages/veriss/test/spacing-viewport-lengths.test.mjs`、照合 `e2e/layout-safe-area-lengths.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

@@ -102,6 +102,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   (`padding: clamp(24px, 5vw, 64px)`), which were `U_LAYOUT_CSS`: the analysis splits where the function changes its
   argument. `margin` takes them where the value is constant over the analysed range. Still Unknown: a percentage inside, a margin that
   varies with the viewport, and a varying padding on a flex item or in a content-sized track or box.
+- `veriss`: `env(safe-area-inset-*)` is read inside `calc()`, `min()`, `max()` and `clamp()` in paddings, gaps, widths and
+  heights (`calc(64px + env(safe-area-inset-bottom))`), as it was alone and in insets: the `safeArea` option's value on a
+  `viewport-fit=cover` page, Unknown there without the option, 0 elsewhere.
 
 ### Added
 

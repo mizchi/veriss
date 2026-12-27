@@ -25,9 +25,13 @@ export function setSafeArea(area: SafeArea | 'unknown' | null): void { safeArea 
  * against the element's font-size (computeStyle); else it is Unknown where used. */
 export const pxSyntax = (text: string): void => { if (!/^\d+(?:\.\d{1,20})?r?em$/.test(text) && !envPattern.test(text) && !maxEnv.test(text)) px(text); };
 // Spacing that varies with the viewport: a math function or a viewport unit, resolved per region of viewport sizes by the
-// engine (spacingStates) into a px constant or a linear token. A percentage, env() or var() inside is not.
+// engine (spacingStates) into a px constant or a linear token. A percentage, var() or another env() than the safe area's
+// inside is not.
 const viewportSpacing = /^(?:(?:calc|min|max|clamp)\(|[+-]?(?:\d+(?:\.\d+)?|\.\d+)[sld]?v(?:w|h|min|max)$)/;
-export const isViewportSpacing = (text: string): boolean => viewportSpacing.test(text) && !/%|\b(?:env|var)\(/.test(text);
+const insets = new RegExp(envPattern.source.slice(1, -1));
+export const isViewportSpacing = (text: string): boolean => viewportSpacing.test(text) && !text.split(insets).some(rest => /%|\b(?:env|var)\(/.test(rest));
+/** The env(safe-area-inset-*) that a text starts with, or undefined. */
+export const leadingInset = (text: string): string | undefined => { const found = text.match(insets)?.[0]; return found !== undefined && text.startsWith(found) ? found : undefined; };
 /** Parse-time check of a padding or a gap. (A bare negative length is invalid there: the browsers drop it.) */
 export const spacingSyntax = (text: string): void => { if (!isViewportSpacing(text) || text.startsWith('-')) pxSyntax(text); };
 // A resolved length x·W + y·H + b, above 0 over the region its style holds in. No px pattern matches it, so what reads
