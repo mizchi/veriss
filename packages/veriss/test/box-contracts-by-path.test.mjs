@@ -48,3 +48,31 @@ test('a width measured with other wrapping, or with another font list, is not us
   assert.equal(status('.label{font-family:NoSuchFont, monospace}', stack('NoSuchFont, "monospace"')), 'unknown');
   assert.throws(() => status('', {wrapping: {whiteSpace: 1}}), /Invalid/);
 });
+
+// #231: a button's width measured in a browser. The analysis holds a control's UA font as a marker (its values are the
+// browser's), so the contract says which of its values are the UA's.
+const button = (contract, extra = '', more = {}, tag = 'button') => analyzeHTML(`<html lang="en"><body><div class="row"><${tag} class="i">abc</${tag}></div></body></html>`, {name: 'P', css: css(extra), viewport: {min: 320, max: 1200}, boxesByPath: {'P/0/0/0': {minInlineSize: 40, maxInlineSize: 40, ...contract}}, ...more});
+const uaFont = {family: 'Arial', size: 13.3333, weight: 400, ua: ['family', 'size']};
+
+test('a width measured in the UA control font holds only where the control keeps that font', () => {
+  assert.equal(button({font: uaFont}).status, 'verified', JSON.stringify(button({font: uaFont}).diagnostics));
+  for (const d of ['font-size:30px', 'font-size:13.3333px', 'font-family:Arial', 'font:inherit', 'font-weight:700']) for (const css of [`.i{${d}}`, `@media(max-width:600px){.i{${d}}}`])
+    assert.equal(button({font: uaFont}, css).status, 'unknown', css);
+  // And one measured in the author's font does not hold for the UA's, at the same px values.
+  const own = {...uaFont, ua: undefined}; delete own.ua;
+  assert.equal(button({font: own}).status, 'unknown');
+  assert.equal(button({font: own}, '.i{font-family:Arial;font-size:13.3333px}').status, 'verified');
+  assert.equal(button({font: {...own, size: 20, ua: ['family']}}, '.i{font-size:20px}').status, 'verified');
+  assert.equal(button({font: {...uaFont, ua: ['size']}}, '.i{font-family:Arial}').status, 'verified');
+});
+
+test('the UA size is a control\'s only: a heading\'s follows its parent', () => {
+  assert.equal(button({font: {...uaFont, weight: 700, ua: ['size']}}, '.i{font-family:Arial}', {}, 'h2').status, 'unknown');
+});
+
+test('a font without a line height gives widths only', () => {
+  const wide = {family: 'Arial', size: 16, weight: 400};
+  for (const lh of ['normal', '20px', '2']) assert.equal(button({font: wide}, `.i{font-family:Arial;font-size:16px;line-height:${lh}}`).status, 'verified', lh);
+  assert.throws(() => button({font: wide, intrinsicBlockSize: 20}), /line ?height/i);
+  assert.throws(() => button({font: {...wide, ua: ['weight']}}), /Invalid font/);
+});

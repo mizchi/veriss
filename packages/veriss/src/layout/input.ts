@@ -138,7 +138,10 @@ export function validateOptions(options: any): any {
       if (contract.intrinsicBlockUpperBound !== undefined && !(contract.intrinsicBlockUpperBound === true && contract.textMetrics?.linesBound && Array.isArray(contract.intrinsicBlockSize))) throw new Error('Invalid intrinsicBlockUpperBound');
       if (contract.wrap !== undefined && !['normal', 'anywhere', 'nowrap', 'one-line'].includes(contract.wrap)) throw new Error('Invalid wrap contract');
       if (contract.wrapping !== undefined && !(contract.wrapping && Object.keys(contract.wrapping).sort().join() === 'overflowWrap,whiteSpace' && Object.values(contract.wrapping).every(v => typeof v === 'string'))) throw new Error('Invalid wrapping contract');
-      if (contract.font !== undefined) validateFontContract(contract.font);
+      if (contract.font !== undefined) {
+        validateFontContract(contract.font);
+        if (contract.font.lineHeight === undefined && (contract.intrinsicBlockSize !== undefined || contract.textMetrics !== undefined || contract.font.ascent !== undefined)) throw new Error('A font contract without lineHeight gives widths only: leave out intrinsicBlockSize, textMetrics and ascent/descent');
+      }
       if (contract.textMetrics !== undefined) {
         validateTextMetrics(contract.textMetrics);
         if (!contract.font || contract.minInlineSize === undefined) throw new Error('Derived text metrics require the font contract and minInlineSize they were derived for');

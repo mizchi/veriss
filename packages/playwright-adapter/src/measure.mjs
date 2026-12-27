@@ -7,6 +7,29 @@
 
 const rounds = 4;
 
+// The font a browser gives a form control whose CSS leaves it alone, as [family, size in px] (measured:
+// evals/results/css-baseline*; WebKit's on macOS, then on Linux).
+const controlFonts = {
+  chromium: [['arial', 13.3333]],
+  firefox: [['-apple-system', 13.3333], ['sans-serif', 13.3333]],
+  webkit: [['system-ui', 11], ['-webkit-standard', 16]],
+};
+const engineOf = userAgent => /\bFirefox\//.test(userAgent) ? 'firefox' : /Chrom(?:e|ium)\//.test(userAgent) ? 'chromium' : /\bAppleWebKit\//.test(userAgent) ? 'webkit' : undefined;
+
+/**
+ * A button's measured font, with the values the analysis leaves to the UA at the measured viewport marked as the UA's
+ * (font.ua), or {reason}. The browser's computed values do not say who set them, and the analysis takes the page without
+ * hover or focus: the values must be the UA's own too, or a state's font would be taken for it.
+ */
+function controlFont(font, facts, engine) {
+  const ua = [...(facts?.family === 'ua-control' ? ['family'] : []), ...(facts?.size === 'ua' ? ['size'] : [])];
+  if (!ua.length) return {font};
+  const known = (controlFonts[engine] ?? []).filter(([family, size]) => (!ua.includes('family') || family === font.family.toLowerCase()) && (!ua.includes('size') || Math.abs(size - font.size) < 0.01));
+  // The size alone does not tell WebKit's platforms apart.
+  if (known.length !== 1 && !(engine === 'firefox' && known.length)) return {reason: `its font (${font.family} ${font.size}px) is not known to be this browser's default font of a control: a state (hover, focus) may have set it`};
+  return {font: {...font, ua}};
+}
+
 /**
  * A word with no break opportunity inside: letters and digits, a mark between them, brackets and quotes around them in
  * the order the browsers keep together. ("(a" with the quote outside breaks in Chromium and WebKit, a!b in Firefox,
@@ -21,6 +44,7 @@ export const unbrokenWord = /^\(*["']*[A-Za-z0-9&]+(?:[.,:;'][A-Za-z0-9&]+)*["')
  */
 export async function measuring({evaluate, capture, analyze, tree}, snapshot, options) {
   const first = analyze(snapshot, options);
+  const buttons = new Set();
   const supplied = [], unresolved = [], tried = new Set(), needed = new Map();
   let report = first, boxesByPath = {...options.boxesByPath}, conditions;
   const leave = (path, reason) => { for (const {box, contract, code} of needed.get(path)) unresolved.push({path, box, contract, code, reason}); };
@@ -42,8 +66,15 @@ export async function measuring({evaluate, capture, analyze, tree}, snapshot, op
     const measured = await evaluate(measureInPage, {targets: targets.filter(t => t.steps).map(({path, steps}) => ({path, steps})), unbroken: unbrokenWord.source});
     conditions = measured.conditions;
     let added = 0;
-    for (const {path, reason: refused} of targets) {
-      const m = measured.results[path];
+    const engine = engineOf(conditions.userAgent), isButton = t => t.steps?.at(-1).tag === 'button';
+    // What the analysis computes for the buttons' fonts at the measured viewport.
+    const {width, height} = conditions.viewport;
+    const facts = targets.some(t => isButton(t) && measured.results[t.path]?.font)
+      ? new Map((analyze(snapshot, {...options, viewport: {min: width, max: width, ...(options.viewport?.height ? {height: {min: height, max: height}} : {})}, reportTextFonts: true, $textFontsOnly: true}).textFonts ?? []).map(f => [f.path, f])) : undefined;
+    for (const target of targets) {
+      const {path, reason: refused} = target;
+      let m = measured.results[path];
+      if (m?.font && isButton(target)) { buttons.add(path); m = {...m, ...controlFont(m.font, facts.get(path), engine)}; }
       const reason = refused ?? m?.reason ?? (measured.fontsLoading ? 'the fonts are still loading' : undefined);
       if (reason || !m) { leave(path, reason ?? 'not measured'); continue; }
       const contract = {minInlineSize: m.min, maxInlineSize: m.max, font: m.font, wrapping: m.wrapping}, [{box, code}] = needed.get(path);
@@ -55,6 +86,14 @@ export async function measuring({evaluate, capture, analyze, tree}, snapshot, op
     try { report = analyze(snapshot, {...options, boxesByPath}); }
     // A contract the caller gave the same box (options.boxes) makes the two ambiguous: the measurement is not used.
     catch (error) { drop(`the analysis rejected the measured contract: ${error.message}`); break; }
+  }
+  // A button's padding and border are the UA's unless the CSS sets them, and the analysis takes one browser's (the ua
+  // option's, else Chromium's). Where the measuring browser's would change the result, the result is not its.
+  if (supplied.some(s => buttons.has(s.path))) {
+    const engine = engineOf(conditions.userAgent), taken = String((typeof options.ua === 'object' ? options.ua?.base : options.ua) ?? 'chromium').split('-')[0];
+    const judged = r => JSON.stringify([r.status, r.diagnostics.filter(d => d.severity !== 'warning').map(d => [d.code, d.path, d.message])]);
+    if (engine !== taken && (!engine || judged(analyze(snapshot, {...options, boxesByPath, ua: engine})) !== judged(report)))
+      drop(`a button's UA padding and border differ between browsers, and the analysis takes ${taken}'s${engine ? `: pass ua: '${engine}'${engine === 'chromium' ? '' : ` (or '${engine}-macos', '${engine}-linux')`} to measure here` : ''}`);
   }
   // The page must be the one that was analysed: what a script changed meanwhile (the DOM, a stylesheet, an image's
   // size, something the snapshot reports as a problem) makes the measured values those of another page.
@@ -119,7 +158,8 @@ function measureInPage(a, b) {
     if (!words.length || !words.every(w => unbrokenWord.test(w[0]))) { fail('its text may break elsewhere than at a space (only words of ASCII letters and digits with plain punctuation around them are measured)'); continue; }
     if (cs.whiteSpace !== 'normal' || cs.wordBreak !== 'normal' || cs.overflowWrap !== 'normal' || cs.letterSpacing !== 'normal' || !['0px', 'normal'].includes(cs.wordSpacing) || cs.textTransform !== 'none') { fail('its white-space, word-break, overflow-wrap, letter-spacing, word-spacing or text-transform is not the default'); continue; }
     const size = px(cs.fontSize), lineHeight = px(cs.lineHeight), weight = Number(cs.fontWeight);
-    if (lineHeight === undefined) { fail(`its line-height is ${cs.lineHeight}, which the measured contract cannot state`); continue; }
+    // (normal is left out of the contract: the widths do not depend on it.)
+    if (lineHeight === undefined && cs.lineHeight !== 'normal') { fail(`its line-height is ${cs.lineHeight}, which the measured contract cannot state`); continue; }
     if (size === undefined || !Number.isFinite(weight) || cs.fontStyle !== 'normal' || cs.fontStretch !== '100%' && cs.fontStretch !== 'normal' || cs.fontVariant !== 'normal') { fail('its font is not one the measured contract can state (px size, numeric weight, normal style, stretch and variant)'); continue; }
     const range = document.createRange(), node = el.firstChild;
     const width = (start, end) => { range.setStart(node, start); range.setEnd(node, end); return range.getBoundingClientRect().width; };
@@ -129,7 +169,7 @@ function measureInPage(a, b) {
     // On more than one line the text was wrapped, and its one-line width is not on the screen.
     if (lines.length !== 1) { fail('its text is laid out on more than one line, so its max-content width is not measured'); continue; }
     const max = lines[0].width, min = Math.max(...words.map(w => width(w.index, w.index + w[0].length)));
-    results[path] = {min, max, font: {family: cs.fontFamily.split(',')[0].trim().replace(/^(['"])(.*)\1$/, '$2'), size, lineHeight, weight, style: 'normal', stack: cs.fontFamily}, wrapping: {whiteSpace: cs.whiteSpace, overflowWrap: cs.overflowWrap}};
+    results[path] = {min, max, font: {family: cs.fontFamily.split(',')[0].trim().replace(/^(['"])(.*)\1$/, '$2'), size, ...(lineHeight === undefined ? {} : {lineHeight}), weight, style: 'normal', stack: cs.fontFamily}, wrapping: {whiteSpace: cs.whiteSpace, overflowWrap: cs.overflowWrap}};
   }
   return {results, fontsLoading: document.fonts?.status === 'loading',
     conditions: {viewport: {width: innerWidth, height: innerHeight}, devicePixelRatio, fonts: document.fonts?.status, userAgent: navigator.userAgent}};

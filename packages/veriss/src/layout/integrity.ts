@@ -84,7 +84,7 @@ function textExtents(row: Row) {
   // Wrapped lines (kind 'lines') are bounded by the content box.
   if (!contract?.textMetrics || row.contentLeadUnknown || contract.textMetrics.kind === 'lines' || !contract.font || factor === undefined) return [{ region: row.region, extent: row.content ? contentExtent(row) : box(row) }];
   const start = sum(row.origin!.inline, scalar(row.content!.left)), top = textTop(row);
-  const width = scalar(contract.minInlineSize!), block = [[top, sum(top, scalar(contract.font.lineHeight))]];
+  const width = scalar(contract.minInlineSize!), block = [[top, sum(top, scalar(contract.font.lineHeight!))]];
   const place = (left: Expression) => {
     const extent = { inline: [[left, sum(left, width)]], block: [...block], basis: 'text' };
     if (row.overflow !== 'visible') { const own = box(row); extent.inline.push(own.inline[0]); extent.block.push(own.block[0]); }

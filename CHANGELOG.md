@@ -27,6 +27,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   widths), which passed rows that overflow (#257). A box named by several Unknowns is measured once, `unresolved` names
   the contract asked for, no class is added to the analysed tree, and a change of the snapshot's problems drops the
   measurements (#258).
+- `veriss-playwright`, `measure: true`: a `<button>` without a px width is measured, in the browser's control font too, and
+  so is text with `line-height: normal` (#231). In `veriss`, a font contract may leave out `lineHeight` where it gives
+  widths only, and may name the values that are the UA's on a form control (`font.ua`); where the CSS sets one of them,
+  the box is Unknown.
 - `veriss-react`, with a `store`, reads modules as it does without one: a stylesheet a CSS module composes from
   (#288), and a module that only `resolveModule` has the text of, which threw (#289). With
   `nodeModuleResolver({store})`, and so in `veriss-solid`, a candidate that is not a regular file is passed over instead of

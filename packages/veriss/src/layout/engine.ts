@@ -456,7 +456,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // with: elsewhere the text is Unknown, and so is what its width decides.
   const applies = (box: Box, style: Styles, region: Region) => {
     const { font, wrapping } = box.contract ?? {};
-    const other = wrapping && wrappingMismatch(style, wrapping), reason = other ?? (font && textFontMismatch(style, font, options.defaultFontSize));
+    const other = wrapping && wrappingMismatch(style, wrapping), reason = other ?? (font && textFontMismatch(style, font, options.defaultFontSize, box.tag));
     if (reason) throw Object.assign(new Error(other ? `${box.label}: ${reason}` : reason), { code: other ? 'U_LAYOUT_TEXT_METRICS' : 'U_LAYOUT_TEXT_FONT', box, region });
   };
   // A cell's textRuns contracts size its anonymous text blocks, in DOM order.
@@ -1586,7 +1586,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     }
     if (box.contract?.wrapping) { const reason = wrappingMismatch(style, box.contract.wrapping); if (reason) throw Object.assign(new Error(`${box.label}: ${reason}`), { code: 'U_LAYOUT_TEXT_METRICS' }); }
     // Derived text metrics apply only to the exact font they were measured with.
-    if (box.contract?.font) { const reason = textFontMismatch(style, box.contract.font, options.defaultFontSize) ?? textLangMismatch(style.$lang, box.contract.textMetrics?.lang) ?? (box.contract.textMetrics?.kind === 'lines' ? textLinesMismatch(style, box.contract) : null); if (reason) throw Object.assign(new Error(reason), {code: 'U_LAYOUT_TEXT_FONT'});
+    if (box.contract?.font) { const reason = textFontMismatch(style, box.contract.font, options.defaultFontSize, box.tag) ?? textLangMismatch(style.$lang, box.contract.textMetrics?.lang) ?? (box.contract.textMetrics?.kind === 'lines' ? textLinesMismatch(style, box.contract) : null); if (reason) throw Object.assign(new Error(reason), {code: 'U_LAYOUT_TEXT_FONT'});
       const browser = textBrowserMismatch(uaEngine, style, box.contract); if (browser) throw Object.assign(new Error(`${box.label}: ${browser}`), {code: 'U_LAYOUT_BROWSER'}); }
     // A button with the reset may also be a grid or flex container (an icon and a label): measured in Chromium, it lays
     // its children out exactly as a div with the same CSS.
@@ -3293,8 +3293,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (block && contentBlock && box.text && (contract.overflowBlock ?? 'fit') === 'fit' && !style.$lineClamp) {
         if (contract.intrinsicBlockSize !== undefined) for (const required of intrinsic(box, contentInline, region)) {
           // Wrapped text reports the lines it needs at this width and how many the box holds.
-          const needed = contract.textMetrics?.kind === 'lines' ? Math.round(number(evaluate(required.value, { x: zero, y: zero })) / contract.font!.lineHeight) : 0;
-          const annotate = needed ? (offered: Rational) => ({ text: { lines: needed, fitsLines: fittingLines(contract.font!.lineHeight, offered, needed) } }) : undefined;
+          const needed = contract.textMetrics?.kind === 'lines' ? Math.round(number(evaluate(required.value, { x: zero, y: zero })) / contract.font!.lineHeight!) : 0;
+          const annotate = needed ? (offered: Rational) => ({ text: { lines: needed, fitsLines: fittingLines(contract.font!.lineHeight!, offered, needed) } }) : undefined;
           if (contract.intrinsicBlockUpperBound) { if (clip(required.region, diff(required.value, contentBlock), true)) unknown('U_LAYOUT_TEXT_LINES', `${box.label}'s text may take up to ${contract.textMetrics?.linesBound?.lines} lines, which its height does not hold everywhere; whether the shown text does is not decided (give it the height of those lines)`, undefined, box); continue; }
           if (emit && !visuallyHiddenStyle(style)) (box.tableCell ? cellGrows : obligation)(contentBlock, required.value, box, required.region, 'E_LAYOUT_CONTENT', 'block', true, undefined, annotate);
         }
@@ -4710,7 +4710,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const fontShape = JSON.stringify([fontIdentity, font!.size, font!.style ?? 'normal', metrics!.ascent, metrics!.descent, metrics!.unitsPerEm, metrics!.ascender, metrics!.descender]);
         // If both raw font metrics and the half-leading are whole pixels there is no per-engine rounding to cancel.
         const integral = metrics!.unitsPerEm !== undefined && [metrics!.ascender, metrics!.descender].every(v => Number.isInteger(v! * font!.size / metrics!.unitsPerEm!))
-          && Number.isInteger((font!.lineHeight - metrics!.ascent - metrics!.descent) / 2);
+          && Number.isInteger((font!.lineHeight! - metrics!.ascent - metrics!.descent) / 2);
         Object.assign(detail, { top, bottom, textAbove, textBelow, fontShape, integral, edgeAlign, shift,
           oneLine: oneLine(text.contract), textMetrics: text.contract!.textMetrics, textWeight: font!.weight ?? 400, strut });
         return null;
@@ -4722,7 +4722,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // no edge above or below the text the line is the box's height in all three browsers (measured: 126 sizes and
       // line-heights, an inline-block's own text, a block of text in it and an inline-flex item). Between 0 and the
       // spare the box's rounded baseline may move apart from the strut's: the spare holds there as elsewhere.
-      const same = strut.exact && Math.abs(strut.lineHeight - font!.lineHeight) < 1e-9 && strut.weight === (font!.weight ?? 400);
+      const same = strut.exact && Math.abs(strut.lineHeight - font!.lineHeight!) < 1e-9 && strut.weight === (font!.weight ?? 400);
       const roomAbove = same ? top : sub(add(top, textAbove), strutAbove), roomBelow = same ? bottom : sub(add(bottom, textBelow), strutBelow);
       const fits = (room: Rational) => cmp(room, spare) >= 0 || (same && cmp(room, zero) === 0);
       if (!fits(roomAbove) || !fits(roomBelow))

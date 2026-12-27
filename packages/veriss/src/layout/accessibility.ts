@@ -2378,7 +2378,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // (more letter/word spacing can only add lines, so this is a definite failure).
   for (const row of geometry.filter((row: Row) => row.box.contract?.font && row.overflow === 'clip' && row.contentBlockSize && visible(row))) {
     const font = row.box.contract!.font, metrics = row.box.contract!.textMetrics;
-    const spaced = Math.max(font!.lineHeight, 1.5 * font!.size);
+    const spaced = Math.max(font!.lineHeight!, 1.5 * font!.size);
     // With a measured spaced profile (letter 0.12em, word 0.16em), the line count under all of SC 1.4.12.
     const steps = metrics?.kind === 'lines' ? (metrics.spacedProfile ?? metrics.profile) : [{ atLeastInlineSize: 0, lines: 1 }];
     for (let i = 0; i < steps!.length; i++) {

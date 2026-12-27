@@ -45,7 +45,7 @@ matching no element, several elements, or an element in a shadow tree is rejecte
 and analyses again. The core marks such an Unknown with `needs: [{path, box, contract}]` (a text box without a
 `minInlineSize` / `maxInlineSize`), so nothing is read from the message. A text element whose content is one text node
 of ASCII words (no hyphen, slash, CJK or bracket inside a word, which break elsewhere than at spaces) with the default
-wrapping and spacing, no `text-indent`, a px `line-height` and a font the contract can state, not under a transform
+wrapping and spacing, no `text-indent` and a font the contract can state, not under a transform
 (other than a translation) or `zoom`, its own or an ancestor's, is measured with a `Range` over its text: the widest
 word is its min-content width, its one line its max-content width (text the browser wrapped is not measured, as the
 box's own width is the width it was given, not its content width). Each contract carries the font, with the whole
@@ -64,7 +64,14 @@ The report is the last analysis; `report.measurement` keeps the rest:
   `source: 'range'`), `unresolved` (each need not measured, with the reason), `violations` (of both analyses, each
   once) and `conditions` (viewport, devicePixelRatio, font loading state, user agent).
 
-Form controls without a px width (a UA size) are not measured yet: they stay in the Unknowns.
+A `<button>` is measured by its text too, in the browser's own control font where the CSS leaves it (`font.ua` in the
+contract names the values that are the browser's; where the CSS sets them at another width, the box stays Unknown). Its
+padding and border are taken from the `ua` option, Chromium's by default: measuring in Firefox or WebKit, pass `ua`
+(`'firefox-macos'`, `'webkit-linux'`, …). Without it, a result that the measuring browser's own values would change is
+dropped, and `unresolved` says so. A font that is not the browser's known default for a control (set by a hover, or by
+the user's settings) is not taken for it.
+
+`<input>`, `<select>` and `<textarea>` without a px width (a UA size) are not measured yet: they stay in the Unknowns.
 
 What the snapshot takes, all in one task (no await in between, so the CSS and the HTML are of one moment):
 
