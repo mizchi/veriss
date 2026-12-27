@@ -1929,8 +1929,14 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   for (const row of geometry.filter((row: Row) => row.inlineFlow && focusable(row) && !hiddenFrom(row.path) && !hasText({ ...row.box, named: false })))
     report(findings, 'E_A11Y_FOCUS_AREA', 'error', `${row.box.label} can take focus but is an empty inline box with no area to show it`, row, row.region, { rule: 'focus-area' });
 
-  // link-in-text-block: a link inside running text is told apart without color alone.
-  for (const row of geometry.filter((row: Row) => row.inlineFlow && row.box.tag === 'a' && row.box.focusable !== false && visible(row) && !hiddenFrom(row.path))) {
+  // link-in-text-block: a link inside running text is told apart without color alone. A link with no text around it in
+  // its line flow (alone in a list item, beside other links or separators) is not inside text. Text that is not known
+  // counts as text.
+  const inlinePaths = new Set(geometry.filter((row: Row) => row.inlineFlow).map((row: Row) => row.path)), renderedPaths = new Set(geometry.map((row: Row) => row.path));
+  const flowText = (box: any): boolean => (Boolean(box.text) && (box.textContent === undefined || /[\p{L}\p{N}…]/u.test(box.textContent)))
+    || [...(box.children ?? []), ...(box.inline ?? [])].some(child => child.tag !== 'a' && child.tag !== 'button' && renderedPaths.has(child.path) && flowText(child));
+  const inText = (path: string) => { let p = parentPath(path); while (inlinePaths.has(p)) p = parentPath(p); const block = treeBoxes.get(p); return !block || flowText(block); };
+  for (const row of geometry.filter((row: Row) => row.inlineFlow && row.box.tag === 'a' && row.box.focusable !== false && visible(row) && !hiddenFrom(row.path) && inText(row.path))) {
     const leaf = row.chain.at(-2), own = row.chain.at(-1);
     const lines = (value: string | null | undefined) => String(value ?? 'none').split(/\s+/);
     if (lines(own!.decoration).some(line => line !== 'none') && !lines(own!.decoration).every(line => lines(leaf!.decoration).includes(line))) continue;

@@ -207,6 +207,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss`: `E_A11Y_LINK_IN_TEXT` is reported only for a link with text around it. A link alone in its block, such as an
+  item of a navigation list, or beside only other links and separators, was reported too.
 - `veriss`: an `<input>` with `overflow: hidden` in an automatic grid column was `verified` where Chromium and Firefox,
   which do not take `overflow` on an input, keep it at its default width and it overflows. It is Unknown now, except with
   a WebKit `ua`.
