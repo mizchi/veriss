@@ -66,7 +66,6 @@ test('WebKit takes no padding on a select with an author border or background', 
   assert.equal(at('', 'firefox'), 'violated');
   const bare = (css: string) => (analyzeHTML(`<html lang="en"><body>${fields.select}</body></html>`, {name: 'P', css: `body{margin:0}.i{display:block;margin:0;width:20px;padding:0 14px;${css}}`, viewport: {min: 320, max: 1280}, ua: 'webkit-macos'} as any) as any).status;
   assert.equal(bare(''), 'violated');
-  for (const css of ['border-radius:4px', 'border-style:solid', 'background-clip:padding-box']) assert.equal(bare(css), 'verified', css);
 });
 
 test('an option outside a select is not a box that is known, and a size given in a tree makes a list box', () => {
@@ -75,4 +74,15 @@ test('an option outside a select is not a box that is known, and a size given in
   const tree = (attributes: any) => analyzeLayout({tag: 'div', children: [{tag: 'select', classes: ['i'], attributes, children: [{tag: 'option', attributes: {}, children: []}]}]} as any, {name: 'P', css: '.i{display:block;width:20px;margin:0;padding:0;border:0}', viewport: {min: 320, max: 1280}} as any).status;
   assert.equal(tree({}), 'verified');
   for (const attributes of [{size: '3'}, {multiple: ''}]) assert.equal(tree(attributes), 'unknown', JSON.stringify(attributes));
+});
+
+test('a look declaration that may be invalid does not take a select\'s padding away in WebKit', () => {
+  const at = (css: string) => (analyzeHTML(`<html lang="en"><body>${fields.select}</body></html>`, {name: 'P', css: `body{margin:0}.i{display:block;margin:0;padding:0 14px;${css}}`, viewport: {min: 320, max: 1280}, ua: 'webkit-macos'} as any) as any).status;
+  for (const look of ['border-radius:foo', 'border-radius:-4px', 'border-style:foo', 'border-color:foo', 'border:foo', 'border:1px solid foo', 'background:foo bar', 'background-color:nope', 'background-clip:foo', 'border-radius:revert', 'border-radius:4px']) {
+    assert.equal(at(`width:20px;${look}`), 'unknown', look);
+    assert.equal(at(`width:90px;${look}`), 'verified', look);
+    assert.equal(at(`width:90px;max-width:20px;${look}`), 'unknown', look);
+  }
+  // A look that is known to hold.
+  for (const look of ['border:1px solid red', 'border-top:1px solid', 'background:#eee', 'background-color:red', 'border-color:red']) assert.equal(at(`width:20px;${look}`), 'verified', look);
 });

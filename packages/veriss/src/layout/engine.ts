@@ -1612,6 +1612,15 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (pickerLike && block && uaEngine !== 'chromium' && uaEngine !== 'firefox' && style['block-size'] !== 'auto'
       && !(/^\d+(?:\.\d+)?px$/.test(String(style['block-size'])) && Number.parseFloat(String(style['block-size'])) >= 18 && ['0', '0px', 'auto'].includes(String(style['min-block-size'])) && style['max-block-size'] === 'none'))
       throw Object.assign(new Error(`${box.label}: WebKit may give it a minimum height of its own (up to 18px) in place of its min-height; set a px height of 18px or more, without min-height and max-height`), { code: 'U_LAYOUT_BROWSER' });
+    if (pickerLike && style.$paddingMayDrop) {
+      const px = (value: unknown) => /^\d+(?:\.\d+)?px$|^0$/.test(String(value)) ? Number.parseFloat(String(value)) : null;
+      const least = (sides: string[]) => { const edges = sides.flatMap(side => [px(style[`padding-${side}`]), px(style[`border-${side}`])]); return edges.includes(null) ? Infinity : edges.reduce<number>((sum, value) => sum + value!, 0); };
+      const padded = (sides: string[]) => sides.some(side => px(style[`padding-${side}`]) !== 0), inlineLeast = least(['left', 'right']);
+      const holds = (value: unknown) => (px(value) ?? -1) >= inlineLeast;
+      const shrinks = available.flexItem?.main === 'inline' && !(style['flex-basis'] === 'auto' || holds(style['flex-basis']));
+      if ((block && style['block-size'] !== 'auto' && padded(['top', 'bottom']) && !((px(style['block-size']) ?? -1) >= least(['top', 'bottom']))) || padded(['left', 'right']) && !(holds(style['inline-size']) && (style['max-inline-size'] === 'none' || holds(style['max-inline-size'])) && !shrinks && !(available.flexItem?.main === 'inline' && String(style['flex-shrink']) !== '0')))
+        throw Object.assign(new Error(`${box.label}: WebKit takes no padding on a select with an author border or background, and whether this look is valid is not known; set a border with a width, a px width that holds the padding, or padding: 0`), { code: 'U_LAYOUT_BROWSER' });
+    }
     // A platform-agnostic profile (ua: 'webkit') does not know a value its platforms disagree on (WebKit's field,
     // textarea and button padding: Linux and macOS differ): a control that keeps it is Unknown, naming both values.
     if (uaResolved && !box.pseudo && (textField || buttonLike || box.tag === 'select')) {

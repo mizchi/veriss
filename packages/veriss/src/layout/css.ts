@@ -2028,12 +2028,18 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
       for (const side of ['top', 'right', 'bottom', 'left']) if (!sources[`padding-${side}`]) values[`padding-${side}`] = 'ua';
   }
   // Chromium and Firefox do not take the author's overflow on an input, nor Chromium on a select (its computed value is
-  // clip): it does not make the automatic minimum 0. (WebKit takes it.)
-  if (!box.pseudo && ['input', 'select'].includes(box.tag) && uaProfile?.engine !== 'webkit') for (const key of ['overflow-x', 'overflow-y']) if (sources[key]) values[key] = 'visible';
+  // clip): it does not make the automatic minimum 0. (WebKit takes it.) Only where
+  // there is such a minimum: elsewhere the author's value stays, which the rules about hidden boxes read.
+  if (!box.pseudo && ['input', 'select'].includes(box.tag) && uaProfile?.engine !== 'webkit'
+    && !['absolute', 'fixed'].includes(String(values.position)) && [values['min-inline-size'], values['min-block-size']].includes('auto')) for (const key of ['overflow-x', 'overflow-y']) if (sources[key] && values[key] !== 'visible') values[key] = 'clip';
   // WebKit takes no padding on a select whose native look an author border or background dropped (measured: 0 on every
-  // side; appearance: none takes it).
-  if (!box.pseudo && box.tag === 'select' && uaProfile?.engine === 'webkit' && values.appearance !== 'none' && (nativeLookKeys.some(key => sources[key]) || fieldLooks.some(written => !written.startsWith('background-repeat:'))))
-    for (const side of ['top', 'right', 'bottom', 'left']) values[`padding-${side}`] = '0px';
+  // side; appearance: none takes it). A look that may be invalid (it is not validated here) may leave the padding: the
+  // engine then takes only a width that holds it.
+  if (!box.pseudo && box.tag === 'select' && uaProfile?.engine === 'webkit' && values.appearance !== 'none' && (nativeLookKeys.some(key => sources[key]) || fieldLooks.some(written => !written.startsWith('background-repeat:')))) {
+    const holds = nativeLookKeys.some(key => sources[key] && (key.endsWith('-color') ? parseColor(String(values[key])) : /^border-/.test(key) && Number.parseFloat(String(values[key])) > 0 && (/^currentcolor$/i.test(String(values[`${key}-color`] ?? 'currentcolor')) || parseColor(String(values[`${key}-color`])))));
+    if (holds) for (const side of ['top', 'right', 'bottom', 'left']) values[`padding-${side}`] = '0px';
+    else values.$paddingMayDrop = 'true';
+  }
   for (const property of ['color', 'background-color']) if (sources[property] && ['canvas', 'canvastext'].includes(String(values[property]).toLowerCase()))
     values[property] = ({ light: { canvas: '#ffffff', canvastext: '#000000' }, dark: { canvas: '#121212', canvastext: '#ffffff' } } as Record<string, any>)[used][String(values[property]).toLowerCase()];
   // Buttons: the UA's button { color: ButtonText; background-color: ButtonFace } (not inherited; with or without
