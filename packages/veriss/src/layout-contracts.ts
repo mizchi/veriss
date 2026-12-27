@@ -67,7 +67,18 @@ export interface LayoutPlugin {
   /** At most 256 tags, each a custom element name the box tree carries: [a-z][a-z0-9]*-[a-z0-9-]* (64 characters at most). */
   customElements?: Record<string, 'light'>;
 }
+/** What a component's own check cannot see of where it is placed (ADR 0031): judged where its root is. */
+export interface PlacementFacts {
+  /** Its pointer targets: none, some, or one under the target size (it passes only by the space around it). */
+  targets: 'none' | 'any' | 'small';
+  /** How far (px) a box of it paints or takes the pointer outside its root's border box, on each side. */
+  outset: { top: number; right: number; bottom: number; left: number };
+  /** Whether such a box may lie under an in-flow box that paints nothing (it is not positioned, or its z-index is negative). */
+  under: boolean;
+}
 export interface LayoutBoxContract {
+  /** For the box that stands for a child component: its summary's facts (veriss/component-summary). */
+  placement?: PlacementFacts;
   /** Trusted sufficient content-width bound for every allowed input/font (the min-content width). */
   minInlineSize?: number;
   /**
@@ -226,9 +237,14 @@ export interface LayoutSummary {
    * veriss-slot), with the declarations they write (ADR 0031). */
   /** The inherited values (layout-relevant inherited properties and lang) of the body and of the boxes for a child's root
    * or for children: what a root inherits (ADR 0031). varied where they differ across the viewport's widths. */
-  inheritedContext?: {path:string;tag:string;values?:Record<string,string>;varied?:true}[];
+  inheritedContext?: {path:string;tag:string;values?:Record<string,string>;varied?:true;custom?:Record<string,InheritedCustom>}[];
+  /** The custom properties the boxes below the body read from it, with the body's value (null: not set, false: not
+   * known) and whether a declaration that may move a box reads it (ADR 0031). */
+  inheritedReads?: Record<string,{value:string|null|false;layout:boolean}>;
   /** With the accessibility checks: the paint layers behind the body, a child's tag, the box for children and each child of the body, and its own (ADR 0031). */
   paintContext?: {path:string;tag:string;behind?:PaintLayer[];own?:PaintLayer;varied?:true}[];
+  /** With the accessibility checks and block sizing: what the boxes below the body leave to where they are placed (ADR 0031). */
+  placement?: PlacementFacts;
   /** 'default' where the contrast assumed the UA canvas and text colors (defaultColors), else null. */
   paintCanvas?: 'default'|null;
   placeholderRules?: {path:string;tag:'veriss-child'|'veriss-slot';selector:string;file?:string;line?:number;declarations:{property:string;value?:string}[]}[];
@@ -263,5 +279,7 @@ export interface LayoutSubgrid extends LayoutScenarioIdentity {
 export interface LayoutAffine { coefficient: string; constant: string; heightCoefficient?: string }
 export interface LayoutRegion { vertices: { width: string; height: string }[]; constraints: (LayoutAffine & { strict: boolean })[] }
 
+/** A custom property set at the body, or between it and a placeholder: its value there, and the names it takes from the body. */
+export interface InheritedCustom {value:string|null|false;reads:string[]}
 /** A paint layer as the contrast reads it (paintContext). */
 export interface PaintLayer {color:string;backgroundColor:string;backgroundImage:string;opacity:string;filter:string;position:string;paintUnmodeled?:true}

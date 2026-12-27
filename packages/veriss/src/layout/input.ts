@@ -7,7 +7,7 @@ export const boxTags: Set<string> = new Set('canvas template datalist dialog det
 export const controlTags: Set<string> = new Set(['button', 'input', 'select', 'textarea']), replacedTags: Set<string> = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
 const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', '$textFontsOnly', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners', 'experimental_plugin']);
-export const supportedContract: Set<string> = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow', 'intrinsicBlockUpperBound']);
+export const supportedContract: Set<string> = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow', 'intrinsicBlockUpperBound', 'placement']);
 function finiteSize(value: number, name: string) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
   return q(value);
@@ -110,6 +110,11 @@ export function validateOptions(options: any): any {
         if (!low || typeof low !== 'object' || Object.keys(low).some(k => !['minInlineSize', 'maxInlineSize'].includes(k)) || contract.minInlineSize === undefined || (low.maxInlineSize === undefined) !== (contract.maxInlineSize === undefined)) throw new Error('Invalid intrinsicLow: {minInlineSize, maxInlineSize} below the contract\'s');
         finiteSize(low.minInlineSize, 'intrinsicLow.minInlineSize');
         if (low.minInlineSize > contract.minInlineSize || (low.maxInlineSize !== undefined && (finiteSize(low.maxInlineSize, 'intrinsicLow.maxInlineSize'), low.maxInlineSize > contract.maxInlineSize! || low.maxInlineSize < low.minInlineSize))) throw new Error('Invalid intrinsicLow: {minInlineSize, maxInlineSize} below the contract\'s');
+      }
+      if (contract.placement !== undefined) {
+        const { targets, outset, under } = contract.placement;
+        if (!['none', 'any', 'small'].includes(targets) || typeof under !== 'boolean' || !outset || Object.keys(outset).length !== 4 || !['top', 'right', 'bottom', 'left'].every(side => Object.hasOwn(outset, side))) throw new Error('Invalid placement contract');
+        for (const [side, value] of Object.entries(outset)) finiteSize(value as number, `placement outset ${side}`);
       }
       if (contract.minBlockSize !== undefined) finiteSize(contract.minBlockSize, 'minBlockSize');
       if (contract.intrinsicBlockSize !== undefined) {

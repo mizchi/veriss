@@ -10,7 +10,7 @@ export { authoredItems } from 'veriss';
 import { verissValue, retiredAttributes, retiredMessage } from 'veriss';
 import { reachingRules } from './reach.mjs';
 import { cssRules } from 'veriss/component-summary';
-import { viewportDependent, heightDependent, childPlaceholder, blockProfile, contentWidths, checkChildren, withBlockAxisUnknown, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
+import { viewportDependent, heightDependent, childPlaceholder, childPlacement, blockProfile, contentWidths, checkChildren, withBlockAxisUnknown, slotPlaceholder, checkSlots, inferSummary } from 'veriss/component-summary';
 import { lineAt } from './source-line.mjs';
 /** Whether a data-veriss attribute's text (a static one; undefined for none or a dynamic one) declares noshift. */
 export const declaresNoshift = text => verissValue(text, 'noshift') !== undefined;
@@ -421,8 +421,9 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     // The children inherit what the slot's ancestors in the child give (its summary's slots[].inherits): the body they are
     // analysed in is given those values first, ahead of the page's CSS. (Values the engine keeps as its own markers, and
     // lang, are not CSS: where they differ, checkChildren finds the difference and the children are Unknown.)
-    const inherits = (summaries[child]?.slots?.find(s => s.name === name) ?? summaries[child]?.slots?.[0])?.inherits ?? {};
-    const given = Object.entries(inherits).filter(([p, v]) => p !== 'lang' && typeof v === 'string' && !/^(?:ua-default|ua|white-space)$/.test(v) && !/^[[{$]/.test(v));
+    const { inherits, custom } = summaries[child]?.slots?.find(s => s.name === name) ?? summaries[child]?.slots?.[0] ?? {};
+    const given = [...Object.entries(inherits ?? {}).filter(([p, v]) => p !== 'lang' && typeof v === 'string' && !/^(?:ua-default|ua|white-space)$/.test(v) && !/^[[{$]/.test(v)),
+      ...Object.entries(custom ?? {}).filter(([, v]) => v !== false).map(([p, v]) => [p, v ?? 'initial'])];
     const key = JSON.stringify([child, content, max, given, name]);
     if (contents.has(key)) return contents.get(key);
     const { uas: _uas, textResize: _resize, viewport: _viewport, slotHeights: _slotHeights, ...rest } = allOptions;
@@ -520,7 +521,8 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       // given: the markup passed to each slot by its name. (The heights take one content: blockProfile is null for a
       // child with more than one slot.)
       const given = ids ? Object.fromEntries(ids.split(',').map(id => [passed.get(id).name, passed.get(id).content])) : null, first = given && Object.entries(given)[0];
-      const line = / line=(\d+)/.exec(rest)?.[1], content = first && options.viewport?.height ? contentSummary(child, first[1], Math.ceil(options.viewport.max), first[0]) : undefined, heights = options.viewport?.height ? blockProfile(summaries[child], { content }) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights, widths: contentWidths(summaries[child], { content: given ? true : undefined }) });
+      const line = / line=(\d+)/.exec(rest)?.[1], content = first && options.viewport?.height ? contentSummary(child, first[1], Math.ceil(options.viewport.max), first[0]) : undefined,
+        placement = options.viewport ? childPlacement(summaries[child], Object.entries(given ?? {}).map(([name, html]) => contentSummary(child, html, Math.ceil(options.viewport.max), name))) : null, heights = options.viewport?.height ? blockProfile(summaries[child], { content }) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights, widths: contentWidths(summaries[child], { content: given ? true : undefined }), placement });
       children.push({ name: child, summary: summaries[child], slot, ...(heights ? { heights } : {}), ...(given ? { contents: given } : {}) });
       boxes = { ...(boxes ?? {}), ...slot.boxes };
       // (The boundary stays beside the box: the selector checks read it, the child renders elements a selector of the
