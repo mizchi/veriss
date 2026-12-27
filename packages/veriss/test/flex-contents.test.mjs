@@ -138,12 +138,10 @@ test('an auto-height column is the sum of its fixed and content-sized items', ()
 test('column flex outside the subset is Unknown', () => {
   const ok = column + '.head { flex: none; block-size: 56px; }\n.foot { flex: none; block-size: 40px; }\n.body { flex: 1 1 0; min-block-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }\n';
   for (const [extra, reason] of [
-    ['.page { block-size: auto; }', /indefinite/],
     ['.page { align-items: center; }', /align/],
     ['.body { align-self: flex-start; }', /align/],
     ['.page { justify-content: left; }', /justify-content/],
     ['.page { flex-direction: column-reverse; }', /flex-direction/],
-    ['.body { min-block-size: auto; }', /automatic minimum|min-block-size|min-height/],
   ]) {
     const report = page(ok + extra + '\n', parts, {'.copy': {minInlineSize: 100, minBlockSize: 10}});
     status(report, 'unknown');

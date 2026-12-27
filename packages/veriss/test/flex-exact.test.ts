@@ -100,7 +100,8 @@ test('no content: the automatic minimum is the edges', () => {
   const message = 'The automatic minimum size of a flex item depends on its content; set min-width, or make it a scroll container';
   expect(unknown(() => item(style))).toBe(message);
   expect(unknown(() => item({...style, 'overflow-x': 'clip', 'overflow-y': 'clip'}))).toBe(message);
-  expect(unknown(() => item(style, {axis: 'block'}))).toBe(message.replace('min-width', 'min-height'));
+  // On a column's block axis the engine measures it.
+  expect(sizes(style, {axis: 'block'})).toEqual([80, 'content']);
   // Contained on the main axis: no content size either.
   for (const type of ['inline-size', 'size']) for (const value of ['auto', 'content']) expect(sizes({[basis]: value, 'container-type': type, ...edged})).toEqual([10, 10]);
   expect(sizes({'container-type': 'size', ...edged}, {axis: 'block'})).toEqual([10, 10]);

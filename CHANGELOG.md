@@ -96,6 +96,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   stage 5): an analysis with the same markup and options is made once. A store holds one (`store.analyses`) for all
   the summaries it makes, pruned at each refresh to what the last check used, so the summaries of one component named
   from two files no longer repeat its analyses. `veriss-vue` on `examples/vue-app` makes 236 analyses instead of 316.
+- `veriss`: a column flex item with `flex: 1` (a zero or px basis) and no `min-height` is laid out: its automatic minimum
+  is its content's height. It was Unknown.
 
 ### Added
 
@@ -207,6 +209,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss`: `flex: 1` in a column whose height is not definite (only a `min-height`, or its content's) starts from the
+  content's height, not from 0, so a scrolling item there no longer passes at a height it does not have. A scroll
+  container sized by its content shrinks below it in a column. A growing item with a `min-height` above its content,
+  beside another growing item, is now Unknown: WebKit shares the space differently.
 - `veriss`: `E_A11Y_LINK_IN_TEXT` is reported only for a link with text around it. A link alone in its block, such as an
   item of a navigation list, or beside only other links and separators, was reported too.
 - `veriss`: an `<input>` with `overflow: hidden` in an automatic grid column was `verified` where Chromium and Firefox,
