@@ -338,7 +338,8 @@
 - [x] **F45. inline の要素の `text-align`・`text-indent`・`text-align-last`**(`W_LAYOUT_DECLARATION_INERT`、後ろの 2 つは以前
   Unknown): これらはブロック容器の行を揃え・字下げするので、子の要素のない display: inline の要素(span・a)では何も
   変わらない(3 つのブラウザーで描画が同じ)。text-indent・text-align-last はそのときだけ捨てて配置し、ブロックでは今までどおり
-  Unknown。
+  Unknown。 flex・grid の item、float、絶対配置の要素は display: inline と書かれていてもブロック容器になるので捨てない(#257。
+  `text-indent: 40px` で item の幅が 3 つのブラウザーとも 40px 広がる)。display: contents の親の中も、外側の item になりうるので捨てない。
 - [x] **F46. `::selection` を読む・効かない宣言**(`W_CSS_SELECTION_IGNORED`、以前は Unknown): ::selection は選んだ文字に色を
   塗るだけで、配置を変えない(利用者の操作で、解析する状態ではない)ので、カスケードから外して読む。その中の font-size・
   font-weight・letter-spacing・opacity・padding・border・margin・outline は 3 つのブラウザーで何も変えないので報告する

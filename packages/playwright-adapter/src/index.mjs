@@ -36,13 +36,8 @@ function measured(page, snapshot, {measure, ...options}) {
   return measuring({...page, analyze: analyzeSnapshot, tree: htmlBoxTree(snapshot.html).tree}, snapshot, options);
 }
 
-function analyzeSnapshot(snapshot, {measure, ...options}, marks = []) {
+function analyzeSnapshot(snapshot, {measure, ...options}) {
   const {tree, diagnostics} = htmlBoxTree(snapshot.html);
-  for (const {path, name} of marks) {
-    const box = path.split('/').slice(1).reduce((b, i) => b.children[Number(i)], tree);
-    box.classes = [...box.classes, name];
-    box.attributes = {...box.attributes, class: [box.attributes?.class, name].filter(Boolean).join(' ')};
-  }
   const {images, left} = imagesFor(snapshot, options);
   const problems = [...snapshot.problems, ...left].map(message => ({code: 'U_ADAPTER_PAGE', severity: 'unknown', message}));
   return analyzeInput(tree, {...options, css: snapshot.css, ...(Object.keys(images).length ? {images} : {})}, [...diagnostics, ...problems]);

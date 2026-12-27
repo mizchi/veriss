@@ -33,7 +33,7 @@ import {absoluteOrigin, absoluteMarginText, insetLength} from './positioned.ts';
 import {easedFrames} from './animation-extremes.ts';
 // The rounding a layout may accumulate past the exact model (see obligation): 1/16px, four 1/64px units, about four 1/60px.
 const LAYOUT_ROUNDING = scalar('0.0625');
-import {textFontMismatch, fontFaceMismatch, textBrowserMismatch, textLinesMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.ts';
+import {textFontMismatch, fontFaceMismatch, textBrowserMismatch, textLinesMismatch, wrappingMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.ts';
 import {strictLineBreakIssue, autospaceIssue} from '../text.ts';
 // The characters of dynamic text bounded by max-length alone (as the adapters measure it).
 const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
@@ -446,6 +446,19 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       box.contract = forElementEdges(box, contract!); box.contractSelector = selector as any;
     }
   }
+  for (const [path, contract] of Object.entries(options.boxesByPath ?? {})) {
+    const box = boxes.find(b => b.path === path);
+    if (!box) throw new Error(`Layout contract does not match a box: ${path}`);
+    if (box.contract) throw new Error(`Ambiguous layout contracts for ${box.label}`);
+    box.contract = forElementEdges(box, contractForEngine(contract as Box['contract'], contractEngine)); box.contractSelector = path;
+  }
+  // A container sized by a text's contract takes it only where the text has the font and the wrapping it was measured
+  // with: elsewhere the text is Unknown, and so is what its width decides.
+  const applies = (box: Box, style: Styles, region: Region) => {
+    const { font, wrapping } = box.contract ?? {};
+    const other = wrapping && wrappingMismatch(style, wrapping), reason = other ?? (font && textFontMismatch(style, font, options.defaultFontSize));
+    if (reason) throw Object.assign(new Error(other ? `${box.label}: ${reason}` : reason), { code: other ? 'U_LAYOUT_TEXT_METRICS' : 'U_LAYOUT_TEXT_FONT', box, region });
+  };
   // A cell's textRuns contracts size its anonymous text blocks, in DOM order.
   for (const box of boxes.filter(box => box.anonymousRuns)) {
     const runs = box.contract?.textRuns ?? [], anonymous = box.children.filter(child => child.anonymous);
@@ -1571,6 +1584,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       const reason = item.contract?.textMetrics?.font ? fontFaceMismatch(fontFaces, item.contract.textMetrics) : null;
       if (reason) throw Object.assign(new Error(`${box.label}: ${reason}`), { code: 'U_LAYOUT_TEXT_FONT' });
     }
+    if (box.contract?.wrapping) { const reason = wrappingMismatch(style, box.contract.wrapping); if (reason) throw Object.assign(new Error(`${box.label}: ${reason}`), { code: 'U_LAYOUT_TEXT_METRICS' }); }
     // Derived text metrics apply only to the exact font they were measured with.
     if (box.contract?.font) { const reason = textFontMismatch(style, box.contract.font, options.defaultFontSize) ?? textLangMismatch(style.$lang, box.contract.textMetrics?.lang) ?? (box.contract.textMetrics?.kind === 'lines' ? textLinesMismatch(style, box.contract) : null); if (reason) throw Object.assign(new Error(reason), {code: 'U_LAYOUT_TEXT_FONT'});
       const browser = textBrowserMismatch(uaEngine, style, box.contract); if (browser) throw Object.assign(new Error(`${box.label}: ${browser}`), {code: 'U_LAYOUT_BROWSER'}); }
@@ -3880,7 +3894,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           if (widths[c]) ranges![c].fixed = widths[c];
           if (columnPercents[c]) ranges![c].percent = columnPercents[c];
           const sized = sizedChild(cell);
-          if (sized === null) intrinsicRead(cell);
+          if (sized === null) { applies(cell, cs, region); intrinsicRead(cell); }
           const lo = add(sized ?? q(String(cell.contract?.minInlineSize ?? 0)), cellEdges), hi = add(sized ?? q(String(cell.contract?.maxInlineSize ?? 0)), cellEdges);
           if (cmp(lo, ranges![c].min) > 0) ranges![c].min = lo;
           if (cmp(hi, ranges![c].max) > 0) ranges![c].max = hi;
@@ -4055,6 +4069,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // A measured text contract carries its max-content width as textMetrics.width (or, unwrapped, its one width).
         // (The measured width is rounded up to six decimals, the precision of layout numbers.)
         const up = (v: any) => v === undefined ? undefined : Math.ceil(Number(v) * 1e6 - 1e-9) / 1e6;
+        applies(target, st, region);
         intrinsicRead(target);
         const value = up(!max ? target.contract?.minInlineSize : target.contract?.maxInlineSize ?? target.contract?.textMetrics?.width ?? (['nowrap', 'one-line'].includes(target.contract?.wrap!) && target.contract?.font ? target.contract.minInlineSize : undefined));
         if (value === undefined) unknown(`has text without a ${max ? 'max' : 'min'}-content width (${target.label}; give it a ${key} contract)`, [{ path: target.path, box: target.label, contract: key }]);

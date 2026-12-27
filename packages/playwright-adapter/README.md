@@ -44,14 +44,16 @@ matching no element, several elements, or an element in a shadow tree is rejecte
 `measure: true` (on `analyzePage` and `analyzeLocator`) measures in the browser what an Unknown names as missing,
 and analyses again. The core marks such an Unknown with `needs: [{path, box, contract}]` (a text box without a
 `minInlineSize` / `maxInlineSize`), so nothing is read from the message. A text element whose content is one text node
-of ASCII words (no hyphen, slash or CJK, which break elsewhere than at spaces) with the default wrapping, spacing and
-transform, a px `line-height` and a font the contract can state is measured with a `Range` over its text: the widest
+of ASCII words (no hyphen, slash, CJK or bracket inside a word, which break elsewhere than at spaces) with the default
+wrapping and spacing, no `text-indent`, a px `line-height` and a font the contract can state, not under a transform
+(other than a translation) or `zoom`, its own or an ancestor's, is measured with a `Range` over its text: the widest
 word is its min-content width, its one line its max-content width (text the browser wrapped is not measured, as the
-box's own width is the width it was given, not its content width). Each contract carries the font it was measured
-with, so where the computed font differs (a media query at other widths, another state) the box stays Unknown. The
-contracts key on a class added to that box in the analysed tree only (the page is not changed); a stylesheet with a
-selector on the class attribute leaves them unused. The page is snapshot again after measuring, and a DOM or a
-stylesheet that changed meanwhile drops every measured value.
+box's own width is the width it was given, not its content width). Each contract carries the font, with the whole
+`font-family` list, and the wrapping it was measured with, so where the computed ones differ (a media query at other
+widths, another state) the box stays Unknown. The contracts are given by the boxes' paths (`boxesByPath`); neither the
+page nor the analysed tree is changed. A `::first-letter` or `::first-line` rule leaves every box unmeasured. The page
+is snapshot again after measuring, and a DOM, a stylesheet, an image size or a problem of the snapshot that changed
+meanwhile drops every measured value.
 
 The report is the last analysis; `report.measurement` keeps the rest:
 

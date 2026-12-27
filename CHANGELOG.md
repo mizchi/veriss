@@ -17,6 +17,16 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   outside its root (`placement`), and its ids (`ids`). Pages that were `verified` with a child's summary though the
   expanded markup is a violation are now `U_LAYOUT_CHILD_SIZE`, `U_A11Y_CHILD` or `E_A11Y_DUPLICATE_ID` (#284, #285,
   #286, #287). A `:root` rule of the page no longer makes every child `U_SUMMARY_SCOPE`.
+- `veriss`: `boxesByPath` gives a box its contract by its path. A contract may state the wrapping its widths were
+  measured under (`wrapping`) and the whole font list (`font.stack`); where the CSS computes to another, the box is
+  Unknown. A container is no longer `E_LAYOUT_TRACKS` by the width of a text whose font differs from its contract's.
+- `veriss`: `text-indent` and `text-align-last` on an inline element that is a flex or grid item, floated or absolutely
+  positioned were left out as doing nothing, and the page could be `verified`; they are Unknown, as on a block.
+- `veriss-playwright`, `measure: true`: a width that is not the text's content width is no longer supplied
+  (`text-indent`, a break inside a word such as `)(`, a transform or zoom, another fallback font or `white-space` at other
+  widths), which passed rows that overflow (#257). A box named by several Unknowns is measured once, `unresolved` names
+  the contract asked for, no class is added to the analysed tree, and a change of the snapshot's problems drops the
+  measurements (#258).
 - `veriss-react`: with a shared `store`, a check whose `resolveModule` resolves a child's imports to other modules no
   longer takes the summary made for the first one, which could miss a violation (#290). `veriss-adapter-core` exports
   `storeResolver`, and `storedSummary` and `summarizeGraph` take `resolve`.

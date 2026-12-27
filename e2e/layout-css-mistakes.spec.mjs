@@ -553,6 +553,17 @@ test('F45: text-align / text-indent / text-align-last on an inline element do no
   }
 });
 
+// (display: inline is what the CSS says; a flex or grid item is a block container all the same.)
+test('F45: text-indent on an inline element that is a flex or grid item widens it, and the analysis does not drop it', async ({page}) => {
+  for (const parent of ['flex', 'grid;justify-items:start', 'flex;contents']) {
+    const inner = parent.endsWith('contents') ? '<b style="display:contents"><span class="x">text</span></b>' : '<span class="x">text</span>', css = `.a{display:${parent.replace(';contents', '')}}`;
+    const width = async extra => { await page.setContent(`<!doctype html><style>*{margin:0}${css}${extra}</style><div class="a">${inner}</div>`); return page.evaluate(() => document.querySelector('.x').getBoundingClientRect().width); };
+    expect(await width('.x{text-indent:40px}') - await width(''), parent).toBeCloseTo(40, 1);
+    const r = analyzeHTML(`<html lang="en"><body><div class="a">${inner}</div></body></html>`, {name: 'P', css: `*{margin:0}${css}.x{text-indent:40px}`, viewport: {min: 320, max: 1200}});
+    expect(r.diagnostics.map(d => d.message).join(), parent).toContain('Unsupported text-indent: 40px');
+  }
+});
+
 test('F46: ::selection ignores box properties (font-size, padding, border, margin, outline) and the analysis reads it', async ({page}) => {
   for (const [d, ignored] of [['font-size:30px', true], ['font-weight:bold', true], ['letter-spacing:5px', true], ['opacity:0.2', true], ['padding:10px', true], ['border:2px solid red', true], ['margin:10px', true], ['outline:2px solid red', true], ['color:rgb(255,0,0)', false], ['background-color:rgb(255,255,0)', false]]) {
     const shot = async css => { await page.setContent(`<!doctype html><html lang="en"><head><style>body{margin:10px;font:16px sans-serif}${css}</style></head><body><p class="x">Select this text</p></body></html>`);

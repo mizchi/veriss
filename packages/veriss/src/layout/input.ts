@@ -6,8 +6,8 @@ export const boxTags: Set<string> = new Set('canvas template datalist dialog det
 // Form controls and images have UA intrinsic sizes and padding: checked only with resets and explicit sizes.
 export const controlTags: Set<string> = new Set(['button', 'input', 'select', 'textarea']), replacedTags: Set<string> = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
-const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', '$textFontsOnly', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners', 'experimental_plugin']);
-export const supportedContract: Set<string> = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow', 'intrinsicBlockUpperBound', 'placement']);
+const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', '$textFontsOnly', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'boxesByPath', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners', 'experimental_plugin']);
+export const supportedContract: Set<string> = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'wrapping', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow', 'intrinsicBlockUpperBound', 'placement']);
 function finiteSize(value: number, name: string) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
   return q(value);
@@ -89,7 +89,7 @@ export function validateOptions(options: any): any {
   }
   if (options.integrity !== undefined && options.integrity !== false && options.integrity !== true && !(options.integrity && typeof options.integrity === 'object' && Object.keys(options.integrity).every(k => ['targetSize', 'protrusion'].includes(k)) && (options.integrity.targetSize === undefined || (Number.isFinite(options.integrity.targetSize) && options.integrity.targetSize >= 0 && options.integrity.targetSize <= 1000)) && [undefined, 'all', 'painted'].includes(options.integrity.protrusion))) throw new Error("Invalid integrity option: true or {targetSize, protrusion: 'all' | 'painted'}");
   if (options.accessibility !== undefined && options.accessibility !== false && options.accessibility !== true && !(options.accessibility && typeof options.accessibility === 'object' && Object.keys(options.accessibility).every(k => ['contrast', 'targetSize', 'targetLevel', 'profile', 'document'].includes(k)) && [undefined, 'all', 'core'].includes(options.accessibility.profile) && [undefined, 'page', 'embedded'].includes(options.accessibility.document) && [undefined, 'AA', 'AAA'].includes(options.accessibility.contrast) && [undefined, 'AA', 'AAA'].includes(options.accessibility.targetLevel) && (options.accessibility.targetSize === undefined || (Number.isFinite(options.accessibility.targetSize) && options.accessibility.targetSize > 0 && options.accessibility.targetSize <= 1000)))) throw new Error("Invalid accessibility option: true or {contrast: 'AA' | 'AAA', targetLevel: 'AA' | 'AAA', targetSize, profile: 'all' | 'core', document: 'page' | 'embedded'}");
-  if (options.boxes === null || (options.boxes !== undefined && (typeof options.boxes !== 'object' || Array.isArray(options.boxes)))) throw new Error('Invalid box contracts');
+  for (const boxes of [options.boxes, options.boxesByPath]) if (boxes === null || (boxes !== undefined && (typeof boxes !== 'object' || Array.isArray(boxes)))) throw new Error('Invalid box contracts');
   // A contract; textRuns (a table cell's anonymous text blocks, in DOM order) holds one plain contract per text run.
   const validateContract = (contract: BoxContract | null | undefined, nested: string | boolean) => {
     if (!contract || typeof contract !== 'object' || Object.keys(contract).some(key => !supportedContract.has(key) || (nested && key === 'textRuns'))) throw new Error('Invalid box contract');
@@ -137,6 +137,7 @@ export function validateOptions(options: any): any {
       // intrinsicBlockUpperBound: the profile bounds the text's height from above (lines: N); only with a lines bound.
       if (contract.intrinsicBlockUpperBound !== undefined && !(contract.intrinsicBlockUpperBound === true && contract.textMetrics?.linesBound && Array.isArray(contract.intrinsicBlockSize))) throw new Error('Invalid intrinsicBlockUpperBound');
       if (contract.wrap !== undefined && !['normal', 'anywhere', 'nowrap', 'one-line'].includes(contract.wrap)) throw new Error('Invalid wrap contract');
+      if (contract.wrapping !== undefined && !(contract.wrapping && Object.keys(contract.wrapping).sort().join() === 'overflowWrap,whiteSpace' && Object.values(contract.wrapping).every(v => typeof v === 'string'))) throw new Error('Invalid wrapping contract');
       if (contract.font !== undefined) validateFontContract(contract.font);
       if (contract.textMetrics !== undefined) {
         validateTextMetrics(contract.textMetrics);
@@ -150,6 +151,7 @@ export function validateOptions(options: any): any {
     if (!selector || !simpleSelector.test(selector.replace(/::(?:before|after)$/, ''))) throw new Error('Invalid box contract');
     validateContract(contract!, false);
   }
+  for (const contract of Object.values(options.boxesByPath ?? {})) validateContract(contract as BoxContract, false);
   return { min, max, minInclusive: true, maxInclusive: true };
 }
 
