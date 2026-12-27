@@ -525,7 +525,7 @@ test('link-in-text-block (SC 1.4.1): a link in text needs an underline or 3:1 ag
 });
 
 test('link-in-text-block: only a link with text of the same line flow around it', () => {
-  const a = (text, extra = {}) => link({textContent: text, ...extra}), span = (text, extra = {}) => ({tag: 'span', classes: ['s'], text: true, textContent: text, ...extra});
+  const a = (text, extra = {}) => link({textContent: text, href: '#', ...extra}), span = (text, extra = {}) => ({tag: 'span', classes: ['s'], text: true, textContent: text, ...extra});
   const css = paraCSS('.k { color: #333; text-decoration: none; }');
   const found = (inline, own) => find(run(para(inline, own === undefined ? {text: false, children: inline} : {textContent: own}), css, {boxes: pb}), 'E_A11Y_LINK_IN_TEXT').length;
   // Alone in its block (a navigation list), beside other links, or beside separators.
@@ -541,8 +541,13 @@ test('link-in-text-block: only a link with text of the same line flow around it'
   assert.equal(found([a('it')], '…'), 1);
   assert.equal(found([a('it')], 'dynamic'), 1);
   assert.equal(found([span('By'), a('Ann')]), 1);
-  // An <a> without href is text, not a link.
-  assert.equal(found([a('See', {focusable: false}), a('it')]), 1);
+  // An <a> without href is text, focusable or not; one with href is a link, focusable or not.
+  const html = body => analyzeHTML(`<html lang="en"><body><p>${body}</p></body></html>`, {name: 'P', accessibility: true, viewport: {min: 320, max: 800},
+    css: 'body{margin:0;background:#fff;color:#222}p{font-size:16px;line-height:20px}a{color:#333;text-decoration:none}', boxes: {p: {minInlineSize: 1, intrinsicBlockSize: 20}}});
+  const reported = body => find(html(body), 'E_A11Y_LINK_IN_TEXT').length;
+  assert.equal(reported('<a>See</a> / <a href="#a">it</a>'), 1);
+  assert.equal(reported('<a tabindex="0">See</a> / <a href="#a">it</a>') > 0, true);
+  assert.equal(reported('<a href="#b" tabindex="-1">See</a> / <a href="#a">it</a>'), 0);
   assert.equal(found([{tag: 'em', classes: ['e'], text: false, children: [a('it')]}], 'See now.'), 1);
 });
 
