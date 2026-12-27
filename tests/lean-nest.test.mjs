@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeHTML } from '../packages/veriss/src/html.ts';
-import { nestedCSS, nestedHTML, randomNested, countBoxes } from '../models/layout/nest.mjs';
+import { nestedCSS, nestedHTML, randomNested, countBoxes, places, tolerances } from '../models/layout/nest.mjs';
 import { leanOracle, frac, eqFrac as eq } from '../models/lean/oracle.mjs';
 
 const { skip, run: lean } = leanOracle();
@@ -32,6 +32,21 @@ test('the oracle refuses a nested container with its own height, and a child in 
   assert.match(a.outside, /nested container's height/);
   assert.match(b.outside, /wrapping flex container needs a height/);
   assert.ok(Array.isArray(c), JSON.stringify(c));
+});
+
+test('a grid takes no height of its own, so a grid with height: auto is laid out as one without', { skip }, () => {
+  const [auto, none, flex] = lean([{ ...card, height: 'auto' }, card, { display: 'flex', height: 'auto', items: [{ basis: 10 }] }].map(config => ({ config, W: 200 })));
+  assert.deepEqual(auto, none);
+  assert.match(flex.outside, /height auto/);
+});
+
+test('a box is nested by its depth, and its place counts the items before it, not every box', () => {
+  const leaf = { basis: 10 }, row = (...items) => ({ display: 'flex', items });
+  const c = row({ ...leaf, child: row(leaf, { ...leaf, child: row(leaf, leaf) }) }, leaf, { ...leaf, child: row(leaf) });
+  assert.deepEqual(places(c).map(p => [p.depth, p.before]), [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [0, 1], [0, 2], [1, 2]]);
+  assert.equal(places(c).length, countBoxes(c));
+  for (const browser of ['chromium', 'firefox']) assert.ok(tolerances(c, browser).flat().every(t => t === 0.05), browser);
+  assert.deepEqual(tolerances(c, 'webkit').map(([at, size]) => [(at - 0.05) * 64, size]).map(([n, s]) => [Math.round(n), s]), places(c).map(p => [p.before, 0.05]));
 });
 
 // The engine's box at width W: the size row whose region holds (W, 700). (As in tests/lean-oracle.test.mjs.)
@@ -77,6 +92,7 @@ for (const auto of [false, true]) test(`Lean = engine (nested${auto ? ', auto ro
   const out = lean(configs.flatMap(config => ws.map(W => ({ config, W }))));
   let compared = 0, nestedCompared = 0, unknown = 0; const misses = [];
   for (const [i, config] of configs.entries()) {
+    const where = places(config);
     const report = analyzeHTML(`<html lang="en"><body>${nestedHTML(config)}</body></html>`, { name: 'P', viewport: { min: 1, max: 800, height: { min: 600, max: 900 } },
       css: `*{margin:0;padding:0;border:0;box-sizing:border-box}html,body{display:grid;grid-template-columns:minmax(0,1fr)}${nestedCSS(config)}` });
     if (report.status === 'unknown') { unknown++; continue; }
@@ -85,7 +101,7 @@ for (const auto of [false, true]) test(`Lean = engine (nested${auto ? ', auto ro
       for (let k = 0; k < countBoxes(config); k++) {
         const row = (report.sizes ?? []).find(r => r.box === `.b${k}` && r.rect && holds(r, w2, h));
         if (!row) continue;
-        const got = out[i * ws.length + j][k]; compared++; if (k >= config.items.length) nestedCompared++;
+        const got = out[i * ws.length + j][k]; compared++; if (where[k].depth > 0) nestedCompared++;
         const keys = [['w', 'inlineSize'], ['h', 'blockSize'], ...(got.ok ? [['x', 'inlineStart'], ['y', 'blockStart']] : [])];
         for (const [key, field] of keys) if (!eq(frac(got[key]), at(row.rect[field], w2, h))) misses.push(`seed ${i + 1} W ${W} box ${k} ${key}: Lean ${got[key]}, engine ${at(row.rect[field], w2, h).join('/')}`);
       }

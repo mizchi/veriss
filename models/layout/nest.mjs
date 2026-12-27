@@ -28,6 +28,24 @@ export function nestedHTML(root, { root: rootClass = 'c', box = 'b', content = (
 
 const autoHeight = it => it.height === undefined || it.height === 'auto';
 
+/**
+ * Where each box is, in document order: its depth (0: an item of the root container) and how many items come before it
+ * in its container and in those around it (the places where a browser's rounding of the space between items adds up).
+ */
+export function places(root) {
+  const out = [];
+  (function add(c, depth, around) {
+    c.items.forEach((it, k) => { out.push({ depth, before: around + k }); if (it.child) add(it.child, depth + 1, around + k); });
+  })(root, 0, 0);
+  return out;
+}
+
+/**
+ * How far each box may be from the exact one in a browser: [position, size] in px. WebKit floors each distributed space to
+ * 1/64px, and the floors add up along a line and down the nesting; the others place every box on its own.
+ */
+export const tolerances = (root, browser) => places(root).map(({ before }) => [browser === 'webkit' ? 0.05 + before / 64 : 0.05, 0.05]);
+
 export const countBoxes = root => { let n = 0; walk(root, () => n++); return n; };
 
 /**

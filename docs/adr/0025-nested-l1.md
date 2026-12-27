@@ -42,7 +42,7 @@ lowering が出す CSS でブラウザーと engine がこの性質を守るこ�
 | 照合 | 場所 | 結果(2026-12-20、手元) |
 |---|---|---|
 | 手で計算した 1 件、L1 の外として拒む 2 件 | `tests/lean-nest.test.mjs` | 一致 |
-| Lean = engine。ランダムな入れ子 60 個 × 8 幅 | 同上 | 2646 箱(うち子 1704 箱)が厳密に一致。Unknown は 1 設定 |
+| Lean = engine。ランダムな入れ子 60 個 × 8 幅 | 同上 | 2646 箱(うち子 1666 箱)が厳密に一致。Unknown は 1 設定 |
 | Lean = Chromium・Firefox・WebKit。深さ 1〜3 × 60 個 × 5 幅 | `e2e/layout-lean-nest.spec.mjs` | 0.05px(位置は WebKit の丸めの分を足す)以内で一致 |
 
 比較が空振りでないことは、誤りを入れた oracle で確かめた。

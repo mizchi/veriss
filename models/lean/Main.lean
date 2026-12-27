@@ -127,7 +127,9 @@ def run (case : Json) : Json :=
   let result : Except String (List Box) := do
     let c ← case.getObjVal? "config"
     let W ← match case.getObjVal? "W" with | .ok (.num n) => pure (rat n) | _ => throw "W"
-    let trees := (← node c false).layout W (← num c "height")
+    -- (A grid's height does not enter its layout: its rows give it, so `auto` is as good as none.)
+    let H ← if str c "display" "flex" == "grid" then pure 0 else num c "height"
+    let trees := (← node c false).layout W H
     pure (trees.map Tree.preorder).flatten
   match result with
   | .ok boxes => Json.arr (boxes.toArray.map fun b => Json.mkObj [("x", ratStr b.x), ("y", ratStr b.y), ("w", ratStr b.w), ("h", ratStr b.h), ("ok", b.ok)])
