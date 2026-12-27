@@ -73,3 +73,17 @@ test('a declaration the analysis otherwise drops, but which may decide the width
   for (const css of ['.i{border-radius:4px;border-style:dashed;font-optical-sizing:none}', media('border-radius:4px', '.w'), media('accent-color:red')])
     assert.equal(given(css).status, 'verified', css);
 });
+
+test('a field with a percentage flex-basis (flex: 1 is 0%) takes the width the row gives it', () => {
+  const row = (css: string, width: number, more = {}) => run(`.i{${css}}`, {width, ...more});
+  assert.equal(row('flex:1;min-width:0', 60).status, 'verified');
+  assert.equal(row('flex:1;min-width:80px', 200).status, 'verified');
+  assert.equal(row('flex:1;min-width:80px', 60).diagnostics.find((d: any) => d.code === 'E_LAYOUT_TRACKS').witness.required, 80);
+  assert.equal(row('flex:0 0 150%;min-width:0', 200).status, 'violated');
+  // Without a min-width it cannot shrink below its default width, which is measured.
+  assert.equal(row('flex:1', 200).status, 'unknown');
+  for (const flex of ['1', '1 1 auto', '1 1 0px']) {
+    assert.equal(given(`.i{flex:${flex}}`).status, 'verified', flex);
+    assert.equal(given(`.i{flex:${flex}}`, {width: 160}).diagnostics.find((d: any) => d.code === 'E_LAYOUT_TRACKS').witness.required, 170, flex);
+  }
+});

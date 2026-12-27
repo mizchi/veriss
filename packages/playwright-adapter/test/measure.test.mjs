@@ -249,7 +249,7 @@ for (const [name, html, css] of [['a text field', '<input class="i" type="text">
     assert.ok(Math.abs(Math.max(...m.violations.filter(v => v.box === '.row').map(v => v.witness.required)) - need) < 1, `${need}`);
   }));
 
-for (const [name, css, reason] of [['grows', '.sw,.i{flex:1}', /grow|flex-basis/], ['may be shrunk', '.i{min-width:0}', /shrink|min-width/], ['is capped', '.i{max-width:120px}', /max-width/], ['is stretched', '.sw{flex-direction:column}', /stretch/]])
+for (const [name, css, reason] of [['may be shrunk', '.i{min-width:0}', /shrink|min-width/], ['is capped', '.i{max-width:120px}', /max-width/], ['is stretched', '.sw{flex-direction:column}', /stretch/]])
   test3(`a field that ${name} is not on the screen at its default width`, {skip}, () => live(fieldRow(700, css), async page => {
     const m = await outcome(page, wide), left = fieldOf(m);
     assert.ok(!m.supplied.some(s => s.box === '.i'));
@@ -316,3 +316,44 @@ test3('a font shorthand in a media query does not stop the text from being measu
   const inline = await live(page('').replace('<span class="i">', '<span class="i" style="font-optical-sizing:none">'), async p => outcome(p, {...ranged, ua: await uaOf(p)}));
   assert.match(inline.unresolved.map(u => u.reason).join(), /font-optical-sizing/);
 });
+
+// #231: flex: 1 without min-width: 0. The field cannot shrink below its default width, which is not on the screen.
+const growing = (width, css = '', html) => fieldRow(width, `.sw,.i{flex:1}${css}`, html);
+for (const [name, html, css] of [['a text field', '<input class="i" type="text">', ''], ['a field in the browser\'s own font and look', '<input type="search" style="flex:1">', ''], ['a number field', '<input class="i" type="number" value="3">', ''], ['a range slider', '<input class="i" type="range">', '.i{padding:0;border:0;margin:0}'], ['a field with a border radius of 0', '<input type="text" class="r">', '.r{flex:1;border-radius:0}']])
+  test3(`flex: 1, ${name}: the row needs what it needs in the browser`, {skip}, () => live(growing(700, css, html), async page => {
+    const need = await fit(page), at = width => page.evaluate(w => { document.querySelector('.panel').style.width = `${w}px`; }, width), contexts = browser.contexts().length, opts = {...wide, ua: await uaOf(page)};
+    let m = await outcome(page, opts);
+    assert.equal(m.outcome, 'observed-pass', JSON.stringify([m.unresolved, m.first.diagnostics]));
+    assert.equal(m.supplied.find(s => s.control).source, 'copy');
+    await at(Math.ceil(need) + 1);
+    assert.equal((await outcome(page, opts)).outcome, 'observed-pass');
+    await at(Math.floor(need) - 2);
+    m = await outcome(page, opts);
+    assert.equal(m.outcome, 'violated', JSON.stringify(m.unresolved));
+    assert.ok(Math.abs(Math.max(...m.violations.filter(v => v.box === '.row').map(v => v.witness.required)) - need) < 1, `${need}`);
+    assert.equal(browser.contexts().length, contexts, 'the context it measured in is closed');
+  }));
+
+for (const [name, css, html, reason] of [
+  ['a web font', '@font-face{font-family:Web;src:local("Arial")}.i{font-family:Web,Arial}', undefined, /font/],
+  ['a datalist', '', '<input class="i" list="l"><datalist id="l"></datalist>', /datalist/],
+  ['a date field', '', '<input class="i" type="date">', /locale|grow/],
+  ['a right-to-left field', '.i{direction:rtl}', undefined, /direction/],
+  ['a rule for a part of the field', '.i::-webkit-inner-spin-button{margin:9px}', '<input class="i" type="number">', /inner-spin-button/],
+]) test3(`flex: 1: ${name} is not copied`, {skip}, () => live(growing(700, css, html), async page => {
+  const m = await outcome(page, wide), left = fieldOf(m);
+  assert.ok(!m.supplied.some(s => s.control));
+  // (Firefox does not know the -webkit- pseudo-element: its rule is dropped there.)
+  if (left) assert.match(left.reason, reason);
+  assert.equal(m.outcome, 'unknown');
+}));
+
+test3('flex: 1: a page whose browser cannot open another context says so', {skip}, () => live(growing(700), async page => {
+  const other = new Proxy(page, {get: (p, k) => k === 'context' ? () => ({browser: () => null}) : typeof p[k] === 'function' ? p[k].bind(p) : p[k]});
+  assert.match(fieldOf(await outcome(other, wide)).reason, /context/);
+}));
+
+test3('flex: 1: analyzeLocator measures the field too', {skip}, () => live(growing(700), async page => {
+  const m = (await analyzeLocator(page.locator('.row'), {...wide, ua: await uaOf(page)})).measurement;
+  assert.equal(m.outcome, 'observed-pass', JSON.stringify(m.unresolved));
+}));

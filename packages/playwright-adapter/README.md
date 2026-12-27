@@ -74,7 +74,11 @@ the user's settings) is not taken for it.
 A text-like or range `<input>` and a `<textarea>` whose CSS sets no width are measured as a whole box
 (`supplied[].control`, `source: 'box'`), where the layout shows them at their default width: in block flow, or in a flex
 row where the field does not grow and is not shrunk (`flex: none`, or an `<input>` without `min-width`), or where its
-container does not stretch it. Elsewhere (`flex: 1`, a `max-width`, a grid that stretches it, a running transition, a
+container does not stretch it. An `<input>` with `flex: 1` and no `min-width` is wider on the screen than the width it
+cannot shrink below, so a copy with its computed style is laid out in an empty page of the same browser, in a context
+that is closed again (`source: 'copy'`); the page itself is not touched. A web font, a datalist, a date or time field,
+a right-to-left field or a rule for a part of the control (`::-webkit-inner-spin-button`) is not copied, nor is
+anything in a persistent context. Elsewhere (a `max-width`, a grid that stretches it, a running transition, a
 hover or focus that the CSS styles) `unresolved` says why. The measured width is used only at the widths where every
 value of the field's style that may decide it is the same; an `em` or `%` font size, padding or border is not known to
 be the same and stays Unknown. As for a button, pass `ua` when measuring in Firefox or WebKit.

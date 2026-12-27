@@ -4,6 +4,8 @@
 // its one text node as the browser laid it out (getBoundingClientRect of the box is the width it was given, not its
 // content width). Each contract carries the font it was measured with, so where the font differs (another viewport
 // width, another state) the analysis leaves the box Unknown rather than taking the measurement for it.
+// A field with flex: 1 is on the screen at another width than its default one, which is its minimum: a copy of it, with
+// its computed style, is laid out in an empty page of the same browser instead (copyField).
 
 const rounds = 4;
 
@@ -42,7 +44,14 @@ export const unbrokenWord = /^\(*["']*[A-Za-z0-9&]+(?:[.,:;'][A-Za-z0-9&]+)*["')
  * takes the snapshot again; `analyze(snapshot, options)` is the report; `tree` is the snapshot's box tree. The
  * measured contracts are given by the boxes' paths, so nothing is added to the tree that a selector could match.
  */
-export async function measuring({evaluate, capture, analyze, tree}, snapshot, options) {
+export async function measuring({blank, ...page}, snapshot, options) {
+  let opened;
+  const inBlank = async (conditions, fn, arg) => (await (opened ??= blank(conditions))).evaluate(fn, arg);
+  try { return await measure({...page, inBlank}, snapshot, options); }
+  finally { await (await opened?.catch(() => undefined))?.close(); }
+}
+
+async function measure({evaluate, capture, analyze, tree, inBlank}, snapshot, options) {
   const first = analyze(snapshot, options);
   const controls = new Set();
   const supplied = [], unresolved = [], tried = new Set(), needed = new Map();
@@ -68,28 +77,35 @@ export async function measuring({evaluate, capture, analyze, tree}, snapshot, op
     const isControl = path => needed.get(path).some(n => n.contract === 'control');
     const measured = await evaluate(measureInPage, {targets: targets.filter(t => t.steps).map(({path, steps}) => ({path, steps, control: isControl(path)})), unbroken: unbrokenWord.source, states});
     conditions = measured.conditions;
+    const place = {...conditions, language: measured.language};
     let added = 0;
     const engine = engineOf(conditions.userAgent), isButton = t => t.steps?.at(-1).tag === 'button';
     // What the analysis computes at the measured viewport for the buttons' fonts and the fields' styles.
     const {width, height} = conditions.viewport;
-    const asked = targets.some(t => measured.results[t.path]?.width !== undefined || (isButton(t) && measured.results[t.path]?.font));
+    const asked = targets.some(t => measured.results[t.path]?.width !== undefined || measured.results[t.path]?.copy || (isButton(t) && measured.results[t.path]?.font));
     const there = asked ? analyze(snapshot, {...options, viewport: {min: width, max: width, ...(options.viewport?.height ? {height: {min: height, max: height}} : {})}, reportTextFonts: true, reportControlStyles: true, $textFontsOnly: true}) : {};
     const facts = new Map((there.textFonts ?? []).map(f => [f.path, f])), styles = new Map((there.controlStyles ?? []).map(f => [f.path, f]));
     for (const target of targets) {
       const {path, reason: refused} = target;
       let m = measured.results[path];
       if (m?.font && isButton(target)) { controls.add(path); m = {...m, ...controlFont(m.font, facts.get(path), engine)}; }
-      if (m?.width !== undefined) {
+      if (m?.width !== undefined || m?.copy) {
         controls.add(path);
         const s = styles.get(path);
-        if (!s?.style || s.width !== 'auto') m = {reason: s?.style ? `its CSS sets a width (${s.width}) at the measured viewport` : 'the analysis has no one style for it at the measured viewport'};
+        if (m.copy && s?.style && s.width === 'auto') {
+          // (The declarations, not their values, drop WebKit's native look: those the CSS makes are made on the copy.)
+          const look = [...s.style['author-look'].matchAll(/(?:^| )(?:-webkit-)?((?:border|background)[\w-]*)/g)].map(([, name]) => name);
+          try { m = {...await inBlank(place, copyField, {...m.copy, look}), source: 'copy'}; }
+          catch (error) { m = {reason: `${m.why}, and it could not be laid out in another context: ${error.message.split('\n')[0]}`}; }
+        }
+        if (m.reason) {} else if (!s?.style || s.width !== 'auto') m = {reason: s?.style ? `its CSS sets a width (${s.width}) at the measured viewport` : 'the analysis has no one style for it at the measured viewport'};
         else m = {...m, control: {inlineSize: m.width, style: s.style}};
       }
       const reason = refused ?? m?.reason ?? (measured.fontsLoading ? 'the fonts are still loading' : undefined);
       if (reason || !m) { leave(path, reason ?? 'not measured'); continue; }
       const contract = m.control ? {control: m.control} : {minInlineSize: m.min, maxInlineSize: m.max, font: m.font, wrapping: m.wrapping}, [{box, code}] = needed.get(path);
       boxesByPath = {...boxesByPath, [path]: contract};
-      supplied.push({path, box, code, ...contract, source: m.control ? 'box' : 'range'});
+      supplied.push({path, box, code, ...contract, source: m.source ?? (m.control ? 'box' : 'range')});
       added++;
     }
     if (!added) break;
@@ -150,6 +166,25 @@ function measureInPage(a, b) {
     }
   };
   const px = v => /^-?\d+(?:\.\d+)?px$/.test(v) ? Number(v.slice(0, -2)) : undefined;
+  const grows = 'it may grow, or its flex-basis may be the width it has';
+  // What a field's computed style does not carry to a copy of it in an empty page: why it is not copied, or undefined.
+  const uncopied = (el, cs) => {
+    if (el.getRootNode() !== document) return 'it is in a shadow tree';
+    if (el.hasAttribute('list')) return 'it has a datalist';
+    if (/^(?:date|time|month|week)/.test(el.type)) return `the text of type=${el.type} follows the locale`;
+    if (cs.direction !== 'ltr') return `its direction is ${cs.direction}`;
+    const families = cs.fontFamily.toLowerCase().split(',').map(f => f.trim().replace(/^(['"])(.*)\1$/, '$2'));
+    for (const face of document.fonts) if (families.includes(face.family.toLowerCase().replace(/^(['"])(.*)\1$/, '$2'))) return `its font ${face.family} is the page's own (@font-face)`;
+    if (matchMedia('(forced-colors: active)').matches) return 'forced colors are active';
+    // (Text autosizing on a touch device changes the size drawn, not the computed one; a device-width page has none.)
+    if (navigator.maxTouchPoints > 0 && !document.querySelector('meta[name="viewport" i][content*="device-width" i]')) return 'the page may have its text enlarged for a touch device (no viewport meta with device-width)';
+    for (const {selector, part} of parts) {
+      if (/placeholder|selection/.test(part) || (/spin-button/.test(part) && el.type !== 'number') || (/search|cancel/.test(part) && el.type !== 'search') || (/slider|range/.test(part) && el.type !== 'range') || /scrollbar|resizer|calendar|datetime|file|color|meter|progress/.test(part)) continue;
+      let hit;
+      try { hit = el.matches(selector); } catch { hit = true; }
+      if (hit) return `the CSS styles its ${part}`;
+    }
+  };
   // Whether a field's box is at its default width, as far as the layout around it goes: why not, or undefined. (Its own
   // width is the analysis's to tell: the computed width is always px.)
   const placed = (el, cs) => {
@@ -163,13 +198,15 @@ function measureInPage(a, b) {
     if (/^(?:inline-)?grid$/.test(ps.display) ? !kept(self(cs.justifySelf, ps.justifyItems)) : /^(?:inline-)?flex$/.test(ps.display) && column && !kept(self(cs.alignSelf, ps.alignItems))) return 'its container may stretch it';
     if (/^(?:inline-)?grid$/.test(ps.display) || (/^(?:inline-)?flex$/.test(ps.display) && column)) return;
     if (!/^(?:inline-)?flex$/.test(ps.display)) return `its container is display: ${ps.display}`;
-    if (Number(cs.flexGrow) !== 0 || cs.flexBasis !== 'auto') return 'it may grow, or its flex-basis may be the width it has';
+    if (Number(cs.flexGrow) !== 0 || cs.flexBasis !== 'auto') return grows;
     if (Number(cs.flexShrink) !== 0 && !(el.localName === 'input' && cs.minWidth === 'auto' && ['visible', 'clip'].includes(cs.overflowX))) return 'the row may shrink it (flex: none, or an input without min-width and overflow, is measured)';
   };
   // A declaration the analysis does not hold in the style it compares, and which may change the measured width, under a
   // condition (a media, container or supports rule, a sheet's media): it may not hold at another width, or may hold there
   // only. On the element: what drops WebKit's native look of a control. On an ancestor too: what the text inherits.
   const unheld = [];
+  // The rules for a part of a control (::-webkit-inner-spin-button), with the selector of the control.
+  const parts = [];
   // The inherited ones that something sets: a font shorthand resets both, which changes nothing for one that nothing sets.
   const sized = new Set(['font-optical-sizing', 'font-language-override'].filter(p => document.querySelector(`[style*="${p}" i]`)));
   const own = /^(?:border-(?:[\w-]+-)?(?:style|radius)|border-image|background-(?!color$|image$))/, inherited = /^font-(?:optical-sizing|language-override)$/;
@@ -180,6 +217,7 @@ function measureInPage(a, b) {
       // A nested rule's selector with its parent's written in; declarations nested without a selector are the parent's.
       const selector = r.selectorText === undefined ? outer : outer === undefined ? r.selectorText : r.selectorText.includes('&') ? r.selectorText.replaceAll('&', `:is(${outer})`) : `:is(${outer}) :is(${r.selectorText})`;
       if (r.style && selector !== undefined) for (const p of r.style) if ((own.test(p) || inherited.test(p)) && (under || r.style.getPropertyValue(p).includes('var('))) unheld.push({selector, property: p, initial: /^(?:auto|normal|initial)$/.test(r.style.getPropertyValue(p))});
+      if (selector?.includes('::-')) for (const one of selector.split(',')) { const part = one.match(/::-[\w-]+/); if (part) parts.push({selector: one.slice(0, part.index).trim().replace(/(^|[\s>+~])$/, '$1*'), part: part[0]}); }
       if (r.style && selector !== undefined) for (const p of r.style) if (inherited.test(p) && !/^(?:auto|normal|initial)$/.test(r.style.getPropertyValue(p))) sized.add(p);
       if (r.styleSheet) { try { gather(r.styleSheet.cssRules, under); } catch {} }
       if (r.cssRules) gather(r.cssRules, under, selector);
@@ -214,6 +252,12 @@ function measureInPage(a, b) {
       if (moving) { fail('an animation or a transition runs on it or on an ancestor'); continue; }
       if (states && document.querySelector(':hover, :focus, :active, :target')) { fail('the page is in a state (hover, focus, active or target) that its CSS styles'); continue; }
       const why = placed(el, cs);
+      if (why === grows && el.localName === 'input' && cs.minWidth === 'auto' && ['visible', 'clip'].includes(cs.overflowX)) {
+        const not = uncopied(el, cs);
+        results[path] = not ? {reason: `${why}, and a copy of it may have another width: ${not}`}
+          : {why, copy: {type: el.type, disabled: el.disabled, readOnly: el.readOnly, lang: el.closest('[lang]')?.lang ?? '', style: Object.fromEntries([...cs].map(k => [k, cs.getPropertyValue(k)]))}};
+        continue;
+      }
       if (why) { fail(`${why}, so its box does not show its default width`); continue; }
       results[path] = {width: el.getBoundingClientRect().width};
       continue;
@@ -244,5 +288,31 @@ function measureInPage(a, b) {
     results[path] = {min, max, font: {family: cs.fontFamily.split(',')[0].trim().replace(/^(['"])(.*)\1$/, '$2'), size, ...(lineHeight === undefined ? {} : {lineHeight}), weight, style: 'normal', stack: cs.fontFamily}, wrapping: {whiteSpace: cs.whiteSpace, overflowWrap: cs.overflowWrap}};
   }
   return {results, fontsLoading: document.fonts?.status === 'loading',
-    conditions: {viewport: {width: innerWidth, height: innerHeight}, devicePixelRatio, fonts: document.fonts?.status, userAgent: navigator.userAgent}};
+    conditions: {viewport: {width: innerWidth, height: innerHeight}, devicePixelRatio, fonts: document.fonts?.status, userAgent: navigator.userAgent}, language: navigator.language};
+}
+
+// Runs in an empty page: the default width of a field with this computed style, or {reason} where the copy does not end
+// up with the same style. (Measured in Chromium, Firefox and WebKit against the field itself: the same width.)
+function copyField({type, disabled, readOnly, lang, style, look}) {
+  document.documentElement.lang = lang;
+  document.body.innerHTML = '<div style="display:flex;width:0"><input></div>';
+  const el = document.querySelector('input'), cs = getComputedStyle(el);
+  Object.assign(el, {type, disabled, readOnly});
+  el.style.flex = 'none';
+  // Where the box is and how large the layout made it: not the default width's.
+  const placement = /^(?:(?:min-|max-)?(?:inline-size|block-size|width|height)|(?:inset|margin|flex|grid|align|justify|transition|animation|scroll|perspective|transform|outline)(?:-.*)?|top|left|right|bottom|order|position|float|display|cursor|opacity|visibility)$/;
+  const keys = Object.keys(style).filter(k => !placement.test(k)), other = () => keys.filter(k => cs.getPropertyValue(k) !== style[k]);
+  const set = names => { for (const k of names) el.style.setProperty(k, style[k]); };
+  // (The colours first: a border's follows the text's.)
+  set(other().filter(k => ['color-scheme', 'color', 'font-size'].includes(k)));
+  const rest = other(), painted = rest.find(k => /^(?:border|background)/.test(k));
+  if (painted && !look.length) return {reason: `its ${painted} is not the browser's default, and the CSS does not say why`};
+  set(rest);
+  const longhands = name => /^border-(?:.*-)?(?:radius|style|color|image)/.test(name) && !/^border-(?:top|right|bottom|left)/.test(name) ? new RegExp(`^border-.*${name.match(/radius|style|color|image/)[0]}`) : new RegExp(`^${name}(?:-|$)`);
+  for (const name of look) set(keys.filter(k => longhands(name).test(k)));
+  // (Without its native look a field has another padding of the browser's in WebKit.)
+  set(other());
+  const left = other();
+  if (left.length) return {reason: `a copy of it does not take its ${left[0]} (${style[left[0]]})`};
+  return {width: el.getBoundingClientRect().width};
 }

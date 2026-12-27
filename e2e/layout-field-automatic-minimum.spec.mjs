@@ -22,3 +22,19 @@ for (const [name, field] of Object.entries(fields)) test(`${name}: a layout that
   expect(passed).toBeGreaterThan(20);
   expect(overflowed).toBeGreaterThan(0);
 });
+
+for (const [name, field] of Object.entries(fields)) test(`${name}: a percentage flex-basis takes the width the row gives it`, async ({page, browserName}) => {
+  const wrong = [], decided = {verified: 0, violated: 0};
+  for (const flex of ['1', '2 1 30%', '0 0 40%', '1 0 60%', '1 1 100%']) for (const more of ['min-width:0', 'min-width:60px', 'min-width:200px', 'min-width:0;max-width:120px', 'min-width:60px;box-sizing:content-box']) for (const nested of [false, true]) for (const width of [100, 240]) {
+    const css = `*{box-sizing:border-box;margin:0}.w{width:${width}px}.r{display:flex}.r .r{flex:1;min-width:0}.l{flex:none;width:46px}.i{font:16px/20px Arial;padding:4px;border:1px solid;flex:${flex};${more}}`;
+    const html = `<html lang="en"><head><style>${css}</style></head><body><div class="w"><div class="r"><span class="l"></span>${nested ? `<div class="r">${field}</div>` : field}</div></div></body></html>`;
+    await page.setContent(`<!doctype html>${html}`);
+    const over = await page.evaluate(() => document.querySelector('.i').getBoundingClientRect().right - document.querySelector('.w').getBoundingClientRect().right);
+    const {status} = analyzeHTML(html.replace(/<style>.*<\/style>/, ''), {name: 'P', css, viewport: {min: 1280, max: 1280}});
+    if (status !== 'unknown') decided[status]++;
+    if (status === 'verified' && over > 0.05 || status === 'violated' && over <= 0.01) wrong.push(`flex:${flex};${more} ${nested ? 'nested' : ''} / ${width}px: ${status}, over by ${over}px in ${browserName}`);
+  }
+  expect(wrong).toEqual([]);
+  expect(decided.verified).toBeGreaterThan(20);
+  expect(decided.violated).toBeGreaterThan(10);
+});

@@ -15,7 +15,7 @@ export function snapshotPage(page) {
 export async function analyzePage(page, options) {
   if (!options || Object.hasOwn(options, 'css')) throw new TypeError('analyzePage reads the css from the page: leave out the css option');
   const snapshot = await snapshotPage(page);
-  return options.measure ? measured({evaluate: (fn, arg) => page.evaluate(fn, arg), capture: () => snapshotPage(page)}, snapshot, options) : analyzeSnapshot(snapshot, options);
+  return options.measure ? measured({evaluate: (fn, arg) => page.evaluate(fn, arg), capture: () => snapshotPage(page), blank: blankPage(page)}, snapshot, options) : analyzeSnapshot(snapshot, options);
 }
 
 /**
@@ -28,8 +28,21 @@ export async function analyzeLocator(locator, options) {
   if (options.viewport?.height || options.block) throw new TypeError('analyzeLocator checks the inline axis: leave out viewport.height and block (the elements left out would move the block positions)');
   const snapshot = await locator.evaluateAll(capture);
   if (snapshot.count !== undefined) throw new Error(snapshot.shadow ? 'analyzeLocator: the locator matches an element in a shadow tree, which the snapshot does not carry' : `analyzeLocator: the locator matches ${snapshot.count} elements; it must match exactly one`);
-  return options.measure ? measured({evaluate: (fn, arg) => locator.evaluateAll(fn, arg), capture: () => locator.evaluateAll(capture)}, snapshot, options) : analyzeSnapshot(snapshot, options);
+  return options.measure ? measured({evaluate: (fn, arg) => locator.evaluateAll(fn, arg), capture: () => locator.evaluateAll(capture), blank: blankPage(locator.page())}, snapshot, options) : analyzeSnapshot(snapshot, options);
 }
+
+// An empty page of the same browser, to lay out a copy of a field in (measure.mjs). In a context of its own: the page's
+// may not take another page (browser.newPage()), and its scripts, routes and page listeners are the caller's.
+const blankPage = page => async ({devicePixelRatio, language, viewport}) => {
+  const browser = page.context().browser();
+  if (!browser) throw new Error('the page has no browser to open another context in (a persistent context)');
+  const context = await browser.newContext({viewport, deviceScaleFactor: devicePixelRatio, ...(language ? {locale: language} : {})});
+  try {
+    const blank = await context.newPage();
+    await blank.setContent('<!doctype html><html><body></body></html>');
+    return {evaluate: (fn, arg) => blank.evaluate(fn, arg), close: () => context.close()};
+  } catch (error) { await context.close(); throw error; }
+};
 
 // measure: true (measure.mjs): the Unknowns that name a contract are measured in the page and analysed again.
 function measured(page, snapshot, {measure, ...options}) {
