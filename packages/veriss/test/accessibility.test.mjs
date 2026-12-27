@@ -541,6 +541,8 @@ test('link-in-text-block: only a link with text of the same line flow around it'
   assert.equal(found([a('it')], '…'), 1);
   assert.equal(found([a('it')], 'dynamic'), 1);
   assert.equal(found([span('By'), a('Ann')]), 1);
+  // An <a> without href is text, not a link.
+  assert.equal(found([a('See', {focusable: false}), a('it')]), 1);
   assert.equal(found([{tag: 'em', classes: ['e'], text: false, children: [a('it')]}], 'See now.'), 1);
 });
 
