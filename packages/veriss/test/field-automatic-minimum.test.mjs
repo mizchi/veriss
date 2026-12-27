@@ -12,10 +12,11 @@ for (const [name, field] of Object.entries(fields)) {
     for (const [layout, css] of [['display:flex', 'flex-basis:150px'], ['display:flex', 'flex:1 1 0px'], ['display:grid', ''], ['display:grid;grid-template-columns:1fr', ''], ['display:grid;grid-template-columns:auto', '']])
       assert.equal(run(field, layout, css).status, 'unknown', `${layout} ${css}`);
   });
-  test(`${name}: min-width: 0 lets it shrink, and the grid's Unknown says so`, () => {
+  test(`${name}: min-width: 0 lets it shrink, and the Unknown says so`, () => {
     for (const [layout, css] of [['display:flex', 'flex-basis:150px'], ['display:flex', 'flex:1 1 0px'], ['display:grid', ''], ['display:grid;grid-template-columns:1fr', '']])
       assert.equal(run(field, layout, `${css};min-width:0`).status, 'verified', `${layout} ${css}`);
     assert.equal(run(field, 'display:grid;grid-template-columns:minmax(0,1fr)', '').status, 'verified');
     assert.match(run(field, 'display:grid', '').diagnostics[0].message, /min-width: 0/);
+    assert.match(run(field, 'display:flex', 'flex:0 0 240px').diagnostics[0].message, /flex-basis with min-width: 0/);
   });
 }

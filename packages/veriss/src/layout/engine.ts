@@ -4001,9 +4001,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (!probe && (/auto-fill|auto-fit|subgrid/.test(source) || !/fr\b|\bauto\b|min-content|max-content|fit-content/.test(source))) return style;
     // (Named in the Unknown's wording: the columns sized from their items.)
     let columnWhat = 'a bare fr column (minmax(auto, fr))';
-    const unknown = (why: string, needs?: { path: string; box: string; contract: string }[]) => { throw Object.assign(new Error(!probe ? `${box.label}: ${style.$implicitColumn ? 'the implicit column of a grid with no grid-template-columns' : columnWhat} ${why}; its minimum is not known`
+    const unknown = (why: string, needs?: { path: string; box: string; contract: string }[], fix = 'give it a px width or flex-basis') => { throw Object.assign(new Error(!probe ? `${box.label}: ${style.$implicitColumn ? 'the implicit column of a grid with no grid-template-columns' : columnWhat} ${why}; its minimum is not known`
       : within === 'shrink-to-fit' ? `${box.label}: its content ${why}; its shrink-to-fit (fit-content) width is not known (give it a px width)`
-      : `${box.label}: its content ${why}; its content width is not known (give it a px width or flex-basis)`), { code: !probe ? 'U_LAYOUT_GRID_FR' : within === 'shrink-to-fit' ? 'U_LAYOUT_GEOMETRY' : 'U_LAYOUT_FLEX', box, region, ...(needs ? { needs } : {}) }); };
+      : `${box.label}: its content ${why}; its content width is not known (${fix})`), { code: !probe ? 'U_LAYOUT_GRID_FR' : within === 'shrink-to-fit' ? 'U_LAYOUT_GEOMETRY' : 'U_LAYOUT_FLEX', box, region, ...(needs ? { needs } : {}) }); };
     let tokens; try { tokens = probe ? ['auto'] : expandTracks(source); } catch { return style; }
     const frOf = (token: string) => { const m = token.match(/^(\d+(?:\.\d+)?)fr$/) ?? token.match(/^minmax\(\s*auto\s*,\s*(\d+(?:\.\d+)?)fr\s*\)$/); return m ? m[1] : null; };
     const bare = tokens.map(frOf);
@@ -4045,7 +4045,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // The min-content (or max-content) width (border box) of a box, or Unknown.
     const minContent = (target: Box, st: Styles, at: Ancestor[], max = false): any => {
       if (target.tag === 'img' && st?.$untrustedImageRatio) untrustedImageRatio(target, st, region);
-      if (replaced.has(target.tag)) unknown(`has a replaced or form element (${target.label}) without a px width${!probe && ['input', 'textarea'].includes(target.tag) ? ' (its default width is its automatic minimum; min-width: 0 lets it shrink)' : ''}`);
+      if (replaced.has(target.tag)) unknown(`has a replaced or form element (${target.label}) without a px width${!probe && ['input', 'textarea'].includes(target.tag) ? ' (its default width is its automatic minimum; min-width: 0 lets it shrink)' : ''}`, undefined,
+        // (A px flex-basis alone does not decide a field's width: its default width is its automatic minimum.)
+        ['input', 'textarea'].includes(target.tag) ? 'give it a px width, or a px flex-basis with min-width: 0' : undefined);
       // Inline-size containment (container-type: inline-size or size) sizes the box as if it were empty: its content adds
       // nothing to its min- or max-content width, or contain-intrinsic-width when it is a length (CSS Containment 2 §3.2,
       // CSS Sizing 4 §6; measured in Chromium, Firefox and WebKit, e2e/layout-grid-cyclic-percentage.spec.mjs). Only a
