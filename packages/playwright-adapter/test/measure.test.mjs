@@ -231,3 +231,70 @@ test3('a button is not judged with another browser\'s UA padding', {skip}, () =>
   assert.notEqual(m.outcome, 'violated', JSON.stringify(m.violations));
   if (m.outcome === 'unknown') assert.match(m.unresolved[0].reason, /ua: '/);
 }));
+
+// #231: a text field, a textarea and a range slider at the browser's default width.
+const fieldRow = (width, css = '', html = '<input class="i" type="text">') => row(width, css).replace(/<button>.*<\/button>/, html).replace('.sw button{flex:none;width:40px;padding:0;border:0}', '.i{font:16px/20px Arial;padding:4px;border:1px solid #000}');
+const fieldOf = m => m.unresolved.find(u => u.contract === 'control');
+
+for (const [name, html, css] of [['a text field', '<input class="i" type="text">', ''], ['a number field with a value', '<input class="i" type="number" value="3">', ''], ['a textarea', '<textarea class="i"></textarea>', '.i{flex:none}'], ['a range slider', '<input class="i" type="range">', '.i{padding:0;border:0;margin:0}'], ['a content-box field', '<input class="i">', '.i{box-sizing:content-box}']])
+  test3(`${name} is measured, and the row needs what it needs in the browser`, {skip}, () => live(fieldRow(700, css, html), async page => {
+    const need = await fit(page), at = width => page.evaluate(w => { document.querySelector('.panel').style.width = `${w}px`; }, width);
+    await at(Math.ceil(need) + 1);
+    let m = await outcome(page, wide);
+    assert.equal(m.outcome, 'observed-pass', JSON.stringify([m.unresolved, m.first.diagnostics]));
+    assert.equal(m.supplied.find(s => s.box === '.i').source, 'box');
+    await at(Math.floor(need) - 2);
+    m = await outcome(page, wide);
+    assert.equal(m.outcome, 'violated', JSON.stringify(m.unresolved));
+    assert.ok(Math.abs(Math.max(...m.violations.filter(v => v.box === '.row').map(v => v.witness.required)) - need) < 1, `${need}`);
+  }));
+
+for (const [name, css, reason] of [['grows', '.sw,.i{flex:1}', /grow|flex-basis/], ['may be shrunk', '.i{min-width:0}', /shrink|min-width/], ['is capped', '.i{max-width:120px}', /max-width/], ['is stretched', '.sw{flex-direction:column}', /stretch/]])
+  test3(`a field that ${name} is not on the screen at its default width`, {skip}, () => live(fieldRow(700, css), async page => {
+    const m = await outcome(page, wide), left = fieldOf(m);
+    assert.ok(!m.supplied.some(s => s.box === '.i'));
+    if (left) assert.match(left.reason, reason);
+    assert.notEqual(m.outcome, 'observed-pass');
+  }));
+
+for (const d of ['font-size:30px', 'padding:0 60px', 'letter-spacing:4px'])
+  test3(`a field with another ${d.split(':')[0]} at another width does not pass on its measured width`, {skip}, () => live(fieldRow(700, `@media(max-width:600px){.i{${d}}}`), async page => {
+    await page.evaluate(w => { document.querySelector('.panel').style.width = `${w}px`; }, Math.ceil(await fit(page)) + 5);
+    assert.equal((await outcome(page, wide)).outcome, 'observed-pass');
+    assert.equal((await outcome(page, ranged)).outcome, 'unknown');
+  }));
+
+test3('a field is not measured in a state or an animation that may change its width', {skip}, async () => {
+  await live(fieldRow(700, '.i:focus{background:#eee}'), async page => {
+    assert.equal((await outcome(page, wide)).outcome, 'observed-pass');
+    await page.focus('.i');
+    assert.match(fieldOf(await outcome(page, wide)).reason, /focus/);
+  });
+  await live(fieldRow(700, '.i{transition:padding 100s}.sw.on .i{padding:0 60px}'), async page => {
+    await page.evaluate(() => { getComputedStyle(document.querySelector('.i')).paddingLeft; document.querySelector('.sw').classList.add('on'); });
+    assert.match(fieldOf(await outcome(page, wide)).reason, /animation|transition/);
+  });
+});
+
+// What the analysis does not hold in the style it compares: WebKit drops a field's native look, and 5px of its padding,
+// for an author background or border of any value, and a system font is wider or narrower without optical sizing.
+for (const [tag, css] of [...['border-radius:4px', 'border-style:solid', 'background-clip:padding-box', 'background:none', 'font-optical-sizing:none'].flatMap(d => [['input', d], ['textarea', d]]), ['button', 'font-optical-sizing:none'], ['span', 'font-optical-sizing:none'], ['span', '.panel font-optical-sizing:none']])
+  for (const at of ['min-width:900px', 'max-width:600px']) test3(`${tag}: ${css} at ${at} only does not pass on the width at the other side`, {skip}, () => {
+    const [, on = '.i', d] = /^(?:(\.panel) )?(.*)$/.exec(css), el = tag === 'input' ? '<input class="i">' : `<${tag} class="i">${tag === 'textarea' ? '' : 'Waffle AVAT 1171'}</${tag}>`;
+    return live(`<style>*{box-sizing:border-box}body{margin:0;font:16px/20px ${tag === 'span' ? 'system-ui' : 'Arial'}}.panel{display:flex}.i{flex:none}@media(${at}){${on}{${d}}}</style><body><div class="panel">${el}</div></body>`, async page => {
+      const widthAt = async w => { await page.setViewportSize({width: w, height: 720}); return page.evaluate(() => document.querySelector('.i').getBoundingClientRect().width); };
+      const need = Math.max(await widthAt(375), await widthAt(1280));
+      await page.evaluate(w => { document.querySelector('.panel').style.width = `${w}px`; }, need - 0.7);
+      assert.notEqual((await outcome(page, {...ranged, ua: await uaOf(page)})).outcome, 'observed-pass');
+    });
+  });
+
+test3('a condition is seen in nested CSS and in a sheet\'s media, and a supports rule is none', {skip}, async () => {
+  const page = (css, media = '') => `<style>*{box-sizing:border-box}.panel{display:flex;width:700px}.i{flex:none}</style><style${media}>${css}</style><body style="margin:0"><div class="panel"><input class="i"></div></body>`;
+  const reasons = async (css, media) => live(page(css, media), async p => (await outcome(p, {...ranged, ua: await uaOf(p)})).unresolved.map(u => u.reason));
+  for (const css of ['.i{@media(min-width:900px){border-radius:4px}}', '.panel{@media(min-width:900px){& .i{border-radius:4px}}}', '.panel{.i{@media(min-width:900px){border-radius:4px}}}'])
+    assert.match((await reasons(css)).join(), /border-.*radius is set under a condition/, css);
+  assert.match((await reasons('.i{border-radius:4px}', ' media="(min-width:900px)"')).join(), /under a condition/);
+  for (const css of ['@supports(display:grid){.i{border-radius:4px}}', '@layer a{.i{border-radius:4px}}', '@media(min-width:900px){.other{border-radius:4px}}', '.panel{@media(min-width:900px){& .other{border-radius:4px}}}'])
+    assert.doesNotMatch((await reasons(css)).join(), /under a condition/, css);
+});

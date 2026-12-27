@@ -34,6 +34,7 @@ import {easedFrames} from './animation-extremes.ts';
 // The rounding a layout may accumulate past the exact model (see obligation): 1/16px, four 1/64px units, about four 1/60px.
 const LAYOUT_ROUNDING = scalar('0.0625');
 import {textFontMismatch, fontFaceMismatch, textBrowserMismatch, textLinesMismatch, wrappingMismatch, textLangMismatch, fittingLength, fittingLines, strutFromText, contractForEngine} from './text-font.ts';
+import { controlStyle, isSizedField, nativeLookKeys, withControlWidth } from './control-contract.ts';
 import {strictLineBreakIssue, autospaceIssue} from '../text.ts';
 // The characters of dynamic text bounded by max-length alone (as the adapters measure it).
 const printableASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
@@ -57,8 +58,6 @@ import type { BoundsPiece } from './types.ts';
 const zero = q(0), one = q(1), minusOne = q(-1);
 const contentSizedColumns = (columns: string) => columns === 'none' || /\b(?:auto|min-content|max-content|fit-content)\b/.test(columns)
   || /(?:^|[\s(,])\d*\.?\d+fr\b/.test(columns.replace(/minmax\([^,()]+,\s*\d*\.?\d+fr\s*\)/g, ''));
-// The author declarations that drop WebKit's native button look (their $sources keys; measured in WebKit).
-const nativeLookKeys = ['background-color', 'background-image', ...['top', 'right', 'bottom', 'left'].flatMap(side => [`border-${side}`, `border-${side}-color`])];
 const nativeLookDropped = (style: Styles) => nativeLookKeys.some(key => style.$sources?.[key]);
 const buttonLikeBox = (box: Box) => box.tag === 'button' || (box.tag === 'input' && ['button', 'submit', 'reset'].includes(box.inputType!));
 // Whether a box's known content height may exceed its content's: declared, raised by min-height, an aspect-ratio or size
@@ -365,7 +364,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // inheritedReads: the custom properties the boxes below the body read from it, with whether any moves a box.)
   let placement: PlacementFacts | undefined;
   const customContext = new Map<string, Map<string, any>>(), inheritedReads = new Map<string, boolean>();
-  const paintContext = new WriteCountedMap(), inheritedContext = new WriteCountedMap(), layoutWarnings: Finding[] = [], generatedTexts: { path: string; box: string; kind: string; text: string; selector?: string }[] = [], textFonts = new WriteCountedMap(), transitionSizes: any[] = [], trustedImageAttributes = new WriteCountedSet();
+  const paintContext = new WriteCountedMap(), inheritedContext = new WriteCountedMap(), layoutWarnings: Finding[] = [], generatedTexts: { path: string; box: string; kind: string; text: string; selector?: string }[] = [], textFonts = new WriteCountedMap(), controlStyles = new WriteCountedMap(), transitionSizes: any[] = [], trustedImageAttributes = new WriteCountedSet();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
   const deferredAligns: Map<any, any> = new WriteCountedMap();
   // Checklist E1: whether the page fits the viewport and whether it overflows it somewhere in the viewport range, and
@@ -1314,6 +1313,13 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         if (box.tag === 'img' && style['inline-size'] === 'auto') style = imageWidthFromRatio(style, natural, ancestors.at(-1)?.style, !chosen && box.imageSize?.srcset === undefined);
         if (box.tag === 'img' && drawn) style = { ...style, $imageRatio: { width: drawn.width, height: drawn.height, basis: natural ? 'file' : 'attributes', follows: /^auto\b/.test(style['aspect-ratio']) && (style['inline-size'] === 'auto' || style['block-size'] === 'auto') } } as any;
       }
+      // reportControlStyles: the style a field's default width is measured under (contract.control), for the caller that
+      // measures it; {varied: true} where it differs across the domain.
+      if (options.reportControlStyles && !state && isSizedField(box)) {
+        const seen = controlStyles.get(box.path), facts = { style: controlStyle(style), width: String(style['inline-size']) };
+        controlStyles.set(box.path, seen && (seen.varied || JSON.stringify(seen) !== JSON.stringify(facts)) ? { varied: true } : facts);
+      }
+      if (box.contract?.control && isSizedField(box)) style = withControlWidth(style, ancestors.at(-1)?.style, box.tag, box.contract.control);
       // A user-agent checkbox or radio (appearance auto, size and minimum untouched): Chromium draws it 13×13 border-box
       // (measured). Laid out at that size for the accessibility checks; SC 2.5.8/2.5.5 exempt it. Padding and border do
       // not change that box (F42, measured in Chromium, Firefox and WebKit: same size, same position after it).
@@ -1638,7 +1644,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // sizes its main axis from those alone (its intrinsic width is neither its base size nor its automatic minimum).
     const flexSized = (textField || rangeLike) && available.flexItem?.main === 'inline' && available.inline && /^\d+(?:\.\d+)?px$/.test(String(style['flex-basis']))
       && /^\d+(?:\.\d+)?px$|^0$/.test(String(style['min-inline-size']));
-    if(!box.pseudo && ['img', 'input', 'select', 'textarea', 'iframe', 'svg', 'video', 'audio', 'marquee', 'canvas'].includes(box.tag) && (style.display!=='block' || (style['inline-size']==='auto' && !stretchedField && !flexSized) || (block && style['block-size']==='auto' && !(['img', 'video', 'iframe', 'svg'].includes(box.tag) && ratioOf(style))))) throw new Error(`Checked ${box.tag} elements require display:block and an explicit inline-size${block ? ' and block-size' : ''}; intrinsic sizes are not modeled`);
+    if(!box.pseudo && ['img', 'input', 'select', 'textarea', 'iframe', 'svg', 'video', 'audio', 'marquee', 'canvas'].includes(box.tag) && (style.display!=='block' || (style['inline-size']==='auto' && !stretchedField && !flexSized) || (block && style['block-size']==='auto' && !(['img', 'video', 'iframe', 'svg'].includes(box.tag) && ratioOf(style))))) throw Object.assign(new Error(`Checked ${box.tag} elements require display:block and an explicit inline-size${block ? ' and block-size' : ''}; intrinsic sizes are not modeled`), style['inline-size'] === 'auto' && isSizedField(box) ? { needs: [{ path: box.path, box: box.label, contract: 'control' }] } : {});
     // A translate moves painted and hit-tested coordinates, which the accessibility and integrity checks use; layout
     // proofs (transitions, no-shift, coordinate contracts) keep it Unknown.
     // A closed popover that author CSS displays keeps the UA [popover] { position: fixed; inset: 0; margin: auto }:
@@ -4045,7 +4051,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // The min-content (or max-content) width (border box) of a box, or Unknown.
     const minContent = (target: Box, st: Styles, at: Ancestor[], max = false): any => {
       if (target.tag === 'img' && st?.$untrustedImageRatio) untrustedImageRatio(target, st, region);
-      if (replaced.has(target.tag)) unknown(`has a replaced or form element (${target.label}) without a px width${!probe && ['input', 'textarea'].includes(target.tag) ? ' (its default width is its automatic minimum; min-width: 0 lets it shrink)' : ''}`, undefined,
+      if (replaced.has(target.tag)) unknown(`has a replaced or form element (${target.label}) without a px width${!probe && ['input', 'textarea'].includes(target.tag) ? ' (its default width is its automatic minimum; min-width: 0 lets it shrink)' : ''}`, isSizedField(target) ? [{ path: target.path, box: target.label, contract: 'control' }] : undefined,
         // (A px flex-basis alone does not decide a field's width: its default width is its automatic minimum.)
         ['input', 'textarea'].includes(target.tag) ? 'give it a px width, or a px flex-basis with min-width: 0' : undefined);
       // Inline-size containment (container-type: inline-size or size) sizes the box as if it were empty: its content adds
@@ -6891,7 +6897,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     ...(boxes.some(box=>box.layoutContracts?.length) ? {layoutBindings:boxes.flatMap(box=>(box.layoutContracts ?? []).map((declaration: any)=>({path:box.path,declaration})))} : {}),
     ...(geometry.some(row => row.bounds) ? { inlineBounds: geometry.filter(row => row.bounds).flatMap(row => row.bounds.map((piece: any) => ({ box: row.box.label, path: row.path, ...ranges(piece.region), ...(block ? { regionConstraints: serialize(piece.region).constraints } : {}),
       ...Object.fromEntries(['outer', 'inner'].map(key => [key, piece[key] ? { inlineStart: affine(piece[key].origin.inline), blockStart: affine(piece[key].origin.block), inlineSize: affine(piece[key].inline), blockSize: affine(piece[key].block) } : null])) }))) } : {}),
-    ...(scrollbars.length ? {scrollbars} : {}), ...(invalidSubstitutions.length ? {invalidSubstitutions} : {}), ...(layoutWarnings.length ? { layoutWarnings } : {}), ...(pageScroll ? { pageScroll } : {}), ...(transitionSizes.length ? { transitionSizes } : {}), ...(options.reportTextFonts ? { textFonts: [...textFonts].map(([path, facts]) => ({ path, ...facts })) } : {}), ...((options.selectors || options.scope) && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant ? { selectors: (() => { const usage = options.selectors ? selectorUsage(rules, boxes, options.scope) : { rows: [], warnings: [] }; return options.scope ? { ...usage, warnings: [...usage.warnings, ...selectorScope(rules.filter((rule: Rule) => !(options.reset ?? []).some((sheet: any, i: number) => rule.file === (sheet.file ?? `<reset:${i}>`))), boxes, options.scope).warnings] } : usage; })() } : {}), ...(generatedTexts.length ? { generatedText: generatedTexts } : {}),
+    ...(scrollbars.length ? {scrollbars} : {}), ...(invalidSubstitutions.length ? {invalidSubstitutions} : {}), ...(layoutWarnings.length ? { layoutWarnings } : {}), ...(pageScroll ? { pageScroll } : {}), ...(transitionSizes.length ? { transitionSizes } : {}), ...(options.reportControlStyles ? { controlStyles: [...controlStyles].map(([path, facts]) => ({ path, ...facts })) } : {}), ...(options.reportTextFonts ? { textFonts: [...textFonts].map(([path, facts]) => ({ path, ...facts })) } : {}), ...((options.selectors || options.scope) && !untransformed && relayout === undefined && !options.$animationFrame && !options.$slideVariant ? { selectors: (() => { const usage = options.selectors ? selectorUsage(rules, boxes, options.scope) : { rows: [], warnings: [] }; return options.scope ? { ...usage, warnings: [...usage.warnings, ...selectorScope(rules.filter((rule: Rule) => !(options.reset ?? []).some((sheet: any, i: number) => rule.file === (sheet.file ?? `<reset:${i}>`))), boxes, options.scope).warnings] } : usage; })() } : {}), ...(generatedTexts.length ? { generatedText: generatedTexts } : {}),
     ...(options.accessibility ? { accessibility: { rules: accessibilityRules.filter(accessibilityProfiles[options.accessibility.profile ?? 'all']), profile: options.accessibility.profile ?? 'all', contrast: options.accessibility.contrast ?? 'AA', targetLevel: options.accessibility.targetLevel ?? 'AA', targetSize: options.accessibility.targetSize ?? (options.accessibility.targetLevel === 'AAA' ? 44 : 24), warnings: accessibilityWarnings, exempted: accessibilityExempted, notes: accessibilityNotes } } : {}),
     ...(options.integrity ? { integrity: { rules: ['page-overflow-x', 'container-protrusion', 'text-collision', 'target-undersized', 'clipped-content', 'nested-scroll'], targetSize: options.integrity.targetSize ?? 24, protrusion: options.integrity.protrusion ?? 'all', warnings: integrityWarnings, exempted: integrityExempted } } : {}) };
   Object.defineProperty(report, '$intrinsicDepends', { value: intrinsicDepends });

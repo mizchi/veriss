@@ -71,7 +71,20 @@ padding and border are taken from the `ua` option, Chromium's by default: measur
 dropped, and `unresolved` says so. A font that is not the browser's known default for a control (set by a hover, or by
 the user's settings) is not taken for it.
 
-`<input>`, `<select>` and `<textarea>` without a px width (a UA size) are not measured yet: they stay in the Unknowns.
+A text-like or range `<input>` and a `<textarea>` whose CSS sets no width are measured as a whole box
+(`supplied[].control`, `source: 'box'`), where the layout shows them at their default width: in block flow, or in a flex
+row where the field does not grow and is not shrunk (`flex: none`, or an `<input>` without `min-width`), or where its
+container does not stretch it. Elsewhere (`flex: 1`, a `max-width`, a grid that stretches it, a running transition, a
+hover or focus that the CSS styles) `unresolved` says why. The measured width is used only at the widths where every
+value of the field's style that may decide it is the same; an `em` or `%` font size, padding or border is not known to
+be the same and stays Unknown. As for a button, pass `ua` when measuring in Firefox or WebKit.
+
+Nothing is measured where a media or container query sets something the analysis does not follow and the width may
+depend on: `font-optical-sizing` on the element or above it, and a `border-radius`, a border style or a
+`background-clip` on a field (WebKit drops the native look and its padding).
+
+A `<select>`, a colour, file, checkbox or radio input, and a field with a `size`, `cols` or `rows` attribute are not measured: they stay
+in the Unknowns.
 
 What the snapshot takes, all in one task (no await in between, so the CSS and the HTML are of one moment):
 

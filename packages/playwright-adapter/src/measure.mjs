@@ -44,8 +44,10 @@ export const unbrokenWord = /^\(*["']*[A-Za-z0-9&]+(?:[.,:;'][A-Za-z0-9&]+)*["')
  */
 export async function measuring({evaluate, capture, analyze, tree}, snapshot, options) {
   const first = analyze(snapshot, options);
-  const buttons = new Set();
+  const controls = new Set();
   const supplied = [], unresolved = [], tried = new Set(), needed = new Map();
+  // The states a user brings about, which the analysis leaves out of the page's style and the browser may be in.
+  const states = /:(?:hover|focus|active|target)/i.test(snapshot.css);
   let report = first, boxesByPath = {...options.boxesByPath}, conditions;
   const leave = (path, reason) => { for (const {box, contract, code} of needed.get(path)) unresolved.push({path, box, contract, code, reason}); };
   const drop = reason => { for (const s of supplied.splice(0)) leave(s.path, reason); report = first; };
@@ -63,23 +65,31 @@ export async function measuring({evaluate, capture, analyze, tree}, snapshot, op
     if (!paths.size) break;
     const targets = [...paths].map(path => ({path, ...locate(tree, path, options.name ?? 'Document'), ...(styled ? {reason: styled} : {}), ...(Object.hasOwn(options.boxesByPath ?? {}, path) ? {reason: 'options.boxesByPath gives this box a contract without it'} : {})}));
     for (const t of targets) tried.add(t.path);
-    const measured = await evaluate(measureInPage, {targets: targets.filter(t => t.steps).map(({path, steps}) => ({path, steps})), unbroken: unbrokenWord.source});
+    const isControl = path => needed.get(path).some(n => n.contract === 'control');
+    const measured = await evaluate(measureInPage, {targets: targets.filter(t => t.steps).map(({path, steps}) => ({path, steps, control: isControl(path)})), unbroken: unbrokenWord.source, states});
     conditions = measured.conditions;
     let added = 0;
     const engine = engineOf(conditions.userAgent), isButton = t => t.steps?.at(-1).tag === 'button';
-    // What the analysis computes for the buttons' fonts at the measured viewport.
+    // What the analysis computes at the measured viewport for the buttons' fonts and the fields' styles.
     const {width, height} = conditions.viewport;
-    const facts = targets.some(t => isButton(t) && measured.results[t.path]?.font)
-      ? new Map((analyze(snapshot, {...options, viewport: {min: width, max: width, ...(options.viewport?.height ? {height: {min: height, max: height}} : {})}, reportTextFonts: true, $textFontsOnly: true}).textFonts ?? []).map(f => [f.path, f])) : undefined;
+    const asked = targets.some(t => measured.results[t.path]?.width !== undefined || (isButton(t) && measured.results[t.path]?.font));
+    const there = asked ? analyze(snapshot, {...options, viewport: {min: width, max: width, ...(options.viewport?.height ? {height: {min: height, max: height}} : {})}, reportTextFonts: true, reportControlStyles: true, $textFontsOnly: true}) : {};
+    const facts = new Map((there.textFonts ?? []).map(f => [f.path, f])), styles = new Map((there.controlStyles ?? []).map(f => [f.path, f]));
     for (const target of targets) {
       const {path, reason: refused} = target;
       let m = measured.results[path];
-      if (m?.font && isButton(target)) { buttons.add(path); m = {...m, ...controlFont(m.font, facts.get(path), engine)}; }
+      if (m?.font && isButton(target)) { controls.add(path); m = {...m, ...controlFont(m.font, facts.get(path), engine)}; }
+      if (m?.width !== undefined) {
+        controls.add(path);
+        const s = styles.get(path);
+        if (!s?.style || s.width !== 'auto') m = {reason: s?.style ? `its CSS sets a width (${s.width}) at the measured viewport` : 'the analysis has no one style for it at the measured viewport'};
+        else m = {...m, control: {inlineSize: m.width, style: s.style}};
+      }
       const reason = refused ?? m?.reason ?? (measured.fontsLoading ? 'the fonts are still loading' : undefined);
       if (reason || !m) { leave(path, reason ?? 'not measured'); continue; }
-      const contract = {minInlineSize: m.min, maxInlineSize: m.max, font: m.font, wrapping: m.wrapping}, [{box, code}] = needed.get(path);
+      const contract = m.control ? {control: m.control} : {minInlineSize: m.min, maxInlineSize: m.max, font: m.font, wrapping: m.wrapping}, [{box, code}] = needed.get(path);
       boxesByPath = {...boxesByPath, [path]: contract};
-      supplied.push({path, box, code, ...contract, source: 'range'});
+      supplied.push({path, box, code, ...contract, source: m.control ? 'box' : 'range'});
       added++;
     }
     if (!added) break;
@@ -87,13 +97,13 @@ export async function measuring({evaluate, capture, analyze, tree}, snapshot, op
     // A contract the caller gave the same box (options.boxes) makes the two ambiguous: the measurement is not used.
     catch (error) { drop(`the analysis rejected the measured contract: ${error.message}`); break; }
   }
-  // A button's padding and border are the UA's unless the CSS sets them, and the analysis takes one browser's (the ua
+  // A control's padding and border are the UA's unless the CSS sets them, and the analysis takes one browser's (the ua
   // option's, else Chromium's). Where the measuring browser's would change the result, the result is not its.
-  if (supplied.some(s => buttons.has(s.path))) {
+  if (supplied.some(s => controls.has(s.path))) {
     const engine = engineOf(conditions.userAgent), taken = String((typeof options.ua === 'object' ? options.ua?.base : options.ua) ?? 'chromium').split('-')[0];
     const judged = r => JSON.stringify([r.status, r.diagnostics.filter(d => d.severity !== 'warning').map(d => [d.code, d.path, d.message])]);
     if (engine !== taken && (!engine || judged(analyze(snapshot, {...options, boxesByPath, ua: engine})) !== judged(report)))
-      drop(`a button's UA padding and border differ between browsers, and the analysis takes ${taken}'s${engine ? `: pass ua: '${engine}'${engine === 'chromium' ? '' : ` (or '${engine}-macos', '${engine}-linux')`} to measure here` : ''}`);
+      drop(`a control's UA padding and border differ between browsers, and the analysis takes ${taken}'s${engine ? `: pass ua: '${engine}'${engine === 'chromium' ? '' : ` (or '${engine}-macos', '${engine}-linux')`} to measure here` : ''}`);
   }
   // The page must be the one that was analysed: what a script changed meanwhile (the DOM, a stylesheet, an image's
   // size, something the snapshot reports as a problem) makes the measured values those of another page.
@@ -128,7 +138,7 @@ function locate(tree, path, name) {
 
 // Runs in the page (page.evaluate passes arg first, locator.evaluateAll the elements first): nothing from this module.
 function measureInPage(a, b) {
-  const {targets, unbroken} = b ?? a, unbrokenWord = new RegExp(unbroken);
+  const {targets, unbroken, states} = b ?? a, unbrokenWord = new RegExp(unbroken);
   const results = {};
   // What scales or turns the boxes the Range reads, on the element or around it (a translation moves them only).
   const distorted = el => {
@@ -140,12 +150,69 @@ function measureInPage(a, b) {
     }
   };
   const px = v => /^-?\d+(?:\.\d+)?px$/.test(v) ? Number(v.slice(0, -2)) : undefined;
-  for (const {path, steps} of targets) {
+  // Whether a field's box is at its default width, as far as the layout around it goes: why not, or undefined. (Its own
+  // width is the analysis's to tell: the computed width is always px.)
+  const placed = (el, cs) => {
+    const parent = el.parentElement, ps = getComputedStyle(parent), column = ps.flexDirection.startsWith('column');
+    if (ps.writingMode !== 'horizontal-tb') return `its container's writing-mode is ${ps.writingMode}`;
+    if (['absolute', 'fixed'].includes(cs.position)) return `it is position: ${cs.position}`;
+    if (cs.maxWidth !== 'none') return `its max-width (${cs.maxWidth}) may be the width it has`;
+    if (!['auto', '0px'].includes(cs.minWidth)) return `its min-width (${cs.minWidth}) may be the width it has`;
+    if (['block', 'flow-root', 'list-item', 'inline-block', 'table-cell'].includes(ps.display)) return;
+    const kept = v => /^(?:(?:safe|unsafe) )?(?:start|end|center|flex-start|flex-end|left|right)$/.test(v), self = (own, items) => own === 'auto' ? items : own;
+    if (/^(?:inline-)?grid$/.test(ps.display) ? !kept(self(cs.justifySelf, ps.justifyItems)) : /^(?:inline-)?flex$/.test(ps.display) && column && !kept(self(cs.alignSelf, ps.alignItems))) return 'its container may stretch it';
+    if (/^(?:inline-)?grid$/.test(ps.display) || (/^(?:inline-)?flex$/.test(ps.display) && column)) return;
+    if (!/^(?:inline-)?flex$/.test(ps.display)) return `its container is display: ${ps.display}`;
+    if (Number(cs.flexGrow) !== 0 || cs.flexBasis !== 'auto') return 'it may grow, or its flex-basis may be the width it has';
+    if (Number(cs.flexShrink) !== 0 && !(el.localName === 'input' && cs.minWidth === 'auto' && ['visible', 'clip'].includes(cs.overflowX))) return 'the row may shrink it (flex: none, or an input without min-width and overflow, is measured)';
+  };
+  // A declaration the analysis does not hold in the style it compares, and which may change the measured width, under a
+  // condition (a media, container or supports rule, a sheet's media): it may not hold at another width, or may hold there
+  // only. On the element: what drops WebKit's native look of a control. On an ancestor too: what the text inherits.
+  const unheld = [];
+  const own = /^(?:border-(?:[\w-]+-)?(?:style|radius)|border-image|background-(?!color$|image$))/, inherited = /^font-(?:optical-sizing|language-override)$/;
+  const gather = (rules, conditional, outer) => {
+    for (const r of rules) {
+      // (A supports rule holds at every width or at none.)
+      const under = conditional || (r.conditionText !== undefined && !(r instanceof CSSSupportsRule)) || Boolean(r.media?.mediaText);
+      // A nested rule's selector with its parent's written in; declarations nested without a selector are the parent's.
+      const selector = r.selectorText === undefined ? outer : outer === undefined ? r.selectorText : r.selectorText.includes('&') ? r.selectorText.replaceAll('&', `:is(${outer})`) : `:is(${outer}) :is(${r.selectorText})`;
+      if (r.style && selector !== undefined) for (const p of r.style) if ((own.test(p) || inherited.test(p)) && (under || r.style.getPropertyValue(p).includes('var('))) unheld.push({selector, property: p});
+      if (r.styleSheet) { try { gather(r.styleSheet.cssRules, under); } catch {} }
+      if (r.cssRules) gather(r.cssRules, under, selector);
+    }
+  };
+  for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) { try { gather(sheet.cssRules, Boolean(sheet.media.mediaText)); } catch {} }
+  const declared = (el, look) => {
+    for (let e = el; e; e = e.parentElement) for (const {selector, property} of unheld) {
+      if (!(inherited.test(property) || (look && e === el))) continue;
+      // (One that cannot be matched may match.)
+      let hit;
+      try { hit = e.matches(selector); } catch { hit = true; }
+      if (hit) return `${property} is set under a condition (${selector}), which the analysis does not follow`;
+    }
+  };
+  for (const {path, steps, control} of targets) {
     const fail = reason => { results[path] = {reason}; };
     // The element: the html element's children without the head, then element children.
     let el = [...document.documentElement.children].filter(e => e.localName !== 'head')[steps[0].index];
     for (const s of steps.slice(1)) el = el?.children[s.index];
     if (!el || el.localName !== steps.at(-1).tag) { fail('the element is not in the page any more'); continue; }
+    const loose = declared(el, control);
+    if (loose) { fail(loose); continue; }
+    if (control) {
+      const cs = getComputedStyle(el), warp = distorted(el);
+      if (warp) { fail(`${warp} on it or on an ancestor changes the width read from the page`); continue; }
+      if (cs.writingMode !== 'horizontal-tb') { fail(`its writing-mode is ${cs.writingMode}`); continue; }
+      let moving = false;
+      for (let e = el; e; e = e.parentElement) moving ||= e.getAnimations().length > 0;
+      if (moving) { fail('an animation or a transition runs on it or on an ancestor'); continue; }
+      if (states && document.querySelector(':hover, :focus, :active, :target')) { fail('the page is in a state (hover, focus, active or target) that its CSS styles'); continue; }
+      const why = placed(el, cs);
+      if (why) { fail(`${why}, so its box does not show its default width`); continue; }
+      results[path] = {width: el.getBoundingClientRect().width};
+      continue;
+    }
     if (el.childNodes.length !== 1 || el.firstChild.nodeType !== Node.TEXT_NODE) { fail('its content is not one text node'); continue; }
     const cs = getComputedStyle(el), text = el.firstChild.data;
     const warp = distorted(el);
