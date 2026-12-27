@@ -6,7 +6,8 @@ import {analyzeHTML} from '../packages/veriss/src/html.ts';
 const n = v => String(v).split('/').reduce((a, b) => a / b), value = (e, w) => Number(n(e.coefficient)) * w + Number(n(e.constant));
 const lists = ['repeat(auto-fill,300px)', 'repeat(auto-fill,minmax(300px,1fr))', 'repeat(auto-fit,minmax(120px,1fr))', 'repeat(auto-fit,200px)', 'repeat(auto-fill,minmax(min(300px,100%),1fr))', 'repeat(auto-fit,minmax(min(150px,100%),1fr))'];
 const outers = ['', 'grid-template-columns:1fr', 'grid-template-columns:100px 1fr', 'grid-template-columns:1fr 2fr'];
-const items = ['', '.b{width:60px}', '.b{width:260px}', '.b{width:260px}.c{min-width:0}'];
+// (A max-width sets the number of tracks: Unknown, or the analysis would pass a grid that overflows.)
+const items = ['', '.g{max-width:350px}', '.g{min-width:250px}', '.b{width:60px}', '.b{width:260px}', '.b{width:260px}.c{min-width:0}'];
 test('a nested auto-fill grid is as wide as in the browser', async ({page}) => {
   test.setTimeout(180_000);
   let compared = 0, overflowing = 0, decided = 0;
@@ -26,7 +27,7 @@ test('a nested auto-fill grid is as wide as in the browser', async ({page}) => {
       if (reported) continue;
       for (const [i, [x, w]] of boxes.entries()) {
         const size = report.sizes.find(s => s.box.endsWith(`.c${i}`) && s.rect && (s.range.min < width || (s.range.min === width && s.range.minInclusive !== false)) && (width < s.range.max || (width === s.range.max && s.range.maxInclusive !== false)));
-        if (!size) continue;
+        expect(size, `${at}: card ${i} has geometry`).toBeTruthy();
         compared++;
         expect(Math.abs(value(size.inlineSize, width) - w), `${at}: card ${i} width`).toBeLessThan(0.05);
         expect(Math.abs(value(size.rect.inlineStart, width) - x), `${at}: card ${i} left`).toBeLessThan(0.05);

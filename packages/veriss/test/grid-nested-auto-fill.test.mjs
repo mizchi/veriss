@@ -37,3 +37,23 @@ test('what adds columns, or was not measured, stays Unknown', () => {
     assert.match(report.diagnostics[0].message, /auto-fill/, outer);
   }
 });
+
+test('a max-width or a min-width sets the number of tracks: Unknown', () => {
+  const wrapped = (tracks, css) => analyzeHTML(`<html lang="en"><body><div class="o"><div><div class="g"><div></div><div></div><div></div></div></div></div></body></html>`,
+    {name: 'P', css: `body{margin:0}.o{display:grid;grid-template-columns:1fr}.g{display:grid;grid-template-columns:${tracks};${css}}`, viewport: {min: 200, max: 1280}}).status;
+  for (const tracks of ['repeat(auto-fill,100px)', 'repeat(auto-fit,minmax(100px,1fr))', 'repeat(auto-fill,minmax(min(100px,100%),1fr))']) {
+    // Three 100px tracks under a 350px max-width: 300px, not 100px.
+    assert.equal(run(tracks, {css: '.g{max-width:350px}', min: 200}).status, 'unknown', tracks);
+    for (const css of ['max-width:350px', 'max-width:80%', 'min-width:250px']) assert.equal(wrapped(tracks, css), 'unknown', `${tracks} ${css}`);
+    assert.equal(wrapped(tracks, ''), 'verified', tracks);
+    assert.equal(wrapped(tracks, 'min-width:0'), 'verified', tracks);
+  }
+});
+
+test('an auto-fit grid with no item in flow collapses its tracks: Unknown', () => {
+  for (const items of ['', '<div class="h"></div>']) {
+    assert.equal(run('repeat(auto-fit,400px)', {items, css: '.h{display:none}'}).status, 'unknown', items);
+    // auto-fill keeps them.
+    assert.equal(overflowsBelow(run('repeat(auto-fill,400px)', {items, css: '.h{display:none}'})), 400, items);
+  }
+});

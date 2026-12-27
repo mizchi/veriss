@@ -42,7 +42,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   browser. A text whose `font-optical-sizing` a media query sets is no longer measured: a row that overflows
   at another width could pass.
 - `veriss`: a `repeat(auto-fill, …)` or `repeat(auto-fit, …)` grid inside a `1fr` column (or a grid with no columns set) is
-  checked. It was Unknown. Inside an `auto` column or a flex item it still is.
+  checked. It was Unknown. Inside an `auto` column or a flex item, or with a
+  `max-width` or `min-width` on it, it still is.
 - `veriss`: grid tracks in rem and em are read (`repeat(auto-fill, minmax(16rem, 1fr))`), and so is `min(100%, 21rem)`: only
   `min(21rem, 100%)`, in px, was. rem needs a known root font size, and em a px font size on the grid.
 - `veriss`: a drop-down `<select>` and an `<input type="color">` with a definite width are checked as boxes of that width

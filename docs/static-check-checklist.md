@@ -1227,7 +1227,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - [x] **I56. `1fr` の列の中の `repeat(auto-fill, …)` の grid**(以前は `U_LAYOUT_GEOMETRY`「Use a bounded integer grid repeat」): 親の列の
   最小を求めるとき、`auto-fill`・`auto-fit` の grid は 1 列と数える。px の最小を持つ track はその px(中身では広がらない)、
   `min(L, 100%)` の track は中身の最小。外側 8 種 × track 8 種 × 中身 5 種 × 幅 2 種 × padding・gap の有無の 1,280 通りを Chromium・Firefox・WebKit で
-  測り、差は 0.02px 以下の丸めだけ。max-content(`auto` の列、flex item)と、列をまたぐ item は Unknown のまま。
+  測り、差は 0.02px 以下の丸めだけ。max-content(`auto` の列、flex item)、列をまたぐ item、
+  `max-width`・`min-width` のある grid(列の数がそれで決まる。`min(L, 100%)` では WebKit だけ違う)、item のない `auto-fit`(0 につぶれる)は Unknown のまま。
   `e2e/layout-grid-nested-auto-fill.spec.mjs`
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
