@@ -1230,6 +1230,10 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   測り、差は 0.02px 以下の丸めだけ。max-content(`auto` の列、flex item)、列をまたぐ item、
   `max-width`・`min-width` のある grid(列の数がそれで決まる。`min(L, 100%)` では WebKit だけ違う)、item のない `auto-fit`(0 につぶれる)は Unknown のまま。
   `e2e/layout-grid-nested-auto-fill.spec.mjs`
+- [x] **I57. 文章の中にないリンクの `E_A11Y_LINK_IN_TEXT`**(誤報): inline のリンクをすべて文中のリンクとして扱い、ナビゲーションの `li` に
+  1 つだけあるリンクも、下線がなく文字色との比が 3:1 未満なら報告していた。同じ行の流れに、リンクとボタン以外の文字(文字か数字を含む)が
+  あるときだけ報告する。区切り(`|`、`/`)は文字に数えず、中身の判らない文字(`…`)は数える。公開コーパスの responsive-card-grid で見つけた。
+  単体 `packages/veriss/test/accessibility.test.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

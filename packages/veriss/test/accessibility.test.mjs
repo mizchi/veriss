@@ -524,6 +524,28 @@ test('link-in-text-block (SC 1.4.1): a link in text needs an underline or 3:1 ag
   assert.equal(run(para([link()]), paraCSS(''), {boxes: pb}).status, 'unknown');
 });
 
+test('link-in-text-block: only a link with text of the same line flow around it', () => {
+  const a = (text, extra = {}) => link({textContent: text, ...extra}), span = (text, extra = {}) => ({tag: 'span', classes: ['s'], text: true, textContent: text, ...extra});
+  const css = paraCSS('.k { color: #333; text-decoration: none; }');
+  const found = (inline, own) => find(run(para(inline, own === undefined ? {text: false, children: inline} : {textContent: own}), css, {boxes: pb}), 'E_A11Y_LINK_IN_TEXT').length;
+  // Alone in its block (a navigation list), beside other links, or beside separators.
+  assert.equal(found([a('Getting started')]), 0);
+  assert.equal(found([a('One'), a('Two')]), 0);
+  assert.equal(found([a('One'), a('Two')], '|'), 0);
+  assert.equal(found([a('Home'), a('Docs')], '/ ›'), 0);
+  // Its own words are not text around it.
+  assert.equal(found([a('Read', {children: [span('more')]})]), 0);
+  // Text around it, of the block or of another inline element; text that is not known.
+  assert.equal(found([a('the guide')], 'See now.'), 1);
+  assert.equal(found([a('こちら')], '詳しくは'), 1);
+  assert.equal(found([a('it')], '…'), 1);
+  assert.equal(found([a('it')], 'dynamic'), 1);
+  assert.equal(found([span('By'), a('Ann')]), 1);
+  // An <a> without href is text, not a link.
+  assert.equal(found([a('See', {focusable: false}), a('it')]), 1);
+  assert.equal(found([{tag: 'em', classes: ['e'], text: false, children: [a('it')]}], 'See now.'), 1);
+});
+
 test('inline content: contrast and names per inline element, the inline target-size exception', () => {
   const grey = run(para([{tag: 'span', classes: ['s'], text: true}]), paraCSS('.s { color: #aaa; }'), {boxes: pb});
   assert.deepEqual(find(grey, 'E_A11Y_CONTRAST').map(d => d.box), ['.s']);
