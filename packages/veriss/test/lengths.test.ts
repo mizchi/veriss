@@ -51,6 +51,8 @@ test('viewport spacing: a math function or a viewport unit, with nothing that ne
   for (const text of ['5px', '0', '5%', 'vw', '5vwx', 'x5vw', '5.vw', 'auto', 'normal', 'xcalc(5vw)', 'max(1px, 5%)', 'calc(1px + env(safe-area-inset-bottom))', 'max(1px, var(--a))']) expect(isViewportSpacing(text), text).toBe(false);
   expect(() => spacingSyntax('max(24px, 5vw)')).not.toThrow();
   expect(() => spacingSyntax('24px')).not.toThrow();
+  expect(() => spacingSyntax('calc(-5vw)')).not.toThrow();
+  expect(() => spacingSyntax('-5vw')).toThrow('Unsupported CSS pixel length: -5vw');
   expect(() => spacingSyntax('5%')).toThrow('Unsupported CSS pixel length: 5%');
 });
 

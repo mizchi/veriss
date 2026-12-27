@@ -3,7 +3,7 @@ import {test, expect} from '@playwright/test';
 import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const n = v => String(v ?? 0).split('/').map(Number).reduce((a, b) => a / b);
-const values = ['5vw', '10vh', 'clamp(24px, 5vw, 64px)', 'min(5vw, 40px)', 'calc(100vw - 900px)', 'max(24px, calc((100vw - 1120px) / 2))', 'calc(8px + clamp(4px, 2vw, 20px))', 'max(1rem, 3vw)', 'clamp(1em, 4vmin, 2em)', 'min(-5px, 1vw)'];
+const values = ['5vw', '10vh', 'clamp(24px, 5vw, 64px)', 'min(5vw, 40px)', 'calc(10vw - 60px)', 'max(24px, calc((100vw - 1320px) / 2))', 'calc(8px + clamp(4px, 2vw, 20px))', 'max(1rem, 3vw)', 'clamp(1em, 4vmin, 2em)', 'calc(100px + -4vmin)', 'min(-5px, 1vw)'];
 const ab = '<div class="a"></div><div class="b"></div>', abc = `${ab}<div class="c"></div>`, nested = '<div class="a"><div class="b"></div></div>';
 const places = {
   padding: ['.o{padding:$}.a{width:50%}'], 'content-box': ['.o{box-sizing:content-box;max-width:500px;padding:0 $}'], 'too narrow': ['.o{width:60px;padding:0 $}'],
@@ -18,10 +18,11 @@ const places = {
 test('spacing that depends on the viewport is laid out as in the browser', async ({page}) => {
   test.setTimeout(180_000);
   let compared = 0;
-  const varied = new Set();
+  const undecided = [];
   for (const [place, [rules, content = ab]] of Object.entries(places)) for (const spacing of values) {
     const css = `*{box-sizing:border-box;margin:0}html{font-size:16px}.a,.b,.c{height:20px}${rules.replaceAll('$', spacing)}`, html = `<html lang="en"><body><div class="w"><div class="o">${content}</div></div></body></html>`;
     const report = analyzeHTML(html, {name: 'P', css, block: true, viewport: {min: 320, max: 1600, height: {min: 600, max: 600}}});
+    let decided = 0;
     const unknown = report.diagnostics.filter(d => d.severity === 'unknown');
     await page.setContent(`<!doctype html>${html.replace('<body>', `<style>${css}</style><body>`)}`);
     for (const width of [320, 480, 700, 1000, 1280, 1500]) {
@@ -36,9 +37,12 @@ test('spacing that depends on the viewport is laid out as in the browser', async
         expect(Math.max(...mine.map((v, i) => Math.abs(v - rect[i]))), `${at} is ${rect}, not ${mine}`).toBeLessThan(0.07);
         compared++;
       }
-      varied.add(place);
+      decided++;
     }
+    if (!decided) undecided.push(`${place} / ${spacing}`);
   }
-  expect(Object.keys(places).filter(place => !varied.has(place)), 'every place is decided for some value').toEqual([]);
+  // A margin is decided only where it is constant. Where the padding is 0 the child's margin collapses through (not modeled).
+  const varying = ['margin inline', 'margin flex'].flatMap(place => values.filter(v => v !== 'min(-5px, 1vw)').map(v => `${place} / ${v}`));
+  expect(undecided, 'Unknown at every width').toEqual(['margin through / calc(10vw - 60px)', ...varying]);
   expect(compared).toBeGreaterThan(2500);
 });

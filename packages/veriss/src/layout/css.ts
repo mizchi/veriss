@@ -321,6 +321,8 @@ function expand(property: string, value: string): any {
   }
   // -moz-appearance: Firefox's only (Chromium and WebKit drop it); computeStyle reads it per engine.
   if (property === '-moz-appearance') return [['$moz-appearance', value.trim()]];
+  // (A percentage gap is resolved by the grid. The engine's own form of a resolved length is not CSS.)
+  if (['row-gap', 'column-gap'].includes(property) && (/^-/.test(value) || /linear-length/i.test(value))) throw new Error(`Unsupported ${property}: ${value}`);
   if (geometry.has(property)) return [[property, value]];
   if (['left','right','top','bottom'].includes(property)) return [[property,value]];
   if (['inset','inset-inline','inset-block'].includes(property)) {

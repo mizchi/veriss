@@ -1245,7 +1245,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - [x] **I59. 画面の大きさで変わる余白**(以前は `U_LAYOUT_CSS`): `padding` と `gap` の `vw`・`vh`・`calc()`・`min()`・`max()`・`clamp()`。
   スタイルを決める段で、関数が選ぶ引数の変わる幅(と高さ)で範囲を分ける。範囲の中で定数なら px に、変わるなら画面の大きさの一次式にする。
   `margin` は解析する範囲の全体で定数のときだけ判定し、一部でも変われば Unknown。`%` を含む式、flex item の変わる `padding`、中身で決まる列や幅の中の変わる
-  `padding` も Unknown。式 14 と置き場所 62 の組み合わせを 10 の幅で 3 ブラウザーと比べ、判定できた 5,930 通りはすべて一致。
+  `padding` も Unknown。開発時に式 14 と置き場所 62 の組み合わせを 10 の幅で 3 ブラウザーと比べ、
+  判定できた 5,930 通りはすべて一致(下の照合はその一部を CI で続けるもの)。負の値をそのまま書いた `padding` と `gap` は無効で、Unknown。
   比べる途中で、負になる `margin`(`min(-5px, 1vw)`)を 0 と読む誤りを見つけて直した。
   単体 `packages/veriss/test/spacing-viewport-lengths.test.mjs`、照合 `e2e/layout-spacing-viewport-lengths.spec.mjs`。
 

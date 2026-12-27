@@ -138,7 +138,8 @@ function lengthPieces(value: string, parent: Expression | null | undefined, regi
     if (u === 'vw') return constant(times(width, k));
     if (['vh', 'vmin', 'vmax'].includes(u) && !unitContext.heightKnown) throw new Error(`${value}: viewport-height units need a viewport height range`);
     if (u === 'vh') return constant(times(height, k));
-    if (u === 'vmin' || u === 'vmax') return pick([constant(times(width, k)), constant(times(height, k))], u === 'vmax');
+    // (Of the scaled sides: a negative factor reverses which is the larger.)
+    if (u === 'vmin' || u === 'vmax') return pick([constant(times(width, k)), constant(times(height, k))], (u === 'vmax') === (cmp(k, zero) >= 0));
     if (u === 'rem') { if (!unitContext.rootFontSize) throw new Error(`${value}: rem needs the html root with a px font-size in the analysed tree`); return constant(scalar(mul(q(n), unitContext.rootFontSize))); }
     if (u === 'em') { if (!/^\d+(?:\.\d{1,20})?px$/.test(style?.['font-size'] ?? '')) throw new Error(`${value}: em needs a px font-size`); return constant(scalar(mul(q(n), px(style['font-size'])))); }
     fail();
@@ -979,15 +980,31 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     return made;
   };
   function styles(box: Box, ...rest: any[]): StyleState[] { const out = cascadeStyles(box, ...(rest as [Region, any[], any, any])); return box.$collapsed ? out.map(s => ({ ...s, style: { ...s.style, ...box.$collapsed } })) : out; }
+  // The root's font size, which rem is relative to; null where its region does not resolve it (vw, larger, calc(), …):
+  // rem is unknown there, never the size another region of the root resolved to.
+  function rootSize(style: Styles): Rational | null {
+    const fs = String(style['font-size']);
+    if (/^\d+(?:\.\d{1,20})?px$/.test(fs)) return px(fs);
+    // defaultFontSize (the user's default font size, an assumption the caller states): the root's medium, %, em
+    // or rem font-size resolves against it, so rem lengths do too.
+    if (!options.defaultFontSize) return null;
+    const base = q(String(options.defaultFontSize)), m = fs.match(/^(\d+(?:\.\d{1,20})?)(%|em|rem)$/);
+    return ['medium', 'ua-default', 'initial', 'unset', 'revert'].includes(fs) ? base : m ? mul(base, m[2] === '%' ? div(q(m[1]), q('100')) : q(m[1])) : null;
+  }
   // Padding, gap and margin that depend on the viewport, each a px constant or a linear length per region.
   // A margin that varies is not modeled. (The style checks read what is written.)
-  function spacingStates(box: Box, style: Styles, region: Region): Piece<Styles>[] {
+  function spacingStates(box: Box, style: Styles, region: Region, root: boolean): Piece<Styles>[] {
     const keys = readingStyles || style.$unmodeled?.length || style.$dynamic?.length ? [] : spacingProperties.filter(key => typeof style[key] === 'string' && isViewportSpacing(style[key]));
     let states: Piece<Styles>[] = [{ region, value: style }];
     for (const key of keys) {
       const refuse = (message: string): never => { const source = style.$sources?.[key]; throw Object.assign(new Error(`${box.label}: ${key}: ${style[key]} ${message}`), { code: 'U_LAYOUT_CSS', box, ...(source ? { css: { file: source.file, line: source.line } } : {}) }); };
       const margin = key.startsWith('margin-');
-      const pieces = (r: Region): Piece[] => { try { return lengthPieces(style[key], null, r, style, margin); } catch (error: any) { return refuse(`is not resolved (${error.message})`); } };
+      const pieces = (r: Region): Piece[] => {
+        const outer = unitContext.rootFontSize;
+        if (root) unitContext.rootFontSize = rootSize(style); // (The root's own is set only once it is laid out.)
+        try { return lengthPieces(style[key], null, r, style, margin); } catch (error: any) { return refuse(`is not resolved (${error.message})`); }
+        finally { unitContext.rootFontSize = outer; }
+      };
             states = states.flatMap(state => pieces(state.region).flatMap((piece): Piece<Styles>[] => {
         const used = margin ? { yes: [piece.region], no: [] } : partition(piece.region, piece.value, '>');
         const constant = constantOf(piece.value) ? decimal(piece.value.b) : null;
@@ -996,6 +1013,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         return [...used.yes.map(r => ({ region: r, value: { ...state.value, [key]: text } })), ...used.no.map(r => ({ region: r, value: { ...state.value, [key]: '0' } }))];
       }));
       if (states.length > 512) throw new Error('Conditional region limit exceeded');
+      spend(states.length, 'spacing', box);
       if (margin && states.some(state => !state.value[key].endsWith('px') && state.value[key] !== '0')) refuse('varies with the viewport, which is not modeled for a margin');
     }
     return states;
@@ -1058,7 +1076,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       let cascaded: Styles;
       try {cascaded=memoStyle(relevant,box,active,inherited,state);}
       catch(error: any) {error.box ??= box;throw error;}
-      return spacingStates(box, cascaded, r).map(({ region: r, value: resolved }) => {
+      return spacingStates(box, cascaded, r, box.tag === 'html' && !ancestors.length).map(({ region: r, value: resolved }) => {
       let style = resolved;
       // A declaration the analysis does not model applies to this box: what is laid out from this style is Unknown. The
       // style checks (readingStyles: the style stage's walk) still read the rest.
@@ -5070,19 +5088,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         }
         // A column item's shrink-to-fit width, resolved by its container (fitColumnItems).
         if (available.$fitContent && style.position !== 'absolute') style = { ...style, ...available.$fitContent };
-        if (box.tag === 'html' && !parents.length && /^\d+(?:\.\d{1,20})?px$/.test(style['font-size'])) { rootFontSize = px(style['font-size']); unitContext.rootFontSize = rootFontSize; setRootFontSize(rootFontSize); }
-        // defaultFontSize (the user's default font size, an assumption the caller states): the root's medium, %, em
-        // or rem font-size resolves against it, so rem lengths do too.
-        else if (box.tag === 'html' && !parents.length && options.defaultFontSize) {
-          const fs = String(style['font-size']), base = q(String(options.defaultFontSize));
-          const m = fs.match(/^(\d+(?:\.\d{1,20})?)(%|em|rem)$/);
-          const size = ['medium', 'ua-default', 'initial', 'unset', 'revert'].includes(fs) ? base : m ? mul(base, m[2] === '%' ? div(q(m[1]), q('100')) : q(m[1])) : null;
-          if (size) { rootFontSize = size; unitContext.rootFontSize = size; setRootFontSize(size); }
-          else { rootFontSize = null; unitContext.rootFontSize = null; setRootFontSize(null); }
-        }
-        // A root font size this region does not resolve (vw, larger, calc(), …): rem is unknown here, never the size
-        // another region of the root resolved to.
-        else if (box.tag === 'html' && !parents.length) { rootFontSize = null; unitContext.rootFontSize = null; setRootFontSize(null); }
+        if (box.tag === 'html' && !parents.length) { rootFontSize = rootSize(style); unitContext.rootFontSize = rootFontSize; setRootFontSize(rootFontSize); }
         // The root's own scroll-padding / scroll-margin in rem: WebKit resolves them against the initial font size, the
         // others against the root's (measured, e2e/layout-scroll-lengths.spec.mjs: 3.75rem on a 10px root is 60px in
         // WebKit, 37.5px in Chromium and Firefox). Folded only where the two agree: a root at the default font size.

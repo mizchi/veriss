@@ -275,6 +275,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   adapters: `data-veriss="noshift: …"` there is `E_SCOPE_CONTRACT`, and an attribute veriss no longer reads is
   `E_CONTRACT_SYNTAX`, whether the child is checked by its summary, left Unknown or expanded in place. Both were
   ignored before.
+- `veriss`: a negative `vmin` or `vmax` term (`calc(100px + -4vmin)`) took the other side of the viewport.
+- `veriss`: `E_A11Y_SCROLL_END_COVERED` compared rows of different viewport ranges (a padding set by a media query was
+  reported outside its range), and a last line covered whole at one width was not found in part covered at the others.
 
 ### Migration notes
 

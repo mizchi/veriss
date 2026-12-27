@@ -75,3 +75,27 @@ test('what cannot be resolved stays Unknown', () => {
   for (const css of ['.o{padding:max(24px, calc((100% - 1120px) / 2))}', '.o{padding:5%}', '.o{padding:clamp(1, 5vw, 64px)}', '.o{padding:max(0, 5vw)}', '.o{padding:max(1, 2)}', '.o{padding:max(0, 0)}', '.o{padding:calc(16px + env(safe-area-inset-bottom))}',
     '.o{display:flex}.a{padding:5vw;flex:1}']) assert.equal(analyze(css).status, 'unknown', css);
 });
+
+test('a negative vmin or vmax term takes the same side of the viewport as a positive one', () => {
+  // At 1000 x 600: 4vmin is 24px and 4vmax is 40px, whatever the sign.
+  for (const [length, px] of [['100px - 4vmin', 76], ['100px + -4vmin', 76], ['100px - 4vmax', 60], ['100px + -4vmax', 60]]) {
+    assert.deepEqual(rect(analyze(`.o{padding-left:calc(${length})}`), '.a', 1000), [px, 0, 1000 - px, 20], length);
+    assert.equal(rect(analyze(`.a{width:calc(${length})}`), '.a', 1000)[2], px, length);
+  }
+});
+
+test('an invalid declaration is not laid out: a bare negative length, or the form the engine writes itself', () => {
+  const grid = '.o{display:grid;grid-template-columns:1fr 1fr;';
+  for (const css of ['.o{padding-left:40px;padding-left:-5vw}', '.o{padding:40px;padding:1px -5vw}', `${grid}gap:12px;gap:-5vw}`, `${grid}column-gap:12px;column-gap:-5vw}`, `${grid}row-gap:-1vh}`,
+    `${grid}column-gap:12px;column-gap:linear-length(1/20,0/1,0/1)}`, `${grid}--g:linear-length(1/20,0/1,0/1);column-gap:var(--g)}`, '.o{padding-left:linear-length(1/20,0/1,0/1)}']) assert.equal(analyze(css).status, 'unknown', css);
+  // (The result of a function is valid and clamps at 0.)
+  assert.deepEqual(rect(analyze('.o{padding-left:40px;padding-left:calc(-5vw)}'), '.a', 1000), [0, 0, 1000, 20]);
+  assert.deepEqual(rect(analyze(`${grid}column-gap:clamp(4px, 5vw, 90px)}`), '.b', 1000), [525, 0, 475, 20]);
+});
+
+test('spacing of the root element resolves rem against its own font size, in each range', () => {
+  assert.deepEqual(rect(analyze('html{font-size:16px;padding-left:calc(1rem + 1vw)}'), '.a', 1000), [26, 0, 974, 20]);
+  const report = analyze('html{font-size:16px;padding-left:calc(1rem + 1vw)}@media (min-width:800px){html{font-size:20px}}');
+  assert.deepEqual(rect(report, '.a', 500), [21, 0, 479, 20]);
+  assert.deepEqual(rect(report, '.a', 1000), [30, 0, 970, 20]);
+});

@@ -2310,6 +2310,23 @@ test('scroll-end-covered: the last item of a scroll container stays under an act
   assert.deepEqual(covered('.list{padding-bottom:48px}'), []);
   assert.deepEqual(covered('.bar{height:20px}'), []);
   assert.deepEqual(covered('.list{height:240px}'), ['.i.last']);
+  // A padding that grows with the viewport clears the bar from 548px on; so does one set by a media query.
+  for (const css of ['.list{padding-bottom:clamp(0px, calc(100vw - 500px), 48px)}', '@media (min-width: 548px){.list{padding-bottom:48px}}']) {
+    const found = run(css).diagnostics.filter(d => d.code === 'E_A11Y_SCROLL_END_COVERED');
+    assert.ok(found.length && found.every(d => d.box === '.i.last' && d.range.max <= 548), `${css}: ${JSON.stringify(found.map(d => d.range))}`);
+    assert.equal(Math.min(...found.map(d => d.range.min)), 320);
+  }
+});
+
+test('scroll-end-covered: a last line covered whole at one width is still found in part covered at the others', async () => {
+  const {analyzeHTML} = await import('../src/html.ts');
+  const html = `<html lang="en"><body><main><div class="w"><div class="list">${'<p class="i">Hello world text</p>'.repeat(5)}</div><div class="bar">Bar</div></div></main></body></html>`;
+  const css = '*{margin:0;padding:0;box-sizing:border-box}body{background:#fff;color:#000;font-size:16px;line-height:24px}.i{height:24px}.w{position:relative}.list{overflow-y:auto;height:120px;padding-bottom:5vw}.bar{position:absolute;left:0;right:0;bottom:0;height:40px;background:#fff}';
+  const ranges = (min, max) => analyzeHTML(html, {name: 'P', css, block: true, viewport: {min, max, height: {min: 700, max: 700}}, accessibility: true, scrollbars: [{name: 'overlay', inlineSize: 0, blockSize: 0}], scrollIntent: 'css',
+    boxes: {'.i': {minInlineSize: 0, maxInlineSize: 130, intrinsicBlockSize: 24}, '.bar': {minInlineSize: 0, maxInlineSize: 30, intrinsicBlockSize: 24}}}).diagnostics.filter(d => d.code === 'E_A11Y_SCROLL_END_COVERED').map(d => d.range);
+  // At 320px the 24px line ends 16px above the end of the 40px bar: covered whole. The first glyph's middle clears the bar from 560px.
+  for (const width of [320, 400, 550]) assert.ok(ranges(320, 1200).some(r => r.min <= width && width <= r.max) && ranges(width, width).length, String(width));
+  for (const width of [570, 1200]) assert.ok(!ranges(320, 1200).some(r => r.min <= width && width <= r.max) && !ranges(width, width).length, String(width));
 });
 
 test('scroll-end-covered: not where the content also overflows the other axis (scrolling it moves the box out from under the cover)', async () => {

@@ -28,6 +28,12 @@ export function intersect(a: Region, b: Region): Region | null {
   for (const constraint of b.constraints) { region = region && clip(region, constraint.slack, constraint.strict); if (!region) return null; }
   return region;
 }
+/** The parts of a region in each of which every row holds throughout or not at all. */
+export function cellsOf(region: Region, rows: readonly Row[]): Region[] {
+  let cells = [region];
+  for (const other of new Set(rows.map(row => row.region))) if (other !== region) cells = cells.flatMap(cell => { const shared = intersect(cell, other); return shared ? [shared, ...subtract(cell, other)] : [cell]; });
+  return cells;
+}
 const negate = (constraint: Constraint) => ({ slack: times(constraint.slack, q(-1)), strict: !constraint.strict });
 /** region \ cut, as convex pieces. */
 export function subtract(region: Region, cut: any): Region[] {

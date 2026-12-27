@@ -28,8 +28,8 @@ export const pxSyntax = (text: string): void => { if (!/^\d+(?:\.\d{1,20})?r?em$
 // engine (spacingStates) into a px constant or a linear token. A percentage, env() or var() inside is not.
 const viewportSpacing = /^(?:(?:calc|min|max|clamp)\(|[+-]?(?:\d+(?:\.\d+)?|\.\d+)[sld]?v(?:w|h|min|max)$)/;
 export const isViewportSpacing = (text: string): boolean => viewportSpacing.test(text) && !/%|\b(?:env|var)\(/.test(text);
-/** Parse-time check of a padding or a gap. */
-export const spacingSyntax = (text: string): void => { if (!isViewportSpacing(text)) pxSyntax(text); };
+/** Parse-time check of a padding or a gap. (A bare negative length is invalid there: the browsers drop it.) */
+export const spacingSyntax = (text: string): void => { if (!isViewportSpacing(text) || text.startsWith('-')) pxSyntax(text); };
 // A resolved length x·W + y·H + b, above 0 over the region its style holds in. No px pattern matches it, so what reads
 // spacing as a constant is Unknown on it (px() throws).
 const linearToken = /^linear-length\((-?\d+\/\d+),(-?\d+\/\d+),(-?\d+\/\d+)\)$/;
