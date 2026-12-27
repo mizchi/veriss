@@ -13,7 +13,13 @@ export function nodeModuleResolver({ extensions = ['.ts', '.tsx', '.js', '.jsx',
     const base = resolve(dirname(importer), specifier);
     const candidates = [base, ...extensions.map(e => base + e), ...extensions.map(e => resolve(base, `index${e}`))];
     if (store) {
-      for (const file of candidates) { const source = store.read(file); if (typeof source === 'string') return { file, source }; }
+      for (const file of candidates) { 
+        const source = store.read(file);
+        if (typeof source === 'string') return { file, source };
+        // (The file the import selects, as without a store: another candidate would be another module.)
+        const error = store.unreadable?.(file);
+        if (error) throw error;
+      }
       return null;
     }
     const file = candidates.find(isFile);

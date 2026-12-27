@@ -3,7 +3,8 @@
 // across refreshes. A result read through the store is the result of the same check without one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createSourceStore } from 'veriss-adapter-core';
@@ -217,4 +218,51 @@ test('a module created where a resolver that reads the file system itself looks 
   const fresh = check(dir, 'App.jsx', undefined, first());
   assert.equal(fresh.status, 'violated');
   assert.equal(outcome(check(dir, 'App.jsx', store, first())), outcome(fresh));
+});
+
+// Without resolveModule: what a CSS module composes from is read as without a store, whatever its name.
+test('a CSS module that composes from a plain stylesheet is read through the store', () => {
+  const dir = setup(), store = createSourceStore();
+  writeFileSync(path.join(dir, 'App.jsx'), "import s from './card.module.css';\nexport default function App() {\n  return <main><div className={s.card} /></main>;\n}\n");
+  writeFileSync(path.join(dir, 'card.module.css'), '.card { composes: base from "./base.css" }');
+  writeFileSync(path.join(dir, 'base.css'), '.base { width: 2000px }');
+  const fresh = check(dir, 'App.jsx', undefined, null);
+  assert.equal(fresh.status, 'violated');
+  assert.equal(outcome(check(dir, 'App.jsx', store, null)), outcome(fresh));
+});
+
+// An editor's modules: the resolver has their text, no file does.
+test('modules that exist only in what the resolver answers are checked as without a store, and again after an edit', () => {
+  const store = createSourceStore();
+  const run = (width, s) => {
+    const mods = { './Mid': { file: '/v/Mid.jsx', source: "import { Leaf } from './Leaf';\nexport function Mid() { return <section><Leaf /></section>; }" }, './Leaf': { file: '/v/Leaf.jsx', source: `export function Leaf() { return <div style={{width: ${width}}}>x</div>; }` } };
+    return analyzeReact("import { Mid } from './Mid';\nexport default function App() { return <main><Mid /></main>; }", { ...options, file: '/v/App.jsx', component: 'default', resolveModule: spec => mods[spec] ?? null, ...(s ? { store: s } : {}) });
+  };
+  assert.equal(run(2000).status, 'violated');
+  for (const width of [100, 2000, 100]) assert.equal(outcome(run(width, store)), outcome(run(width)), `${width}`);
+  // Leaf and Mid at each width, once.
+  assert.equal(summaries(store), 4);
+});
+
+const unixOnly = process.platform === 'win32' ? 'no FIFO or mode bits' : false;
+test('an import candidate that is not a regular file is passed over, not waited for', { skip: unixOnly }, () => {
+  const dir = setup();
+  execFileSync('mkfifo', [path.join(dir, 'Leaf.ts')]);
+  // (In a process of its own: reading the FIFO would not return.)
+  const script = `import {createSourceStore} from 'veriss-adapter-core'; import {nodeModuleResolver} from ${JSON.stringify(new URL('../src/resolve-node.mjs', import.meta.url).href)};
+    console.log(nodeModuleResolver({store: createSourceStore()})('./Leaf', ${JSON.stringify(path.join(dir, 'Mid.jsx'))}).file);`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: new URL('..', import.meta.url), timeout: 10_000, encoding: 'utf8' });
+  assert.equal(out.trim(), path.join(dir, 'Leaf.jsx'));
+});
+
+test('a module an import selects that cannot be read is an error, not the next candidate, until it can', { skip: unixOnly || (process.getuid?.() === 0 && 'root reads every file') }, () => {
+  const dir = setup(), store = createSourceStore(), first = path.join(dir, 'Leaf.ts');
+  writeFileSync(first, files['Leaf.jsx'].replace('width: 100', 'width: 2000').replace('<div className="leaf" style={{width: 2000}}>x</div>', 'null'));
+  chmodSync(first, 0);
+  const attempt = s => { try { return outcome(check(dir, 'App.jsx', s)); } catch (error) { return error.code; } };
+  assert.equal(attempt(), 'EACCES');
+  assert.equal(attempt(store), 'EACCES');
+  chmodSync(first, 0o644);
+  store.refresh();
+  assert.equal(attempt(store), attempt());
 });

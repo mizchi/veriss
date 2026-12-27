@@ -27,6 +27,10 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   widths), which passed rows that overflow (#257). A box named by several Unknowns is measured once, `unresolved` names
   the contract asked for, no class is added to the analysed tree, and a change of the snapshot's problems drops the
   measurements (#258).
+- `veriss-react`, with a `store`, reads modules as it does without one: a stylesheet a CSS module composes from
+  (#288), and a module that only `resolveModule` has the text of, which threw (#289). With
+  `nodeModuleResolver({store})`, and so in `veriss-solid`, a candidate that is not a regular file is passed over instead of
+  waited for (#291), and one that cannot be read is an error instead of another file being checked (#292).
 - `veriss-react`: with a shared `store`, a check whose `resolveModule` resolves a child's imports to other modules no
   longer takes the summary made for the first one, which could miss a violation (#290). `veriss-adapter-core` exports
   `storeResolver`, and `storedSummary` and `summarizeGraph` take `resolve`.
