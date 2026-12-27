@@ -7,7 +7,15 @@ import { inferSummary, unknownSummary } from 'veriss/component-summary';
 import { createIncremental } from './incremental.mjs';
 import { createAnalysisMemo, pruneAnalysisMemo } from './analysis-memo.mjs';
 
-const fsRead = file => { const fs = globalThis.process?.getBuiltinModule?.('node:fs'); if (!fs || !file) return null; try { return fs.readFileSync(file, 'utf8'); } catch { return null; } };
+// A file's text; null where there is none (or what is there is not a regular file: reading a FIFO would not return);
+// an Unreadable where there is one that cannot be read.
+class Unreadable { constructor(error) { this.error = error; } }
+const fsRead = file => {
+  const fs = globalThis.process?.getBuiltinModule?.('node:fs');
+  if (!fs || !file) return null;
+  try { if (!fs.statSync(file).isFile()) return null; } catch { return null; }
+  try { return fs.readFileSync(file, 'utf8'); } catch (error) { return error.code === 'ENOENT' ? null : new Unreadable(error); }
+};
 
 /**
  * The files of a component graph as the inputs of an incremental store (ADR-0032): read on first use (load, a file's
@@ -15,11 +23,13 @@ const fsRead = file => { const fs = globalThis.process?.getBuiltinModule?.('node
  * file again: one that changed (or was created, or removed) is a change, and only what read it is made again.
  * analyses: the memo the summaries' analyses share (createAnalysisMemo), pruned at each refresh to what the last
  * check used, as the summaries made beside one another for resolvers that answer differently are (storedSummary's
- * resolve). (The font files are not inputs: a store is for one set of them.)
+ * resolve). unreadable(file): the error of a file that is there and cannot be read (read gives null for it, as for one
+ * that is not there), for a resolver that must not go on to its next candidate. (The font files are not inputs: a store is for one set of them.)
  */
 export function createSourceStore({ load = fsRead } = {}) {
   const inc = createIncremental({ load }), analyses = createAnalysisMemo();
-  const store = { inc, analyses, read: file => inc.read(file), set: (file, text) => inc.set(file, text),
+  const store = { inc, analyses, read: file => { const text = inc.read(file); return text instanceof Unreadable ? null : text; },
+    unreadable: file => { const text = inc.read(file); return text instanceof Unreadable ? text.error : undefined; }, set: (file, text) => inc.set(file, text),
     refresh: () => { for (const key of inc.keys()) inc.set(key, load(key)); pruneAnalysisMemo(analyses); retireSummaries(store); } };
   return store;
 }
@@ -198,15 +208,19 @@ function summarize({ n, given, options, max, label, analyze, fingerprintOptions,
  * resolve (optional, a storeResolver): the resolver make reads modules with. It is the caller's, so it is not in the key:
  * a summary is taken only where resolve answers each import read to make it as it was answered then, else one is made
  * beside it. (By its answers, not by the function: a resolver is often made anew for each check.)
- * @param {{kind: string | Array, file: string, name: string, named: string, options: object, given: object,
+ * text (optional): the module's text where the store has none (a resolver's module that is no file). The summary is made
+ * from it, and it is in the key.
+ * @param {{kind: string | Array, file: string, name: string, named: string, text?: string, options: object, given: object,
  *   fingerprintOptions: object, make: (input: {file: string, name: string, named: string, source: string | null,
  *   given: object, options: object}) => object, slice?: (text: string, name: string) => string,
  *   resolve?: (specifier: string, importer: string) => object | null}} input
  */
-export function storedSummary(store, { kind, file, name, named, options, given, fingerprintOptions, make, slice, resolve }) {
+export function storedSummary(store, { kind, file, name, named, text: own, options, given, fingerprintOptions, make, slice, resolve }) {
+  // (Read here too: a file that appears, or goes, changes which of the two the summary is made from.)
+  const virtual = typeof own === 'string' && typeof store.read(file) !== 'string' ? own : undefined;
   // (A function among the options (page, which wraps the markup analysed) or in kind has no content to key the summary
   // by: such a summary is made for this call alone, its source still read through the store.)
-  const alone = () => { const text = store.read(file); return make({ file, name, named, source: slice && typeof text === 'string' ? slice(text, name) : text, given, options }); };
+  const alone = () => { const text = virtual ?? store.read(file); return make({ file, name, named, source: slice && typeof text === 'string' ? slice(text, name) : text, given, options }); };
   if (Object.values(options).some(v => typeof v === 'function')) return alone();
   let optionsKey, givenKey;
   try { optionsKey = contentKey([kind, { options: fingerprintOptions, pageCSS: options.pageCSS ?? null, css: options.css ?? null }]); givenKey = contentKey(given); }
@@ -219,14 +233,14 @@ export function storedSummary(store, { kind, file, name, named, options, given, 
     return typeof text === 'string' ? kept.options.get(oKey).slice(text, name) : text;
   });
   store.summary ??= store.inc.derived('summary', (q, key) => {
-    const [id, at] = JSON.parse(key), [file, name, named, oKey, gKey] = JSON.parse(id), { options, slice } = kept.options.get(oKey), one = kept.made.get(id).get(at);
+    const [id, at] = JSON.parse(key), [file, name, named, oKey, gKey, text] = JSON.parse(id), { options, slice } = kept.options.get(oKey), one = kept.made.get(id).get(at);
     // (The source is read through the store, or its slice: the summary depends on it.)
-    const { value, answers } = resolving(store, () => one.make({ file, name, named, source: slice ? store.slice(JSON.stringify([oKey, file, name])) : store.read(file), given: kept.given.get(gKey), options }));
+    const { value, answers } = resolving(store, () => one.make({ file, name, named, source: typeof text === 'string' ? slice ? slice(text, name) : text : slice ? store.slice(JSON.stringify([oKey, file, name])) : store.read(file), given: kept.given.get(gKey), options }));
     one.answers = answers;
     return value;
   });
   // The summaries made of the same key, each with the make that made it and what its imports resolved to.
-  const id = JSON.stringify([file, name, named, optionsKey, givenKey]);
+  const id = JSON.stringify([file, name, named, optionsKey, givenKey, virtual]);
   if (!kept.made.has(id)) kept.made.set(id, new Map());
   const made = kept.made.get(id), agrees = one => !resolve || answersAs(store, resolve, one.answers);
   for (const [at, one] of made) {
@@ -242,6 +256,6 @@ export function storedSummary(store, { kind, file, name, named, options, given, 
 }
 
 function summaryIn(store, { n, given, options, label, analyze, fingerprintOptions, variant, slice, resolve }) {
-  return storedSummary(store, { kind: variant === undefined ? 'graph' : ['graph', variant], file: n.file, name: n.name, named: label(n.file), options, given, fingerprintOptions, slice, resolve,
+  return storedSummary(store, { kind: variant === undefined ? 'graph' : ['graph', variant], file: n.file, name: n.name, named: label(n.file), text: n.source, options, given, fingerprintOptions, slice, resolve,
     make: ({ file, name, named, source, given, options }) => summarize({ n: { file, name, source }, given, options, max: fingerprintOptions.host.max, label: () => named, analyze, fingerprintOptions, memo: store.analyses }) });
 }

@@ -1101,7 +1101,8 @@ const relativeTo = (from, to) => {
 // through the store, the rest is not resolved, as without one.
 const nextToImporter = store => (specifier, importer) => {
   const path = globalThis.process?.getBuiltinModule?.('node:path');
-  if (!path || !isCssModule(specifier) || !/^\.\.?\//.test(specifier) || !importer || !path.isAbsolute(importer)) return null;
+  // (What a CSS module composes from may be any stylesheet.)
+  if (!path || !(isCssModule(specifier) || isCssModule(importer ?? '')) || !/^\.\.?\//.test(specifier) || !importer || !path.isAbsolute(importer)) return null;
   const file = path.resolve(path.dirname(importer), specifier), source = store.read(file);
   return typeof source === 'string' ? { file, source } : null;
 };
@@ -1125,7 +1126,7 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
     // (A child's summary is made from its component's part of the module (reactSlice), the source analyze is given; in a
     // store, by the analyze of the check that first made it, so a module given none is read through the store, not
     // this check's graph.)
-    const sourceOf = store ? f => store.read(f) : f => graph.sourceOf(f) ?? source;
+    const sourceOf = store ? f => store.read(f) ?? graph.sourceOf(f) : f => graph.sourceOf(f) ?? source;
     const g = summarizeGraph({ entry, options: { ...options, css: allCSS }, label: f => relativeTo(file, f), nodeOf: (f, name) => graph.nodeOf(f, name, f === file ? source : undefined), store,
       variant: { maxStates, eachCounts, sourceLines, theme, dynamicValues, jsx }, slice: reactSlice, resolve: store ? resolveModule : undefined,
       analyze: (f, name, more, text) => { const { css: _css, ...rest } = more; return analyzeReact(typeof text === 'string' ? text : sourceOf(f), { ...shared, ...rest, component: name, file: f, css: allCSS }); } });
