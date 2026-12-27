@@ -113,7 +113,7 @@ export function validateOptions(options: any): any {
       }
       if (contract.placement !== undefined) {
         const { targets, outset, under } = contract.placement;
-        if (!['none', 'any', 'small'].includes(targets) || typeof under !== 'boolean' || !outset || Object.keys(outset).sort().join() !== 'bottom,left,right,top') throw new Error('Invalid placement contract');
+        if (!['none', 'any', 'small'].includes(targets) || typeof under !== 'boolean' || !outset || Object.keys(outset).length !== 4 || !['top', 'right', 'bottom', 'left'].every(side => Object.hasOwn(outset, side))) throw new Error('Invalid placement contract');
         for (const [side, value] of Object.entries(outset)) finiteSize(value as number, `placement outset ${side}`);
       }
       if (contract.minBlockSize !== undefined) finiteSize(contract.minBlockSize, 'minBlockSize');

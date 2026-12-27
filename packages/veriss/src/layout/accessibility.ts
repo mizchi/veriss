@@ -3097,8 +3097,11 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       const box = located(row), outer = everythingAt.get(root)?.map(located).filter(Boolean) as Row[] | undefined;
       const add = (side: 'top' | 'right' | 'bottom' | 'left', by: number) => { if (by > 1e-6) { outset[side] = Math.min(1_000_000, Math.max(outset[side], Math.ceil(by - 1e-6))); under ||= !positioned.length || positioned.some(r => r.zIndex < 0) || Boolean(own?.under); } };
       if (loose || !box || !outer?.length) { if (loose || !paintsNothing(row) || interactive(row)) for (const side of ['top', 'right', 'bottom', 'left'] as const) add(side, 1_000_000); continue; }
-      const reach = own ? grown(box, own.outset) : box;
-      for (const piece of pieces) for (const r of outer) {
+      // (Where it lies while it has the focus, too: a :focus rule may move it.)
+      const focused = (row.focusStates ?? []).filter((state: FocusState) => state.origin || state.originUnknown);
+      if (focused.some((state: FocusState) => !state.origin)) for (const side of ['top', 'right', 'bottom', 'left'] as const) add(side, 1_000_000);
+      const reaches = [own ? grown(box, own.outset) : box, ...focused.filter((state: FocusState) => state.origin).map((state: FocusState) => ({ ...box, origin: state.origin!, inline: state.inline ?? box.inline, block: state.block ?? box.block }))];
+      for (const reach of reaches) for (const piece of pieces) for (const r of outer) {
         const region = intersect(piece, r.region);
         if (!region) continue;
         for (const [side, by] of [['top', diff(r.origin!.block, reach.origin!.block)], ['left', diff(r.origin!.inline, reach.origin!.inline)], ['right', diff(right(reach), right(r))], ['bottom', diff(bottom(reach), bottom(r))]] as const) add(side, span(region, by)?.[1] ?? 1_000_000);

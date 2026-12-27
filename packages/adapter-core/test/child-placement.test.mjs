@@ -169,3 +169,24 @@ test('a box of the parent over any part of the child is not verified; one behind
   holds(check(child, page, `${css}.v{background:none;pointer-events:none}`), 'no paint and no pointer');
   holds(check(child, c => `<main class="m"><div class="bg"></div>${c}</main>`, '.m{position:relative;z-index:0}.bg{position:absolute;inset:0;z-index:-1}'), 'behind it');
 });
+
+test('a child whose control moves outside its box on focus is not verified under a box there', () => {
+  const child = {html: '<div class="r"><button type="button" class="f">y</button></div>', css: '.r{position:relative;height:24px}.f{position:absolute;top:0;left:0;width:60px;height:24px;padding:0;border:0}.f:focus{top:60px}'};
+  assert.equal(summarize('C', child).placement.outset.bottom, 60);
+  missed(check(child, c => main(`${c}<div class="o"></div>`), '.o{position:relative;z-index:5;height:100px;background:#fff}'), 'focus');
+});
+
+test('without the viewport\'s height, a child\'s small target and its ids are still judged', () => {
+  const inline = {min: 320, max: 1200};
+  const page = (summary, html, css = '') => analyzeStates({states: states(html), css}, {...options, viewport: inline, summaries: {C: summary}});
+  const target = summarize('C', {html: `<div class="w">${small}</div>`, css: smallCSS});
+  assert.equal(page(target, main(tag('C') + tag('C'))).status, 'unknown');
+  // What is passed is rendered twice.
+  const twice = summarize('C', {html: `<section>${slot}${slot}</section>`});
+  const r = page(twice, main(tag('C', '<p id="a">y</p>')));
+  assert.notEqual(r.status, 'verified', JSON.stringify(codes(r)));
+});
+
+test('a rule whose attribute value has :root in it may still style the child', () => {
+  missed(check({html: '<div class="t" data-x="]:root"></div>', css: '.t{height:10px}'}, main, '.t[data-x="]:root"]{width:2000px}'), 'a quoted :root');
+});

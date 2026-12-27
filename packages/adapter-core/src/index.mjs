@@ -522,7 +522,7 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
       // child with more than one slot.)
       const given = ids ? Object.fromEntries(ids.split(',').map(id => [passed.get(id).name, passed.get(id).content])) : null, first = given && Object.entries(given)[0];
       const line = / line=(\d+)/.exec(rest)?.[1], content = first && options.viewport?.height ? contentSummary(child, first[1], Math.ceil(options.viewport.max), first[0]) : undefined,
-        placement = options.viewport?.height ? childPlacement(summaries[child], Object.entries(given ?? {}).map(([name, html]) => contentSummary(child, html, Math.ceil(options.viewport.max), name))) : null, heights = options.viewport?.height ? blockProfile(summaries[child], { content }) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights, widths: contentWidths(summaries[child], { content: given ? true : undefined }), placement });
+        placement = options.viewport ? childPlacement(summaries[child], Object.entries(given ?? {}).map(([name, html]) => contentSummary(child, html, Math.ceil(options.viewport.max), name))) : null, heights = options.viewport?.height ? blockProfile(summaries[child], { content }) : null, slot = childPlaceholder(child, children.length, line ? Number(line) : undefined, { heights, widths: contentWidths(summaries[child], { content: given ? true : undefined }), placement });
       children.push({ name: child, summary: summaries[child], slot, ...(heights ? { heights } : {}), ...(given ? { contents: given } : {}) });
       boxes = { ...(boxes ?? {}), ...slot.boxes };
       // (The boundary stays beside the box: the selector checks read it, the child renders elements a selector of the

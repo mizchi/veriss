@@ -55,7 +55,7 @@ const required = compound => {
   return { tag, classes };
 };
 // (:root as the subject is the html element, which no component renders. Inside :is() or :not() it says less.)
-const rootOnly = compound => { let flat = compound.replace(/\\./g, '_'), before; do { before = flat; flat = flat.replace(/\([^()]*\)|\[[^\]]*\]/g, ''); } while (flat !== before); return /:root(?![\w-])/i.test(flat); };
+const rootOnly = compound => { let flat = compound.replace(/\\./g, '_').replace(/"[^"]*"|'[^']*'/g, '_'), before; do { before = flat; flat = flat.replace(/\([^()]*\)|\[[^\]]*\]/g, ''); } while (flat !== before); return /:root(?![\w-])/i.test(flat); };
 const matches = (compound, e) => {
   if (rootOnly(compound)) return false;
   const { tag, classes } = required(compound);

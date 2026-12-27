@@ -358,7 +358,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   const intrinsicWrapped = new WriteCountedSet();
   const intrinsicRead = (box: Box) => { if (box?.contract?.intrinsicLow) { intrinsicDepends = true; intrinsicReads++; if (box.contractSelector) intrinsicTaken.add(box.contractSelector.replace(/ text \d+$/, '')); } };
   // A re-layout of this tree (a state, a frame, a scroll offset, a slide) that took one makes this layout depend on it too.
-  const relayoutTree = (...args: any[]) => { const report: any = analyzeBoxTree(...(args as [any, any, any, any])); if (report.$intrinsicDepends) { intrinsicDepends = true; intrinsicReads++; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); for (const p of report.$intrinsicWrapped ?? []) intrinsicWrapped.add(p); } return report; };
+  const relayoutTree = (...args: any[]) => { const report: any = analyzeBoxTree(...(args as [any, any, any, any])); if (report.$intrinsicDepends) { intrinsicDepends = true; intrinsicReads++; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); for (const p of report.$intrinsicWrapped ?? []) intrinsicWrapped.add(p); } for (const [name, read] of Object.entries<{ layout: boolean }>(report.inheritedReads ?? {})) inheritedReads.set(name, Boolean(inheritedReads.get(name)) || read.layout); return report; };
   // The component roots' host constraints (authored), reported for the adapter that places the component.
   let authoredHosts;
   // (customContext: the custom-property environments the body and the placeholders give what is in them, by path;

@@ -924,7 +924,10 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
   }
   // The ids each child (and the markup passed to it) renders, against each other's and this component's own.
   const contentsOf = (c: ChildPlacement) => Object.values(c.contents ?? (c.content ? {children: c.content} : {}));
-  const childIds = placed.flatMap(c => [c.summary, ...contentsOf(c)].flatMap(s => (s.ids ?? []).map(x => ({...x, c}))));
+  // (What is passed to a slot the child renders in several places is there once for each; whether they render together,
+  // or in different states of the child, is not known.)
+  const childIds = placed.flatMap(c => [...(c.summary.ids ?? []), ...Object.entries(c.contents ?? (c.content ? {children: c.content} : {})).flatMap(([name, content]) =>
+    Array.from({length: Math.max(1, c.summary.slots?.filter(slot => slot.name === name).length ?? 1)}, (_, i) => (content.ids ?? []).map(x => i ? {...x, always: false} : x)).flat())].map(x => ({...x, c})));
   if (report.accessibility) {
     const own = new Set((report.elements ?? []).filter(e => e.id && !e.variant).map(e => e.id));
     for (const id of new Set(childIds.map(x => x.id))) {
