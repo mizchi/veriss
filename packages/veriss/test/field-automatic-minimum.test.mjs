@@ -30,3 +30,8 @@ test('overflow does not let a field shrink: Chromium and Firefox do not take it 
   }
   assert.equal(at(fields.textarea, 'overflow:hidden'), 'verified');
 });
+
+test('overflow on an input out of flow is left as written: the warning about its containing block stays', () => {
+  const codes = (type, css) => analyzeHTML(`<html lang="en"><body><div class="w"><input class="i" type="${type}" aria-label="File"></div></body></html>`, {name: 'P', css: `body{margin:0}.w{display:grid;grid-template-columns:minmax(0,1fr);padding:16px}.i{appearance:none;display:block;box-sizing:border-box;margin:0;padding:0;border-width:0;position:absolute;width:1px;height:1px;overflow:hidden;${css}}`, block: true, viewport: {min: 320, max: 1280, height: {min: 480, max: 900}}}).layoutWarnings?.map(w => w.code) ?? [];
+  for (const [type, css] of [['text', ''], ['text', 'min-width:0;min-height:0'], ['file', 'min-width:0;min-height:0']]) assert.ok(codes(type, css).includes('W_LAYOUT_ABSOLUTE_PAGE'), `${type} ${css}: ${codes(type, css)}`);
+});
