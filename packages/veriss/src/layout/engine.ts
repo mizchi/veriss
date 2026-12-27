@@ -4174,7 +4174,20 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // of its items; its min-content width the widest minimum contribution (Grid §6.6: an auto width with a
         // min-width is that min-width, a scroll container's automatic minimum is 0, otherwise the min-content
         // contribution). Measured in Chromium, Firefox and WebKit (e2e/layout-grid-implicit-column.spec.mjs).
-        if (String(own['grid-template-columns']) === 'none') {
+        // repeat(auto-fill | auto-fit, …) has one track here, the available width being none: its px minimum, or, for the
+        // cyclic min(L, 100%), what its items need, as an implicit auto column. (Measured in Chromium, Firefox and WebKit.)
+        const autoRepeat = /^\s*repeat\(\s*auto-(?:fill|fit)\s*,(.*)\)\s*$/i.exec(String(own['grid-template-columns']));
+        if (autoRepeat) {
+          const [track, ...more]: any[] = tracks(autoRepeat[1].trim());
+          const least = track.fixed ?? track.min;
+          if (max || more.length || !least || cmp(least, zero) <= 0 || own['grid-auto-flow'] !== 'row' || own['grid-template-areas'] !== 'none') unknown(`has a nested repeat(auto-fill / auto-fit) grid (${target.label}) whose ${max ? 'max' : 'min'}-content width is not modeled`);
+          for (const kid of kids) {
+            const ks = single(kid, inner, st); if (ks.display === 'none' || ['absolute', 'fixed'].includes(ks.position)) continue;
+            if (!/^(?:auto|1(?:\s*\/\s*span\s+1)?)$/.test(String(ks['grid-column']))) unknown(`has a nested grid item placed by grid-column: ${ks['grid-column']} (${kid.label})`);
+          }
+          if (!track.minCap) return add(least, edges(st));
+        }
+        if (autoRepeat || String(own['grid-template-columns']) === 'none') {
           if (own['grid-template-areas'] !== 'none' || String(own['grid-auto-columns'] ?? 'auto') !== 'auto' || own['grid-auto-flow'] !== 'row') unknown(`has a nested grid (${target.label}) whose implicit columns are not modeled`);
           let widest = zero;
           for (const kid of kids) {
