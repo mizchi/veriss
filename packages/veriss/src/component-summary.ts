@@ -6,7 +6,7 @@ import postcss from 'postcss';
 import {reportStatus} from './layout/engine.ts';
 import {flattenNesting} from './layout/nesting.ts';
 import {parseColor, opaqueValue} from './color/index.ts';
-import {placeholderTags} from './layout/placeholders.ts';
+import {placeholderTags, paintsOnly} from './layout/placeholders.ts';
 import type {LayoutAffine, LayoutBoxContract, LayoutDiagnostic, LayoutRange, LayoutSummary} from './layout-contracts.ts';
 import type {Rational} from './layout/linear.ts';
 import type { Finding, SizeRow } from './layout/types.ts';
@@ -48,6 +48,10 @@ export interface ComponentSummary {
   /** gridItem: the declarations that make the root lay out otherwise as the only item of a grid cell than in block flow
    * (empty: none); null where no root was placed. */
   root: { display: string; fills: boolean; inherits: Record<string, string> | null; listItems?: boolean; gridItem?: string[] | null; block: SummaryBlockPiece[] | null; intrinsic: { min: string | null; max: string | null; children: boolean } | null;
+    /** The custom properties it, its children and what is passed to its slots take from where the root is put, with the
+     * value they had where the summary was made (null: not set; false: not known, or it differed between states).
+     * layout: whether one may move a box; else it only paints. */
+    custom?: Record<string, CustomRead>;
     /** What its text's contrast was judged against: null where not known (made without the accessibility checks). */
     paint: SummaryPaint | null };
   /** The elements it and its children render, and the rules it was analysed with (ADR-0031 stage 5): a parent finds the
@@ -66,6 +70,7 @@ export interface SummaryReason {
   /** The state's choices, as the adapter gives them. */
   choices?: Record<string, string | number | boolean | null>;
 }
+export interface CustomRead { value: string | null | false; layout: boolean }
 export interface SummaryBackdrop { layers: { background: string; image: string; opacity: string; filter: string; position: string; unmodeled?: true }[]; opaque: boolean; hazard: boolean }
 export interface SummaryPaint { independent: boolean; backdrop: SummaryBackdrop; color: string; canvas: 'default' | null }
 export interface SummarySlot {
@@ -77,6 +82,8 @@ export interface SummarySlot {
   item?: 'grid';
   /** The inherited values the children get at the slot (from its ancestors in the component); null where not known. */
   inherits: Record<string, string> | null;
+  /** The custom properties the component sets on the slot's ancestors, and their values at the slot. */
+  custom?: Record<string, string | null | false>;
   /** What lies behind the box for the children (the children's contrast is judged against it); null where not known. */
   paint: { backdrop: SummaryBackdrop; color: string; canvas: 'default' | null; hazard: boolean } | null;
 }
@@ -334,6 +341,8 @@ const agreed = (contexts: any) => {
   const first = JSON.stringify(canonicalValues(contexts[0].values));
   return contexts.every((x: any) => JSON.stringify(canonicalValues(x.values)) === first) ? canonicalValues(contexts[0].values) : null;
 };
+const agreedCustom = (customs: Record<string, {value: string | null | false}>[]) => Object.fromEntries([...new Set(customs.flatMap(x => Object.keys(x)))].sort()
+  .map(name => [name, customs.every(x => Object.hasOwn(x, name) && x[name].value === customs[0][name]?.value) ? customs[0][name].value : false]));
 const canonicalValues = (values: any) => Object.fromEntries(Object.keys(values).sort().map(k => [k, values[k]]));
 // The inherited values that differ between what a summary assumed and what a place gives ([] where they agree).
 // noListItems: the list style is not compared (only a list item's marker reads it).
@@ -344,6 +353,31 @@ const inheritedDifferences = (assumed: Record<string, string> | null, given: any
   return [...new Set([...Object.keys(assumed), ...Object.keys(given.values)])].sort().filter(k => assumed[k] !== given.values[k] && !(noListItems && listStyle.has(k)))
     .map(k => `${k}: ${given.values[k] ?? '(not set)'} here, ${assumed[k] ?? '(not set)'} in the summary`);
 };
+
+// The custom properties a component takes from outside, from every report of it: a value that differs is not known.
+function customReads(reports: any[]): Record<string, CustomRead> {
+  const out: Record<string, CustomRead> = {};
+  // (What it sets for a slot from a value of its place is read there by the children passed.)
+  const forSlots = (report: any) => {
+    const context = report?.inheritedContext ?? [], body = context.find((x: any) => x.tag === 'body')?.custom ?? {};
+    return context.filter((x: any) => x.tag === 'veriss-slot').flatMap((x: any) => Object.values<any>(x.custom ?? {}).flatMap(c => c.reads)).map((name: string) => [name, {value: Object.hasOwn(body, name) ? body[name].value : null, layout: true}]);
+  };
+  for (const report of reports) for (const [name, read] of [...Object.entries<CustomRead>(report?.inheritedReads ?? {}), ...forSlots(report)] as [string, CustomRead][]) out[name] = Object.hasOwn(out, name)
+    ? {value: out[name].value === read.value ? read.value : false, layout: out[name].layout || read.layout} : {...read};
+  return Object.fromEntries(Object.keys(out).sort().map(name => [name, out[name]]));
+}
+// The value of a custom property at a placeholder: set between the body and it, or the body's; false where not known.
+function customHere(report: LayoutSummary, path: string | null, name: string): string | null | false {
+  const context = report.inheritedContext ?? [], here = context.find(x => x.path === path), body = context.find(x => x.tag === 'body');
+  if (!here || !body) return false;
+  const found = [here, body].find(x => x.custom && Object.hasOwn(x.custom, name));
+  return found ? found.custom![name].value : null;
+}
+// The names a component reads (reads) whose value here is not the one it was checked with, as messages.
+const customDifferences = (reads: Record<string, CustomRead> | undefined, here: (name: string) => string | null | false, layout: boolean) => Object.entries(reads ?? {})
+  .filter(([name, read]) => read.layout === layout && (read.value === false || read.value !== here(name)))
+  .map(([name, read]) => `${name}: ${customText(here(name))} here, ${customText(read.value)} in the summary`);
+const customText = (value: string | null | false) => value === null ? '(not set)' : value === false ? '(not known)' : value;
 
 export function inferSummary(analysis: SummaryInput, {component = 'Component', file = '', source, options, css, dependencies = [], blocks, intrinsic, markup}: InferSummaryOptions = {}): ComponentSummary {
   const input = normalize(analysis);
@@ -479,6 +513,8 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
     // others where it is put changes nothing. (True where a report or its elements are missing.)
     listItems: reports.length < input.states.length || reports.some((r: LayoutSummary) => !r.elements || r.elements.some((e) => e.tag === 'li' || e.tag === 'summary' || placeholderTags.has(e.tag)))
       || /list-item/i.test(`${input.analyzedCSS ?? ''}\n${css ?? ''}`),
+    // custom: read from every analysis given: the one on the inline axis may stop before the boxes that read one.
+    custom: customReads([...input.states, ...[blocks, intrinsic?.min, intrinsic?.max].flatMap(x => x ? normalize(x).states : [])].map((s: any) => s.report)),
     block: blocks ? blockSizes(normalize(blocks), css) : null,
     intrinsic: intrinsic ? {min: contentWidth(normalize(intrinsic.min)), max: contentWidth(normalize(intrinsic.max)), children: false} : null,
     // paint: what the text was measured against (ADR-0031 "accessibility"); from the analysis with block sizing where
@@ -490,13 +526,14 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
   for (const {report} of input.states) {
     if (!report) continue;
     for (const e of (report.elements ?? []).filter((e: any) => e.classes?.some((cl: string) => /^__slot\d+$/.test(cl)) && !e.variant)) {
-      if (!slots.has(e.path)) slots.set(e.path, {name: e.classes.find((cl: string) => cl.startsWith('__slotname-'))?.slice('__slotname-'.length) ?? 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: [], paints: []});
+      if (!slots.has(e.path)) slots.set(e.path, {name: e.classes.find((cl: string) => cl.startsWith('__slotname-'))?.slice('__slotname-'.length) ?? 'children', path: e.path, inline: new Map(), sizedByContent: false, contexts: [], paints: [], customs: []});
       const slot = slots.get(e.path);
       // item: 'grid' where the children are an item of a grid there (checkSlots admits only a grid whose cell does not
       // depend on its items); they take the cell of the box that stands for them.
       const parent = e.path.split('/').slice(0, -1).join('/');
       if ((report.sizes ?? []).some((row: SizeRow) => row.path === parent && row.display === 'grid')) slot.item = 'grid';
       slot.contexts.push((report.inheritedContext ?? []).find((x: any) => x.path === e.path));
+      slot.customs.push(slot.contexts.at(-1)?.custom ?? {});
       slot.paints.push(paintAt(report, e.path));
       // (No width of the host is read where the analysis stopped short of the sizes: the slot's width is not known.)
       if (broken.length) { slot.sizedByContent = true; continue; }
@@ -509,7 +546,7 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
       }
     }
   }
-  const body = {host, accessibility, root, markup: markupOf(input, markup, input.analyzedCSS ?? css, input.reachCSS), slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts),
+  const body = {host, accessibility, root, markup: markupOf(input, markup, input.analyzedCSS ?? css, input.reachCSS), slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, customs, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts), custom: agreedCustom(customs),
     paint: paints.every((p: any) => p && JSON.stringify(p) === JSON.stringify(paints[0])) ? paints[0] : null})), assumptions, dependencies: [...dependencies]};
   if (root.intrinsic) root.intrinsic.children = body.slots.length > 0;
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
@@ -830,7 +867,12 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
   const placed = children.filter(c => c.path);
   const within = (path: string | undefined) => placed.find(c => path && (path === c.path || String(path).startsWith(`${c.path}/`)));
   const childOf = (d: LayoutDiagnostic) => within(d.path) ?? placed.find(c => d.needs?.some(n => n.path === c.path));
-  const diagnostics = [];
+  const diagnostics = [], inheritedReads: Record<string, CustomRead> = {...report.inheritedReads};
+  // What a child reads where it is put, this component reads from its own place, but for what it sets itself.
+  const readsThrough = (path: string | null, name: string, layout: boolean) => {
+    const context = report.inheritedContext ?? [], own = context.find(x => x.path === path)?.custom, body = context.find(x => x.tag === 'body')?.custom;
+    for (const from of own && Object.hasOwn(own, name) ? own[name].reads : [name]) inheritedReads[from] = {value: body && Object.hasOwn(body, from) ? body[from].value : null, layout: layout || Boolean(inheritedReads[from]?.layout)};
+  };
   for (const d of report.diagnostics ?? []) {
     const c = childOf(d);
     if (!c) { diagnostics.push(d); continue; }
@@ -855,7 +897,11 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
     // (A summary Unknown at every width it analysed is Unknown at whatever width the child gets: its own reason is the
     // one to report, even where its root's size or inherited values were never read.)
     const unknownEverywhere = !s.host.verified.length && !s.host.violated.length && s.host.unknown.length > 0;
-    const inheritedHere = (report.inheritedContext ?? []).find(x => x.path === c.path), differs = unknownEverywhere ? [] : inheritedDifferences(s.root.inherits, inheritedHere, {noListItems: s.root.listItems === false});
+    const inheritedHere = (report.inheritedContext ?? []).find(x => x.path === c.path), customAt = (name: string) => customHere(report, c.path, name),
+      differs = unknownEverywhere ? [] : [...inheritedDifferences(s.root.inherits, inheritedHere, {noListItems: s.root.listItems === false}), ...customDifferences(s.root.custom, customAt, true)];
+    for (const [name, read] of Object.entries(s.root.custom ?? {})) readsThrough(c.path, name, read.layout);
+    for (const [slotName, content] of Object.entries(c.contents ?? (c.content ? {children: c.content} : {}))) for (const [name, read] of Object.entries(content.root?.custom ?? {}))
+      if (!Object.hasOwn(s.slots?.find(x => x.name === slotName)?.custom ?? {}, name)) readsThrough(c.path, name, read.layout);
     if (differs.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, inherited: differs, message: `<${c.name}>: its root inherits other values here than its summary was made under (${differs.join('; ')}), so its summary does not hold here`}); continue; }
     const styled = movingRules(report, c.path);
     if (styled.length) { diagnostics.push({code: 'U_LAYOUT_CHILD_SIZE', severity: 'unknown', ...base, message: `<${c.name}>: a rule styles the box that stands for the child, which is not in the DOM (${styled.map(ruleText).join('; ')}): the child's root may not be styled so, and the width it gets is not known`}); continue; }
@@ -868,7 +914,7 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
     const unusable = (code: string, why: string) => (r: Range) => diagnostics.push({code, severity: 'unknown', ...base, range: serializeRange(r), message: `<${c.name}>: ${why}, so its summary is not checked here`});
     // The child's contrast was measured against what lay behind its root where its summary was made: elsewhere it is
     // Unknown (with the accessibility checks on).
-    const paintHere = report.accessibility ? paintAt(report, c.path) : null, paintDiffers = report.accessibility ? paintDifference(s.root.paint, paintHere) : null;
+    const paintHere = report.accessibility ? paintAt(report, c.path) : null, paintDiffers = report.accessibility ? [paintDifference(s.root.paint, paintHere), ...customDifferences(s.root.custom, customAt, false)].filter(Boolean).join('; ') : null;
     if (paintDiffers) diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', ...base, via: [{...identity(s), code: 'U_A11Y_CHILD', box: 'component'}],
       message: `<${c.name}>: its text's contrast was judged where its summary was made, and does not hold here: ${paintDiffers}`});
     // With its heights (c.heights, the placeholder's profile): the summary's height is the root's own (auto) height. A
@@ -921,7 +967,8 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
     for (const slot of s.slots ?? []) {
       const content = contents[slot.name];
       if (!content) continue;
-      const passedUnder = inheritedDifferences(content.root?.inherits, slot.inherits ? {values: slot.inherits} : null);
+      const customInSlot = (name: string) => slot.custom && Object.hasOwn(slot.custom, name) ? slot.custom[name] : customAt(name);
+      const passedUnder = [...inheritedDifferences(content.root?.inherits, slot.inherits ? {values: slot.inherits} : null), ...customDifferences(content.root?.custom, customInSlot, true)];
       if (passedUnder.length) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the children passed were analysed under other inherited values than its ${slot.name} gives (${passedUnder.join('; ')})`)(row.r); continue; }
       if (slot.sizedByContent) { for (const row of usable) unusable('U_LAYOUT_SLOT_SIZE', `the width of its ${slot.name} depends on what is passed`)(row.r); continue; }
       // In a grid the children passed are an item of the cell, analysed in block flow: only a root that lays out as one
@@ -936,7 +983,7 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
       let contentPaintHolds = true;
       if (report.accessibility && s.root.paint !== undefined) {
         const known = !paintDiffers && s.root.paint && (!s.root.paint.independent || slot.paint?.backdrop.opaque) ? slot.paint : null;
-        const why = known ? paintDifference(content.root?.paint, known) : 'what lies behind its children here is not known';
+        const why = known ? [paintDifference(content.root?.paint, known), ...customDifferences(content.root?.custom, customInSlot, false)].filter(Boolean).join('; ') : 'what lies behind its children here is not known';
         contentPaintHolds = !why;
         if (why) diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: `<${c.name}> ${slot.name}`, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {}), via: [{...identity(s), code: 'U_A11Y_CHILD', box: slot.name}],
           message: `the ${slot.name} passed to <${c.name}>: their text's contrast was judged on its own, and does not hold there: ${why}`});
@@ -956,7 +1003,7 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
     }
   }
   const dependencies = [...new Map(placed.map(c => [c.summary.fingerprint, identity(c.summary)])).values()];
-  return withDiagnostics(report, diagnostics, (row: any) => !within(row.path), {dependencies});
+  return withDiagnostics(report, diagnostics, (row: any) => !within(row.path), {dependencies, ...(Object.keys(inheritedReads).length ? {inheritedReads} : {})});
 }
 /**
  * The reading of a state without block sizing (its inline axis), joined with the block-axis Unknowns (axis: 'block')
@@ -985,12 +1032,11 @@ function withDiagnostics(report: any, diagnostics: any, keep: any, extra = {}) {
 // to 0 or a border style to none, which the box has before any rule, or box-sizing, which changes nothing on a box with
 // no width, padding or border. Any other (a display, a size, a non-zero margin, a font, a direction, content on a
 // pseudo-element) may change the box: the box is Unknown.
-const paints = /^(?:color|background(?:-(?:color|image|position(?:-[xy])?|size|repeat|attachment|origin|clip))?|box-shadow|text-shadow|text-decoration(?:-[a-z]+)*|outline-(?:color|style)|border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-color|cursor|caret-color|accent-color|pointer-events|user-select|opacity|--.*)$/;
 const zeroable = /^(?:margin|padding)(?:-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end))?$|^border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-width$/;
 /** Whether a declaration of a rule that reaches a placeholder box may change where it is (ADR 0031): conservative. */
 export function movesPlaceholder({property, value}: { property: string; value?: string | undefined }): boolean {
   const v = String(value ?? '').trim().toLowerCase();
-  if (paints.test(property) || property === 'box-sizing') return false;
+  if (paintsOnly(property) || property === 'box-sizing') return false;
   if (zeroable.test(property) && /^0(?:\.0+)?(?:px|em|rem|%)?$/.test(v)) return false;
   if (/^border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-style$/.test(property) && v === 'none') return false;
   return true;

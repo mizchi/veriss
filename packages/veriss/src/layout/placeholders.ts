@@ -8,6 +8,10 @@ import type { Decl, Rule } from './types.ts';
 export const placeholderTags: Set<string> = new Set(['veriss-child', 'veriss-slot']);
 export const isPlaceholder = (box: Box): boolean => placeholderTags.has(box?.tag);
 
+const paints = /^(?:color|background(?:-(?:color|image|position(?:-[xy])?|size|repeat|attachment|origin|clip))?|box-shadow|text-shadow|text-decoration(?:-[a-z]+)*|outline-(?:color|style)|border-(?:top|right|bottom|left|block-start|block-end|inline-start|inline-end)-color|cursor|caret-color|accent-color|pointer-events|user-select|opacity|--.*)$/;
+/** Whether a property only paints: its value moves no box. */
+export const paintsOnly = (property: string): boolean => paints.test(property);
+
 // Every author rule that reaches a placeholder box, in any state, its pseudo-elements included (a ::before with content
 // adds a box inside it), with the declarations it writes. (Not a style attribute: a placeholder's is veriss's own, the
 // height it gives a slot.)

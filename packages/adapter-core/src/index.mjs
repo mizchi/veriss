@@ -421,8 +421,9 @@ function analyzeStatesOnce({ states, css, unknowns = [], assumptions = [], scope
     // The children inherit what the slot's ancestors in the child give (its summary's slots[].inherits): the body they are
     // analysed in is given those values first, ahead of the page's CSS. (Values the engine keeps as its own markers, and
     // lang, are not CSS: where they differ, checkChildren finds the difference and the children are Unknown.)
-    const inherits = (summaries[child]?.slots?.find(s => s.name === name) ?? summaries[child]?.slots?.[0])?.inherits ?? {};
-    const given = Object.entries(inherits).filter(([p, v]) => p !== 'lang' && typeof v === 'string' && !/^(?:ua-default|ua|white-space)$/.test(v) && !/^[[{$]/.test(v));
+    const { inherits, custom } = summaries[child]?.slots?.find(s => s.name === name) ?? summaries[child]?.slots?.[0] ?? {};
+    const given = [...Object.entries(inherits ?? {}).filter(([p, v]) => p !== 'lang' && typeof v === 'string' && !/^(?:ua-default|ua|white-space)$/.test(v) && !/^[[{$]/.test(v)),
+      ...Object.entries(custom ?? {}).filter(([, v]) => v !== false).map(([p, v]) => [p, v ?? 'initial'])];
     const key = JSON.stringify([child, content, max, given, name]);
     if (contents.has(key)) return contents.get(key);
     const { uas: _uas, textResize: _resize, viewport: _viewport, slotHeights: _slotHeights, ...rest } = allOptions;

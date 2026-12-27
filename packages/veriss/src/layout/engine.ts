@@ -22,7 +22,8 @@ import { restructuredDetail, structureWarnings } from '../rules/html-structure.t
 // User-action and other dynamic pseudo-classes: removed from a selector to ask whether it could match in some state (F83).
 const dynamicStates = /:(?:hover|focus-visible|focus-within|focus|active|target-within|target|checked|indeterminate|visited|link|any-link|open|closed|popover-open|modal|playing|paused|user-invalid|user-valid|invalid|valid|placeholder-shown|autofill|-webkit-autofill|enabled|disabled|read-only|read-write|required|optional|default|in-range|out-of-range|empty|state\([^)]*\))(?![\w-])/gi;
 import { selectorScope } from './selector-scope.ts';
-import { placeholderRules, placeholderTags } from './placeholders.ts';
+import { placeholderRules, placeholderTags, paintsOnly } from './placeholders.ts';
+import { customValue } from './variables.ts';
 import { viewportFont, zoomShortfall } from './zoom-font.ts';
 import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.ts';
 import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.ts';
@@ -359,6 +360,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   const relayoutTree = (...args: any[]) => { const report: any = analyzeBoxTree(...(args as [any, any, any, any])); if (report.$intrinsicDepends) { intrinsicDepends = true; intrinsicReads++; for (const c of report.$intrinsicTaken ?? []) intrinsicTaken.add(c); for (const p of report.$intrinsicWrapped ?? []) intrinsicWrapped.add(p); } return report; };
   // The component roots' host constraints (authored), reported for the adapter that places the component.
   let authoredHosts;
+  // (customContext: the custom-property environments the body and the placeholders give what is in them, by path;
+  // inheritedReads: the custom properties the boxes below the body read from it, with whether any moves a box.)
+  const customContext = new Map<string, Map<string, any>>(), inheritedReads = new Map<string, boolean>();
   const paintContext = new WriteCountedMap(), inheritedContext = new WriteCountedMap(), layoutWarnings: Finding[] = [], generatedTexts: { path: string; box: string; kind: string; text: string; selector?: string }[] = [], textFonts = new WriteCountedMap(), transitionSizes: any[] = [], trustedImageAttributes = new WriteCountedSet();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
   const deferredAligns: Map<any, any> = new WriteCountedMap();
@@ -1020,6 +1024,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // that is rendered in the laid-out state: hiding it moves no other box. A box hidden here and shown in the other
       // state (a clear button shown once the user types) is never laid out shown: kept Unknown.
       if (style.$unmodeled?.length && ['absolute', 'fixed'].includes(style.position) && style.display !== 'none') { const $unmodeled = style.$unmodeled.filter((u: { message: string; code: string; file: string; line: number; outOfFlowHide?: boolean }) => !u.outOfFlowHide); style = {...style, $unmodeled}; if (!$unmodeled.length) delete style.$unmodeled; }
+      for (const { name, property } of style.$inheritedReads ?? []) inheritedReads.set(name, Boolean(inheritedReads.get(name)) || !paintsOnly(property));
       if (style.$unmodeled?.length && !readingStyles) { const u = style.$unmodeled[0]; throw Object.assign(new Error(u.message), { code: u.code, css: { file: u.file, line: u.line }, box }); }
       // A dynamic value wins here: what is laid out depends on a value nobody declared (an error, not an Unknown: the
       // author is asked to declare its values).
@@ -1029,6 +1034,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       if (!state && !box.pseudo && !box.anonymous && (box.tag === 'body' || placeholderTags.has(box.tag))) {
         let lang; for (let b = box; b; b = b[PARENT]) if (typeof b.lang === 'string' || typeof b.attributes?.lang === 'string') { lang = b.lang ?? b.attributes!.lang; break; }
         const values = Object.fromEntries([...layoutInherited().filter(p => style[p] !== undefined).map(p => [p, typeof style[p] === 'string' ? style[p] : JSON.stringify(style[p])]), ['lang', lang ?? '']]);
+        if (!customContext.has(box.path)) customContext.set(box.path, new Map());
+        customContext.get(box.path)!.set(style.$variables.key, style.$variables);
         const seen = inheritedContext.get(box.path);
         inheritedContext.set(box.path, seen && (seen.varied || JSON.stringify(seen.values) !== JSON.stringify(values)) ? { path: box.path, tag: box.tag, varied: true } : { path: box.path, tag: box.tag, values });
       }
@@ -6836,6 +6843,15 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   const pageRuleSelectors = root.pageContent && !(options.ancestors ?? []).length ? [...new Set(rules.flatMap((rule: Rule) => (rule.selectors ?? [])
     .filter((selector: Selector) => (selector.parts ?? []).some((part) => (part.kind === 'tag' && (part.value === 'html' || (part.value === 'body' && root.tag !== 'body'))) || part.kind === 'root')).map((selector: Selector) => String(selector.source).replace(/\s+/g, ' ').trim())))] : [];
   const status = reportStatus(diagnostics);
+  // The custom properties the component reads from the body, and where there are placeholders, those set at the body and
+  // those set between the body and each
+  // (ADR 0031). A value that differs between the pieces laid out is not known (false).
+  const bodyPath = [...inheritedContext.values()].find((x: any) => x.tag === 'body')?.path;
+  const customAt = (path: string, name: string) => {
+    const found = [...customContext.get(path)?.values() ?? []].map(environment => customValue(environment, name));
+    return { value: found.length && found.every(x => x.value === found[0].value) ? found[0].value : false, reads: [...new Set(found.flatMap(x => x.reads))].sort() };
+  };
+  const placed = customContext.size < 2 ? [] : [...customContext].map(([path, environments]) => ({ path, custom: Object.fromEntries([...new Set([...environments.values()].flatMap(e => path === bodyPath ? e.bodyNames() : e.names()))].sort().map(name => [name, customAt(path, name)])) }));
   const report = { version: 1, ok: status === 'verified', status, component, ...(authoredHosts ? { hosts: authoredHosts } : {}),
     scope: { axis: block ? 'both' : 'inline', viewport: { ...projection(initial, 'x'), ...(block ? { height: options.viewport.height ? projection(initial, 'y') : null } : {}) }, hostInset: options.hostInset ?? 0, ...(block ? { hostBlockInset: options.hostBlockInset ?? 0 } : {}), closedCSS: true, browserRounding: false, blockSizing: block },
     assumptions: ['The supplied CSS is the complete author cascade and the selected root has no external query-container ancestors; host provides the declared containing sizes without unmodeled scrollbar gutters.',
@@ -6847,7 +6863,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     styleSources: styleSources.map(({ kind, file }) => ({ kind, file })), diagnostics, policies, checks, sizes, queries, subgrids,
     ...(options.reportHiddenBoxes ? {hiddenBoxes} : {}),
     ...(boxes.some(box=>placeholderTags.has(box.tag)) ? {placeholderRules:placeholderRules(rules,boxes)} : {}),
-    ...(inheritedContext.size ? {inheritedContext:[...inheritedContext.values()]} : {}),
+    ...(inheritedContext.size ? {inheritedContext:[...inheritedContext.values()].map((entry: any) => { const custom = placed.find(x => x.path === entry.path)?.custom; return custom && Object.keys(custom).length ? { ...entry, custom } : entry; })} : {}),
+    ...(inheritedReads.size ? {inheritedReads:Object.fromEntries([...inheritedReads].sort(([a], [b]) => a < b ? -1 : 1).map(([name, layout]) => [name, { value: customAt(bodyPath, name).value, layout }]))} : {}),
     ...(paintContext.size ? {paintContext:[...paintContext.values()], paintCanvas: uaDefaultColors ? 'default' : null} : {}),
     elements:boxes.map(({path,tag,id,classes,owner,targets,targetIdentity})=>({path,tag,...(id ? {id} : {}),classes,owner,...(targets?.length ? {targets} : {}),...(targetIdentity ? {targetIdentity} : {})})),
     ...(boxes.some(box=>box.layoutContracts?.length) ? {layoutBindings:boxes.flatMap(box=>(box.layoutContracts ?? []).map((declaration: any)=>({path:box.path,declaration})))} : {}),

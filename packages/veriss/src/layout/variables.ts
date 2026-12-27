@@ -54,6 +54,8 @@ function resolutionBudget(globalSpend: (n?: number)=>void=()=>{}) {
 }
 /** The tokens of a value, each {raw, space}: whether white space is before it once every var() is substituted. */
 function evaluate(nodes: any[],lookup: any,spend: any): any {
+  // reads: the names taken from the body's environment (inheritedEnvironment), also where the value is invalid there.
+  const reads=new Set<string>(),read=(value: any)=>{for(const name of value.reads ?? []) reads.add(name);return value;},done=(value: any)=>reads.size ? {...value,reads:[...reads]} : value;
   const tokens: { raw: string; space: boolean }[]=[];let bytes=0,gap=false;
   const append=(values: any[],space: boolean)=>{
     // White space at the ends of a custom property or a fallback is not counted: only what is written around its var().
@@ -66,16 +68,16 @@ function evaluate(nodes: any[],lookup: any,spend: any): any {
   for(const node of nodes) {
     spend();
     if(node.variable) {
-      let value=lookup(node.variable);
-      if(value.status==='invalid' && node.fallback!==undefined) value=evaluate(node.fallback,lookup,spend);
-      if(value.status!=='resolved') return value;
+      let value=read(lookup(node.variable));
+      if(value.status==='invalid' && node.fallback!==undefined) value=read(evaluate(node.fallback,lookup,spend));
+      if(value.status!=='resolved') return done(value);
       append(value.tokens,node.space);
     } else if(node.children) {
-      const children: { status: string; tokens: { raw: string; space: boolean }[] }=evaluate(node.children,lookup,spend);if(children.status!=='resolved') return children;
+      const children: { status: string; tokens: { raw: string; space: boolean }[] }=read(evaluate(node.children,lookup,spend));if(children.status!=='resolved') return done(children);
       append([node,...children.tokens,{raw:node.close,space:false}],node.space);
     } else append([node],node.space);
   }
-  return {status:'resolved',tokens};
+  return done({status:'resolved',tokens});
 }
 /**
  * The tokens as text. + and − in a math function need white space on both sides, and the text has a space between any
@@ -120,8 +122,9 @@ function cycles(declarations: Map<string, Decl>,spend: (n?: number) => void) {
 // engine's style memo); the budget each one spends is not part of what it resolves.
 const ids=new WeakMap<object, number>();let nextId=0;
 const idOf=(value: Map<string, { syntax: string; inherits: boolean; initial: string | null }> | Decl)=>{let id=ids.get(value);if(id===undefined) ids.set(value,id=++nextId);return id;};
-const closed={closed:true,lookup:missing,key:'closed'};
-const external={closed:false,key:'external',lookup:(name: string)=>({status:'unknown',code:'U_LAYOUT_VARIABLE',message:`Cannot resolve inherited ${name}; provide the real ancestor chain starting at html`})};
+const none=(): string[]=>[];
+const closed={closed:true,lookup:missing,key:'closed',names:none};
+const external={closed:false,key:'external',names:none,lookup:(name: string)=>({status:'unknown',code:'U_LAYOUT_VARIABLE',message:`Cannot resolve inherited ${name}; provide the real ancestor chain starting at html`})};
 
 /** Parent closures are immutable: inherited aliases cannot rebind to child vars. */
 /**
@@ -166,7 +169,30 @@ export function variableEnvironment(declarations: Map<string, Decl>,parent: any,
   }
   // (One line per environment from the root down: JSON never writes a raw line break, so the lines cannot run together.)
   const key=`${parent.key ?? `object:${idOf(parent)}`}\n${JSON.stringify([Boolean(documentRoot),idOf(registry),[...declarations].map(([name,declaration])=>[name,idOf(declaration)])])}`;
-  return {closed:parent.closed,lookup,key};
+  // names: what an element from here up to the root (or the body, inheritedEnvironment) sets or registers.
+  const names=(): string[]=>[...new Set<string>([...parent.names(),...declarations.keys(),...[...registry].filter(([,r])=>documentRoot || !r.inherits).map(([name])=>name)])];
+  return {closed:parent.closed,lookup,key,names};
+}
+
+/**
+ * The body's environment as the boxes in it inherit it: a value read through it carries the name (reads), so that what a
+ * component takes from outside itself is told from what it sets (ADR-0031).
+ */
+export function inheritedEnvironment(environment: any): any {
+  return {closed:environment.closed,key:`${environment.key}\ninherited`,names:none,bodyNames:environment.names,lookup:(name: string)=>({...environment.lookup(name),reads:[name]})};
+}
+/**
+ * The value of a custom property in an environment as text, null where it is not set (or invalid at computed-value
+ * time), false where it is not known; and the names it reads from the body.
+ */
+export function customValue(environment: any,name: string): { value: string | null | false; reads: string[] } {
+  let found: any;
+  try {found=environment.lookup(name);} catch {return {value:false,reads:[name]};}
+  const reads=found.reads ?? [];
+  if(found.status!=='resolved') return {value:found.status==='invalid' ? null : false,reads};
+  // (Tokens with no white space between them that would read as one get a comment between them, as CSS serializes them.)
+  const value=found.tokens.reduce((text: string,{raw,space}: { raw: string; space: boolean })=>text+(!text ? '' : space ? ' ' : /[\w-]$/.test(text) && /^[\w.%-]/.test(raw) ? '/**/' : '')+raw,'');
+  return {value,reads};
 }
 
 /**
@@ -177,9 +203,10 @@ export function variableEnvironment(declarations: Map<string, Decl>,parent: any,
  */
 export function substituteDeclaration(expression: any,environment: any,spend: (n?: number) => void): any {
   const value=evaluate(expression.nodes,environment.lookup,resolutionBudget(spend));
-  if(value.status==='invalid') return {invalid:{code:value.code,message:value.message}};
+  const reads=value.reads ? {reads:value.reads} : {};
+  if(value.status==='invalid') return {invalid:{code:value.code,message:value.message},...reads};
   if(value.status!=='resolved') fail(value.message,value.code);
-  return {value:joined(value.tokens)};
+  return {value:joined(value.tokens),...reads};
 }
 
 export function substituteVariables(expression: any,environment: any,spend: (n?: number) => void): string {

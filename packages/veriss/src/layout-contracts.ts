@@ -226,7 +226,10 @@ export interface LayoutSummary {
    * veriss-slot), with the declarations they write (ADR 0031). */
   /** The inherited values (layout-relevant inherited properties and lang) of the body and of the boxes for a child's root
    * or for children: what a root inherits (ADR 0031). varied where they differ across the viewport's widths. */
-  inheritedContext?: {path:string;tag:string;values?:Record<string,string>;varied?:true}[];
+  inheritedContext?: {path:string;tag:string;values?:Record<string,string>;varied?:true;custom?:Record<string,InheritedCustom>}[];
+  /** The custom properties the boxes below the body read from it, with the body's value (null: not set, false: not
+   * known) and whether a declaration that may move a box reads it (ADR 0031). */
+  inheritedReads?: Record<string,{value:string|null|false;layout:boolean}>;
   /** With the accessibility checks: the paint layers behind the body, a child's tag, the box for children and each child of the body, and its own (ADR 0031). */
   paintContext?: {path:string;tag:string;behind?:PaintLayer[];own?:PaintLayer;varied?:true}[];
   /** 'default' where the contrast assumed the UA canvas and text colors (defaultColors), else null. */
@@ -263,5 +266,7 @@ export interface LayoutSubgrid extends LayoutScenarioIdentity {
 export interface LayoutAffine { coefficient: string; constant: string; heightCoefficient?: string }
 export interface LayoutRegion { vertices: { width: string; height: string }[]; constraints: (LayoutAffine & { strict: boolean })[] }
 
+/** A custom property set at the body, or between it and a placeholder: its value there, and the names it takes from the body. */
+export interface InheritedCustom {value:string|null|false;reads:string[]}
 /** A paint layer as the contrast reads it (paintContext). */
 export interface PaintLayer {color:string;backgroundColor:string;backgroundImage:string;opacity:string;filter:string;position:string;paintUnmodeled?:true}

@@ -17,7 +17,7 @@ export { px, setRootFontSize, setSafeArea } from './lengths.ts';
 import { parseCondition, preferenceValues } from './conditions.ts';
 import { supportsCondition, supportsFunctionToken } from './supports.ts';
 import { flattenNesting } from './nesting.ts';
-import {customName,variableValue,variableEnvironment,substituteDeclaration} from './variables.ts';
+import {customName,variableValue,variableEnvironment,inheritedEnvironment,substituteDeclaration} from './variables.ts';
 
 import { authoredNames, readDeclarations } from '../authored.ts';
 import { compileSelector, matches, greaterRank, scopeProximity, inTreeScope, currentTreeScope, hostSubject } from './selectors.ts';
@@ -1950,7 +1950,7 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
     }
   }
   for (const [name, declaration] of custom) { const issue = registeredValueProblem(name, declaration.specified ?? declaration.value ?? ''); if (issue) throw Object.assign(new Error(issue), { code: 'U_LAYOUT_VARIABLE' }); }
-  const environment=variableEnvironment(custom,inherited.$variables,box.documentRoot!,spend,registeredProperties),expanded=new Map(),invalid=[];
+  const environment=variableEnvironment(custom,inherited.$variables,box.documentRoot!,spend,registeredProperties),expanded=new Map(),invalid=[],inheritedReads: { name: string; property: string }[]=[];
   for (const property of Object.keys(values)) {
     let value = values[property];
     if(typeof value==='object') {
@@ -1958,6 +1958,7 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
       try {
         if(!expanded.has(declaration.pending)) {
           const result=substituteDeclaration(declaration.pending.expression,environment,spend);
+          for (const name of result.reads ?? []) inheritedReads.push({name,property:declaration.pending.property});
           // Invalid at computed-value time: every longhand it writes is unset.
           if(result.invalid) invalid.push({property:declaration.pending.property,file:declaration.file,line:declaration.line,...result.invalid,longhands:[]});
           expanded.set(declaration.pending,{map:new Map(expand(declaration.pending.property,result.invalid ? 'unset' : result.value)),invalid:result.invalid ? invalid.at(-1) : undefined});
@@ -2164,7 +2165,8 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
   values.$dormant = dormant;
   values.$overridden = overridden;
   values.$invalid = invalid;
-  values.$variables = environment;
+  values.$variables = box.tag === 'body' ? inheritedEnvironment(environment) : environment;
+  if (inheritedReads.length) values.$inheritedReads = inheritedReads;
   // F57: overflow, text-overflow and resize apply to block containers (and replaced elements): on a display: inline
   // element they do nothing (measured in Chromium, Firefox and WebKit). Used as their initial values here.
   // (Not an absolutely positioned or floated box, nor a flex or grid item: those are blockified, and overflow applies.)
