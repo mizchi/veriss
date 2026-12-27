@@ -1640,9 +1640,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // (A grid's justify-items other than normal/stretch is Unknown for its items, checked with the item's alignment.)
     const stretchedField = (textField || rangeLike) && available.gridItem && !available.blockFlowChild && style['inline-size'] === 'auto'
       && ['auto', 'normal', 'stretch'].includes(String(style['justify-self'] ?? 'auto'));
-    // A replaced element or field in a flex row with a px flex-basis and a non-auto min-width: the flex algorithm
+    // A replaced element or field in a flex row with a px or percentage flex-basis (flex: 1 is 0%; the row's width is
+    // definite here, or the row was Unknown before; or auto, with a measured width) and a non-auto min-width: the flex algorithm
     // sizes its main axis from those alone (its intrinsic width is neither its base size nor its automatic minimum).
-    const flexSized = (textField || rangeLike) && available.flexItem?.main === 'inline' && available.inline && /^\d+(?:\.\d+)?px$/.test(String(style['flex-basis']))
+    const flexSized = (textField || rangeLike) && available.flexItem?.main === 'inline' && available.inline && (/^\d+(?:\.\d+)?(?:px|%)$/.test(String(style['flex-basis'])) || style.$measuredBasis)
       && /^\d+(?:\.\d+)?px$|^0$/.test(String(style['min-inline-size']));
     if(!box.pseudo && ['img', 'input', 'select', 'textarea', 'iframe', 'svg', 'video', 'audio', 'marquee', 'canvas'].includes(box.tag) && (style.display!=='block' || (style['inline-size']==='auto' && !stretchedField && !flexSized) || (block && style['block-size']==='auto' && !(['img', 'video', 'iframe', 'svg'].includes(box.tag) && ratioOf(style))))) throw Object.assign(new Error(`Checked ${box.tag} elements require display:block and an explicit inline-size${block ? ' and block-size' : ''}; intrinsic sizes are not modeled`), style['inline-size'] === 'auto' && isSizedField(box) ? { needs: [{ path: box.path, box: box.label, contract: 'control' }] } : {});
     // A translate moves painted and hit-tested coordinates, which the accessibility and integrity checks use; layout

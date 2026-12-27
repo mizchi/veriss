@@ -53,7 +53,7 @@ export function withControlWidth(style: Styles, parent: Styles | undefined, tag:
   // In a flex row its automatic minimum is that width too. Not a textarea's, a scroll container in Chromium and WebKit
   // (minimum 0) but not in Firefox, nor that of a field with overflow or a max-width.
   const minimum = row && tag === 'input' && style['min-inline-size'] === 'auto' && style['overflow-x'] === 'visible' && style['max-inline-size'] === 'none';
-  return {...style, 'inline-size': px, ...(minimum ? {'min-inline-size': px} : {})};
+  return {...style, 'inline-size': px, ...(row && style['flex-basis'] === 'auto' ? {$measuredBasis: 'true'} : {}), ...(minimum ? {'min-inline-size': px} : {})};
 }
 
 export function validateControlContract(control: any): void {
