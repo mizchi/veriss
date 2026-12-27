@@ -218,7 +218,7 @@ export function flexItem(style: Style, { empty = false, axis = 'inline', content
     item.minimum = own; item.automaticBelowBase = true;
   }
   // A column item with a zero or px basis and an auto height: its content's height, which the engine measures.
-  else if (axis === 'block' && style[n.size] === 'auto') return { ...item, minimum: 'content' };
+  else if (axis === 'block') return { ...item, minimum: 'content' };
   else unknown(`The automatic minimum size of a flex item depends on its content; set ${n.minLabel}, or make it a scroll container`);
   return item as FlexItem;
 }

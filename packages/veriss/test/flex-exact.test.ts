@@ -100,6 +100,9 @@ test('no content: the automatic minimum is the edges', () => {
   const message = 'The automatic minimum size of a flex item depends on its content; set min-width, or make it a scroll container';
   expect(unknown(() => item(style))).toBe(message);
   expect(unknown(() => item({...style, 'overflow-x': 'clip', 'overflow-y': 'clip'}))).toBe(message);
+  // Sized by its content, a scroll container shrinks to its edges; another item keeps the measured height.
+  expect(item({...edged, 'overflow-y': 'hidden'}, {axis: 'block'}).contentMinimum).toEqual(item({...edged, 'min-block-size': '0'}, {axis: 'block'}).contentMinimum);
+  expect(item(edged, {axis: 'block'}).contentMinimum).toBeUndefined();
   // On a column's block axis the engine measures it.
   expect(sizes(style, {axis: 'block'})).toEqual([80, 'content']);
   // Contained on the main axis: no content size either.

@@ -2299,9 +2299,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         ...(knownBlock ? { percentBlock: knownBlock } : {}),
         flexItem: { main, ...(entry.item.maxNeverCaps ? { maxNeverCaps: true } : {}) }, ...(main === 'block' ? { flexBlockMinimum: true } : {}), ...(entry.child.fitContent ? { $fitContent: entry.child.fitContent } : {}),
         // Checklist D2: the item's height is definite — stretched in a single-line row of a definite height, or flexed
-        // in a column of a definite height — so its children's percentage heights resolve against it (measured in
+        // in a column of a definite height, or from a px flex-basis in any column — so its children's percentage heights resolve against it (measured in
         // Chromium, Firefox and WebKit).
-        ...(knownBlock && ((main === 'inline' && !wrap && entry.align === 'stretch' && entry.child.style['block-size'] === 'auto') || (main === 'block' && definiteHeight)) ? { definiteBlock: true } : {}),
+        ...(knownBlock && ((main === 'inline' && !wrap && entry.align === 'stretch' && entry.child.style['block-size'] === 'auto') || (main === 'block' && (definiteHeight || /^(?:0|\d+(?:\.\d+)?px)$/.test(String(entry.child.style['flex-basis']))))) ? { definiteBlock: true } : {}),
         ...(entry.align !== 'stretch' ? (main === 'inline' ? { alignBlock: entry.align } : { alignInline: entry.align }) : {}) });
       if (main === 'inline') {
         // A percentage basis (a frozen item): its size is that share of the content width (plus its edges in

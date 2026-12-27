@@ -55,3 +55,17 @@ test('growing items below their min-height differ in WebKit: Unknown', () => {
   // One growing item takes all the space whatever it starts from.
   assert.deepEqual(heights('height:300px', 'flex:1 1 auto;min-height:60px', ['a']), [300, 300]);
 });
+
+test('a percentage height inside an item resolves where the column or its px basis is definite', () => {
+  // The height of the item and of its child, height: 50%.
+  const child = (column, item) => {
+    const report = analyzeHTML('<html lang="en"><body><div class="o"><div class="a"><div class="k"></div></div></div></body></html>', {name: 'P', block: true, viewport: {min: 320, max: 320, height: {min: 600, max: 600}},
+      css: `body{margin:0}.o{display:flex;flex-direction:column;${column}}.a{min-height:0;${item}}.k{height:50%}`});
+    return report.status === 'unknown' ? 'unknown' : ['a', 'k'].map(c => n(report.sizes.find(s => s.box.endsWith(`.${c}`)).blockSize.constant));
+  };
+  assert.deepEqual(child('height:300px', 'flex:1'), [300, 150]);
+  assert.deepEqual(child('min-height:300px', 'flex:1 1 0px'), [300, 150]);
+  assert.deepEqual(child('', 'flex:0 1 100px'), [100, 50]);
+  // A percentage basis of an indefinite column is not definite: the child's height is auto in the browsers.
+  assert.equal(child('min-height:300px', 'flex:1'), 'unknown');
+});

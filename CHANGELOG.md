@@ -212,7 +212,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss`: `flex: 1` in a column whose height is not definite (only a `min-height`, or its content's) starts from the
   content's height, not from 0, so a scrolling item there no longer passes at a height it does not have. A scroll
   container sized by its content shrinks below it in a column. A growing item with a `min-height` above its content,
-  beside another growing item, is now Unknown: WebKit shares the space differently.
+  beside another growing item, is now Unknown: WebKit shares the space differently. A percentage height inside an item
+  of such a column is resolved only where the item has a px basis (with `flex: 1` it is auto in the browsers): Unknown.
 - `veriss`: `E_A11Y_LINK_IN_TEXT` is reported only for a link with text around it. A link alone in its block, such as an
   item of a navigation list, or beside only other links and separators, was reported too.
 - `veriss`: an `<input>` with `overflow: hidden` in an automatic grid column was `verified` where Chromium and Firefox,

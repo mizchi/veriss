@@ -5,7 +5,8 @@ import {analyzeHTML} from '../packages/veriss/src/html.ts';
 
 const n = v => String(v ?? 0).split('/').map(Number).reduce((a, b) => a / b), value = (e, w) => n(e.coefficient) * w + n(e.constant) + n(e.heightCoefficient) * 600;
 const columns = {auto: '', px: 'height:300px', short: 'height:60px;', min: 'min-height:300px', 'min vh': 'min-height:50vh', 'row stretched': '}.q{display:flex;height:300px', 'grid stretched': '}.q{display:grid;grid-template-rows:300px', 'in min column': 'flex:1}.q{display:flex;flex-direction:column;min-height:300px', 'in px column': 'flex:1}.q{display:flex;flex-direction:column;height:300px'};
-const items = ['flex:1', 'flex:1 1 0px', 'flex:1 1 100px', 'flex:0 1 100px', 'flex:1 1 auto', 'flex:1;overflow:hidden', 'flex:1;min-height:0', 'flex:1 1 auto;overflow:hidden', 'flex:1 1 auto;min-height:60px', 'flex:1;padding:8px 0;margin:4px 0'];
+const items = ['flex:1', 'flex:1 1 0px', 'flex:1 1 100px', 'flex:0 1 100px', 'flex:1 1 auto', 'flex:1;overflow:hidden', 'flex:1;min-height:0', 'flex:1 1 auto;overflow:hidden', 'flex:1 1 auto;min-height:60px', 'flex:1;padding:8px 0;margin:4px 0',
+  'flex:1;overflow:hidden}.a .k{height:50%', 'flex:1 1 0px;overflow:hidden}.a .k{height:50%', 'flex:0 1 100px;overflow:hidden}.a .k{height:50%'];
 // (The last content's height varies with the width.)
 const contents = {'a f': ['height:40px', ''], 'a b': ['height:40px', 'height:90px'], 'a b ratio': ['height:40px', 'aspect-ratio:3']};
 test('column flex items are as tall as in the browser', async ({page}) => {
