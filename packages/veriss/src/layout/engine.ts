@@ -24,6 +24,7 @@ const dynamicStates = /:(?:hover|focus-visible|focus-within|focus|active|target-
 import { selectorScope } from './selector-scope.ts';
 import { placeholderRules, placeholderTags, paintsOnly } from './placeholders.ts';
 import { customValue } from './variables.ts';
+import type { PlacementFacts } from '../layout-contracts.ts';
 import { viewportFont, zoomShortfall } from './zoom-font.ts';
 import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.ts';
 import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.ts';
@@ -362,6 +363,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   let authoredHosts;
   // (customContext: the custom-property environments the body and the placeholders give what is in them, by path;
   // inheritedReads: the custom properties the boxes below the body read from it, with whether any moves a box.)
+  let placement: PlacementFacts | undefined;
   const customContext = new Map<string, Map<string, any>>(), inheritedReads = new Map<string, boolean>();
   const paintContext = new WriteCountedMap(), inheritedContext = new WriteCountedMap(), layoutWarnings: Finding[] = [], generatedTexts: { path: string; box: string; kind: string; text: string; selector?: string }[] = [], textFonts = new WriteCountedMap(), transitionSizes: any[] = [], trustedImageAttributes = new WriteCountedSet();
   // Aligned boxes laid out from the start edge until their content height is known (finish shifts their descendants).
@@ -6230,6 +6232,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   if (placedAccessibility) {
     const judged = judgeAccessibility({ geometry, waived, root, domain: initial }, { embedded: options.accessibility?.document === 'embedded', frames: options.frames ?? [], listeners: options.listeners ?? [], scrollZero: preferences.includes('scroll-zero'), defaultColors: uaDefaultColors, forcedColorsHandled: rules.some((rule: Rule) => rule.preferences?.some((p: { feature: string; value: string }) => p.feature === 'forced-colors')), smoothReduced: rules.some((rule: Rule) => rule.declarations.some((d) => d.property === 'scroll-behavior') && (rule.preferences?.some((p: { feature: string; value: string }) => p.feature === 'prefers-reduced-motion'))), keyframeFrames, hostInset: options.hostInset ?? 0, hostBlockInset: options.hostBlockInset ?? 0, viewportBlock: block && options.viewport.height ? height : null, scrollPaddingDeclared: rules.some((rule: Rule) => rule.declarations.some((d) => /^scroll-padding-(?:top|bottom)$/.test(d.property))), viewportMin: options.viewport.min, safeArea: cover && options.safeArea ? { top: 0, right: 0, bottom: 0, left: 0, ...options.safeArea } : null, hinge: options.hinge ?? null, contrast: options.accessibility.contrast ?? 'AA', targetLevel: options.accessibility.targetLevel ?? 'AA', targetSize: options.accessibility.targetSize ?? (options.accessibility.targetLevel === 'AAA' ? 44 : 24), ranges, block });
     diagnostics.push(...judged.findings, ...judged.unknowns);
+    placement = judged.placement;
     // Paint variants: the contrast rules run again where the CSS paints differently, and the geometry is the same (the
     // rules under these queries may only change paint). Dark color scheme: when the CSS has prefers-color-scheme: dark
     // rules (system colors stay the light ones: the color-scheme property is outside the subset). A touch screen (no
@@ -6864,6 +6867,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     ...(options.reportHiddenBoxes ? {hiddenBoxes} : {}),
     ...(boxes.some(box=>placeholderTags.has(box.tag)) ? {placeholderRules:placeholderRules(rules,boxes)} : {}),
     ...(inheritedContext.size ? {inheritedContext:[...inheritedContext.values()].map((entry: any) => { const custom = placed.find(x => x.path === entry.path)?.custom; return custom && Object.keys(custom).length ? { ...entry, custom } : entry; })} : {}),
+    ...(placement ? {placement} : {}),
     ...(inheritedReads.size ? {inheritedReads:Object.fromEntries([...inheritedReads].sort(([a], [b]) => a < b ? -1 : 1).map(([name, layout]) => [name, { value: customAt(bodyPath, name).value, layout }]))} : {}),
     ...(paintContext.size ? {paintContext:[...paintContext.values()], paintCanvas: uaDefaultColors ? 'default' : null} : {}),
     elements:boxes.map(({path,tag,id,classes,owner,targets,targetIdentity})=>({path,tag,...(id ? {id} : {}),classes,owner,...(targets?.length ? {targets} : {}),...(targetIdentity ? {targetIdentity} : {})})),

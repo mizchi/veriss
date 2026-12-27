@@ -89,3 +89,83 @@ test('the children passed read the custom properties of the slot they are put in
   holds(check(frame(''), main, css, {passed}), 'not set');
   holds(check(frame('.f{--w:8px}'), main, css, {passed}), 'set by the child, and it fits');
 });
+
+const small = '<button type="button" class="b" aria-label="x"></button>', smallCSS = '.b{display:block;width:20px;height:20px;padding:0;border:0}';
+const large = '<button type="button" class="k">y</button>', largeCSS = '.k{display:block;width:60px;height:40px;padding:0;border:0}';
+
+test('a target that passes only by its spacing is not verified next to another target', () => {
+  const child = {html: `<div class="w">${small}</div>`, css: smallCSS}, bigChild = {html: `<div class="w">${large}</div>`, css: largeCSS};
+  for (const [name, t] of [
+    ['two children', check(child, c => main(c + c))],
+    ['a target of the parent', check(child, c => main(c + large), largeCSS)],
+    ['a small target of the parent', check(bigChild, c => main(c + small), smallCSS)],
+    ['a target passed to it', check({html: `<div class="w">${small}${slot}</div>`, css: smallCSS}, main, largeCSS, {passed: large})],
+  ]) { missed(t, name); assert.ok(t.codes.includes('U_A11Y_CHILD'), `${name}: ${t.codes}`); }
+  holds(check(child, main), 'alone');
+  holds(check(child, c => main(`${c}<div class="g"></div>${c}`), '.g{height:100px}'), '100px apart');
+  holds(check(child, c => main(`${c}<p>text</p>`)), 'beside text');
+  holds(check(bigChild, c => main(c + c)), 'large targets');
+  holds(check(bigChild, c => main(c + large), largeCSS), 'a large target of the parent');
+});
+
+test('a grandchild\'s small target is known to the page', () => {
+  const Leaf = summarize('Leaf', {html: `<div class="w">${small}</div>`, css: smallCSS});
+  const Mid = summarize('Mid', {html: `<section>${tag('Leaf')}</section>`, summaries: {Leaf}});
+  const page = html => analyzeStates({states: states(html), css: ''}, {...options, viewport, summaries: {Mid}});
+  assert.equal(page(main(tag('Mid'))).status, 'verified');
+  assert.notEqual(page(main(tag('Mid') + tag('Mid'))).status, 'verified');
+});
+
+test('an id two placed components render is a duplicate', () => {
+  const child = {html: '<div id="a">x</div>'};
+  for (const [name, t] of [
+    ['two children', check(child, c => main(c + c))],
+    ['the parent and a child', check(child, c => main(`${c}<p id="a">y</p>`))],
+    ['the child and what is passed to it', check({html: `<section id="a">${slot}</section>`}, main, '', {passed: '<p id="a">y</p>'})],
+  ]) { missed(t, name); assert.ok(t.codes.includes('E_A11Y_DUPLICATE_ID'), `${name}: ${t.codes}`); assert.equal(t.r.status, 'violated', name); }
+  holds(check(child, c => main(`${c}<p id="b">y</p>`)), 'another id');
+  // An id only some states of the child render: whether both do is not known.
+  const some = inferSummary(analyzeStates({states: [{html: '<div id="a">x</div>', choices: {open: true}}, {html: '<div>x</div>', choices: {open: false}}], css: ''}, {...options, host}), {component: 'C', css: pageCSS});
+  const r = analyzeStates({states: states(main(tag('C') + tag('C'))), css: ''}, {...options, viewport: {min: 320, max: 1200}, summaries: {C: some}});
+  assert.equal(r.status, 'unknown', JSON.stringify(codes(r)));
+  assert.ok(codes(r).includes('U_A11Y_CHILD'));
+  // Through a component between them.
+  const Leaf = summarize('Leaf', child), Mid = summarize('Mid', {html: `<section>${tag('Leaf')}</section>`, summaries: {Leaf}});
+  assert.equal(analyzeStates({states: states(main(`${tag('Mid')}<p id="a">y</p>`)), css: ''}, {...options, viewport, summaries: {Mid}}).status, 'violated');
+});
+
+test('a child that paints or takes the pointer outside its own box is not verified over what is there', () => {
+  const over = (more = '', box = '') => ({html: '<div class="c"><div class="v"></div></div>', css: `.c{position:relative;height:10px;${box}}.v{position:absolute;top:0;left:0;width:100%;height:60px;background:#fff;${more}}`});
+  const button = c => main(c + large);
+  for (const [name, t] of [
+    ['a control', check(over(), button, largeCSS)],
+    ['text', check(over(), c => main(`${c}<p>hello</p>`))],
+    ['invisible', check(over('background:none'), button, largeCSS)],
+    ['beside it', check(over('left:100%'), c => `<main class="r"><div class="h">${c}</div><div class="h">${large}</div></main>`, `${largeCSS}.r{display:flex}.h{flex:1;min-width:0}`)],
+  ]) { missed(t, name); assert.ok(t.codes.includes('U_A11Y_CHILD'), `${name}: ${t.codes}`); }
+  holds(check(over(), main), 'alone');
+  holds(check(over(), c => main(`${c}<div class="g"></div>${large}`), `${largeCSS}.g{height:100px}`), 'far from it');
+  holds(check(over('', 'height:60px'), button, largeCSS), 'inside its own box');
+  // What its own box clips is not outside it.
+  assert.deepEqual(summarize('C', over('', 'overflow:hidden')).placement.outset, {top: 0, right: 0, bottom: 0, left: 0});
+  assert.deepEqual(summarize('C', over()).placement.outset, {top: 0, right: 0, bottom: 50, left: 0});
+  holds(check(over('pointer-events:none;background:none'), button, largeCSS), 'no paint and no pointer');
+  // Two children: one paints outside its box, over the other.
+  const D = summarize('D', {html: `<div>${large}</div>`, css: largeCSS}), C = summarize('C', over());
+  assert.notEqual(analyzeStates({states: states(main(tag('C') + tag('D'))), css: ''}, {...options, viewport, summaries: {C, D}}).status, 'verified');
+  // Through a component between them.
+  const Mid = summarize('Mid', {html: `<section>${tag('C')}</section>`, summaries: {C}});
+  assert.notEqual(analyzeStates({states: states(main(tag('Mid') + large)), css: largeCSS}, {...options, viewport, summaries: {Mid}}).status, 'verified');
+});
+
+test('a box of the parent over any part of the child is not verified; one behind it is', () => {
+  const child = {html: '<div class="r"><div class="g"></div><p>text</p></div>', css: '.g{height:80px}.r{background:#fff;color:#222}'};
+  // (The child is 104px tall; the layer covers its last 30px, where its text is.)
+  const page = c => `<main>${c}<div class="o"><div class="v"></div></div></main>`, css = '.o{position:relative;height:10px}.v{position:absolute;bottom:0;left:0;width:100%;height:40px;background:#fff}';
+  const t = check(child, page, css);
+  missed(t, 'over its end');
+  assert.ok(t.codes.includes('U_A11Y_CHILD'), `${t.codes}`);
+  holds(check(child, page, css.replace('height:40px', 'height:10px')), 'beside it');
+  holds(check(child, page, `${css}.v{background:none;pointer-events:none}`), 'no paint and no pointer');
+  holds(check(child, c => `<main class="m"><div class="bg"></div>${c}</main>`, '.m{position:relative;z-index:0}.bg{position:absolute;inset:0;z-index:-1}'), 'behind it');
+});

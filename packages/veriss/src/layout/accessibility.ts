@@ -193,6 +193,7 @@ import type { Paint } from './types.ts';
 import type { Cover } from './types.ts';
 import type { FocusState } from './types.ts';
 import type { BoundsPiece } from './types.ts';
+import type { PlacementFacts } from '../layout-contracts.ts';
 const right = (row: Row) => sum(row.origin!.inline, row.inline!), bottom = (row: Row) => sum(row.origin!.block, row.block!);
 const below = (region: Region | null, value: Expression, limit: Expression) => region && clip(region, diff(limit, value), true); // value < limit
 const atMost = (region: Region | null, value: Expression, limit: Expression) => region && clip(region, diff(limit, value)); // value <= limit
@@ -3036,7 +3037,77 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
       if (clipper) report(unknowns, 'U_A11Y_CLIPPED', 'unknown', `${clippedNote(row.box.label, clipper)}: its visible target area is not decided`, row, row.region, { rule: 'target-size', clipper: clipper.path });
     }
   }
-  return { findings: dedupe(findings), warnings: dedupe(warnings), unknowns: dedupe(unknowns), exempted: dedupe(exempted), notes };
+  // ADR-0031: what a child component's summary leaves to where the child is placed (its placeholder's placement contract),
+  // against what is around the placeholder here; and the same facts of the boxes below this body, for this one's summary.
+  const facts = (row: Row): PlacementFacts | undefined => placeholderTags.has(row.box.tag) ? row.box.contract?.placement : undefined;
+  const reaches = (f: PlacementFacts) => Object.values(f.outset).some(v => v > 0);
+  const grown = (row: Row, { top, right: end, bottom: foot, left }: PlacementFacts['outset']): Row => ({ ...row, origin: { inline: diff(row.origin!.inline, scalar(left)), block: diff(row.origin!.block, scalar(top)) }, inline: sum(row.inline!, scalar(left + end)), block: sum(row.block!, scalar(top + foot)) });
+  const around = (by: number) => ({ top: by, right: by, bottom: by, left: by });
+  const undersizedAt = (row: Row) => row.uaControl || row.box.essential && row.box.essential !== 'dynamic' ? [] : undersized(row);
+  const children = geometry.filter((row: Row) => facts(row) && visible(row));
+  for (const child of children) {
+    const own = facts(child)!, at = located(child);
+    const note = (region: Region, message: string) => report(unknowns, 'U_A11Y_CHILD', 'unknown', `${child.box.label}: ${message}`, child, region, { rule: 'child-placement' });
+    if (!at) {
+      if (reaches(own) || own.targets === 'small') note(child.region, 'a box of the child reaches outside it, or a target of it passes only by the space around it, and where the child is placed is not known');
+      continue;
+    }
+    const area = grown(at, own.outset);
+    // Paint and pointer: a box here (or another child's) where the child reaches outside its own box, and one that lies
+    // over any part of the child (or shows under it), whose text and controls are not in this layout.
+    for (const other of occlusionRows) {
+      if (related(other.path, child.path) || !visible(other)) continue;
+      const theirs = facts(other);
+      if (!reaches(own) && !(theirs && reaches(theirs))) {
+        if (paintsNothing(other) && (other.paint.pointerEvents === 'none' || inertAt(other)) || !near(other, at)) continue;
+        if (!paintsAbove(other, layer(other), at, layer(at)) && !interactive(other) && !other.box.text) continue;
+        for (const piece of coverPieces(other)) for (const region of visibleOverlap(at, piece) ?? [overlap(at, piece)!]) note(region, `${other.box.label} lies over part of the child`);
+        continue;
+      }
+      if (!own.under && !theirs && !other.box.text && !interactive(other) && paintsNothing(other) && (other.position ?? 'static') === 'static') continue;
+      const region = overlap(area, theirs ? grown(other, theirs.outset) : other);
+      if (region) note(region, `a box of it paints or takes the pointer outside the child's own box, where ${other.box.label} is`);
+    }
+    // Spacing (SC 2.5.8): a target under the target size, and another target within its circle; where in the child its
+    // targets are is not known, so the child's whole box counts.
+    if (own.targets === 'none' || targetLevel === 'AAA' || hiddenFrom(child.path)) continue;
+    const meets = (other: Row, by: number, pieces: (Region | null)[]) => pieces.filter(Boolean).map(region => overlap(grown(area, around(by)), { ...other, region: region! })).filter(Boolean);
+    const others = [...exposed.map(row => ({ row: located(row), small: undersizedAt(row), any: true })), ...children.filter(row => facts(row)!.targets !== 'none').map(row => ({ row: located(row) && grown(located(row)!, facts(row)!.outset), small: facts(row)!.targets === 'small' ? [row.region] : [], any: true }))];
+    for (const { row, small } of others) {
+      if (!row || related(row.path, child.path)) continue;
+      const hits = [...own.targets === 'small' ? meets(row, targetSize / 2, [row.region]) : meets(row, targetSize / 2, small), ...own.targets === 'small' ? meets(row, targetSize, small) : []];
+      for (const region of hits) note(region!, `a target of the child or ${row.box.label} is under ${targetSize}px, and they may be closer than the spacing exception allows`);
+    }
+  }
+  const placement = (): PlacementFacts | undefined => {
+    const body = bodyRows[0]?.path;
+    if (!block || !body) return undefined;
+    const outset = around(0); let under = false;
+    const rootPath = (path: string) => { const rest = path.slice(body.length + 1), end = rest.indexOf('/'); return `${body}/${end < 0 ? rest : rest.slice(0, end)}`; };
+    for (const row of everything) {
+      if (!isAncestor(body, row.path) || !visible(row) || row.paint.hiddenVisually || (paintsNothing(row) && row.paint.pointerEvents === 'none')) continue;
+      const root = rootPath(row.path), own = facts(row), positioned = [row, ...ancestorRows(row)].filter(r => isAncestor(body, r.path) && (r.position ?? 'static') !== 'static');
+      // Placed against the page (an absolute box with no positioned ancestor in the component), or stuck in its parent:
+      // where it lies elsewhere is not known.
+      const loose = row.position === 'fixed' || row.fixed || (row.position === 'absolute' && !row.box.pseudo && positioned.length === 1) || (row.sticky && row.path === root);
+      // What a box of the component cuts off is not outside it.
+      let pieces = [row.region];
+      if (row.path !== root) for (const c of clippingRows) if (isAncestor(body, c.path) && clipsIt(c, row)) pieces = pieces.flatMap(piece => subtract(piece, c.region));
+      if (!pieces.length) continue;
+      const box = located(row), outer = everythingAt.get(root)?.map(located).filter(Boolean) as Row[] | undefined;
+      const add = (side: 'top' | 'right' | 'bottom' | 'left', by: number) => { if (by > 1e-6) { outset[side] = Math.min(1_000_000, Math.max(outset[side], Math.ceil(by - 1e-6))); under ||= !positioned.length || positioned.some(r => r.zIndex < 0) || Boolean(own?.under); } };
+      if (loose || !box || !outer?.length) { if (loose || !paintsNothing(row) || interactive(row)) for (const side of ['top', 'right', 'bottom', 'left'] as const) add(side, 1_000_000); continue; }
+      const reach = own ? grown(box, own.outset) : box;
+      for (const piece of pieces) for (const r of outer) {
+        const region = intersect(piece, r.region);
+        if (!region) continue;
+        for (const [side, by] of [['top', diff(r.origin!.block, reach.origin!.block)], ['left', diff(r.origin!.inline, reach.origin!.inline)], ['right', diff(right(reach), right(r))], ['bottom', diff(bottom(reach), bottom(r))]] as const) add(side, span(region, by)?.[1] ?? 1_000_000);
+      }
+    }
+    const inside = children.map(row => facts(row)!.targets);
+    return { targets: inside.includes('small') || (targetLevel !== 'AAA' && exposed.some(row => undersizedAt(row).length)) ? 'small' : exposed.length || inside.includes('any') ? 'any' : 'none', outset, under };
+  };
+  return { findings: dedupe(findings), warnings: dedupe(warnings), unknowns: dedupe(unknowns), exempted: dedupe(exempted), notes, placement: placement() };
 }
 
 // Color contrast where the layout is Unknown (ADR-0016 M7): rules/contrast.ts judges the style stage's rows; this adds

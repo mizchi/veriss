@@ -67,7 +67,18 @@ export interface LayoutPlugin {
   /** At most 256 tags, each a custom element name the box tree carries: [a-z][a-z0-9]*-[a-z0-9-]* (64 characters at most). */
   customElements?: Record<string, 'light'>;
 }
+/** What a component's own check cannot see of where it is placed (ADR 0031): judged where its root is. */
+export interface PlacementFacts {
+  /** Its pointer targets: none, some, or one under the target size (it passes only by the space around it). */
+  targets: 'none' | 'any' | 'small';
+  /** How far (px) a box of it paints or takes the pointer outside its root's border box, on each side. */
+  outset: { top: number; right: number; bottom: number; left: number };
+  /** Whether such a box may lie under an in-flow box that paints nothing (it is not positioned, or its z-index is negative). */
+  under: boolean;
+}
 export interface LayoutBoxContract {
+  /** For the box that stands for a child component: its summary's facts (veriss/component-summary). */
+  placement?: PlacementFacts;
   /** Trusted sufficient content-width bound for every allowed input/font (the min-content width). */
   minInlineSize?: number;
   /**
@@ -232,6 +243,8 @@ export interface LayoutSummary {
   inheritedReads?: Record<string,{value:string|null|false;layout:boolean}>;
   /** With the accessibility checks: the paint layers behind the body, a child's tag, the box for children and each child of the body, and its own (ADR 0031). */
   paintContext?: {path:string;tag:string;behind?:PaintLayer[];own?:PaintLayer;varied?:true}[];
+  /** With the accessibility checks and block sizing: what the boxes below the body leave to where they are placed (ADR 0031). */
+  placement?: PlacementFacts;
   /** 'default' where the contrast assumed the UA canvas and text colors (defaultColors), else null. */
   paintCanvas?: 'default'|null;
   placeholderRules?: {path:string;tag:'veriss-child'|'veriss-slot';selector:string;file?:string;line?:number;declarations:{property:string;value?:string}[]}[];

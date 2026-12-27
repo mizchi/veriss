@@ -12,6 +12,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Added
 
+- Component summaries hold what depends on where the child is placed, and the parent judges it there (ADR-0031): the
+  custom properties the child inherits (`root.custom`, `slots[].custom`), its small targets and the boxes that reach
+  outside its root (`placement`), and its ids (`ids`). Pages that were `verified` with a child's summary though the
+  expanded markup is a violation are now `U_LAYOUT_CHILD_SIZE`, `U_A11Y_CHILD` or `E_A11Y_DUPLICATE_ID` (#284, #285,
+  #286, #287). A `:root` rule of the page no longer makes every child `U_SUMMARY_SCOPE`.
 - `veriss` (with `defaultColors`): the text of a link without a declared color is judged in the user agent's link
   colors, #0000ee unvisited and #551a8b visited, at the lower contrast. It was `U_A11Y_CONTRAST` ("color ua-link is not
   a modeled color"). The unvisited color is measured in Chromium, Firefox and WebKit; the visited one in Firefox.

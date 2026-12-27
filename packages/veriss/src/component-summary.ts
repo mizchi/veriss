@@ -7,7 +7,7 @@ import {reportStatus} from './layout/engine.ts';
 import {flattenNesting} from './layout/nesting.ts';
 import {parseColor, opaqueValue} from './color/index.ts';
 import {placeholderTags, paintsOnly} from './layout/placeholders.ts';
-import type {LayoutAffine, LayoutBoxContract, LayoutDiagnostic, LayoutRange, LayoutSummary} from './layout-contracts.ts';
+import type {PlacementFacts, LayoutAffine, LayoutBoxContract, LayoutDiagnostic, LayoutRange, LayoutSummary} from './layout-contracts.ts';
 import type {Rational} from './layout/linear.ts';
 import type { Finding, SizeRow } from './layout/types.ts';
 import type { Range, SerializedRange } from './layout/linear.ts';
@@ -59,6 +59,11 @@ export interface ComponentSummary {
   markup: { elements: { tag: string; classes: string[] }[]; rules: CssRule[] | null;
     /** The keys of the rules that may style other components' elements (a scoped stylesheet's own do not); absent: all. */
     reaching?: string[] };
+  /** What its own check cannot see of where it is placed: its small targets, and the boxes that reach outside its root,
+   * over every state and width; null where not known (made without the accessibility checks or block sizing). */
+  placement?: PlacementFacts | null;
+  /** The ids it and its children render; always: in every state. */
+  ids?: SummaryId[];
   /** Where the component renders children (ADR-0031 stage 3; empty until then). */
   slots: SummarySlot[];
   assumptions: string[];
@@ -70,6 +75,7 @@ export interface SummaryReason {
   /** The state's choices, as the adapter gives them. */
   choices?: Record<string, string | number | boolean | null>;
 }
+export interface SummaryId { id: string; always: boolean }
 export interface CustomRead { value: string | null | false; layout: boolean }
 export interface SummaryBackdrop { layers: { background: string; image: string; opacity: string; filter: string; position: string; unmodeled?: true }[]; opaque: boolean; hazard: boolean }
 export interface SummaryPaint { independent: boolean; backdrop: SummaryBackdrop; color: string; canvas: 'default' | null }
@@ -379,6 +385,27 @@ const customDifferences = (reads: Record<string, CustomRead> | undefined, here: 
   .map(([name, read]) => `${name}: ${customText(here(name))} here, ${customText(read.value)} in the summary`);
 const customText = (value: string | null | false) => value === null ? '(not set)' : value === false ? '(not known)' : value;
 
+const mostTargets = (list: PlacementFacts['targets'][]) => (['small', 'any', 'none'] as const).find(t => list.includes(t)) ?? 'none';
+// The facts of several components, or states of one, together: the most any of them has.
+function joinPlacement(list: (PlacementFacts | null | undefined)[]): PlacementFacts | null {
+  const known = list.filter(Boolean) as PlacementFacts[];
+  if (!known.length) return null;
+  const most = (side: keyof PlacementFacts['outset']) => Math.max(...known.map(p => p.outset[side]));
+  return {targets: mostTargets(known.map(p => p.targets)), outset: {top: most('top'), right: most('right'), bottom: most('bottom'), left: most('left')}, under: known.some(p => p.under)};
+}
+const reachesOut = (p: PlacementFacts | null | undefined) => Boolean(p && Object.values(p.outset).some(v => v > 0));
+// The ids of every state's elements, with those its children render (report.childIds).
+function idsOf(states: any[]): SummaryId[] {
+  const out = new Map<string, number>(), seen = states.map(({report}) => {
+    const always = new Map<string, boolean>();
+    for (const e of report?.elements ?? []) if (e.id && !e.variant) always.set(e.id, true);
+    for (const x of report?.childIds ?? []) always.set(x.id, always.get(x.id) || x.always);
+    return always;
+  });
+  for (const always of seen) for (const [id, every] of always) out.set(id, (out.get(id) ?? 0) + (every ? 1 : 0));
+  return [...out].sort(([a], [b]) => a < b ? -1 : 1).map(([id, n]) => ({id, always: n === states.length}));
+}
+
 export function inferSummary(analysis: SummaryInput, {component = 'Component', file = '', source, options, css, dependencies = [], blocks, intrinsic, markup}: InferSummaryOptions = {}): ComponentSummary {
   const input = normalize(analysis);
   const reports = input.states.map((s: { choices?: { wide?: boolean }; report: LayoutSummary }) => s.report).filter(Boolean);
@@ -546,7 +573,7 @@ export function inferSummary(analysis: SummaryInput, {component = 'Component', f
       }
     }
   }
-  const body = {host, accessibility, root, markup: markupOf(input, markup, input.analyzedCSS ?? css, input.reachCSS), slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, customs, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts), custom: agreedCustom(customs),
+  const body = {host, accessibility, root, placement: joinPlacement([...input.states, ...blocks ? normalize(blocks).states : []].map((s: any) => s.report?.placement)), ids: idsOf(input.states), markup: markupOf(input, markup, input.analyzedCSS ?? css, input.reachCSS), slots: placed ? sized.slots : [...slots.values()].map(({contexts, paints, customs, ...slot}) => ({...slot, inline: [...slot.inline.values()], inherits: agreed(contexts), custom: agreedCustom(customs),
     paint: paints.every((p: any) => p && JSON.stringify(p) === JSON.stringify(paints[0])) ? paints[0] : null})), assumptions, dependencies: [...dependencies]};
   if (root.intrinsic) root.intrinsic.children = body.slots.length > 0;
   const fingerprint = sha256(canonical({version: 1, component, file, source: source ?? null, options: options ?? null, css: css ?? null, ...body}));
@@ -761,12 +788,14 @@ const overlaps = (x: Range, y: Range) => {
 // gives it a width, nothing inside it is checked (the summary is). (Not an empty box: an empty box has a content size
 // of 0, and the parent would be checked as if the child were that small.)
 const childClass = (index: number) => `__child${index}`;
+/** The placement facts of a child given children (contents): what the parent must judge at its placeholder. */
+export const childPlacement = (summary: ComponentSummary, contents: readonly ComponentSummary[] = []): PlacementFacts | null => joinPlacement([summary.placement, ...contents.map(c => c.placement)]);
 /**
  * The markup and box contract that stand for a child with a summary at its tag in the parent. With heights (a
  * blockProfile of the summary), the placeholder's text is that tall at each width: the parent's block axis is checked.
  * (Its width stays unknown: the parent's layout that asks for it is still Unknown.)
  */
-export function childPlaceholder(name: string, index: number, line?: number, {heights, widths}: { heights?: { atLeastInlineSize: number; blockSize: number }[] | null; widths?: { min: number; max?: number } | null } = {}): {
+export function childPlaceholder(name: string, index: number, line?: number, {heights, widths, placement}: { heights?: { atLeastInlineSize: number; blockSize: number }[] | null; widths?: { min: number; max?: number } | null; placement?: PlacementFacts | null } = {}): {
   html: string;
   boxes: Record<string, LayoutBoxContract>;
   /** The placeholder's path in the parent's report (null where no state renders it). */
@@ -775,7 +804,7 @@ export function childPlaceholder(name: string, index: number, line?: number, {he
   const cls = childClass(index);
   return {
     html: `<veriss-child class="${cls}"${Number.isInteger(line) ? ` data-veriss-src-line="${line}"` : ''}>${String(name).replace(/[^\w.$-]/g, '')}</veriss-child>`,
-    boxes: {[`.${cls}`]: {overflow: 'visible', ...(heights ? {intrinsicBlockSize: heights} : {}), ...(widths?.min !== undefined ? {minInlineSize: widths.min, ...(widths.max !== undefined ? {maxInlineSize: widths.max} : {})} : {})}},
+    boxes: {[`.${cls}`]: {overflow: 'visible', ...(heights ? {intrinsicBlockSize: heights} : {}), ...(widths?.min !== undefined ? {minInlineSize: widths.min, ...(widths.max !== undefined ? {maxInlineSize: widths.max} : {})} : {}), ...(placement ? {placement} : {})}},
     find: report => ({path: (report.elements ?? []).find(e => e.classes?.includes(cls) && !e.variant)?.path ?? null, name, ...(Number.isInteger(line) ? {line} : {})}),
   };
 }
@@ -880,6 +909,8 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
     // markup. Its colours are the child's own check's. Anything else (the parent covers, clips or scrolls the tag) may
     // hide the child's text or controls, which the placeholder does not have: Unknown.
     if (a11yCode(d.code) && within(d.path)) {
+      // (What the engine finds of the child's placement contract is about the child: childPlacement.)
+      if ((d as any).rule === 'child-placement') { diagnostics.push({...d, box: `<${c.name}>`, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {}), message: `<${c.name}>${d.message.slice(d.message.indexOf(': '))}`}); continue; }
       if (placeholderOnly(d) || (d.severity !== 'unknown' && d.severity !== 'error')) continue;
       diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: `<${c.name}>`, path: c.path, child: c.name, ...(d.range ? {range: d.range} : {}), ...(Number.isInteger(c.line) ? {line: c.line} : {}),
         via: [{code: d.code, box: d.box, ...(d.path ? {path: d.path} : {})}],
@@ -891,7 +922,27 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
     diagnostics.push({...d, code: 'U_LAYOUT_CHILD_SIZE', child: c.name, ...(height ? {axis: 'block'} : {}), ...(Number.isInteger(c.line) ? {line: c.line} : {}),
       message: `<${c.name}>: the parent's layout here depends on the child's ${height ? 'height' : 'own width (min- or max-content)'}, which its summary does not give (${d.message})`});
   }
+  // The ids each child (and the markup passed to it) renders, against each other's and this component's own.
+  const contentsOf = (c: ChildPlacement) => Object.values(c.contents ?? (c.content ? {children: c.content} : {}));
+  const childIds = placed.flatMap(c => [c.summary, ...contentsOf(c)].flatMap(s => (s.ids ?? []).map(x => ({...x, c}))));
+  if (report.accessibility) {
+    const own = new Set((report.elements ?? []).filter(e => e.id && !e.variant).map(e => e.id));
+    for (const id of new Set(childIds.map(x => x.id))) {
+      const holders = childIds.filter(x => x.id === id), {c} = holders.at(-1)!, count = holders.length + (own.has(id) ? 1 : 0);
+      if (count < 2) continue;
+      const always = holders.filter(x => x.always).length + (own.has(id) ? 1 : 0) > 1;
+      diagnostics.push({code: always ? 'E_A11Y_DUPLICATE_ID' : 'U_A11Y_CHILD', severity: always ? 'error' : 'unknown', rule: 'duplicate-id', id, box: `<${c.name}>`, path: c.path, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {}),
+        message: `<${c.name}>: id ${JSON.stringify(id)} is used by ${count} elements here${always ? '' : ', where the states of the children that render it hold together'}`});
+    }
+  }
   for (const c of placed) {
+    // What is passed to a slot lies inside the child, whose own targets and boxes are around it: where is not known.
+    const inner = joinPlacement(contentsOf(c).map(x => x.placement)), outer = c.summary.placement;
+    if (report.accessibility && inner && outer) {
+      const why = mostTargets([inner.targets, outer.targets]) === 'small' && inner.targets !== 'none' && outer.targets !== 'none' ? 'a target of the child or of what is passed to it passes only by the space around it, and the other has a target too'
+        : reachesOut(inner) ? 'a box of what is passed to it paints or takes the pointer outside the slot' : null;
+      if (why) diagnostics.push({code: 'U_A11Y_CHILD', severity: 'unknown', box: `<${c.name}>`, path: c.path, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {}), message: `<${c.name}>: ${why}`});
+    }
     const s = c.summary, base = {box: `<${c.name}>`, path: c.path, child: c.name, ...(Number.isInteger(c.line) ? {line: c.line} : {})};
     const rows = allocations(report, c.path), usable = [];
     // (A summary Unknown at every width it analysed is Unknown at whatever width the child gets: its own reason is the
@@ -1003,7 +1054,7 @@ export function checkChildren<R extends LayoutSummary>(report: R, children: read
     }
   }
   const dependencies = [...new Map(placed.map(c => [c.summary.fingerprint, identity(c.summary)])).values()];
-  return withDiagnostics(report, diagnostics, (row: any) => !within(row.path), {dependencies, ...(Object.keys(inheritedReads).length ? {inheritedReads} : {})});
+  return withDiagnostics(report, diagnostics, (row: any) => !within(row.path), {dependencies, ...(childIds.length ? {childIds: childIds.map(({id, always}) => ({id, always}))} : {}), ...(Object.keys(inheritedReads).length ? {inheritedReads} : {})});
 }
 /**
  * The reading of a state without block sizing (its inline axis), joined with the block-axis Unknowns (axis: 'block')
