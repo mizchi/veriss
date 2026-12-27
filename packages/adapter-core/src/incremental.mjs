@@ -11,7 +11,7 @@
  *   set: (key: string, value: unknown, equals?: (a: unknown, b: unknown) => boolean) => void,
  *   input: (key: string) => unknown,
  *   read: (key: string) => unknown,
- *   derived: <K, V>(name: string, compute: (q: {input: (key: string) => unknown}, key: K) => V, options?: {equals?: (a: V, b: V) => boolean}) => (key: K) => V,
+ *   derived: <K, V>(name: string, compute: (q: {input: (key: string) => unknown}, key: K) => V, options?: {equals?: (a: V, b: V) => boolean}) => ((key: K) => V) & {forget: (key: K) => void},
  *   keys: () => string[],
  *   stats: () => Map<string, number>,
  * }}
@@ -86,10 +86,13 @@ export function createIncremental({ load } = {}) {
       }
       return run(key);
     };
-    return key => {
+    const value = key => {
       record({ query, key });
       return query.ensure(key).value;
     };
+    // (For a key that will not be asked for again; asked for all the same, it is computed again.)
+    value.forget = key => { memo.delete(key); };
+    return value;
   }
 
   return { set, input, read, derived, keys: () => [...inputs.keys()], stats: () => new Map(computed) };

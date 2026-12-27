@@ -749,6 +749,6 @@ export { lint, formatText, recommended, strict } from './lint.mjs';
 export { lowerNested, relocateSelectorWarnings, relocateFindings } from './nested.mjs';
 export { readCssModules, isCssModule } from './css-modules.mjs';
 export { reachingRules } from './reach.mjs';
-export { summarizeGraph, createSourceStore, storedSummary } from './graph.mjs';
+export { summarizeGraph, createSourceStore, storeResolver, storedSummary } from './graph.mjs';
 export { createAnalysisMemo, pruneAnalysisMemo } from './analysis-memo.mjs';
 export { sliceModule, writtenNames } from './slice.mjs';

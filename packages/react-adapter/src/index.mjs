@@ -15,7 +15,7 @@ import { parse } from '@babel/parser';
 import postcss from 'postcss';
 import { reactModules } from './modules.mjs';
 import { reactSlice } from './slice.mjs';
-import { summarizeGraph, product, merge, choose, conditionKey, analyzeStates, notCompiled, scopeEscapes, boundary, literalChoicesAgree, lowerNested, relocateSelectorWarnings, relocateFindings, authoredItems, listItems, itemsMisplaced } from 'veriss-adapter-core';
+import { summarizeGraph, storeResolver, product, merge, choose, conditionKey, analyzeStates, notCompiled, scopeEscapes, boundary, literalChoicesAgree, lowerNested, relocateSelectorWarnings, relocateFindings, authoredItems, listItems, itemsMisplaced } from 'veriss-adapter-core';
 import { loadModule, binding, styledTag, evaluateStyled, evaluateExpression, isUnknownValue, symbolOf, symbolInfo, styledClass, stableClass, TooManyVariants, patternNames } from './styled-components.mjs';
 
 // The AST nodes under a node (its child nodes, recursively), position data skipped.
@@ -1114,8 +1114,7 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
   // candidates through it too, so a file created where it looks first is seen).
   if (file && summaries === undefined && store) {
     store.set(file, source);
-    const named = resolveModule ?? nextToImporter(store);
-    resolveModule = (spec, from) => { const r = named(spec, from), text = r && store.read(r.file); return typeof text === 'string' ? { ...r, source: text } : r; };
+    resolveModule = storeResolver(store, resolveModule ?? nextToImporter(store));
   }
   if (file && summaries === undefined) {
     const graph = reactModules(resolveModule ?? (() => null)), { sheets, missing, uncertain } = graph.stylesheets(file, source);
@@ -1128,7 +1127,7 @@ export function analyzeReact(source, { component, maxStates, eachCounts, sourceL
     // this check's graph.)
     const sourceOf = store ? f => store.read(f) : f => graph.sourceOf(f) ?? source;
     const g = summarizeGraph({ entry, options: { ...options, css: allCSS }, label: f => relativeTo(file, f), nodeOf: (f, name) => graph.nodeOf(f, name, f === file ? source : undefined), store,
-      variant: { maxStates, eachCounts, sourceLines, theme, dynamicValues, jsx }, slice: reactSlice,
+      variant: { maxStates, eachCounts, sourceLines, theme, dynamicValues, jsx }, slice: reactSlice, resolve: store ? resolveModule : undefined,
       analyze: (f, name, more, text) => { const { css: _css, ...rest } = more; return analyzeReact(typeof text === 'string' ? text : sourceOf(f), { ...shared, ...rest, component: name, file: f, css: allCSS }); } });
     const given = Object.fromEntries([...g.tags.get(g.entry)].filter(([, child]) => g.summaries.has(child)).map(([tag, child]) => [tag, g.summaries.get(child)]));
     const out = analyzeReact(source, { component, maxStates, eachCounts, sourceLines, theme, file, resolveModule, dynamicValues, jsx, lineMap, css: allCSS, summaries: given, ...options });
