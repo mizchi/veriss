@@ -1,5 +1,6 @@
 import postcss from 'postcss';
 import { calcOperatorProblem } from './calc-syntax.ts';
+import { nativeLookKeys } from './control-contract.ts';
 import { foldPxCalc } from './calc-px.ts';
 import { drop } from './dropped.ts';
 import { colorSyntaxProblem, parseColor } from '../color/index.ts';
@@ -1815,6 +1816,9 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
       const edges = uaProfile && (box.tag === 'textarea' ? uaProfile.textarea : box.inputType === 'number' ? uaProfile.numberField : uaProfile.textField);
       if (edges) ['top', 'right', 'bottom', 'left'].forEach((side, i) => { values[`padding-${side}`] = edges.padding[i]; values[`border-${side}`] = edges.border[i]; });
     }
+    // A select and a colour input: border-box, min-width auto (measured in Chromium, Firefox and WebKit). The minimum
+    // height is auto too, but WebKit has one of its own: the engine leaves a height below it Unknown.
+    if (box.tag === 'select' || (box.tag === 'input' && box.inputType === 'color')) { values.display = 'inline-block'; values['box-sizing'] = 'border-box'; values['min-inline-size'] = 'auto'; values['min-block-size'] = '0'; }
     if (uaProfile && box.tag === 'select') ['top', 'right', 'bottom', 'left'].forEach((side, i) => { values[`padding-${side}`] = uaProfile!.select.padding[i]; values[`border-${side}`] = uaProfile!.select.border[i]; });
     // A range slider: Chromium's UA box is inline-block, content-box, no padding or border, a 2px margin on every side,
     // and it takes its author width and height whatever they are (measured: 160×24, 20×4; 296px wide in a 300px column
@@ -2023,6 +2027,13 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
     if ((field && (sources['font-size'] || values.appearance === 'none')) || (button && values.appearance === 'none'))
       for (const side of ['top', 'right', 'bottom', 'left']) if (!sources[`padding-${side}`]) values[`padding-${side}`] = 'ua';
   }
+  // Chromium and Firefox do not take the author's overflow on an input, nor Chromium on a select (its computed value is
+  // clip): it does not make the automatic minimum 0. (WebKit takes it.)
+  if (!box.pseudo && ['input', 'select'].includes(box.tag) && uaProfile?.engine !== 'webkit') for (const key of ['overflow-x', 'overflow-y']) if (sources[key]) values[key] = 'visible';
+  // WebKit takes no padding on a select whose native look an author border or background dropped (measured: 0 on every
+  // side; appearance: none takes it).
+  if (!box.pseudo && box.tag === 'select' && uaProfile?.engine === 'webkit' && values.appearance !== 'none' && (nativeLookKeys.some(key => sources[key]) || fieldLooks.some(written => !written.startsWith('background-repeat:'))))
+    for (const side of ['top', 'right', 'bottom', 'left']) values[`padding-${side}`] = '0px';
   for (const property of ['color', 'background-color']) if (sources[property] && ['canvas', 'canvastext'].includes(String(values[property]).toLowerCase()))
     values[property] = ({ light: { canvas: '#ffffff', canvastext: '#000000' }, dark: { canvas: '#121212', canvastext: '#ffffff' } } as Record<string, any>)[used][String(values[property]).toLowerCase()];
   // Buttons: the UA's button { color: ButtonText; background-color: ButtonFace } (not inherited; with or without
