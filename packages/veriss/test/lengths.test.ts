@@ -3,7 +3,7 @@ import {afterEach, expect, test} from 'vite-plus/test';
 import {div, q} from '../src/layout/linear.ts';
 import type {Rational} from '../src/layout/linear.ts';
 import {scalar} from '../src/layout/region.ts';
-import {isSpacing, isViewportSpacing, linearLength, positiveSpacing, px, pxSyntax, rootFontSize, safeArea, setRootFontSize, setSafeArea, spacing, spacingSyntax, writtenLength} from '../src/layout/lengths.ts';
+import {isSpacing, leadingInset, isViewportSpacing, linearLength, positiveSpacing, px, pxSyntax, rootFontSize, safeArea, setRootFontSize, setSafeArea, spacing, spacingSyntax, writtenLength} from '../src/layout/lengths.ts';
 
 afterEach(() => { setRootFontSize(null); setSafeArea(null); });
 const unsupported = 'Unsupported CSS pixel length';
@@ -47,8 +47,8 @@ test('pxSyntax accepts what resolves later, whatever is known now', () => {
 });
 
 test('viewport spacing: a math function or a viewport unit, with nothing that needs more than the viewport', () => {
-  for (const text of ['5vw', '+5vw', '-5vw', '.5vh', '.25vh', '1.25vmin', '10vmax', '5svw', '5lvh', '5dvh', 'calc(5vw + 4px)', 'min(1px, 2vw)', 'max(1px, 2vw)', 'clamp(1px, 2vw, 3px)']) expect(isViewportSpacing(text), text).toBe(true);
-  for (const text of ['5px', '0', '5%', 'vw', '5vwx', 'x5vw', '5.vw', 'auto', 'normal', 'xcalc(5vw)', 'max(1px, 5%)', 'calc(1px + env(safe-area-inset-bottom))', 'max(1px, var(--a))']) expect(isViewportSpacing(text), text).toBe(false);
+  for (const text of ['5vw', '+5vw', '-5vw', '.5vh', '.25vh', '1.25vmin', '10vmax', '5svw', '5lvh', '5dvh', 'calc(5vw + 4px)', 'min(1px, 2vw)', 'max(1px, 2vw)', 'clamp(1px, 2vw, 3px)', 'calc(1px + env(safe-area-inset-bottom))', 'max(env( safe-area-inset-top ), env(safe-area-inset-left, 12.5px))']) expect(isViewportSpacing(text), text).toBe(true);
+  for (const text of ['5px', '0', '5%', 'vw', '5vwx', 'x5vw', '5.vw', 'auto', 'normal', 'xcalc(5vw)', 'max(1px, 5%)', 'env(safe-area-inset-top)', 'calc(1px + env(titlebar-area-height))', 'calc(1px + env(safe-area-inset-top, 5%))', 'calc(env(safe-area-inset-top) + env(keyboard-inset-top))', 'max(1px, var(--a))']) expect(isViewportSpacing(text), text).toBe(false);
   expect(() => spacingSyntax('max(24px, 5vw)')).not.toThrow();
   expect(() => spacingSyntax('24px')).not.toThrow();
   expect(() => spacingSyntax('calc(-5vw)')).not.toThrow();
@@ -75,4 +75,9 @@ test('writtenLength: a linear length as CSS, any other value as it is', () => {
   expect(written(q('0.05'), q('0.1'), q(-4))).toBe('calc(5vw + 10vh + -4px)');
   expect(written(div(q(1), q(3)), zero, zero)).toBe('calc(100/3 * 1vw)');
   expect(['24px', 'auto', 'clamp(1px, 2vw, 3px)'].map(writtenLength)).toEqual(['24px', 'auto', 'clamp(1px, 2vw, 3px)']);
+});
+
+test('leadingInset: the safe-area inset a text starts with', () => {
+  expect(leadingInset('env(safe-area-inset-top, 4px) + env(safe-area-inset-left)')).toBe('env(safe-area-inset-top, 4px)');
+  for (const text of ['1px + env(safe-area-inset-top)', 'env(titlebar-area-height)', '']) expect(leadingInset(text), text).toBe(undefined);
 });

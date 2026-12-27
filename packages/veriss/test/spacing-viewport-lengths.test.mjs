@@ -4,8 +4,8 @@ import {analyzeHTML} from '../src/html.ts';
 
 // Spacing in viewport units and min() / max() / clamp(): split where the function changes its argument.
 const n = v => String(v ?? 0).split('/').map(Number).reduce((a, b) => a / b);
-const analyze = (css, {body = '<div class="o"><div class="a"></div><div class="b"></div></div>', min = 320, max = 1600} = {}) => analyzeHTML(`<html lang="en"><body>${body}</body></html>`,
-  {name: 'P', block: true, viewport: {min, max, height: {min: 600, max: 900}}, css: `*{box-sizing:border-box}body{margin:0}.a,.b{height:20px}${css}`});
+const analyze = (css, {body = '<div class="o"><div class="a"></div><div class="b"></div></div>', min = 320, max = 1600, cover = false, safeArea} = {}) => analyzeHTML(`<html lang="en">${cover ? '<head><meta name="viewport" content="width=device-width, viewport-fit=cover"></head>' : ''}<body>${body}</body></html>`,
+  {name: 'P', block: true, viewport: {min, max, height: {min: 600, max: 900}}, ...(safeArea ? {safeArea} : {}), css: `*{box-sizing:border-box}body{margin:0}.a,.b{height:20px}${css}`});
 // [x, y, width, height] of a box at a viewport width (600px high).
 const rect = (report, box, width) => {
   assert.notEqual(report.status, 'unknown', JSON.stringify(report.diagnostics.find(d => d.severity === 'unknown')?.message));
@@ -72,7 +72,7 @@ test('margin: decided where it is constant over the whole range, else Unknown', 
 });
 
 test('what cannot be resolved stays Unknown', () => {
-  for (const css of ['.o{padding:max(24px, calc((100% - 1120px) / 2))}', '.o{padding:5%}', '.o{padding:clamp(1, 5vw, 64px)}', '.o{padding:max(0, 5vw)}', '.o{padding:max(1, 2)}', '.o{padding:max(0, 0)}', '.o{padding:calc(16px + env(safe-area-inset-bottom))}',
+  for (const css of ['.o{padding:max(24px, calc((100% - 1120px) / 2))}', '.o{padding:5%}', '.o{padding:clamp(1, 5vw, 64px)}', '.o{padding:max(0, 5vw)}', '.o{padding:max(1, 2)}', '.o{padding:max(0, 0)}', '.o{padding:calc(16px + env(titlebar-area-height))}', '.o{padding:calc(16px + env(safe-area-inset-bottom, 5%))}',
     '.o{display:flex}.a{padding:5vw;flex:1}']) assert.equal(analyze(css).status, 'unknown', css);
 });
 
@@ -98,4 +98,23 @@ test('spacing of the root element resolves rem against its own font size, in eac
   const report = analyze('html{font-size:16px;padding-left:calc(1rem + 1vw)}@media (min-width:800px){html{font-size:20px}}');
   assert.deepEqual(rect(report, '.a', 500), [21, 0, 479, 20]);
   assert.deepEqual(rect(report, '.a', 1000), [30, 0, 970, 20]);
+});
+
+test('env(safe-area-inset-*) inside a function: the declared inset, 0 without viewport-fit=cover, else Unknown', () => {
+  const css = '.o{padding:16px 16px calc(64px + 32px + env(safe-area-inset-bottom))}', height = (report) => rect(report, '.o', 400)[3];
+  assert.equal(height(analyze(css)), 152);
+  assert.equal(height(analyze(css, {safeArea: {bottom: 34}})), 152);
+  assert.equal(height(analyze(css, {cover: true, safeArea: {bottom: 34}})), 186);
+  assert.equal(height(analyze(css, {cover: true, safeArea: {top: 47}})), 152);
+  const undeclared = analyze(css, {cover: true});
+  assert.equal(undeclared.status, 'unknown');
+  assert.match(undeclared.diagnostics.find(d => d.severity === 'unknown').message, /padding-bottom.*declare the safeArea option/);
+  // With a fallback (unused: every browser defines the insets), inside other functions, beside viewport units, in a gap and a height.
+  const area = {cover: true, safeArea: {bottom: 34, left: 20}};
+  assert.equal(height(analyze('.o{padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px))}', area)), 84);
+  assert.equal(height(analyze('.o{padding-bottom:max(16px, calc(env(safe-area-inset-bottom) - 10px))}', area)), 64);
+  assert.equal(height(analyze('.o{padding-bottom:calc(5vw + env(safe-area-inset-bottom))}', area)), 94);
+  assert.deepEqual(rect(analyze('.o{display:grid;grid-template-columns:1fr 1fr;column-gap:calc(4px + env(safe-area-inset-left))}', area), '.b', 400), [212, 0, 188, 20]);
+  assert.equal(height(analyze('.o{height:calc(56px + env(safe-area-inset-bottom))}', area)), 90);
+  assert.equal(height(analyze('.o{min-height:calc(56px + env(safe-area-inset-bottom))}', area)), 90);
 });

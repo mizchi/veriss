@@ -26,7 +26,7 @@ import { placeholderRules, placeholderTags, paintsOnly } from './placeholders.ts
 import { customValue } from './variables.ts';
 import type { PlacementFacts } from '../layout-contracts.ts';
 import { viewportFont, zoomShortfall } from './zoom-font.ts';
-import { isViewportSpacing, linearLength, isSpacing, spacing, positiveSpacing } from './lengths.ts';
+import { leadingInset, isViewportSpacing, linearLength, isSpacing, spacing, positiveSpacing } from './lengths.ts';
 import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.ts';
 import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.ts';
 import { scrollbarFrames } from './scrollbars.ts';
@@ -156,6 +156,8 @@ function lengthPieces(value: string, parent: Expression | null | undefined, regi
       return pick(args, fn[1] === 'max');
     }
     if (text[i] === '(') { i++; const v: Piece[] = sumExpr(); space(); if (text[i++] !== ')') fail(); return v; }
+    const inset = leadingInset(text.slice(i));
+    if (inset) { i += inset.length; return constant(scalar(px(inset))); }
     // s/l/d viewport units (small, large, dynamic) equal the v units in the static viewport the options declare
     // (browser UI that resizes the viewport, such as a mobile toolbar, is not modeled).
     const m = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|%|[sld]?(?:vw|vh|vmin|vmax)|rem|em)?/.exec(text.slice(i));
