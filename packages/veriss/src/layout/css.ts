@@ -2252,7 +2252,9 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
   }
   for (const [key, idle] of [['text-indent', ['0', '0px', 'initial', 'unset', 'revert', 'revert-layer']], ['text-align-last', ['auto', 'initial', 'unset', 'revert', 'revert-layer']]]) {
     if (values[key as any] === undefined || idle.includes(String(values[key as any]))) continue;
-    if (!box.pseudo && values.display === 'inline' && !(box.children ?? []).some(c => !c.anonymous) && !(box.inline ?? []).length) { drop(values, 'inline-text', key, values[key as any]); delete values[key as any]; }
+    // (A flex or grid item, a float and an absolutely positioned box are blockified: they are block containers. In a
+    // display: contents parent the box may be an item of the container around it.)
+    if (!box.pseudo && values.display === 'inline' && !blockified && inherited?.display !== 'contents' && !(box.children ?? []).some(c => !c.anonymous) && !(box.inline ?? []).length) { drop(values, 'inline-text', key, values[key as any]); delete values[key as any]; }
     // F124: on a <select> text-indent moves only the shown option's text (twice in Firefox), never the control's size
     // (measured in Chromium, Firefox and WebKit); kept for the warning.
     else if (!box.pseudo && box.tag === 'select' && key === 'text-indent') { values.$selectIndent = values[key]; delete values[key]; }

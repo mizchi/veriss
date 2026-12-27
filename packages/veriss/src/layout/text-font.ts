@@ -10,7 +10,7 @@ import type { BoxContract, TextMeasure } from './types.ts';
 
 // ascent / descent: the font's ascent and descent in px as Chromium rounds them (what /text derives as baseline), for
 // the strut of a line box that holds no text (an inline iframe alone in its block).
-const fontKeys = new Set(['family', 'size', 'lineHeight', 'weight', 'style', 'letterSpacing', 'ascent', 'descent']);
+const fontKeys = new Set(['family', 'size', 'lineHeight', 'weight', 'style', 'letterSpacing', 'stack', 'ascent', 'descent']);
 const metricKeys = new Set(['linesBound', 'kind', 'text', 'width', 'characters', 'maxLength', 'perCharacter', 'pairAdjustment', 'bounds', 'widest', 'font', 'allowance', 'minContent', 'overflowWrap', 'wordBreak', 'profile', 'lang', 'spacedProfile', 'inline', 'baseline', 'lineWidth', 'inlineEdges', 'inlineWeights', 'inlineAtomics', 'inlineAtomicPositions', 'engines', 'kerning']);
 export const languageTag: RegExp = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 // Languages whose break opportunities were compared with Chromium (e2e). Chinese differs (e.g. !〜).
@@ -23,6 +23,7 @@ export function validateFontContract(font: any): void {
   if (!font || typeof font !== 'object' || Object.keys(font).some(key => !fontKeys.has(key))) throw new Error('Invalid font contract');
   if (typeof font.family !== 'string' || !font.family.trim() || font.family.length > 256) throw new Error('Invalid font family');
   if (!finite(font.size, 1, 4096) || !finite(font.lineHeight, 0, 1_000_000) || (font.weight !== undefined && !finite(font.weight, 1, 1000))) throw new Error('Invalid font metrics contract');
+  if (font.stack !== undefined && (typeof font.stack !== 'string' || !font.stack.trim() || font.stack.length > 4096)) throw new Error('Invalid font stack');
   if (font.style !== undefined && font.style !== 'normal') throw new Error('Only normal font-style is modeled');
   if (['ascent', 'descent'].some(key => font[key] !== undefined && !(Number.isSafeInteger(font[key]) && font[key] >= 0 && font[key] <= 100_000)) || (font.ascent === undefined) !== (font.descent === undefined)) throw new Error('Invalid font ascent/descent (whole px, both or neither)');
   if (font.letterSpacing !== undefined && !(typeof font.letterSpacing === 'number' && Number.isFinite(font.letterSpacing) && Math.abs(font.letterSpacing) <= 100)) throw new Error('Invalid font letterSpacing');
@@ -93,6 +94,12 @@ export function validateTextMetrics(metrics: any): void {
 }
 
 const family = (value: string) => value.split(',')[0].trim().replace(/^(['"])(.*)\1$/, '$2').toLowerCase();
+// A font-family list as names to compare: without case and quotes, but a quoted generic name ("monospace") is a family's.
+const generic = /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|math|fangsong|emoji|ui-(?:serif|sans-serif|monospace|rounded)|-webkit-[\w-]+|-apple-system|blinkmacsystemfont)$/i;
+const familyList = (value: string) => (value.match(/(?:"[^"]*"|'[^']*'|[^,"'])+/g) ?? []).map(name => {
+  const quoted = /^(['"])(.*)\1$/.exec(name.trim());
+  return (quoted ? generic.test(quoted[2]) ? `"${quoted[2]}"` : quoted[2] : name.trim()).toLowerCase().replace(/\s+/g, ' ');
+}).join();
 const pxValue = (value: string) => { const m = /^(\d+(?:\.\d+)?)px$/.exec(value); return m ? Number(m[1]) : undefined; };
 const weightValue = (value: string) => value === 'normal' ? 400 : value === 'bold' ? 700 : /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : undefined;
 
@@ -107,6 +114,7 @@ export function textFontMismatch(style: Styles, font: any, defaultFontSize: any)
   if (style['font-family'] === 'ua-control') return 'a form control keeps the user-agent control font (Arial, or monospace in a textarea), not the page font; set font: inherit (or font-family) on it';
   if (style['font-family'] === 'ua-default') return 'font-family is the user-agent default; declare the measured family';
   if (family(style['font-family']) !== font.family.trim().toLowerCase()) return `font-family ${style['font-family']} differs from the measured family ${font.family}; fallback fonts are not modeled`;
+  if (font.stack !== undefined && familyList(style['font-family']) !== familyList(font.stack)) return `font-family ${style['font-family']} differs from the measured list ${font.stack}`;
   // medium: the user's default font size, which the analysis assumes (defaultFontSize).
   const size = pxValue(style['font-size']) ?? (style['font-size'] === 'medium' && defaultFontSize ? defaultFontSize : undefined);
   if (size === undefined) return `font-size ${style['font-size']} must be a px length`;
@@ -175,6 +183,13 @@ export function textBrowserMismatch(engine: string | undefined, style: Styles, c
   // Firefox rounds each glyph's advance (whole font units, then 1/60 px app units): a long line can be wider than the
   // Chromium bound. contractForEngine has put the Firefox width in place when the contract has it.
   if (engine === 'firefox' && metrics && !metrics.engines?.firefox) return `${about} in glyph advances (rounded to whole font units and 1/60 px), and this contract has no Firefox width${/[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/u.test(text + (metrics.characters ?? '')) ? ' (CJK text: its Firefox shaping is not modeled)' : ' (resolve it again with this version)'}`;
+  return null;
+}
+
+/** The wrapping a contract's widths were measured under must be the computed one. Returns a reason, or null. */
+export function wrappingMismatch(style: Styles, wrapping: { whiteSpace: string; overflowWrap: string }): string | null {
+  if (style['white-space'] !== wrapping.whiteSpace) return `white-space ${style['white-space']} differs from the ${wrapping.whiteSpace} its width was measured under`;
+  if (style['overflow-wrap'] !== wrapping.overflowWrap) return `overflow-wrap ${style['overflow-wrap']} differs from the ${wrapping.overflowWrap} its width was measured under`;
   return null;
 }
 

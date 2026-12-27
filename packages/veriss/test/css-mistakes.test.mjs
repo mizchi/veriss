@@ -555,6 +555,14 @@ test('F45: text-align / text-indent / text-align-last on an inline element do no
   assert.equal(w('.x{display:block;text-align:center}').length, 0);
   assert.equal(w('.x{text-align:center}', '<p class="x a">t</p>').length, 0);
   assert.equal(w('.x{text-align:center}', '<p class="a">t <span class="x">a <b>b</b></span></p>').length, 0);
+  // A flex or grid item, a float and an absolutely positioned box are blockified: there they move the text.
+  for (const css of ['.a{display:flex}', '.a{display:grid}', '.x{float:left}', '.x{position:absolute}']) for (const d of ['text-indent:2em', 'text-align:center'])
+    assert.equal(w(`${css}.x{${d}}`, '<p class="a"><span class="x">s</span></p>').length, 0, `${css} ${d}`);
+  // (Not dropped in silence either: the indent is part of the item's content width.)
+  for (const css of ['.a{display:flex}', '.a{display:grid}', '.a{display:flex}.y{display:contents}']) {
+    const r = run(`${css}.x{text-indent:80px}`, '<p class="a"><b class="y"><span class="x">s</span></b></p>'.replace(css.includes('.y') ? '' : /<\/?b[^>]*>/g, ''));
+    assert.ok(r.diagnostics.some(d => /Unsupported text-indent: 80px/.test(d.message)), `${css}: ${r.diagnostics.map(d => d.message)}`);
+  }
 });
 
 test('F46: ::selection is read (it styles only the selected text, not the layout); its box properties are ignored', () => {

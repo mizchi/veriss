@@ -30,6 +30,8 @@ export interface LayoutOptions {
   hostInset?: number;
   hostBlockInset?: number;
   boxes?: Record<string, LayoutBoxContract> | undefined;
+  /** Contracts by a box's path (the `path` of a diagnostic and of its `needs`), each for that box alone. */
+  boxesByPath?: Record<string, LayoutBoxContract> | undefined;
   /**
    * What states that a box's content may scroll on an axis (ADR-0021). 'css' (default): a computed overflow of auto or
    * scroll does, unless the box's contract says `fit`. 'contract': only an `overflow`/`overflowBlock` contract does.
@@ -101,11 +103,14 @@ export interface LayoutBoxContract {
   intrinsicBlockUpperBound?: true;
   /** `'one-line'`: CSS may wrap, but the text is expected on one line; narrower widths are E_LAYOUT_CONTENT. */
   wrap?: 'normal' | 'anywhere' | 'nowrap' | 'one-line';
+  /** The computed wrapping the widths were measured under; where the CSS computes to another, the box is Unknown. */
+  wrapping?: { whiteSpace: string; overflowWrap: string };
   overflow?: 'fit' | 'scroll' | 'clip' | 'visible';
   overflowBlock?: 'fit' | 'scroll' | 'clip' | 'visible';
   /** Font the size bounds were measured with (`/text`); the computed CSS font must match or the box is Unknown. */
+  /** stack: the whole font-family list, where the widths were measured as a browser resolved it (the first family may not be there). */
   /** ascent / descent: the font's whole-px ascent and descent as Chromium rounds them (both or neither), for the strut of a line that holds only an inline replaced box. */
-  font?: { family: string; size: number; lineHeight: number; weight?: number; style?: 'normal'; ascent?: number; descent?: number };
+  font?: { family: string; size: number; lineHeight: number; weight?: number; style?: 'normal'; stack?: string; ascent?: number; descent?: number };
   /** Provenance of font-derived bounds. A domain bound table indexed by character count. */
   textMetrics?: { kind: 'content'; text: string; width: number; font?: object; allowance?: string }
     | { kind: 'domain'; characters: string; maxLength: number; perCharacter: number; pairAdjustment: number; widest: string; bounds: number[]; font?: object; allowance?: string; linesBound?: { lines: number; provenFrom: number; fits?: number } }
@@ -150,7 +155,7 @@ export interface LayoutDiagnostic extends LayoutScenarioIdentity {
   axis?: 'inline' | 'block'; heightRange?: LayoutRange; region?: LayoutRegion;
   css?: { file: string; line: number; column?: number };
   hint?: string;
-  /** On an Unknown: the box contracts that, given in options.boxes, let the analysis go on past it (a measuring adapter reads these, not the message). */
+  /** On an Unknown: the box contracts that, given in options.boxes (or, by the path, options.boxesByPath), let the analysis go on past it (a measuring adapter reads these, not the message). */
   needs?: { path: string; box: string; contract: 'minInlineSize' | 'maxInlineSize' }[];
   related?: { message:string; css:{file:string;line:number;column?:number} }[];
   conflict?: {properties:[string,string];longhands:string[]};

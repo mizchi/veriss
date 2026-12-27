@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as playwright from 'playwright';
 import {analyzeLocator, analyzePage} from '../src/index.mjs';
+import {unbrokenWord} from '../src/measure.mjs';
 
 const required = process.env.VERISS_PLAYWRIGHT_ENGINES?.split(',').filter(Boolean);
 const engines = [];
@@ -79,8 +80,105 @@ test3('analyzeLocator measures too', {skip}, () => withPage(`<h1 style="margin:1
   assert.equal(report.measurement.outcome, 'violated', JSON.stringify(report.diagnostics));
 }));
 
-test3('a selector on the class attribute leaves the measured contracts unused', {skip}, () => withPage(row(194, '[class^="lab"]{color:red}'), async page => {
+test3('a selector on the class attribute does not keep a box from being measured: the analysed tree gets no class', {skip}, () => withPage(row(194, '[class$="label"]{color:red}'), async page => {
   const report = await analyzePage(page, options);
-  assert.equal(report.measurement.outcome, 'unknown');
-  assert.match(report.measurement.unresolved[0].reason, /class attribute/);
+  assert.equal(report.measurement.outcome, 'violated', JSON.stringify(report.measurement.unresolved));
+}));
+
+// #257, #258: the page is live at 1280px; the options below analyse that width, or a range with other widths in it.
+const wide = {...options, viewport: {min: 1280, max: 1280}}, ranged = {...options, viewport: {min: 375, max: 1280}};
+const label = text => `<span class="label">${text}</span>`, holding = (width, css, html) => row(width, css).replace(label('Stroke'), html);
+const outcome = async (page, opts) => (await analyzePage(page, opts)).measurement;
+const live = (html, run) => withPage(html, async page => { await page.setViewportSize({width: 1280, height: 720}); return run(page); });
+const over = async (page, width) => { await page.setViewportSize({width, height: 720}); return page.evaluate(() => { const r = document.querySelector('.row'); return r.scrollWidth - r.clientWidth; }); };
+
+for (const [name, html, opts, width] of [
+  ['text-indent', row(240, '.label{text-indent:80px}'), wide, 1280],
+  ['text-indent at another width', row(240, '@media(max-width:600px){.label{text-indent:80px}}'), ranged, 375],
+  ['another fallback font at another width', row(224, '.label{font-family:NoSuchFont,Arial}@media(max-width:600px){.label{font-family:NoSuchFont,"Courier New",monospace}}'), ranged, 375],
+  ['white-space: nowrap at another width', holding(290, '.sw{flex:none}@media(max-width:600px){.panel{width:240px}.label{white-space:nowrap}}', label('Stroke color')), ranged, 375],
+  ['a transform on the label at the live width only', row(194, '@media(min-width:1000px){.label{transform:scale(.5)}}'), {...options, viewport: {min: 375, max: 375}}, 375],
+  ['a transform on an ancestor at the live width only', row(194, '@media(min-width:1000px){.panel{scale:.5}}'), {...options, viewport: {min: 375, max: 375}}, 375],
+  ['zoom on an ancestor at the live width only', row(194, '@media(min-width:1000px){.panel{zoom:.5}}'), {...options, viewport: {min: 375, max: 375}}, 375],
+  ['another first letter at the live width only', row(194, '@media(min-width:1000px){.label::first-letter{font-size:1px}}'), {...options, viewport: {min: 375, max: 375}}, 375],
+]) test3(`a row that overflows does not pass on a measured width: ${name}`, {skip}, () => live(html, async page => {
+  const m = await outcome(page, opts);
+  assert.ok(await over(page, width) > 0, 'the row overflows in the browser');
+  assert.ok(m.outcome === 'violated' || m.outcome === 'unknown', m.outcome);
+}));
+
+test3('a transform the page is measured under is refused; a translation is not', {skip}, async () => {
+  await live(row(194, '@media(min-width:1000px){.panel{transform:rotate(30deg)}}'), async page => {
+    const m = await outcome(page, options);
+    assert.match(m.unresolved[0].reason, /transform/);
+    assert.deepEqual(m.supplied, []);
+  });
+  await live(row(300, '@media(min-width:1000px){.panel{transform:translate(10px,4px)}}'), async page => assert.equal((await outcome(page, options)).outcome, 'observed-pass'));
+});
+
+test3('text that wraps elsewhere than at spaces is not measured, so a row that fits is no violation', {skip}, () => live(holding(290, '@media(max-width:600px){.panel{width:200px}}', label('(a)(b)(c)(d)')), async page => {
+  const m = await outcome(page, ranged);
+  assert.equal(await over(page, 375), 0);
+  assert.equal(m.outcome, 'unknown');
+  assert.match(m.unresolved[0].reason, /space/);
+}));
+
+test3('overflow-wrap: anywhere at another width does not make a violation of the measured words', {skip}, () => live(row(300, '@media(max-width:600px){.panel{width:194px}.label{overflow-wrap:anywhere}}'), async page => {
+  const m = await outcome(page, ranged);
+  assert.equal(await over(page, 375), 0);
+  assert.equal(m.outcome, 'unknown');
+}));
+
+// The min-content width measured is the one the browser lays out, for each form of word that is accepted.
+test3('the words accepted have no break inside, whatever the punctuation', {skip}, () => live('<body style="font:16px/20px Arial;width:0"></body>', async page => {
+  const tokens = [...'a1.,:;!\'"()&'], words = [];
+  (function add(word, left) { if (word) words.push(word); if (left) for (const t of tokens) add(word + t, left - 1); })('', 4);
+  const texts = words.flatMap(w => [w, `xy${w}zz`]).filter(t => unbrokenWord.test(t));
+  assert.ok(texts.length > 5000 && ['(see', 'below).', '"Yes!"', 'e.g.,', '3.5', "don't", 'R&D', '("a")'].every(w => unbrokenWord.test(w)));
+  const broken = await page.evaluate(list => {
+    const boxes = list.map(t => { const d = document.createElement('div'); d.textContent = t; return d; });
+    document.body.append(...boxes);
+    return list.filter((t, i) => boxes[i].getBoundingClientRect().height > 21);
+  }, texts);
+  assert.deepEqual(broken, []);
+}));
+
+test3('a box named by two Unknowns is measured once, and its measurement is used', {skip}, () => live(row(300, '.panel{max-width:100%}'), async page => {
+  const report = await analyzePage(page, {...options, viewport: {min: 240, max: 1280}});
+  const needs = report.measurement.first.diagnostics.flatMap(d => d.needs ?? []);
+  assert.ok(needs.length > new Set(needs.map(n => n.path)).size, 'the first analysis names it twice');
+  assert.equal(report.measurement.outcome, 'observed-pass', JSON.stringify(report.measurement.unresolved));
+  assert.equal(report.measurement.supplied.length, 1);
+}));
+
+test3('an unresolved need keeps the contract it asked for', {skip}, () => live(row(300, '.label{line-height:normal}'), async page => {
+  const m = await outcome(page, wide), key = n => `${n.path} ${n.contract}`;
+  assert.deepEqual(m.unresolved.map(key).sort(), [...new Set(m.first.diagnostics.flatMap(d => d.needs ?? []).map(key))].sort());
+}));
+
+test3('the report names boxes as the page does', {skip}, () => live(row(194, '.label{hyphens:auto}'), async page => {
+  const report = await analyzePage(page, wide);
+  assert.equal(report.measurement.supplied.length, 1);
+  assert.doesNotMatch(JSON.stringify(report), /__veriss/);
+}));
+
+test3('a class the page has does not take another box\'s measured width', {skip}, () => live(holding(500, '', `${label('Hi')}<span class="label __veriss-measured-0">Stroke color wide</span>`), async page => {
+  const m = await outcome(page, wide);
+  assert.equal(m.supplied.length, 2);
+  assert.notEqual(m.supplied[0].minInlineSize, m.supplied[1].minInlineSize);
+}));
+
+test3('a shadow root attached while the page is measured drops the measurements', {skip}, () => live(row(300), async page => {
+  const evaluate = page.evaluate.bind(page);
+  let calls = 0;
+  page.evaluate = async (...args) => { if (++calls === 3) await evaluate(() => { document.querySelector('.sw').attachShadow({mode: 'open'}).innerHTML = '<div style="width:900px">x</div>'; }); return evaluate(...args); };
+  const m = await outcome(page, wide);
+  assert.equal(m.outcome, 'unknown');
+  assert.match(m.unresolved[0].reason, /changed/);
+}));
+
+test3('a contract the caller gave a box is not replaced by a measured one', {skip}, () => live(row(300), async page => {
+  const given = {'P/0/0/0/0': {wrap: 'normal'}}, m = await outcome(page, {...wide, boxesByPath: given});
+  assert.deepEqual(m.supplied, []);
+  assert.match(m.unresolved[0].reason, /boxesByPath/);
 }));
