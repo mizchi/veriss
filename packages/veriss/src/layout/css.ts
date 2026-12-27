@@ -204,6 +204,10 @@ function markRule(candidates: Selector[], message: string, node: import('postcss
 const paintsOnly = (node: import('postcss').Rule) => (node.nodes ?? []).every((d: any) => d.type !== 'decl' || d.prop.startsWith('--') || statePaint.test(d.prop.toLowerCase()));
 // Declarations that only repaint or take the box out of the rendering (display: none).
 const hidesOnly = (node: import('postcss').Rule) => (node.nodes ?? []).every((d: any) => d.type !== 'decl' || d.prop.startsWith('--') || statePaint.test(d.prop.toLowerCase()) || (d.prop.toLowerCase() === 'display' && /^none(?:\s*!important)?$/i.test(d.value.trim())));
+// Declarations the cascade does not hold, or holds without their style, that may change a form field's default width:
+// what drops WebKit's native look, and what its font inherits (contract.control compares them; measured).
+const fieldLook = /^(?:-webkit-)?border-(?:[\w-]+-)?(?:style|radius)$|^border-image|^background-(?!color$|image$)/;
+const fontLook = /^(?:all|font|font-optical-sizing|font-language-override)$/;
 const statePaint = /^(?:z-index|color|clip|clip-path|background(?:-.*)?|border-(?:(?:top|right|bottom|left)-)?color|border-radius|outline(?:-.*)?|box-shadow|text-shadow|text-decoration(?:-.*)?|text-underline-offset|cursor|opacity|visibility|pointer-events|animation(?:-.*)?|transition(?:-.*)?|interpolate-size|color-scheme)$/;
 // Paint and hit-testing facts for the accessibility rules (never geometry).
 // An element that is the containing block of its fixed (and absolute) descendants: a transform, a backdrop filter,
@@ -1399,6 +1403,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
       // (computeStyle): where a later or more important declaration of the same property wins, the browser never uses it.
       const declarations = [], writes = []; let unmodeled: any;
       const authored=node.nodes.filter((declaration): declaration is postcss.Declaration=>declaration.type==='decl');
+      const looks = authored.map(d => ({ property: d.prop.toLowerCase(), written: `${d.prop.toLowerCase()}:${d.value}@${filename}:${d.source!.start!.line}` })).filter(d => fieldLook.test(d.property) || fontLook.test(d.property));
       // Rules that declare content at all (also a value not read here, such as attr()): F9 does not call them content-less.
       if (authored.some((d) => d.prop.toLowerCase() === 'content')) contentRules.push(selectors);
       // transition of display: display is discrete and does not transition without transition-behavior: allow-discrete
@@ -1549,7 +1554,7 @@ export function parseLayoutCSS(sheets: any, diagnostic: any, { shorthandConflict
           if (/\d(?:cqw|cqi|cqh|cqb)\b/i.test(declaration.value)) (unmodeled ??= []).push({ property: declaration.prop.toLowerCase(), specified: declaration.value.trim(), file: filename, line: declaration.source!.start!.line, selector: node.selector });
         }
       }
-      rules.push({ selectors, contexts, declarations, writes, ...(unmodeled ? { unmodeled } : {}), layer, file: filename, line: node.source!.start!.line, ...(preferences.length ? { preferences } : {}), ...(stateGeometry ? { stateGeometry: true } : {}), ...(stateLayout && node.nodes.some((d) => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase())) ? { stateLayout: true, ...(hoverLayout ? { hoverLayout: true } : {}), ...(activeLayout ? { activeLayout: true } : {}) } : {}) });
+      rules.push({ selectors, contexts, declarations, writes, ...(looks.length ? { looks } : {}), ...(unmodeled ? { unmodeled } : {}), layer, file: filename, line: node.source!.start!.line, ...(preferences.length ? { preferences } : {}), ...(stateGeometry ? { stateGeometry: true } : {}), ...(stateLayout && node.nodes.some((d) => d.type === 'decl' && !d.prop.startsWith('--') && !statePaint.test(d.prop.toLowerCase())) ? { stateLayout: true, ...(hoverLayout ? { hoverLayout: true } : {}), ...(activeLayout ? { activeLayout: true } : {}) } : {}) });
     }
   };
   // F125: em and rem in a media query are the browser's default font size (16px unless the user changed it), not the
@@ -1739,7 +1744,7 @@ function baseStyle(box: Box, inherited: Styles) {
 // What computeStyle reads of the parent's style: every CSS property (inherit can name any of them) and these facts of
 // the analysis. The engine's style memo compares parents by these keys only and gives computeStyle only them
 // (inheritedView), so a parent that differs in the layout's own facts ($inlineLevel, $listItem, …) shares a style.
-export const inheritedRead = (key: string): boolean => !key.startsWith('$') || key === '$variables' || key === '$lang' || key === '$blockFlow' || key.startsWith('$borderStyle-');
+export const inheritedRead = (key: string): boolean => !key.startsWith('$') || key === '$variables' || key === '$lang' || key === '$blockFlow' || key === '$fontLook' || key.startsWith('$borderStyle-');
 export function inheritedView(inherited: any): any {
   if (inherited === null || typeof inherited !== 'object') return inherited;
   const view: Styles = {};
@@ -1749,7 +1754,7 @@ export function inheritedView(inherited: any): any {
 
 export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => boolean, inherited: Styles = {}, {spend, state, rtl = false}: any={}): any {
   let flipped = false;
-  const values = baseStyle(box, inherited);
+  const values = baseStyle(box, inherited), fieldLooks: string[] = [], fontLooks: string[] = [];
   // initial and revert are rare: their values are found when asked for, not copied from the whole style per call (#56).
   let base = null;
   const initialValue = (property: string) => Object.hasOwn(initialConstants, property) ? initialConstants[property] : (base ??= baseStyle(box, inherited))[property];
@@ -1882,6 +1887,8 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
       if (selector) for (const declaration of rule.declarations) (dormant[declaration.property] ??= []).push({file: declaration.file, line: declaration.line, selector: selector.source, ...(rule.layerName ? {layer: rule.layerName} : {}), specified: declaration.specified ?? declaration.value, ...conditions(rule)});
       continue;
     }
+    if (rule.looks && rule.selectors.some((selector: Selector) => matches(selector, box, state)))
+      for (const { property, written } of rule.looks) (fontLook.test(property) ? fontLooks : fieldLooks).push(written);
     for (const selector of rule.selectors) {
       if (!matches(selector, box, state)) continue;
       for (const write of rule.writes ?? []) {
@@ -2159,6 +2166,9 @@ export function computeStyle(rules: Rule[], box: Box, active: (rule: Rule) => bo
     }
   }
   values.$sources = sources;
+  if (fieldLooks.length) values.$fieldLook = fieldLooks;
+  // (A font shorthand matters only as what resets one of the others.)
+  if (inherited.$fontLook || fontLooks.some(written => !/^(?:all|font):/.test(written))) values.$fontLook = [...(inherited.$fontLook ?? []), ...fontLooks];
   // the properties whose winning declaration is a dynamic value
   const dynamic = Object.entries(sources).filter(([, o]) => o?.dynamic).map(([property, o]) => ({ property, ...o }));
   if (dynamic.length) values.$dynamic = dynamic;

@@ -16,16 +16,17 @@ const relative = /\d(?:em|rem|ex|rex|ch|rch|ic|ric|cap|rcap|r?lh|[sld]?v(?:w|h|i
 /** The author declarations that drop WebKit's native look, whatever their value (their $sources keys; measured in WebKit). */
 export const nativeLookKeys: string[] = ['background-color', 'background-image', ...['top', 'right', 'bottom', 'left'].flatMap(side => [`border-${side}`, `border-${side}-color`])];
 
-/** The values that may decide the field's width. (author-look: the declarations above that the CSS makes.) */
+/** The values that may decide the field's width. (author-look: the declarations above that
+ * the CSS makes, and those the cascade does not hold.) */
 export function controlStyle(style: Styles): Record<string, string> {
   return {...Object.fromEntries(Object.entries(style).filter(([key, value]) => !key.startsWith('$') && !irrelevant.test(key) && value !== undefined).map(([key, value]) => [key, String(value)])),
-    'author-look': nativeLookKeys.filter(key => style.$sources?.[key]).join(' ')};
+    'author-look': [...nativeLookKeys.filter(key => style.$sources?.[key]), ...(style.$fieldLook ?? []), ...(style.$fontLook ?? [])].join(' ')};
 }
 
 /** Whether a width measured under `measured` is the field's under `style`. A relative value is not known to be the same. */
 export function controlHolds(style: Styles, measured: Record<string, string>): boolean {
   const now = controlStyle(style), keys = Object.keys(now);
-  return keys.length === Object.keys(measured).length && keys.every(key => now[key] === measured[key] && !(sizes.test(key) && key !== 'font-family' && relative.test(now[key])));
+  return keys.length === Object.keys(measured).length && !/var\(/i.test(now['author-look']) && keys.every(key => now[key] === measured[key] && !(sizes.test(key) && key !== 'font-family' && relative.test(now[key])));
 }
 
 const lengths = (style: Styles, keys: string[]) => keys.map(key => /^\d+(?:\.\d+)?px$/.test(String(style[key])) ? Number(String(style[key]).slice(0, -2)) : style[key] === '0' ? 0 : NaN);

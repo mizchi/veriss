@@ -170,6 +170,8 @@ function measureInPage(a, b) {
   // condition (a media, container or supports rule, a sheet's media): it may not hold at another width, or may hold there
   // only. On the element: what drops WebKit's native look of a control. On an ancestor too: what the text inherits.
   const unheld = [];
+  // The inherited ones that something sets: a font shorthand resets both, which changes nothing for one that nothing sets.
+  const sized = new Set(['font-optical-sizing', 'font-language-override'].filter(p => document.querySelector(`[style*="${p}" i]`)));
   const own = /^(?:border-(?:[\w-]+-)?(?:style|radius)|border-image|background-(?!color$|image$))/, inherited = /^font-(?:optical-sizing|language-override)$/;
   const gather = (rules, conditional, outer) => {
     for (const r of rules) {
@@ -177,14 +179,16 @@ function measureInPage(a, b) {
       const under = conditional || (r.conditionText !== undefined && !(r instanceof CSSSupportsRule)) || Boolean(r.media?.mediaText);
       // A nested rule's selector with its parent's written in; declarations nested without a selector are the parent's.
       const selector = r.selectorText === undefined ? outer : outer === undefined ? r.selectorText : r.selectorText.includes('&') ? r.selectorText.replaceAll('&', `:is(${outer})`) : `:is(${outer}) :is(${r.selectorText})`;
-      if (r.style && selector !== undefined) for (const p of r.style) if ((own.test(p) || inherited.test(p)) && (under || r.style.getPropertyValue(p).includes('var('))) unheld.push({selector, property: p});
+      if (r.style && selector !== undefined) for (const p of r.style) if ((own.test(p) || inherited.test(p)) && (under || r.style.getPropertyValue(p).includes('var('))) unheld.push({selector, property: p, initial: /^(?:auto|normal|initial)$/.test(r.style.getPropertyValue(p))});
+      if (r.style && selector !== undefined) for (const p of r.style) if (inherited.test(p) && !/^(?:auto|normal|initial)$/.test(r.style.getPropertyValue(p))) sized.add(p);
       if (r.styleSheet) { try { gather(r.styleSheet.cssRules, under); } catch {} }
       if (r.cssRules) gather(r.cssRules, under, selector);
     }
   };
   for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) { try { gather(sheet.cssRules, Boolean(sheet.media.mediaText)); } catch {} }
   const declared = (el, look) => {
-    for (let e = el; e; e = e.parentElement) for (const {selector, property} of unheld) {
+    for (let e = el; e; e = e.parentElement) for (const {selector, property, initial} of unheld) {
+      if (initial && inherited.test(property) && !sized.has(property)) continue;
       if (!(inherited.test(property) || (look && e === el))) continue;
       // (One that cannot be matched may match.)
       let hit;
@@ -200,6 +204,7 @@ function measureInPage(a, b) {
     if (!el || el.localName !== steps.at(-1).tag) { fail('the element is not in the page any more'); continue; }
     const loose = declared(el, control);
     if (loose) { fail(loose); continue; }
+    if (!el.getClientRects().length) { fail('it is not drawn at this viewport (display: none on it or above it)'); continue; }
     if (control) {
       const cs = getComputedStyle(el), warp = distorted(el);
       if (warp) { fail(`${warp} on it or on an ancestor changes the width read from the page`); continue; }
