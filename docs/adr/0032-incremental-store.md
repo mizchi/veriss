@@ -86,7 +86,7 @@ module の text を持つので、作り直しで古い text を読まないよ�
 
 `resolveModule` も関数だが、こちらは答えで比べる(#290)。要約を作る間に解決した import と答え(ファイル。store に text が
 なければその text も)を要約と一緒に残し、いまの検査の `resolveModule` が同じ import に同じ答えを返すときだけ、その要約を使う。
-違えば同じキーの隣に別の要約を作る。関数の同一性をキーにしないのは、`nodeModuleResolver({store})` を検査のたびに作る
+違えば同じキーの隣に別の要約を作る。隣り合う要約のうち、前の refresh から一度も使われていないものは refresh で捨てる。関数の同一性をキーにしないのは、`nodeModuleResolver({store})` を検査のたびに作る
 使い方で、要約が一度も再利用されなくなるため。
 
 Solid の fixture と例の 19 ファイル、Svelte の 41 ファイルを CLI で検査し、store を使う場合と使わない場合の JSON 出力を比べた。

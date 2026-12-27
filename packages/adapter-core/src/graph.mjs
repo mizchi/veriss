@@ -14,12 +14,25 @@ const fsRead = file => { const fs = globalThis.process?.getBuiltinModule?.('node
  * text or null), each summary made once for its component, options and children's summaries. refresh() reads every
  * file again: one that changed (or was created, or removed) is a change, and only what read it is made again.
  * analyses: the memo the summaries' analyses share (createAnalysisMemo), pruned at each refresh to what the last
- * check used. (The font files are not inputs: a store is for one set of them.)
+ * check used, as the summaries made beside one another for resolvers that answer differently are (storedSummary's
+ * resolve). (The font files are not inputs: a store is for one set of them.)
  */
 export function createSourceStore({ load = fsRead } = {}) {
   const inc = createIncremental({ load }), analyses = createAnalysisMemo();
-  return { inc, analyses, read: file => inc.read(file), set: (file, text) => inc.set(file, text),
-    refresh: () => { for (const key of inc.keys()) inc.set(key, load(key)); pruneAnalysisMemo(analyses); } };
+  const store = { inc, analyses, read: file => inc.read(file), set: (file, text) => inc.set(file, text),
+    refresh: () => { for (const key of inc.keys()) inc.set(key, load(key)); pruneAnalysisMemo(analyses); retireSummaries(store); } };
+  return store;
+}
+
+// Drops the summaries no check has taken since the last refresh, where there is another of the same key.
+function retireSummaries(store) {
+  for (const [id, made] of store.summaries?.made ?? []) {
+    const used = [...made.values()].some(one => one.used);
+    for (const [at, one] of made) {
+      if (used && !one.used) { made.delete(at); store.summary.forget(JSON.stringify([id, at])); }
+      one.used = false;
+    }
+  }
 }
 
 /**
@@ -30,7 +43,7 @@ export function createSourceStore({ load = fsRead } = {}) {
 export function storeResolver(store, resolve) {
   return (specifier, importer) => {
     const r = resolve(specifier, importer), text = r && store.read(r.file), inStore = typeof text === 'string';
-    store.resolved?.set(JSON.stringify([specifier, importer]), JSON.stringify(r ? { ...r, source: inStore ? null : r.source ?? null } : null));
+    store.resolved?.set(JSON.stringify([specifier, importer]), JSON.stringify(r ? Object.entries({ ...r, source: inStore ? null : r.source ?? null }).sort(([a], [b]) => a < b ? -1 : 1) : null));
     return inStore ? { ...r, source: text } : r;
   };
 }
@@ -221,10 +234,10 @@ export function storedSummary(store, { kind, file, name, named, options, given, 
     // (Brought up to date, it may have read other imports, or resolved them otherwise: asked again.)
     let summary;
     try { summary = store.summary(JSON.stringify([id, at])); } catch { made.delete(at); continue; }
-    if (agrees(one)) return summary;
+    if (agrees(one)) { one.used = true; return summary; }
   }
   const at = kept.next = (kept.next ?? 0) + 1;
-  made.set(at, { make, answers: new Map() });
+  made.set(at, { make, answers: new Map(), used: true });
   try { return store.summary(JSON.stringify([id, at])); } catch (error) { made.delete(at); throw error; }
 }
 
