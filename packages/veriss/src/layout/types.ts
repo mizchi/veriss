@@ -432,7 +432,7 @@ export type EngineOptions = LayoutOptions & {
   accessibility?: any; integrity?: any; ancestors?: any; images?: any; scope?: any; reset?: any;
   /** Which stylesheets are the element defaults. */
   ua?: any; defaultColors?: any; knownFonts?: string[] | undefined; defaultFontSize?: number | undefined;
-  selectors?: boolean; reportTextFonts?: boolean; reportHiddenBoxes?: boolean; experimental_plugin?: any;
+  selectors?: boolean; reportTextFonts?: boolean; reportControlStyles?: boolean; reportHiddenBoxes?: boolean; experimental_plugin?: any;
   [fact: string]: any;
 };
 

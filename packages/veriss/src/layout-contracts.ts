@@ -105,6 +105,11 @@ export interface LayoutBoxContract {
   wrap?: 'normal' | 'anywhere' | 'nowrap' | 'one-line';
   /** The computed wrapping the widths were measured under; where the CSS computes to another, the box is Unknown. */
   wrapping?: { whiteSpace: string; overflowWrap: string };
+  /**
+   * A form field's default width (its border box) as a browser drew it, and the style it was measured under, as the
+   * reportControlStyles option gives it. Used where the style is the same; the CSS's own width comes first.
+   */
+  control?: { inlineSize: number; style: Record<string, string> };
   overflow?: 'fit' | 'scroll' | 'clip' | 'visible';
   overflowBlock?: 'fit' | 'scroll' | 'clip' | 'visible';
   /** Font the size bounds were measured with (`/text`); the computed CSS font must match or the box is Unknown. */
@@ -158,7 +163,7 @@ export interface LayoutDiagnostic extends LayoutScenarioIdentity {
   css?: { file: string; line: number; column?: number };
   hint?: string;
   /** On an Unknown: the box contracts that, given in options.boxes (or, by the path, options.boxesByPath), let the analysis go on past it (a measuring adapter reads these, not the message). */
-  needs?: { path: string; box: string; contract: 'minInlineSize' | 'maxInlineSize' }[];
+  needs?: { path: string; box: string; contract: 'minInlineSize' | 'maxInlineSize' | 'control' }[];
   related?: { message:string; css:{file:string;line:number;column?:number} }[];
   conflict?: {properties:[string,string];longhands:string[]};
   source?: SourceSpan;

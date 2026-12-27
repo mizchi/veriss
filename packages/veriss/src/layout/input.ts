@@ -1,13 +1,14 @@
 import { q, cmp } from './linear.ts';
 import { simpleSelector } from './css.ts';
 import { validateFontContract, validateTextMetrics } from './text-font.ts';
+import { validateControlContract } from './control-contract.ts';
 import type { BoxContract } from './types.ts';
 export const boxTags: Set<string> = new Set('canvas template datalist dialog details summary svg html body button div main aside section article nav header footer p span a strong em b i small h1 h2 h3 h4 h5 h6 output label img input select textarea ul ol li form table caption thead tbody tfoot tr th td fieldset legend iframe video audio track source picture dl dt dd marquee'.split(' '));
 // Form controls and images have UA intrinsic sizes and padding: checked only with resets and explicit sizes.
 export const controlTags: Set<string> = new Set(['button', 'input', 'select', 'textarea']), replacedTags: Set<string> = new Set(['img', 'input', 'select', 'textarea']);
 const ancestorTags=new Set([...boxTags].filter(tag=>!['button', 'img', 'input', 'select', 'textarea'].includes(tag)));
-const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', '$textFontsOnly', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'boxesByPath', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners', 'experimental_plugin']);
-export const supportedContract: Set<string> = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'wrapping', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow', 'intrinsicBlockUpperBound', 'placement']);
+const supportedOptions = new Set(['hinge', 'frames', 'ua', 'knownFonts', 'scope', 'reportTextFonts', 'reportControlStyles', '$textFontsOnly', 'reportHiddenBoxes', 'defaultFontSize', 'defaultColors', 'scrollIntent', 'name', 'css', 'cssFile', 'reset', 'ancestors', 'viewport', 'hostInset', 'hostBlockInset', 'block', 'boxes', 'boxesByPath', 'scrollbars', 'integrity', 'accessibility', 'selectors', 'images', 'trustImageAttributes', 'devicePixelRatios', '$devicePixelRatio', '$animationFrame', '$slideVariant', 'safeArea', 'shorthandConflicts', 'listeners', 'experimental_plugin']);
+export const supportedContract: Set<string> = new Set(['placeholderInlineSize', 'minInlineSize', 'maxInlineSize', 'minBlockSize', 'intrinsicBlockSize', 'wrap', 'wrapping', 'overflow', 'overflowBlock', 'font', 'textMetrics', 'textRuns', 'edgeContract', 'intrinsicLow', 'intrinsicBlockUpperBound', 'placement', 'control']);
 function finiteSize(value: number, name: string) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) throw new Error(`Invalid layout ${name}`);
   return q(value);
@@ -116,6 +117,7 @@ export function validateOptions(options: any): any {
         if (!['none', 'any', 'small'].includes(targets) || typeof under !== 'boolean' || !outset || Object.keys(outset).length !== 4 || !['top', 'right', 'bottom', 'left'].every(side => Object.hasOwn(outset, side))) throw new Error('Invalid placement contract');
         for (const [side, value] of Object.entries(outset)) finiteSize(value as number, `placement outset ${side}`);
       }
+      if (contract.control !== undefined) validateControlContract(contract.control);
       if (contract.minBlockSize !== undefined) finiteSize(contract.minBlockSize, 'minBlockSize');
       if (contract.intrinsicBlockSize !== undefined) {
         if (Array.isArray(contract.intrinsicBlockSize)) {
