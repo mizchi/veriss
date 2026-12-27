@@ -38,8 +38,11 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss-playwright`, `measure: true`: a text-like or range `<input>` and a `<textarea>` at the browser's default width are
   measured (#231). `veriss` takes the width as a box contract, `control: {inlineSize, style}`, and uses it where the
   field's style is the one it was measured under; `reportControlStyles` reports that style, and the Unknown names the
-  contract in `needs`. A text whose `font-optical-sizing` a media query sets is no longer measured: a row that overflows
+  contract in `needs`. An `<input>` with `flex: 1` and no `min-width` is measured on a copy in an empty page of the same
+  browser. A text whose `font-optical-sizing` a media query sets is no longer measured: a row that overflows
   at another width could pass.
+- `veriss`: an `<input>` or `<textarea>` with a percentage `flex-basis` and a `min-width` (`flex: 1; min-width: 0`) is
+  checked at the width its row gives it. It was Unknown.
 - `veriss-react`, with a `store`, reads modules as it does without one: a stylesheet a CSS module composes from
   (#288), and a module that only `resolveModule` has the text of, which threw (#289). With
   `nodeModuleResolver({store})`, and so in `veriss-solid`, a candidate that is not a regular file is passed over instead of
