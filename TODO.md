@@ -38,8 +38,7 @@ node tools/blocker-weights.mjs --font Roboto=packages/veriss/text-metrics/fixtur
   margin は `auto` を 0 とみなす読み方が多く、黙って 0 になる危険が大きいので、padding と gap より後に回す
 - [ ] `env(safe-area-inset-bottom)` を含む `calc()`。291 箱、2 ページ(sites-dashboard、sites-shop)
 - [ ] grid の track の `minmax()` の中の `calc()`・`max()`・`clamp()` と、`minmax(48px, max-content)`。55 箱(sites-magazine、2026-12-28)
-- [ ] `repeat(auto-fill, …)` の grid が、`1fr`・`auto` の列や flex item の中にある形(`Use a bounded integer grid repeat`)。
-  27 箱(responsive-card-grid、2026-12-28)
+- [ ] `repeat(auto-fill, …)` の grid が、`auto` の列や flex item の中にある形(max-content の幅)。`1fr` の列の中は I56 で済み
 - [ ] `ch` の長さ(`width: 22ch`)。1 箱(sites-gallery)
 
 ### grid

@@ -1224,6 +1224,11 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   rem と em を計算スタイルで px にし、`min(100%, L)` を読める順の `min(L, 100%)` に揃える。12 種の書き方 × 6 幅 × 3 種の padding・border の
   216 通りを Chromium・Firefox・WebKit で測り、px で書いた grid と全部同じ配置だった。root の font-size が分からない rem、px でない
   font-size の em、`minmax()` の中の `calc()`・`max()`・`clamp()` は Unknown のまま。`e2e/layout-grid-font-relative-tracks.spec.mjs`
+- [x] **I56. `1fr` の列の中の `repeat(auto-fill, …)` の grid**(以前は `U_LAYOUT_GEOMETRY`「Use a bounded integer grid repeat」): 親の列の
+  最小を求めるとき、`auto-fill`・`auto-fit` の grid は 1 列と数える。px の最小を持つ track はその px(中身では広がらない)、
+  `min(L, 100%)` の track は中身の最小。外側 8 種 × track 8 種 × 中身 5 種 × 幅 2 種 × padding・gap の有無の 1,280 通りを Chromium・Firefox・WebKit で
+  測り、差は 0.02px 以下の丸めだけ。max-content(`auto` の列、flex item)と、列をまたぐ item は Unknown のまま。
+  `e2e/layout-grid-nested-auto-fill.spec.mjs`
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

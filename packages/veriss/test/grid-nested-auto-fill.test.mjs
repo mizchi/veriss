@@ -21,6 +21,7 @@ test('a px track: the parent column is at least one track and the padding', () =
 test('a min(L, 100%) track: the parent column is at least what an item needs', () => {
   const tracks = 'repeat(auto-fill,minmax(min(400px,100%),1fr))';
   assert.equal(run(tracks).status, 'verified');
+  assert.equal(run('repeat(auto-fill,minmax(min(100%,25rem),1fr))', {css: 'html{font-size:16px}'}).status, 'verified');
   const items = '<div class="c"><div class="b"></div></div>'.repeat(3);
   assert.equal(overflowsBelow(run(tracks, {items, css: '.b{width:350px}'})), 350);
   assert.equal(overflowsBelow(run(tracks, {items, css: '.b{width:350px}.g{padding:0 8px;gap:10px}'})), 366);
