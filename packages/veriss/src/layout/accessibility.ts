@@ -1934,7 +1934,7 @@ export function judgeAccessibility({ geometry, waived = [], root, domain }: { ge
   // counts as text.
   const inlinePaths = new Set(geometry.filter((row: Row) => row.inlineFlow).map((row: Row) => row.path)), renderedPaths = new Set(geometry.map((row: Row) => row.path));
   const flowText = (box: any): boolean => (Boolean(box.text) && (box.textContent === undefined || /[\p{L}\p{N}…]/u.test(box.textContent)))
-    || [...(box.children ?? []), ...(box.inline ?? [])].some(child => !(child.tag === 'a' && child.focusable !== false) && child.tag !== 'button' && renderedPaths.has(child.path) && flowText(child));
+    || [...(box.children ?? []), ...(box.inline ?? [])].some(child => !(child.tag === 'a' && child.href !== undefined) && child.tag !== 'button' && renderedPaths.has(child.path) && flowText(child));
   const inText = (path: string) => { let p = parentPath(path); while (inlinePaths.has(p)) p = parentPath(p); const block = treeBoxes.get(p); return !block || flowText(block); };
   for (const row of geometry.filter((row: Row) => row.inlineFlow && row.box.tag === 'a' && row.box.focusable !== false && visible(row) && !hiddenFrom(row.path) && inText(row.path))) {
     const leaf = row.chain.at(-2), own = row.chain.at(-1);
