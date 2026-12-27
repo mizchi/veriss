@@ -24,7 +24,7 @@ export interface FlexItem {
   autoStart: boolean; autoEnd: boolean;
   /** Outer flex base size, or 'content' for the measured block content size. */
   base: Rational | 'content';
-  /** Outer minimum, or 'content' (equal to the base). */
+  /** Outer minimum, or 'content': the measured block content size (equal to a 'content' base, beside another base). */
   minimum: Rational | 'content';
   /** The automatic minimum is unknown but at most the base: the item must then never shrink. */
   automaticBelowBase: boolean;
@@ -176,6 +176,8 @@ export function flexItem(style: Style, { empty = false, axis = 'inline', content
     // size, and the item may shrink below it down to that minimum (contentMinimum; the engine measures the base).
     if (!['auto', '0'].includes(style[n.min]) && !pxLength.test(String(style[n.min]))) unknown(`A content-sized item with ${n.minLabel} ${style[n.min]} is outside the subset (a px minimum only)`);
     if (style[n.min] !== 'auto') return { ...common, base: 'content', minimum: 'content', contentMinimum: outer(px(style[n.min]), own, contentBox) };
+    // A scroll container has no automatic minimum (§4.5): it shrinks below its content down to its edges.
+    if (scrollContainer) return { ...common, base: 'content', minimum: 'content', contentMinimum: own };
     return { ...common, base: 'content', minimum: 'content' };
   }
   const outerBase = outer(base, own, contentBox);
@@ -214,6 +216,9 @@ export function flexItem(style: Style, { empty = false, axis = 'inline', content
     // min(content size, specified size) ≤ the base: safe while it never shrinks.
     if (item.maximum !== undefined) unknown('An automatic minimum together with a max size depends on the content');
     item.minimum = own; item.automaticBelowBase = true;
-  } else unknown(`The automatic minimum size of a flex item depends on its content; set ${n.minLabel}, or make it a scroll container`);
+  }
+  // A column item with a zero or px basis and an auto height: its content's height, which the engine measures.
+  else if (axis === 'block') return { ...item, minimum: 'content' };
+  else unknown(`The automatic minimum size of a flex item depends on its content; set ${n.minLabel}, or make it a scroll container`);
   return item as FlexItem;
 }

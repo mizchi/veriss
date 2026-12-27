@@ -2121,7 +2121,14 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // Checklist D2: in a column whose height is declared and one constant, the items' percentage heights and bases
     // (and min/max heights) are shares of it: written as px before the items are modeled.
     const columnBasis = main === 'block' && style['block-size'] !== 'auto' && knownBlock && cmp(knownBlock.x, zero) === 0 && cmp(knownBlock.y, zero) === 0 ? knownBlock.b : null;
+    // A percentage basis (flex: 1 is 0%) in a column of an indefinite height (its content's, also raised to a min-height)
+    // is the content (CSS Flexbox 1 §7.2.3; measured in Chromium, Firefox and WebKit). An auto height is definite where a
+    // grid area, a flex line or both insets of an absolute box set it. (Block flow also passes its child's own height.)
+    const insets = style.position === 'absolute' && style.top !== 'auto' && style.bottom !== 'auto';
+    const definiteHeight = style['block-size'] !== 'auto' || (Boolean(knownBlock) && !available.$minRaised && (available.definiteBlock || insets || (available.flexItem?.main === 'inline' && available.alignBlock === undefined)));
+    const contentBasis = main === 'block' && !definiteHeight;
     const columnShares = (child: Box) => {
+      if (contentBasis && /%$/.test(String(child.style['flex-basis']))) return { ...child, style: { ...child.style, 'flex-basis': 'content' } };
       if (!columnBasis) return child;
       let st = child.style;
       for (const key of ['block-size', 'flex-basis', 'min-block-size', 'max-block-size']) {
@@ -2219,7 +2226,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         for (const item of outOfFlow) endings = bounded(distinctRegions(endings.flatMap(r => solveOutOfFlow(item, r, finalAncestors as any, style, emit, startAligned(item) ? (contentOrigin ?? null) : undefined))));
         return endings;
       };
-      if (columnBasis) state.children = state.children.map(columnShares);
+      if (columnBasis || contentBasis) state.children = state.children.map(columnShares);
       const model = state.children.map((child: Box) => {
         try {
           const align = crossAlignment(style['align-items'], child.style['align-self']);
@@ -2278,7 +2285,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             if ((item.autoStart || item.autoEnd) && cmp(marginMain, zero) !== 0) throw flexUnknown('A flex item with both auto and px main-axis margins is outside the subset');
             if (style.direction === 'rtl' && cmp(margins.left, margins.right) !== 0) throw flexUnknown('Unequal inline margins of a flex item in rtl are outside the subset');
             // A content-sized column item gets its margins when it is measured.
-            item = item.base === 'content' ? { ...item, marginMain } : { ...item, base: add(item.base, marginMain), minimum: add(item.minimum, marginMain), ...(item.maximum !== undefined ? { maximum: add(item.maximum, marginMain) } : {}), marginMain };
+            item = item.base === 'content' ? { ...item, marginMain } : { ...item, base: add(item.base, marginMain), minimum: item.minimum === 'content' ? item.minimum : add(item.minimum, marginMain), ...(item.maximum !== undefined ? { maximum: add(item.maximum, marginMain) } : {}), marginMain };
           }
           return { child, item, align, margins };
         } catch (error: any) { error.box ??= child.box; throw error; }
@@ -2292,9 +2299,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         ...(knownBlock ? { percentBlock: knownBlock } : {}),
         flexItem: { main, ...(entry.item.maxNeverCaps ? { maxNeverCaps: true } : {}) }, ...(main === 'block' ? { flexBlockMinimum: true } : {}), ...(entry.child.fitContent ? { $fitContent: entry.child.fitContent } : {}),
         // Checklist D2: the item's height is definite — stretched in a single-line row of a definite height, or flexed
-        // in a column of a definite height — so its children's percentage heights resolve against it (measured in
+        // in a column of a definite height, or from a px flex-basis in any column — so its children's percentage heights resolve against it (measured in
         // Chromium, Firefox and WebKit).
-        ...(knownBlock && ((main === 'inline' && !wrap && entry.align === 'stretch' && entry.child.style['block-size'] === 'auto') || main === 'block') ? { definiteBlock: true } : {}),
+        ...(knownBlock && ((main === 'inline' && !wrap && entry.align === 'stretch' && entry.child.style['block-size'] === 'auto') || (main === 'block' && (definiteHeight || /^(?:0|\d+(?:\.\d+)?px)$/.test(String(entry.child.style['flex-basis']))))) ? { definiteBlock: true } : {}),
         ...(entry.align !== 'stretch' ? (main === 'inline' ? { alignBlock: entry.align } : { alignInline: entry.align }) : {}) });
       if (main === 'inline') {
         // A percentage basis (a frozen item): its size is that share of the content width (plus its edges in
@@ -2430,27 +2437,37 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         continue;
       }
       // Measure content-sized items (their block size is both base and minimum).
-      let measured = [{ region: state.region, items: model.map((entry: { child: StyledBox; item: FlexItem; align: string | Rational; margins: Sides }) => entry.item.base === 'content' ? null : constantItem(entry.item)) }];
+      let measured = [{ region: state.region, items: model.map((entry: { child: StyledBox; item: FlexItem; align: string | Rational; margins: Sides }) => entry.item.minimum === 'content' ? null : constantItem(entry.item)) }];
       model.forEach((entry: FlexEntry, i: number) => {
-        if (entry.item.base !== 'content') return;
+        if (entry.item.minimum !== 'content') return;
         measured = bounded(measured.flatMap(m => solve(entry.child.box, itemAvailable(entry, { inline: contentInline }), m.region, ancestors, inheritedOf(entry), false)
-          .map((result: Sized) => { const outer = sum(result.block!, scalar(entry.item.marginMain ?? zero));
+          .flatMap((result: Sized) => { const outer = sum(result.block!, scalar(entry.item.marginMain ?? zero));
             // With an explicit minimum the item is an ordinary one from its measured base (it may shrink below its
             // content down to that minimum, and its hypothetical size is at least it).
             // Its shrink weight is its inner base (§9.7), known when the measured base is a constant; otherwise left
             // out, and the line is Unknown if it shrinks (it was read as undefined: found by the safe-subset fuzzer).
+            // (A zero or px base beside the measured minimum: split where the content is taller than the base.)
+            const put = (region: Region, item: any) => ({ region, items: m.items.map((v: FlexItem | null, j: number) => j === i ? item : v) });
+            if (entry.item.base !== 'content') {
+              const own = { ...constantItem({ ...entry.item, minimum: zero }), minimum: outer }, split = partition(result.region, diff(own.base, outer), '>=');
+              return [...split.yes.map(r => put(r, { ...own, baseAtLeastMinimum: true })), ...split.no.map(r => put(r, { ...own, baseBelowMinimum: true }))];
+            }
             const constantOuter = cmp(outer.x, zero) === 0 && cmp(outer.y, zero) === 0 ? evaluate(outer, { x: zero, y: zero }) : null;
             const item = entry.item.contentMinimum !== undefined ? { ...entry.item, base: outer, minimum: scalar(add(entry.item.contentMinimum, entry.item.marginMain ?? zero)), contentMinimum: undefined, ...(constantOuter ? { innerBase: sub(sub(constantOuter, entry.item.edges), entry.item.marginMain ?? zero) } : {}) } : { ...entry.item, base: outer, minimum: outer, content: true };
-            return { region: result.region, items: m.items.map((v: FlexItem | null, j: number) => j === i ? item : v) }; })));
+            return [put(result.region, item)]; })));
       });
       for (const m of measured) {
         let lines;
+        // A content-sized item below its px min-height grows from its content in Chromium and Firefox and from the
+        // min-height in WebKit: the shares of the other growing items differ.
+        const growing = m.items.filter((item: any) => cmp(item.grow, zero) > 0);
+        if (knownBlock && growing.length > 1) m.items.forEach((item: any, i: number) => {
+          if (model[i].item.contentMinimum !== undefined && cmp(item.grow, zero) > 0 && clip(m.region, diff(item.minimum, item.base), true)) throw flexUnknown(`${model[i].child.box.label}: a growing item whose content is shorter than its min-height shares the free space differently in WebKit`);
+        });
         if (knownBlock) lines = resolveFlexLine(m.region, knownBlock, m.items, gaps(mainGap, m.items.length));
         else {
-          // (Measuring the natural height for min-height only: the container is then sized to its content, which
-          // is the sum of the items' content heights whatever they grow by; the layout itself is done at the minimum.)
-          if (m.items.some((item: any) => cmp(item.grow, zero) > 0) && !(available.$minNatural && !emit)) throw flexUnknown('Flexible items in a column with an indefinite height grow from their content; give the container a definite height');
-          const values = m.items.map((item: any) => item.content ? item.base : maximumConstant(item.base, item.minimum));
+          // The container is as tall as its items' hypothetical sizes, whatever they grow by: no space is left to share.
+          const values = m.items.map((item: any) => item.content || item.baseAtLeastMinimum ? item.base : item.baseBelowMinimum ? item.minimum : maximumConstant(item.base, item.minimum));
           lines = [{ region: m.region, values, free: scalar(0) }];
         }
         for (const line of lines) for (const placed of mainStarts(line.region, line.values, line.free, m.items, mainGap, main, style['justify-content'])) {

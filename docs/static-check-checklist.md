@@ -1234,6 +1234,14 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   1 つだけあるリンクも、下線がなく文字色との比が 3:1 未満なら報告していた。同じ行の流れに、リンクとボタン以外の文字(文字か数字を含む)が
   あるときだけ報告する。区切り(`|`、`/`)は文字に数えず、中身の判らない文字(`…`)は数える。公開コーパスの responsive-card-grid で見つけた。
   単体 `packages/veriss/test/accessibility.test.mjs`。
+- [x] **I58. 縦の flex の `flex: 1`**(以前は `min-height` が auto なら `U_LAYOUT_FLEX`): 基準が 0 か px の item の自動の最小は、中身の高さを測って使う。
+  高さが中身で決まる縦の flex では、伸びる item があっても余白は残らない。同時に誤りを 2 つ直した。割合の基準(`flex: 1` は `0%`)は、高さが
+  確定していない(auto、`min-height` だけ、確定していない縦の flex の中)とき中身の高さになる。scroll container は中身の高さより縮む。
+  高さの決まり方 29、`flex` 9、item 14、並び 4 の組み合わせ 14,616 通りを 3 ブラウザーで測り、判定できた 11,544 通りはすべて一致。
+  item の中の割合の高さは、縦の flex の高さか item の px の基準が確定しているときだけ解決する(3 ブラウザーとも同じ。ほかは Unknown)。
+  Unknown のまま: 中身より高い `min-height` を持ち中身から伸びる item が、ほかの伸びる item と並ぶとき(WebKit だけ min-height から伸ばす)、
+  `max-height`、`height` と `flex-basis` の両方。単体 `packages/veriss/test/flex-column-auto-minimum.test.mjs`、
+  e2e `e2e/layout-flex-column-auto-minimum.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
