@@ -170,3 +170,51 @@ test('a component that renders another of its module is made again after that on
   assert.equal(outcome(page(dir, store)), outcome(page(dir)));
   assert.equal(summaries(store), 4);
 });
+
+// A summary is made with the modules its component's imports resolved to: a check whose resolveModule answers them
+// otherwise does not take it, one that answers the same does (a resolver is often made anew for each check).
+const aliased = (dir, module) => { const base = nodeModuleResolver(); return (spec, from) => base(spec === './leaf.module.css' ? module : spec, from); };
+const aliasSetup = () => {
+  const dir = setup();
+  writeFileSync(path.join(dir, 'Leaf.jsx'), leafModule);
+  writeFileSync(path.join(dir, 'a.module.css'), '.leaf { width: 100px; }');
+  writeFileSync(path.join(dir, 'b.module.css'), '.leaf { width: 2000px; }');
+  return dir;
+};
+
+test('a check with another resolveModule does not take the summary of what the first one resolved', () => {
+  const dir = aliasSetup(), store = createSourceStore();
+  const run = (module, s) => check(dir, 'App.jsx', s, aliased(dir, module));
+  assert.equal(run('./b.module.css').status, 'violated');
+  for (const module of ['./a.module.css', './b.module.css', './a.module.css']) assert.equal(outcome(run(module, store)), outcome(run(module)), module);
+  // Leaf and Mid for each; Other, whose imports resolve alike, once; the first ones are still there for the third check.
+  assert.equal(summaries(store), 5);
+});
+
+test('after the module one resolver reads changes, each check still has its own', () => {
+  const dir = aliasSetup(), store = createSourceStore();
+  const run = (module, s) => check(dir, 'App.jsx', s, aliased(dir, module));
+  for (const module of ['./a.module.css', './b.module.css']) run(module, store);
+  writeFileSync(path.join(dir, 'a.module.css'), '.leaf { width: 3000px; }');
+  writeFileSync(path.join(dir, 'b.module.css'), '.leaf { width: 100px; }');
+  store.refresh();
+  for (const module of ['./b.module.css', './a.module.css']) assert.equal(outcome(run(module, store)), outcome(run(module)), module);
+});
+
+test('a resolver whose modules are not files: their text is part of what it answers', () => {
+  const dir = aliasSetup(), store = createSourceStore(), base = nodeModuleResolver();
+  const virtual = width => (spec, from) => spec === './leaf.module.css' ? { file: '/virtual/leaf.module.css', source: `.leaf { width: ${width}px; }` } : base(spec, from);
+  for (const width of [100, 2000]) assert.equal(outcome(check(dir, 'App.jsx', store, virtual(width))), outcome(check(dir, 'App.jsx', undefined, virtual(width))), `${width}`);
+});
+
+test('a module created where a resolver that reads the file system itself looks first is read after a refresh', () => {
+  const dir = setup(), store = createSourceStore(), first = () => { const base = nodeModuleResolver(); return (spec, from) => (spec === './leaf.module.css' ? base('./first.module.css', from) : null) ?? base(spec, from); };
+  writeFileSync(path.join(dir, 'Leaf.jsx'), leafModule);
+  writeFileSync(path.join(dir, 'leaf.module.css'), '.leaf { width: 100px; }');
+  check(dir, 'App.jsx', store, first());
+  writeFileSync(path.join(dir, 'first.module.css'), '.leaf { width: 2000px; }');
+  store.refresh();
+  const fresh = check(dir, 'App.jsx', undefined, first());
+  assert.equal(fresh.status, 'violated');
+  assert.equal(outcome(check(dir, 'App.jsx', store, first())), outcome(fresh));
+});

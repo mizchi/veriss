@@ -22,6 +22,30 @@ export function createSourceStore({ load = fsRead } = {}) {
     refresh: () => { for (const key of inc.keys()) inc.set(key, load(key)); pruneAnalysisMemo(analyses); } };
 }
 
+/**
+ * A module resolver that reads through the store: what it names is read as the store has it (its own text where the
+ * store has none), and what it answers while a summary is made is kept with the summary (see storedSummary's resolve).
+ * @param {(specifier: string, importer: string) => {file: string, source: string} | null} resolve
+ */
+export function storeResolver(store, resolve) {
+  return (specifier, importer) => {
+    const r = resolve(specifier, importer), text = r && store.read(r.file), inStore = typeof text === 'string';
+    store.resolved?.set(JSON.stringify([specifier, importer]), JSON.stringify(r ? { ...r, source: inStore ? null : r.source ?? null } : null));
+    return inStore ? { ...r, source: text } : r;
+  };
+}
+// What a call of the resolver answered, or answers now, by specifier and importer.
+const resolving = (store, run) => {
+  const outer = store.resolved, answers = store.resolved = new Map();
+  try { return { value: run(), answers }; } finally { store.resolved = outer; }
+};
+const answersAs = (store, resolve, answers) => {
+  try {
+    const now = resolving(store, () => { for (const key of answers.keys()) resolve(...JSON.parse(key)); }).answers;
+    return [...answers].every(([key, answer]) => now.get(key) === answer);
+  } catch { return false; }
+};
+
 // A value as text, for a key made of it: equal text, equal value. Bigints, Maps and Sets by their content; a function has
 // none to compare, so a value holding one cannot be a key.
 export const contentKey = value => JSON.stringify(value, (key, v) => {
@@ -66,9 +90,11 @@ export function summaryOptions(options, max) {
  *   storedSummary); analyze is given it as its fourth argument, the source
  * @param {(file: string) => object} [nodeOptions] the options of one node's summary, over options (the CSS of the page
  *   around it, where it differs from one component to another)
+ * @param {(specifier: string, importer: string) => object | null} [resolve] the resolver analyze reads modules with
+ *   (storeResolver), where the caller gives one (see storedSummary)
  * @returns {{summaries: Map<string, object>, tags: Map<string, Map<string, string>>, entry: string, cycles: string[][]}}
  */
-export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file, store, variant, slice, nodeOptions }) {
+export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = file => file, store, variant, slice, nodeOptions, resolve }) {
   const max = Math.ceil(Number(options.viewport?.max ?? 0));
   const keyOf = ({ file, name }) => `${file}#${name}`;
   const nodes = new Map();
@@ -122,7 +148,7 @@ export function summarizeGraph({ entry, nodeOf, analyze, options = {}, label = f
     const given = Object.fromEntries([...n.tags].filter(([, child]) => summaries.has(child)).map(([tag, child]) => [tag, summaries.get(child)]));
     // (Without a store the summary is made from the same slice: the results do not depend on the store.)
     const sliced = slice && typeof n.source === 'string' ? { ...n, source: slice(n.source, n.name) } : n;
-    summaries.set(key, store ? summaryIn(store, { n, given, options: own, max, label, analyze, fingerprintOptions, variant, slice }) : summarize({ n: sliced, given, options: own, max, label, analyze, fingerprintOptions }));
+    summaries.set(key, store ? summaryIn(store, { n, given, options: own, max, label, analyze, fingerprintOptions, variant, slice, resolve }) : summarize({ n: sliced, given, options: own, max, label, analyze, fingerprintOptions }));
   }
   return { summaries, tags, entry: root.key, cycles };
 }
@@ -156,11 +182,15 @@ function summarize({ n, given, options, max, label, analyze, fingerprintOptions,
  * blanked, its positions kept. The summary is made from it and reads it as a derived value of the store: an edit of the
  * module that leaves the component's part as it was leaves its summary too. (The adapter's slice must keep what the
  * analysis of the component reads: the summary is made from nothing else.)
+ * resolve (optional, a storeResolver): the resolver make reads modules with. It is the caller's, so it is not in the key:
+ * a summary is taken only where resolve answers each import read to make it as it was answered then, else one is made
+ * beside it. (By its answers, not by the function: a resolver is often made anew for each check.)
  * @param {{kind: string | Array, file: string, name: string, named: string, options: object, given: object,
  *   fingerprintOptions: object, make: (input: {file: string, name: string, named: string, source: string | null,
- *   given: object, options: object}) => object, slice?: (text: string, name: string) => string}} input
+ *   given: object, options: object}) => object, slice?: (text: string, name: string) => string,
+ *   resolve?: (specifier: string, importer: string) => object | null}} input
  */
-export function storedSummary(store, { kind, file, name, named, options, given, fingerprintOptions, make, slice }) {
+export function storedSummary(store, { kind, file, name, named, options, given, fingerprintOptions, make, slice, resolve }) {
   // (A function among the options (page, which wraps the markup analysed) or in kind has no content to key the summary
   // by: such a summary is made for this call alone, its source still read through the store.)
   const alone = () => { const text = store.read(file); return make({ file, name, named, source: slice && typeof text === 'string' ? slice(text, name) : text, given, options }); };
@@ -168,22 +198,37 @@ export function storedSummary(store, { kind, file, name, named, options, given, 
   let optionsKey, givenKey;
   try { optionsKey = contentKey([kind, { options: fingerprintOptions, pageCSS: options.pageCSS ?? null, css: options.css ?? null }]); givenKey = contentKey(given); }
   catch (error) { if (error instanceof TypeError) return alone(); throw error; }
-  const kept = store.summaries ??= { given: new Map(), options: new Map() };
-  if (!kept.options.has(optionsKey)) kept.options.set(optionsKey, { options, make, slice });
+  const kept = store.summaries ??= { given: new Map(), options: new Map(), made: new Map() };
+  if (!kept.options.has(optionsKey)) kept.options.set(optionsKey, { options, slice });
   kept.given.set(givenKey, given);
   store.slice ??= store.inc.derived('slice', (q, key) => {
     const [oKey, file, name] = JSON.parse(key), text = store.read(file);
     return typeof text === 'string' ? kept.options.get(oKey).slice(text, name) : text;
   });
   store.summary ??= store.inc.derived('summary', (q, key) => {
-    const [file, name, named, oKey, gKey] = JSON.parse(key), { options, make, slice } = kept.options.get(oKey);
+    const [id, at] = JSON.parse(key), [file, name, named, oKey, gKey] = JSON.parse(id), { options, slice } = kept.options.get(oKey), one = kept.made.get(id).get(at);
     // (The source is read through the store, or its slice: the summary depends on it.)
-    return make({ file, name, named, source: slice ? store.slice(JSON.stringify([oKey, file, name])) : store.read(file), given: kept.given.get(gKey), options });
+    const { value, answers } = resolving(store, () => one.make({ file, name, named, source: slice ? store.slice(JSON.stringify([oKey, file, name])) : store.read(file), given: kept.given.get(gKey), options }));
+    one.answers = answers;
+    return value;
   });
-  return store.summary(JSON.stringify([file, name, named, optionsKey, givenKey]));
+  // The summaries made of the same key, each with the make that made it and what its imports resolved to.
+  const id = JSON.stringify([file, name, named, optionsKey, givenKey]);
+  if (!kept.made.has(id)) kept.made.set(id, new Map());
+  const made = kept.made.get(id), agrees = one => !resolve || answersAs(store, resolve, one.answers);
+  for (const [at, one] of made) {
+    if (!agrees(one)) continue;
+    // (Brought up to date, it may have read other imports, or resolved them otherwise: asked again.)
+    let summary;
+    try { summary = store.summary(JSON.stringify([id, at])); } catch { made.delete(at); continue; }
+    if (agrees(one)) return summary;
+  }
+  const at = kept.next = (kept.next ?? 0) + 1;
+  made.set(at, { make, answers: new Map() });
+  try { return store.summary(JSON.stringify([id, at])); } catch (error) { made.delete(at); throw error; }
 }
 
-function summaryIn(store, { n, given, options, label, analyze, fingerprintOptions, variant, slice }) {
-  return storedSummary(store, { kind: variant === undefined ? 'graph' : ['graph', variant], file: n.file, name: n.name, named: label(n.file), options, given, fingerprintOptions, slice,
+function summaryIn(store, { n, given, options, label, analyze, fingerprintOptions, variant, slice, resolve }) {
+  return storedSummary(store, { kind: variant === undefined ? 'graph' : ['graph', variant], file: n.file, name: n.name, named: label(n.file), options, given, fingerprintOptions, slice, resolve,
     make: ({ file, name, named, source, given, options }) => summarize({ n: { file, name, source }, given, options, max: fingerprintOptions.host.max, label: () => named, analyze, fingerprintOptions, memo: store.analyses }) });
 }

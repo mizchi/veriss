@@ -17,6 +17,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   outside its root (`placement`), and its ids (`ids`). Pages that were `verified` with a child's summary though the
   expanded markup is a violation are now `U_LAYOUT_CHILD_SIZE`, `U_A11Y_CHILD` or `E_A11Y_DUPLICATE_ID` (#284, #285,
   #286, #287). A `:root` rule of the page no longer makes every child `U_SUMMARY_SCOPE`.
+- `veriss-react`: with a shared `store`, a check whose `resolveModule` resolves a child's imports to other modules no
+  longer takes the summary made for the first one, which could miss a violation (#290). `veriss-adapter-core` exports
+  `storeResolver`, and `storedSummary` and `summarizeGraph` take `resolve`.
 - `veriss` (with `defaultColors`): the text of a link without a declared color is judged in the user agent's link
   colors, #0000ee unvisited and #551a8b visited, at the lower contrast. It was `U_A11Y_CONTRAST` ("color ua-link is not
   a modeled color"). The unvisited color is measured in Chromium, Firefox and WebKit; the visited one in Firefox.
