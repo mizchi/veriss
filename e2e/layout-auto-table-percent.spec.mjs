@@ -32,9 +32,11 @@ async function compare(page, sample, widths) {
   await page.setContent(`<!doctype html><html lang="en"><body>${sample.cells.map((c, i) => `<div><span id="mn${i}" style="display:inline-block;${font};width:min-content;${c.nowrap ? 'white-space:nowrap' : ''}">${c.text}</span></div><div><span id="mx${i}" style="display:inline-block;${font};width:max-content">${c.text}</span></div>`).join('')}</body></html>`);
   const ranges = await page.evaluate(n => Array.from({length: n}, (_, i) => [document.getElementById(`mn${i}`).getBoundingClientRect().width, document.getElementById(`mx${i}`).getBoundingClientRect().width]), sample.cells.length);
   const boxes = Object.fromEntries(sample.cells.map((c, i) => [`.${c.cls}`, {minInlineSize: up64(ranges[i][0]), maxInlineSize: up64(ranges[i][1]), intrinsicBlockSize: 18, overflowBlock: 'visible'}]));
-  const report = analyzeHTML(sample.html, {name: 'Page', css: sample.css, viewport: {min: 320, max: 1600, height: {min: 600, max: 900}}, boxes});
-  // Unknown only where the percent columns grow from unlike minima (not affine in the width).
-  for (const d of report.diagnostics.filter(d => d.severity === 'unknown')) expect(d.message, JSON.stringify(d)).toMatch(/percentage columns: below the percentage guess/);
+  // (WebKit shares the room of auto columns in another way: that range is Unknown but in a Chromium profile, which Firefox lays out alike.)
+  const ua = test.info().project.name === 'webkit' ? undefined : 'chromium';
+  const report = analyzeHTML(sample.html, {name: 'Page', ua, css: sample.css, viewport: {min: 320, max: 1600, height: {min: 600, max: 900}}, boxes});
+  // Unknown only where the percent columns grow from unlike minima (not affine in the width), and where WebKit shares otherwise.
+  for (const d of report.diagnostics.filter(d => d.severity === 'unknown')) expect(d.message, JSON.stringify(d)).toMatch(ua ? /percentage columns: below the percentage guess/ : /percentage columns: below the percentage guess|WebKit shares the room/);
   // Where the model gives no rectangle, an Unknown range must cover that width (the ranges differ by platform: they
   // depend on the fonts' min-content widths). Everywhere else every cell is compared.
   const unknownAt = width => report.diagnostics.some(d => d.severity === "unknown" && d.range && width >= d.range.min && width <= d.range.max);
@@ -87,5 +89,5 @@ test('percent columns beside auto columns that share between their min- and max-
   expect(compared).toBeGreaterThanOrEqual(60);
   // An auto-width table: its maximum grows so the percent column can take its share.
   const {compared: auto} = await compare(page, layout({percents: [30, null, null, null], table: 'inline-size:auto'}), widths);
-  expect(auto).toBeGreaterThanOrEqual(60);
+  expect(auto).toBeGreaterThanOrEqual(test.info().project.name === 'webkit' ? 12 : 60);
 });

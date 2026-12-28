@@ -121,7 +121,7 @@ test('boxes laid out at a width taken from a text\'s intrinsic size are Chromium
     const base = `*{margin:0;padding:0;box-sizing:border-box}body{font-family:${family};font-weight:400;font-size:${size}px;line-height:24px}.z,.b{font-family:Roboto}`;
     for (const c of cases) {
       const texts = Object.fromEntries([['.a', c.a], ['.t', c.t], ['.z', 'office office'], ['.b', 'x']].filter(([k]) => c.html.includes(`"${k.slice(1)}"`)));
-      const r = analyzeHTML(`<html lang="${lang}"><body>${c.html}</body></html>`, metrics.resolveOptions({name: 'P', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+      const r = analyzeHTML(`<html lang="${lang}"><body>${c.html}</body></html>`, metrics.resolveOptions({name: 'P', ...(c.name === 'table auto layout' ? {ua: 'chromium'} : {}), viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
         css: base + c.css, boxes: Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, {text: {font: k === '.z' || k === '.b' ? {...font, family: 'Roboto'} : font, content: v, lang}, wrap: 'normal'}]))}));
       c.rows = Object.fromEntries(['.a', '.t', '.g'].map(k => [k, r.sizes.find(s => s.box === k && s.rect)?.rect ?? null]));
     }

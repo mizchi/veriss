@@ -1710,11 +1710,13 @@ test('automatic tables size content columns between their min- and max-content w
   const boxes = {'.a': {minInlineSize: 40, maxInlineSize: 100, intrinsicBlockSize: 20}, '.z': {minInlineSize: 20, maxInlineSize: 300, intrinsicBlockSize: 20}};
   const tree = {tag: 'table', classes: ['t'], children: [{tag: 'tbody', classes: ['b'], children: [{tag: 'tr', classes: ['r'], children: [cell('a'), cell('z')]}]}]};
   const css = width => `.t { inline-size: ${width}; border-spacing: 0; background: #fff; color: #000; }\n.a, .z { padding: 0; font-size: 16px; line-height: 20px; }`;
-  const at = (width, cls) => { const r = run(tree, css(width), {boxes, viewport: {min: 320, max: 1280, height: {min: 400, max: 900}}, accessibility: undefined}); assert.notEqual(r.status, 'unknown', JSON.stringify(r.diagnostics)); return Number(r.sizes.find(row => row.box === `.${cls}` && row.rect).rect.inlineSize.constant.split('/').reduce((n, d) => n / d)); };
+  const at = (width, cls, ua) => { const r = run(tree, css(width), {boxes, ua, viewport: {min: 320, max: 1280, height: {min: 400, max: 900}}, accessibility: undefined}); assert.notEqual(r.status, 'unknown', JSON.stringify(r.diagnostics)); return Number(r.sizes.find(row => row.box === `.${cls}` && row.rect).rect.inlineSize.constant.split('/').reduce((n, d) => n / d)); };
   // Above the maxima (400 ≥ 100 + 300): shared 1 : 3.
   assert.equal(at('800px', 'a'), 200);
   // Between (60 ≤ 200 < 400): each grows from its minimum by its share of max − min (60 : 280) of the 140 left.
-  assert.ok(Math.abs(at('200px', 'a') - (40 + 140 * 60 / 340)) < 1e-9);
+  // WebKit shares it in another way: only in a Chromium profile.
+  assert.ok(Math.abs(at('200px', 'a', 'chromium') - (40 + 140 * 60 / 340)) < 1e-9);
+  assert.equal(run(tree, css('200px'), {boxes, viewport: {min: 320, max: 1280, height: {min: 400, max: 900}}, accessibility: undefined}).status, 'unknown');
 });
 
 test('max-inline-size in px clamps a box\'s width', () => {

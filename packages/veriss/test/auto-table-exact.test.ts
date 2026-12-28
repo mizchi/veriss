@@ -3,7 +3,7 @@
 import {expect, test} from 'vite-plus/test';
 import {add, at, cmp, div, mul, q, sub} from '../src/layout/linear.ts';
 import type {Rational} from '../src/layout/linear.ts';
-import {autoTableColumns, autoTableMaxContent, clampPercents} from '../src/layout/auto-table.ts';
+import {autoSharesDiffer, autoTableColumns, autoTableMaxContent, clampPercents} from '../src/layout/auto-table.ts';
 import type {AutoColumn} from '../src/layout/auto-table.ts';
 
 const auto = (min: number, max = min): AutoColumn => ({min: q(min), max: q(max)});
@@ -75,7 +75,7 @@ test('the pieces give the widths of the rule at every width, joined where the re
       const next = pieces[i + 1];
       if (next) {
         expect(next.from, name).toEqual(piece.to);
-        expect([next.values, next.unknown], name).not.toEqual([piece.values, piece.unknown]);
+        expect([next.values, next.unknown, Boolean(next.shared)], name).not.toEqual([piece.values, piece.unknown, Boolean(piece.shared)]);
       }
       const from = piece.from ?? sub(piece.to!, q(50)), to = piece.to ?? add(from, q(500));
       for (const part of ['0', '0.125', '0.5', '0.875']) {
@@ -88,4 +88,22 @@ test('the pieces give the widths of the rule at every width, joined where the re
     });
   }
   expect(unknown).toBeGreaterThan(3);
+});
+
+test('browsers share the room between min and max differently unless one column grows or all in one proportion', () => {
+  expect(autoSharesDiffer([auto(10, 40), auto(20, 25)])).toBe(true);
+  expect(autoSharesDiffer([auto(10, 40), auto(20, 80), auto(5, 20)])).toBe(false);
+  expect(autoSharesDiffer([auto(10, 40), auto(20, 80), auto(5, 21)])).toBe(true);
+  // One column that grows: beside one that cannot, a px one and a percent one.
+  expect(autoSharesDiffer([auto(10, 40), auto(25)])).toBe(false);
+  expect(autoSharesDiffer([auto(10, 40), fixed(20, 50, 90), percent(5, 20, 70)])).toBe(false);
+  expect(autoSharesDiffer([auto(10), auto(20)])).toBe(false);
+  expect(autoSharesDiffer([])).toBe(false);
+});
+
+test('only the piece where the auto columns grow toward their max is marked as shared', () => {
+  // Assignable width 100 and up: percent (20%), then auto 10 to 40 and 20 to 25, then above their maxima.
+  const pieces = autoTableColumns([percent(5, 20), auto(10, 40), auto(20, 25)]);
+  expect(pieces.filter(p => p.shared).map(p => [p.from, p.to])).toEqual([[q('37.5'), q('81.25')]]);
+  expect(autoTableColumns([percent(5, 20), auto(10, 40), auto(20, 80)]).some(p => p.shared)).toBe(false);
 });

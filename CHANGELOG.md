@@ -229,9 +229,13 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss`: a table with cells hidden by `display: none`, in every row alike, is laid out without them, also where a media
   query hides them in a part of the viewport range.
 - `veriss`: a table cell may hold inline-level boxes (a status pill, a button), laid out on their line as in any block.
+- `veriss`: the columns of an automatic table are sized by cells that hold elements (a pill, a stack of texts), not only by text.
 
 ### Fixed
 
+- `veriss`: an automatic table narrower than its columns’ max-content widths was laid out as Chromium does with no `ua`, where WebKit shares the room between the columns in another way: Unknown, but where the browsers agree.
+- `veriss`: an automatic table whose viewport range reaches below its minimum width was Unknown as a whole, from an internal error; one with a px width below what its columns need is Unknown with that width in the message.
+- `veriss`: an automatic table with an odd collapsed line (`border: 1px solid` on the table alone) stretched past twice its contents is Unknown: WebKit’s columns were up to 5px off. The px `max-width` of a table with an auto width is honoured.
 - `veriss`: `::before` and `::after` rules with a sibling combinator, a structural pseudo-class or `:has()` (`li + li::before`,
   `.x:first-child::after`) select their elements; the text they generate was missed, and the page was verified without it.
 - `veriss`: the vertical margins of the blocks in a table cell collapse; they were added up, and wrong positions were verified.

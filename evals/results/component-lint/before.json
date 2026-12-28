@@ -133,7 +133,7 @@
       "count": 1
     },
     {
-      "reason": "U_LAYOUT_TABLE: An automatic table column without a px width is sized by its content",
+      "reason": "U_LAYOUT_INLINE: .X is inline-level inside the block container .X: its baseline is not the baseline of its own text (an inline-block with text and no child boxes, or with one bl",
       "count": 1
     },
     {
@@ -2686,8 +2686,8 @@
       "environment": [],
       "notChecked": [
         {
-          "code": "U_LAYOUT_TABLE",
-          "reason": "An automatic table column without a px width is sized by its content"
+          "code": "U_LAYOUT_INLINE",
+          "reason": ".X is inline-level inside the block container .X: its baseline is not the baseline of its own text (an inline-block with text and no child boxes, or with one bl"
         },
         {
           "code": "ASSUMPTION",

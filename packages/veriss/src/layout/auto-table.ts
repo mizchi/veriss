@@ -24,7 +24,15 @@ import type { Affine, Rational } from './linear.ts';
 export interface AutoColumn { min: Rational; max: Rational; fixed?: Rational; percent?: Rational }
 /** The column widths over [from, to) of S (null: no bound), or why they are not affine there. */
 export type AutoTablePiece = { from: Rational | null; to: Rational | null } & Widths;
-type Widths = { values: Affine[]; unknown?: undefined } | { unknown: string; values?: undefined };
+/** shared: the auto columns grow between their min and max (WebKit shares that room in another way). */
+type Widths = { values: Affine[]; shared?: boolean; unknown?: undefined } | { unknown: string; values?: undefined; shared?: undefined };
+
+/** Whether browsers share the room between the min and max of the auto columns in different ways: Chromium and Firefox by
+ * max − min, WebKit by max (measured). The same with one column that grows, or with minima in one proportion to the maxima. */
+export function autoSharesDiffer(columns: readonly AutoColumn[]): boolean {
+  const growing = columns.filter(c => !c.fixed && !c.percent && cmp(c.max, c.min) > 0);
+  return growing.some(c => cmp(mul(c.min, growing[0].max), mul(growing[0].min, c.max)) !== 0);
+}
 
 const zero = q(0), one = q(1), hundred = q(100);
 const total = (list: Rational[]): Rational => list.reduce(add, zero);
@@ -115,7 +123,7 @@ export function autoTableColumns(columns: readonly AutoColumn[]): AutoTablePiece
     // Then the px columns, and then the auto ones, grow from min toward px (max) by their part of Σ(top − min).
     if (cmp(s, guess(1)) < 0) return widths(P, fixed, left, b[0], i => div(sub(top(i), min(i)), spread(fixed)));
     const pxAtTop = (i: number) => fixed.includes(i) ? atTop(i) : P(i);
-    if (cmp(s, guess(2)) < 0) return widths(pxAtTop, autos, left, b[1], i => div(sub(top(i), min(i)), spread(autos)));
+    if (cmp(s, guess(2)) < 0) return { ...widths(pxAtTop, autos, left, b[1], i => div(sub(top(i), min(i)), spread(autos))), shared: autoSharesDiffer(columns) } as Widths;
     // Above g3 the auto columns, else the px, else the percent ones, share S − g3 by their max, px or percentage.
     const [growing, weight] = autos.length ? [autos, top] : fixed.length ? [fixed, top] : [pcts, (i: number) => shares[i]];
     const sum = total(growing.map(weight));

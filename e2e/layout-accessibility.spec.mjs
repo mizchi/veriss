@@ -1275,7 +1275,7 @@ test('automatic tables share width between min- and max-content like Chromium', 
   // The trusted contracts: each cell's min- and max-content width as Chromium measures it.
   const ranges = await page.evaluate(n => Array.from({length: n}, (_, i) => [document.getElementById(`mn${i}`).getBoundingClientRect().width, document.getElementById(`mx${i}`).getBoundingClientRect().width]), cells.length);
   const boxes = Object.fromEntries(ranges.map(([min, max], i) => [`.c${i}`, {minInlineSize: up64(min), maxInlineSize: up64(max), overflowBlock: 'visible'}]));
-  const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280}, boxes});
+  const report = analyzeHTML(html, {name: 'Page', ua: 'chromium', css, viewport: {min: 320, max: 1280}, boxes});
   expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   for (const width of [1280, 900, 600, 375]) {
     await page.setViewportSize({width, height: 800});
@@ -1310,7 +1310,7 @@ test('an auto-width automatic table shrinks to its content like Chromium', async
   await page.setContent(`<!doctype html><html lang="en"><head><style>.probe{display:inline-block;font-family:sans-serif;font-size:16px;line-height:20px}</style></head><body>${cells.map((c, i) => `<div><span class="probe" id="mn${i}" style="width:min-content">${c}</span></div><div><span class="probe" id="mx${i}" style="width:max-content">${c}</span></div>`).join('')}</body></html>`);
   const ranges = await page.evaluate(n => Array.from({length: n}, (_, i) => [document.getElementById(`mn${i}`).getBoundingClientRect().width, document.getElementById(`mx${i}`).getBoundingClientRect().width]), cells.length);
   const boxes = Object.fromEntries(ranges.map(([min, max], i) => [`.c${i}`, {minInlineSize: up64(min), maxInlineSize: up64(max), overflowBlock: 'visible'}]));
-  const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 320, max: 1280}, boxes});
+  const report = analyzeHTML(html, {name: 'Page', ua: 'chromium', css, viewport: {min: 320, max: 1280}, boxes});
   expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
   for (const width of [1280, 400, 340]) {
     await page.setViewportSize({width, height: 800});
@@ -1367,7 +1367,7 @@ test('automatic tables mixing px and content columns share width like Chromium',
     await page.setContent(`<!doctype html><html lang="en"><head><style>.probe{display:inline-block;font-family:sans-serif;font-size:16px;line-height:20px}</style></head><body>${cells.map((c, i) => `<div><span class="probe" id="mn${i}" style="width:min-content">${c}</span></div><div><span class="probe" id="mx${i}" style="width:max-content">${c}</span></div>`).join('')}</body></html>`);
     const ranges = await page.evaluate(n => Array.from({length: n}, (_, i) => [document.getElementById(`mn${i}`).getBoundingClientRect().width, document.getElementById(`mx${i}`).getBoundingClientRect().width]), cells.length);
     const boxes = Object.fromEntries(ranges.map(([min, max], i) => [`.c${i}`, {minInlineSize: up64(min), maxInlineSize: up64(max), overflowBlock: 'visible'}]));
-    const report = analyzeHTML(html, {name: 'Page', css, viewport: {min: 100, max: 1280}, boxes});
+    const report = analyzeHTML(html, {name: 'Page', ua: 'chromium', css, viewport: {min: 100, max: 1280}, boxes});
     expect(report.diagnostics.some(d => d.severity === 'unknown'), JSON.stringify(report.diagnostics)).toBe(false);
     for (const width of [1280, 600, 400, 300, 250, 200, 160, 120]) {
       await page.setViewportSize({width, height: 800});
