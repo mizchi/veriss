@@ -3544,53 +3544,56 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // middle of one line to the middle of the next; the table's border is half of each outer line, its padding is
     // ignored, and its width is the sum of the columns (a content-box width). An outer line is the wider of the
     // table's border and the cells' (measured in Chromium, equal in Firefox; WebKit splits lines in whole pixels and
-    // sizes the table by its border box, but tables are modeled as Chromium lays them out). Modeled for cells whose
-    // borders are all one solid px width, and a table border that is one solid px width or none; borders on rows or
-    // row groups, other styles and conflicts between widths stay Unknown.
+    // sizes the table by its border box, but tables are modeled as Chromium lays them out). A line inside is the widest
+    // of the borders of the cells and rows on it. Modeled for solid px borders where each line has one width from end
+    // to end; borders on row groups, other styles and a line whose width changes stay Unknown.
     const parts = (table.children ?? []).flatMap(section => [section, ...(section.children ?? []).flatMap(row => [row, ...(row.children ?? [])])]).filter(part => part.tag !== 'caption');
     // tableAsGrid runs more than once (a probe pass, then the layout): each pass reads the cascade's own borders.
     for (const part of parts) delete part.$collapsed;
     if (style['border-collapse'] === 'collapse') {
       const none = (v: string) => ['0', '0px', 'none'].includes(String(v));
       const sides = ['top', 'right', 'bottom', 'left'];
-      // One width (and solid, unless 0) on every side of a box, or null when the sides differ.
-      const uniform = (st: Styles, label: string) => {
-        const widths = new Set(sides.map(side => String(st[`border-${side}`]))), drawn = sides.filter(side => !none(st[`border-${side}`]));
-        if (drawn.some(side => st[`$borderStyle-${side}`] !== 'solid')) fail(`border-collapse: collapse with a ${drawn.map(side => st[`$borderStyle-${side}`]).find(s => s !== 'solid')} border on ${label} is not modeled (only solid borders)`);
-        if (widths.size > 1) return null;
-        const [w] = widths;
-        if (none(w)) return zero;
-        if (!/^\d+(?:\.\d+)?px$/.test(w)) fail(`border-collapse: collapse with a ${w} border on ${label} is not modeled (px widths)`);
-        return px(w);
-      };
-      const tableWidth = uniform(style, table.label);
-      if (tableWidth === null) fail(`border-collapse: collapse with different border widths on ${table.label} is not modeled (shared borders)`);
-      let cellWidth;
-      for (const part of parts) for (const st of styles(part, region, parents, style, false, false)) {
-        const cell = ['td', 'th'].includes(part.tag);
-        if (!cell) { if (!sides.every(side => none(st.style[`border-${side}`]))) fail(`border-collapse: collapse with a border on ${part.label} is not modeled (shared borders)`); continue; }
-        const w = uniform(st.style, part.label);
-        if (w === null || (cellWidth !== undefined && cmp(w, cellWidth!) !== 0))
-          fail(`border-collapse: collapse with cells with different borders is not modeled (shared borders: ${part.label})`);
-        cellWidth = w;
-      }
-      const inner = cellWidth ?? zero;
-      const outer = cmp(tableWidth!, inner) > 0 ? tableWidth : inner;
-      const half = (value: Rational | null) => `${lengthText(div(value!, q('2')))}px`;
-      if (cmp(outer!, zero) !== 0 || cmp(inner, zero) !== 0) {
-        const placedRows = (table.children ?? []).filter(section => section.tag !== 'caption').flatMap(section => section.children ?? []);
+      // The px widths of a box's four borders (solid, unless 0), one in every state it can be in.
+      const bordersOf = (states: Styles[], label: string) => Object.fromEntries(sides.map(side => {
+        const widths = states.map(st => {
+          const w = String(st[`border-${side}`]), look = st[`$borderStyle-${side}`];
+          // (hidden has no width of its own, but takes the shared line away from its neighbour.)
+          if (look === 'hidden' || (!none(w) && look !== 'solid')) fail(`border-collapse: collapse with a ${look} border on ${label} is not modeled (only solid borders)`);
+          if (!none(w) && !/^\d+(?:\.\d+)?px$/.test(w)) fail(`border-collapse: collapse with a ${w} border on ${label} is not modeled (px widths)`);
+          return none(w) ? zero : px(w);
+        });
+        if (widths.some(w => cmp(w, widths[0]) !== 0)) fail(`border-collapse: collapse with borders that change on ${label} is not modeled (shared borders)`);
+        return [side, widths[0] ?? zero];
+      })) as Record<string, Rational>;
+      const statesOf = (part: Box) => styles(part, region, parents, style, false, false).map(st => st.style);
+      const own = bordersOf([style], table.label), drawn = (b: Record<string, Rational>) => sides.some(side => cmp(b[side], zero) !== 0);
+      const widest = (...values: (Rational | undefined)[]) => values.reduce<Rational>((m, v) => v && cmp(v, m) > 0 ? v : m, zero);
+      const half = (value: Rational) => `${lengthText(div(value, q('2')))}px`;
+      const sectionsOf = (table.children ?? []).filter(section => section.tag !== 'caption');
+      for (const part of parts) if (!['td', 'th', 'tr'].includes(part.tag) && drawn(bordersOf(statesOf(part), part.label))) fail(`border-collapse: collapse with a border on ${part.label} is not modeled (shared borders)`);
+      const rows = sectionsOf.flatMap(section => section.children ?? []).map(row => ({ row, borders: bordersOf(statesOf(row), row.label),
+        cells: (row.children ?? []).filter(cell => ['td', 'th'].includes(cell.tag)).map(cell => ({ cell, states: statesOf(cell) })).filter(({ states }) => states.some(st => st.display !== 'none')).map(({ cell, states }) => ({ cell, borders: bordersOf(states, cell.label) })) }));
+      let edges = own;
+      if (drawn(own) || rows.some(row => drawn(row.borders) || row.cells.some(cell => drawn(cell.borders)))) {
         if (table.children?.[0]?.tag === 'caption') fail('border-collapse: collapse with borders and a caption is not modeled');
-        // (Right to left, the first cell is the right one: with outer lines wider than the inner ones, its halves differ.)
-        if (style.direction === 'rtl' && cmp(outer!, inner) !== 0) fail('border-collapse: collapse with a table border wider than the cells\' in a right-to-left table is not modeled');
-        if (placedRows.some(row => (row.children ?? []).some(cell => ((cell.colSpan ?? 1) as number) > 1 || ((cell.rowSpan ?? 1) as number) > 1))) fail('border-collapse: collapse with borders and colspan or rowspan is not modeled');
-        for (const [r, row] of placedRows.entries()) for (const cell of row.children ?? []) {
-          if (!['td', 'th'].includes(cell.tag)) continue;
-          // The first and last cells of a row, and the first and last rows, touch the outer lines.
-          const first = row.children[0] === cell, last = row.children[row.children.length - 1] === cell;
-          cell.$collapsed = { 'border-top': half(r === 0 ? outer : inner), 'border-bottom': half(r === placedRows.length - 1 ? outer : inner), 'border-left': half(first ? outer : inner), 'border-right': half(last ? outer : inner) };
+        if (rows.some(row => row.cells.some(({ cell }) => ((cell.colSpan ?? 1) as number) > 1 || ((cell.rowSpan ?? 1) as number) > 1))) fail('border-collapse: collapse with borders and colspan or rowspan is not modeled');
+        const columns = rows[0]?.cells.length ?? 0;
+        if (rows.some(row => row.cells.length !== columns)) fail('border-collapse: collapse with borders and rows of different lengths is not modeled');
+        // A shared line is the widest of the borders on it. One whose width changes along the table is not modeled.
+        const line = (widths: Rational[], at: Box) => { if (widths.some(w => cmp(w, widths[0]) !== 0)) fail(`border-collapse: collapse with cells with different borders along a line is not modeled (shared borders: ${at.label})`); return widths[0] ?? zero; };
+        const across = Array.from({ length: rows.length + 1 }, (_, r) => { const above = rows[r - 1], below = rows[r];
+          return line(Array.from({ length: columns }, (_, c) => widest(above ? above.borders.bottom : own.top, above?.cells[c].borders.bottom, below ? below.borders.top : own.bottom, below?.cells[c].borders.top)), (below ?? above).cells[0]?.cell ?? table); });
+        const down = Array.from({ length: columns + 1 }, (_, c) =>
+          line(rows.map(({ borders, cells }) => widest(...(c === 0 ? [own.left, borders.left] : [cells[c - 1].borders.right]), ...(c === columns ? [own.right, borders.right] : [cells[c].borders.left]))), rows[0].cells[Math.min(c, columns - 1)]?.cell ?? table));
+        // (Right to left, the first cell is the right one: vertical lines of different widths are not modeled.)
+        if (style.direction === 'rtl' && down.some(w => cmp(w, down[0]) !== 0)) fail('border-collapse: collapse with vertical lines of different widths in a right-to-left table is not modeled');
+        for (const [r, { row, cells }] of rows.entries()) {
+          row.$collapsed = Object.fromEntries(sides.map(side => [`border-${side}`, '0px']));
+          for (const [c, { cell }] of cells.entries()) cell.$collapsed = { 'border-top': half(across[r]), 'border-bottom': half(across[r + 1]), 'border-left': half(down[c]), 'border-right': half(down[c + 1]) };
         }
+        edges = { top: across[0], bottom: across[rows.length], left: down[0], right: down[columns] };
       }
-      style = { ...style, 'border-spacing': '0', ...Object.fromEntries(sides.flatMap(side => [[`border-${side}`, half(outer)], [`padding-${side}`, '0']])) };
+      style = { ...style, 'border-spacing': '0', ...Object.fromEntries(sides.flatMap(side => [[`border-${side}`, half(edges[side])], [`padding-${side}`, '0']])) };
     }
     else if (style['border-collapse'] !== 'separate') fail(`border-collapse: ${style['border-collapse']} is not modeled`);
     if (style['inline-size'] === 'auto' && !automatic) fail('A fixed table needs an explicit inline-size');

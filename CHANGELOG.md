@@ -223,6 +223,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss`: a text field, a textarea or an image with a percentage width no longer keeps a column or an item sized from
   its content Unknown: it adds its padding and border there, whatever its default width. A select does beside a wider box,
   or with `appearance: none`.
+- `veriss`: a table with `border-collapse: collapse` is laid out where its lines differ, such as one underlining its rows
+  (`border-bottom` on the cells or on the rows, with or without the last one). Each line is the widest border on it. A line
+  whose width changes along the table stays Unknown.
 
 ### Fixed
 
