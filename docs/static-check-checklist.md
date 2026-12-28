@@ -1308,6 +1308,11 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   `min-height` のある箱の下の余白は、中身と min-height のどちらが高いかで変わるので Unknown。`tr::before` などの生成された箱も Unknown。
   23 通りの中身 × 揃え方 8 × 隣のセル 5 × 線の有無の 1840 表で、10066 個の矩形が 3 ブラウザーと一致。
   単体 `packages/veriss/test/table-cell-flow.test.mjs`、照合 `e2e/layout-table-cell-flow.spec.mjs`。
+- [x] **I71. `::before` / `::after` のセレクターは元の要素で調べる**: 生成された箱は兄弟に含まれず子もないので、`li + li::before`、
+  `.x:first-child::before`、`:nth-child()`、`:not(:last-child)`、`:has()`、`:empty` が誤って一致しない(する)ことがあり、
+  生成された文字を見落として verified にしていた(108 通りのうち 72)。箱に元の要素(`origin`)を持たせ、なければ例外にする。
+  4 種類のページ × 142 のセレクター × before / after の 1136 通りで、生成されるかどうかが 3 ブラウザーと一致。
+  単体 `packages/veriss/test/pseudo-element-selectors.test.mjs`、照合 `e2e/layout-pseudo-selectors.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

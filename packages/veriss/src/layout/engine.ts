@@ -2558,7 +2558,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // Generated text (from generatedElsewhere) whose ::before or ::after has its own text-autospace.
   const ownAutospace = new WeakSet();
   // Whether ::before or ::after generates a box in flow.
-  const generatesInFlow = (box: Box, style: Styles, region: Region, parents: Ancestor[]) => !box.pseudo && ['before', 'after'].some(kind => styles({ ...box, path: `${box.path}/${kind === 'before' ? -1 : (box.children ?? []).length}`, label: `${box.label}::${kind}`, children: [], pseudo: kind }, region, [...parents, { box, style }], style, false, false, new Set([`::${kind}`]))
+  const generatesInFlow = (box: Box, style: Styles, region: Region, parents: Ancestor[]) => !box.pseudo && ['before', 'after'].some(kind => styles({ ...box, path: `${box.path}/${kind === 'before' ? -1 : (box.children ?? []).length}`, label: `${box.label}::${kind}`, children: [], pseudo: kind, origin: box }, region, [...parents, { box, style }], style, false, false, new Set([`::${kind}`]))
     .some(c => (c.style.content ?? 'none') !== 'none' && c.style.display !== 'none' && c.style.position !== 'absolute'));
   function generatedElsewhere(box: Box, region: Region, parents: Ancestor[], inheritedStyle: Styles) {
     if (box.pseudo) return null;

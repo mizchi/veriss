@@ -232,6 +232,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss`: `::before` and `::after` rules with a sibling combinator, a structural pseudo-class or `:has()` (`li + li::before`,
+  `.x:first-child::after`) select their elements; the text they generate was missed, and the page was verified without it.
 - `veriss`: the vertical margins of the blocks in a table cell collapse; they were added up, and wrong positions were verified.
 - `veriss`: in a row of baseline-aligned cells, margins and text inside a box of a px height move the baseline; they were missed,
   and such cells are now Unknown.
