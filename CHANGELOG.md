@@ -109,6 +109,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   the px width up to their items' content width, by the free space.
 - `veriss`: a grid with no `grid-template-columns` whose items change in a media query (a width, a padding, `display`) has its
   column sized in each part of the range, as a grid that lists its columns; it was Unknown.
+- `veriss`: `flex-direction: column` with `flex-wrap: wrap` is laid out where no height breaks it (an auto height, or one that
+  holds all its items), as a column that does not wrap; its min-content width is known, so a `1fr` or `min-content` grid
+  column can hold it. Where a height may break it, it is still Unknown.
 
 ### Added
 
