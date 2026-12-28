@@ -223,6 +223,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss`: an auto row of a grid with a height, holding an item with a `min-height`, grows from that minimum only as far as
+  the height allows. It was always as tall as the content: a false `E_LAYOUT_TRACKS` on the grid, and wrong positions.
 - `veriss`: container queries are answered where a column or an item is sized from its content and the grid or flex box
   is itself the container. An unnamed query was taken not to match there (a false `E_LAYOUT_ITEM_SIZE`), or was answered
   by an outer container; a named one ended in an internal exception. A query that reaches a container whose size is not

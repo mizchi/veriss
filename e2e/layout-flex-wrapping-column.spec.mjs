@@ -11,9 +11,7 @@ const own = ['', 'gap:5px', 'height:50px', 'max-height:50px', 'min-height:50px',
 const kids = ['', '.a{width:auto}.b{flex:1}', '.a{flex:0 0 40px;margin:3px}'];
 test('a wrapping column is laid out as in the browser', async ({page}) => {
   const body = '<div class="o"><div class="f"><div class="a"></div><div class="b"></div><div class="c"></div></div></div>';
-  // (An auto row of a grid with a height is taken too tall for any item with a min-height, wrapping or not: another matter.)
-  const elsewhere = (o, f) => o === '.o{display:grid;height:50px}' && f === 'min-height:50px';
-  const cases = outer.flatMap(o => own.filter(f => !elsewhere(o, f)).flatMap(f => kids.map(k => {
+  const cases = outer.flatMap(o => own.flatMap(f => kids.map(k => {
     const css = `*{margin:0;box-sizing:border-box}.a{width:40px;height:20px}.b{width:70px;height:20px}.c{height:20px}.f{display:flex;flex-direction:column;flex-wrap:wrap;${f}}${o}${k}`;
     return {css, report: analyzeHTML(`<html lang="en"><body>${body}</body></html>`, {name: 'P', css, block: true, viewport: {min: 200, max: 800, height: {min: 600, max: 600}}})};
   })));
