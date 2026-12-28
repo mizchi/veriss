@@ -226,9 +226,13 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss`: a table with `border-collapse: collapse` is laid out where its lines differ, such as one underlining its rows
   (`border-bottom` on the cells or on the rows, with or without the last one). Each line is the widest border on it. A line
   whose width changes along the table stays Unknown.
+- `veriss`: a table with cells hidden by `display: none`, in every row alike, is laid out without them, also where a media
+  query hides them in a part of the viewport range.
 
 ### Fixed
 
+- `veriss`: a hidden first row (`thead { display: none }`) no longer sizes the columns of a table; the analysis verified wrong
+  column widths.
 - `veriss`: a percentage width of an item in a column flex container is that part of the container, whatever the item's
   margins. They were subtracted first: an item too narrow, and one that sticks out of its container verified.
 - `veriss`: an auto row of a grid with a height, holding an item with a `min-height`, grows from that minimum only as far as
