@@ -736,9 +736,11 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (condition.kind === 'media') target = { inline: width, block: options.viewport.height ? height : null };
     else {
       const needsBlock = condition.groups.flat().some((atom: { feature: string; relation: string; value: Rational; unit?: string }) => !inlineFeature(atom.feature));
-      target = ancestors.findLast(ancestor => (!condition.name || ancestor.names!.includes(condition.name)) &&
-        (ancestor.type === 'size' || (!needsBlock && ancestor.type === 'inline-size')));
+      // (Read from the ancestor's style: a list of ancestors made for a measurement has no container facts of its own.)
+      target = ancestors.findLast(({ style }) => (!condition.name || String(style['container-name'] ?? 'none').split(/\s+/).includes(condition.name)) &&
+        (style['container-type'] === 'size' || (!needsBlock && style['container-type'] === 'inline-size')));
       if (!target) return { groups: [], target: undefined };
+      if (!target.inline) throw Object.assign(new Error(`${target.box.label}: a container query (${condition.params}) asks for its size where it is not known yet`), { code: 'U_LAYOUT_QUERY' });
     }
     const groups = condition.groups.map((group: { feature: string; relation: string; value: Rational; orientation?: string; unit?: string }[]) => group.map((atom: { feature: string; relation: string; value: Rational; orientation?: string; unit?: string }) => {
       // Device resolution: a constant under the analysed device pixel ratio (the devicePixelRatios option).
@@ -2216,7 +2218,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const edges = ['left', 'right'].map(side => add(px(st[`padding-${side}`]), px(st[`border-${side}`]))).reduce(add, zero);
         const contentBox = st['box-sizing'] === 'content-box';
         let min, max;
-        try { ({ min, max } = frAutoMinimums(child.box, st, state.region, [...parents, { box, style }], true)); }
+        try { ({ min, max } = frAutoMinimums(child.box, st, state.region, [...parents, { ...ancestors.at(-1)!, style }], true)); }
         catch (error: any) { if (error.code === 'U_LAYOUT_FLEX') error.message = `A column item that is not stretched (align) shrink-wraps its content, and ${error.message.replace(/ \(give it a px width or flex-basis\)$/, ' (give it a px width)')}`; throw error; }
         // The measured max-content width is not capped by the item's own max-width (a flex base size ignores it): the
         // max-width caps it here, never below the padding and border (px only; other values leave the item Unknown).
@@ -2312,9 +2314,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           const specifiedMinimum = main === 'inline' && ((autoBasis && cmp(q(String(child.style['flex-shrink'])), zero) > 0 && /^\d+(?:\.\d+)?(?:px|%)$/.test(String(child.style['inline-size']))) || pxBasisWidth) && child.style['min-inline-size'] === 'auto'
             && ['visible', 'clip'].includes(child.style['overflow-x']) && ['visible', 'clip'].includes(child.style['overflow-y']) && !['inline-size', 'size'].includes(child.style['container-type']) && (child.style['aspect-ratio'] ?? 'auto') === 'auto'
             && (child.box.text || child.box.children.length);
-          let contentSizes = contentSized ? frAutoMinimums(child.box, child.style, state.region, [...parents, { box, style }], /%$/.test(String(child.style['flex-basis'])) || pxBasis ? 'min' : ['visible', 'clip'].includes(child.style['overflow-x']) ? true : 'max') : null, minimumUnknown = null;
+          let contentSizes = contentSized ? frAutoMinimums(child.box, child.style, state.region, [...parents, { ...ancestors.at(-1)!, style }], /%$/.test(String(child.style['flex-basis'])) || pxBasis ? 'min' : ['visible', 'clip'].includes(child.style['overflow-x']) ? true : 'max') : null, minimumUnknown = null;
           if (specifiedMinimum) {
-            try { contentSizes = frAutoMinimums(child.box, child.style, state.region, [...parents, { box, style }], 'min'); }
+            try { contentSizes = frAutoMinimums(child.box, child.style, state.region, [...parents, { ...ancestors.at(-1)!, style }], 'min'); }
             catch (error: any) { if (!/^U_/.test(String(error.code))) throw error; minimumUnknown = error.message.replace(/ \(give it [^()]*\)$/, ''); }
           }
           // A vw max-width that flex.ts treats as never capping (maxNeverCaps): the max-content width must fit that
@@ -3288,7 +3290,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // The placeholder text's paint (::placeholder rules; Chromium's UA color is rgb(117, 117, 117), measured).
         ...(box.placeholder && ['input', 'textarea'].includes(box.tag) ? { placeholderPaint: styles({ ...box, pseudo: 'placeholder' }, region, [...parents, { box, style, names: [] }], style, false, false, new Set(['::placeholder'])).map(s => ({ region: s.region, color: s.style.$sources.color ? s.style.color : '#757575', opacity: s.style.opacity })) } : {}),
         ...(focusableBox(box) ? { focusStates: styles(box, region, parents.map((p: Ancestor) => ({ ...p, names: p.names ?? [] })), parents.at(-1)?.style, false, false, focusState).map(s => ({ region: s.region, paint: paintFacts(s.style), authorOutline: Boolean(s.style.$sources['outline-style']), ...focusMove(box, style, s.style, available, inline, blockSize, parents), ...(s.style['z-index'] !== style['z-index'] ? { zIndex: s.style['z-index'] !== 'auto' && (style.position !== 'static' || ['grid', 'flex'].includes(parents.at(-1)?.style.display!)) ? Number(s.style['z-index']) : null } : {}) })) } : {}) } as any);
-      if (box.inline?.length) inlineContent(box, style, region, [...parents, { box, style }], geometry.at(-1)!.chain, geometry.at(-1));
+      if (box.inline?.length) inlineContent(box, style, region, [...parents, { box, style, inline: contentInline, block: contentBlock }], geometry.at(-1)!.chain, geometry.at(-1));
       else if (box.contract?.textMetrics?.inlineAtomicPositions) checkInlineAtomicPositions(box, []);
       const shown = scaled(style, underClip ? null : origin, inline, blockSize);
       const rect=shown.origin && shown.block ? {inlineStart:affine(shown.origin.inline),blockStart:affine(shown.origin.block),inlineSize:affine(shown.inline),blockSize:affine(shown.block)} : null;
@@ -4076,14 +4078,15 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // A bare Nfr column is minmax(auto, Nfr): its minimum is the largest minimum contribution of its single-span items
   // (Grid §6.6). Where every one is a known constant C the column is rewritten to minmax(Cpx, Nfr) (minmax(0, Nfr)
   // for 0), which the fr sizing (with its freezing loop) handles; otherwise Unknown.
+  // own: the box as an ancestor of its items, with its content width where a container query may ask for it.
   // probe: instead, the min- and max-content widths (border box) of box itself: { min, max } (a flex item's content).
   // within: the layout that asked for the content widths ('flex' items; 'shrink-to-fit' for a fit-content box in block
   // flow or an absolute box with one inset), which the Unknown's wording and code name.
   /** The style with its automatic minimums in px, or (probe) the content widths themselves. */
-  function frAutoMinimums(box: Box, style: Styles, region: Region, parents: Ancestor[], probe?: false, within?: string): Styles;
+  function frAutoMinimums(box: Box, style: Styles, region: Region, parents: Ancestor[], probe?: false, within?: string, own?: Ancestor): Styles;
   function frAutoMinimums(box: Box, style: Styles, region: Region, parents: Ancestor[], probe: true, within?: string): { min: Rational; max: Rational };
   function frAutoMinimums(box: Box, style: Styles, region: Region, parents: Ancestor[], probe: true | 'min' | 'max', within?: string): { min?: Rational; max?: Rational };
-  function frAutoMinimums(box: Box, style: Styles, region: Region, parents: Ancestor[], probe: boolean | 'min' | 'max' = false, within = 'flex'): any {
+  function frAutoMinimums(box: Box, style: Styles, region: Region, parents: Ancestor[], probe: boolean | 'min' | 'max' = false, within = 'flex', self?: Ancestor): any {
     if (!probe && (!['grid', 'inline-grid'].includes(style.display) || style.$blockFlow)) return style;
     const source = String(style['grid-template-columns']);
     // repeat(auto-fill | auto-fit, …) takes no bare fr (invalid there); subgrid has no own tracks.
@@ -4103,7 +4106,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (!bare.some(Boolean) && !kinds.some(Boolean)) return style;
     if (!bare.some(Boolean)) columnWhat = 'a content-sized column (auto, min-content, max-content or fit-content())';
     else if (kinds.some(Boolean)) columnWhat = 'a content-sized or bare fr column';
-    const ancestors = [...parents, { box, style }];
+    const ancestors = [...parents, self ?? { box, style }];
     // (gridItem: the style of a grid or flex item, blockified; false: in flow, as written.)
     // (Where they change, the error carries the parts of the range where they hold: the caller may solve each part.)
     const single = (target: Box, at: StyledBox[], inherited: Styles, gridItem = true) => { const list = styles(target, region, at, inherited, false, gridItem); const keys = new Set(list.map(x => JSON.stringify(x.style))); if (keys.size !== 1) { try { unknown(`has an item whose styles change across the viewport range (${target.label})`); } catch (error: any) { error.styleParts = list.map(x => x.region); throw error; } } return list[0].style; };
@@ -5123,7 +5126,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           style = { ...style, 'grid-template-columns': 'auto', $implicitColumn: true } as any;
         // Where the column's minimum is not known the grid keeps no columns, and the reason is thrown where its items
         // are laid out (after the checks of the box itself, such as E_LAYOUT_FLOAT).
-        if (style.$implicitColumn) {
+        // (A grid that is a query container: once its content width is known, below, as its items' styles may ask for it.)
+        const columnsOfContainer = ['inline-size', 'size'].includes(String(style['container-type'])) && ['grid', 'inline-grid'].includes(style.display) && !style.$blockFlow ? style : null;
+        if (columnsOfContainer) implicitColumnUnknowns.delete(box);
+        else if (style.$implicitColumn) {
           try { style = frAutoMinimums(box, style, state.region, parents); implicitColumnUnknowns.delete(box); }
           catch (error) { implicitColumnUnknowns.set(box, error); style = { ...style, 'grid-template-columns': 'none', $implicitColumn: false } as any; }
         }
@@ -5391,6 +5397,14 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
               paddingInline:diff(inline,scalar(add(px(style['border-left']),px(style['border-right'])))),
               paddingBlock:knownBlock ? diff(sum(knownBlock,blockEdges),scalar(add(px(style['border-top']),px(style['border-bottom'])))) : null,
               type: style['container-type'], names: style['container-name'] === 'none' ? [] : style['container-name'].split(/\s+/) };
+            if (columnsOfContainer) {
+              try { style = own.style = frAutoMinimums(box, columnsOfContainer, bs.region, parents, false, undefined, own); }
+              catch (error: any) {
+                if (error.styleParts?.length > 1 && ++styleSplits <= 64) { for (const part of error.styleParts) blockStates.push({ ...bs, region: part }); continue; }
+                if (!columnsOfContainer.$implicitColumn) throw error;
+                implicitColumnUnknowns.set(box, error); style = own.style = { ...columnsOfContainer, 'grid-template-columns': 'none', $implicitColumn: false } as any;
+              }
+            }
             const ancestors = [...parents, own];
             if (rendered) placeLegend(rendered, origin!, bs.region, ancestors, emit);
             // A fixed table narrower than its px columns grows past its width; the grid cannot follow that.
@@ -5495,6 +5509,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                     }
                     if (c.style.display !== 'contents') return [{ region: c.region, children: [...s.children, { box: child, style: c.style, inherited: inheritedStyle }] }];
                     if (child.text || child.contract || child.targets?.length) throw new Error('display: contents with text, contracts or noshift targets needs anonymous or absent boxes');
+                    if (['inline-size', 'size'].includes(String(c.style['container-type']))) throw Object.assign(new Error(`${child.label}: container-type on a display: contents box, which has no size for a container query to ask for, is not modeled`), { code: 'U_LAYOUT_QUERY', box: child });
                     if (emit) contentsInert(child, c.style, c.region);
                     if (emit && child.tablePart) tableRowRadius(child, c.style);
                     if (emit && child.tablePart && droppedOf(c.style, 'aspect-ratio').length) aspectInert(child, c.style);
