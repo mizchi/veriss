@@ -28,7 +28,7 @@ import type { PlacementFacts } from '../layout-contracts.ts';
 import { viewportFont, zoomShortfall } from './zoom-font.ts';
 import { leadingInset, isViewportSpacing, linearLength, isSpacing, spacing, positiveSpacing } from './lengths.ts';
 import { gapSize, trackArea, trackSlice, inheritTracks } from './subgrid.ts';
-import { autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.ts';
+import { autoSharesDiffer, autoTableColumns, autoTableMaxContent, clampPercents } from './auto-table.ts';
 import { scrollbarFrames } from './scrollbars.ts';
 import {absoluteOrigin, absoluteMarginText, insetLength} from './positioned.ts';
 import {easedFrames} from './animation-extremes.ts';
@@ -1920,6 +1920,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // With px columns (measured): (1) below every minimum all stay at their minimum; (2) the px columns grow from
     // their content minimum toward px in proportion to (px − min); (3) then the auto columns from min toward max in
     // proportion to (max − min); (4) beyond, the auto columns share the rest in proportion to their max.
+    // In (3) WebKit may share the room in another way (autoSharesDiffer).
+    const shareDiffers = uaEngine !== 'chromium' && autoSharesDiffer(definitions.flatMap((t: TrackDefinition) => t.autoTable ? [t.autoTable] : []))
+      ? { unknown: 'Automatic table: where it is narrower than its columns’ max-content widths, WebKit shares the room between them in another way than Chromium and Firefox' } : {};
     if (definitions.some((t: TrackDefinition) => t.autoTable?.percent)) {
       if (!definitions.every((t: TrackDefinition) => t.autoTable)) throw new Error('Automatic table columns do not mix with other tracks');
       // Percentage columns: the width distribution of auto-table.ts, piece by piece of the assignable width S.
@@ -1932,7 +1935,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         if (r && piece.to) r = clip(r, diff(scalar(piece.to), S), true);
         if (!r) continue;
         if (piece.unknown) out.push({ region: r, values: columns.map((c: TrackDefinition) => scalar(c.min!)), required, unknown: `Automatic table with percentage columns: ${piece.unknown}` });
-        else out.push({ region: r, values: piece.values!.map(v => sum(times(S, v.a), scalar(v.b))), required });
+        else out.push({ region: r, values: piece.values!.map(v => sum(times(S, v.a), scalar(v.b))), required, ...(piece.shared ? shareDiffers : {}) });
       }
       return out;
     }
@@ -1942,14 +1945,14 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       const S = diff(available, gap), total = (list: Rational[]) => list.reduce(add, zero);
       const A = total(mins), B = total(definitions.map((t: TrackDefinition, i: number) => fixed[i] ? tops[i] : mins[i])), C = total(tops);
       const autoMax = total(tops.filter((_: Rational, i: number) => !fixed[i])), autoCount = fixed.filter((f: boolean) => !f).length;
-      const out = [], within = (lo: Rational, hi: Rational) => region && clip(clip(region, diff(S, scalar(lo)))!, diff(scalar(hi), S), true);
+      const out = [], within = (lo: Rational, hi: Rational) => { const above = region && clip(region, diff(S, scalar(lo))); return above && clip(above, diff(scalar(hi), S), true); };
       const under = clip(region, diff(scalar(A), S), true);
       if (under) out.push({ region: under, values: mins.map(scalar), required: sum(scalar(A), gap) });
       const phase = (lo: Rational, hi: Rational, grows: any) => { const spread = sub(hi, lo); if (cmp(spread, zero) <= 0) return; const r = within(lo, hi); if (!r) return;
         out.push({ region: r, values: definitions.map((t: TrackDefinition, i: number) => grows(i) ? sum(scalar(mins[i]), times(diff(S, scalar(lo)), div(sub(tops[i], mins[i]), spread))) : scalar(fixed[i] && lo === B ? tops[i] : mins[i])), required: gap }); };
       phase(A, B, (i: any) => fixed[i]);
       // Phase 3: px columns at px, auto columns grow.
-      { const spread = sub(C, B), r = cmp(spread, zero) > 0 ? within(B, C) : null; if (r) out.push({ region: r, values: definitions.map((t: TrackDefinition, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(mins[i]), times(diff(S, scalar(B)), div(sub(tops[i], mins[i]), spread)))), required: gap }); }
+      { const spread = sub(C, B), r = cmp(spread, zero) > 0 ? within(B, C) : null; if (r) out.push({ region: r, values: definitions.map((t: TrackDefinition, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(mins[i]), times(diff(S, scalar(B)), div(sub(tops[i], mins[i]), spread)))), required: gap, ...shareDiffers }); }
       const over = clip(region, diff(S, scalar(C)));
       if (over) out.push({ region: over, values: definitions.map((t: TrackDefinition, i: number) => fixed[i] ? scalar(tops[i]) : sum(scalar(tops[i]), times(diff(S, scalar(C)), cmp(autoMax, zero) > 0 ? div(tops[i], autoMax) : div(one, q(autoCount))))), required: gap });
       return out;
@@ -4029,7 +4032,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       };
       const leafWith = (cell: Box, auto: boolean) => sizedChild(cell) !== null || (!(cell.children ?? []).length && cell.contract?.minInlineSize !== undefined && (!auto || cell.contract?.maxInlineSize !== undefined));
       const emptyCell = (cell: Box) => !cell.text && !cell.contract && !(cell.children ?? []).length;
-      const contentColumns = widths.some(w => !w) && rows.every(row => shown(row).every((cell, c) => emptyCell(cell) || leafWith(cell, needsMax(c)))) && (percented || widths.every(w => !w) || rows.some(row => shown(row).some((cell, c) => !widths[c] && !emptyCell(cell))));
+      const holdsBoxes = (cell: Box) => !cell.text && !cell.contract && (cell.children ?? []).length > 0;
+      const contentColumns = widths.some(w => !w) && rows.every(row => shown(row).every((cell, c) => emptyCell(cell) || holdsBoxes(cell) || leafWith(cell, needsMax(c)))) && (percented || widths.every(w => !w) || rows.some(row => shown(row).some((cell, c) => !widths[c] && !emptyCell(cell))));
       if (percented && !contentColumns) fail(`Percent columns in an automatic table are modeled when every cell is empty or a leaf with a min-content contract (minInlineSize${style['inline-size'] === 'auto' ? ' and maxInlineSize: the table\'s auto width depends on them' : ', and maxInlineSize in the auto columns'})`);
       const ranges = contentColumns ? Array.from({ length: columns }, (): { min: Rational; max: Rational; fixed?: Rational; percent?: any } => ({ min: zero, max: zero })) : null;
       rows.forEach((row, r) => shown(row).forEach((cell, c) => {
@@ -4044,6 +4048,13 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           if (widths[c]) ranges![c].fixed = widths[c];
           if (columnPercents[c]) ranges![c].percent = columnPercents[c];
           const sized = sizedChild(cell);
+          if (sized === null && holdsBoxes(cell)) {
+            // (The cell's own box: content plus padding and border. Its width is the column's, read above.)
+            const { min, max } = frAutoMinimums(cell, { ...cs, display: 'block', 'inline-size': 'auto' }, region, parents, needsMax(c) ? true : 'min', 'table');
+            if (cmp(min!, ranges![c].min) > 0) ranges![c].min = min!;
+            if (max && cmp(max, ranges![c].max) > 0) ranges![c].max = max;
+            return;
+          }
           if (sized === null) { applies(cell, cs, region); intrinsicRead(cell); }
           const lo = add(sized ?? q(String(cell.contract?.minInlineSize ?? 0)), cellEdges), hi = add(sized ?? q(String(cell.contract?.maxInlineSize ?? 0)), cellEdges);
           if (cmp(lo, ranges![c].min) > 0) ranges![c].min = lo;
@@ -4081,6 +4092,11 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           const maximum = percented ? autoTableMaxContent(ranges!) : ranges!.map((range: any) => range.fixed ?? range.max).reduce(add, zero);
           if (maximum) contentShrink = add(maximum, edges);
         }
+        // Browsers widen a table to what its columns need (measured); its parent reads the width it is written with.
+        const pxOf = (key: string) => /^\d+(?:\.\d+)?px$/.test(String(style[key])) ? px(style[key]) : null;
+        const least = add(ranges!.map(range => range.min).reduce(add, zero), style['box-sizing'] === 'content-box' ? mul(h, q(columns + 1)) : edges);
+        const [written, most, floor] = ['inline-size', 'max-inline-size', 'min-inline-size'].map(pxOf);
+        if ([written, most].some(w => w && cmp(w, least) < 0) && !(floor && cmp(floor, least) >= 0)) fail(`Its columns need ${lengthText(least)}px, more than its px width: browsers widen the table (give it that width)`);
         contentTracks = ranges!.map((range: any) => range.percent ? `-isle-auto-table-percent(${lengthText(range.min)},${lengthText(range.max)},${lengthText(range.percent)})` : range.fixed ? `-isle-auto-table-fixed(${lengthText(range.min)},${lengthText(range.fixed)})` : `-isle-auto-table(${lengthText(range.min)},${lengthText(range.max)})`).join(' ');
       } else if (style['inline-size'] === 'auto' && parentDisplay === 'grid') autoMinimum = widths.filter(Boolean).reduce(add, zero);
       else if (style['inline-size'] === 'auto') {
@@ -4153,8 +4169,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // (Named in the Unknown's wording: the columns sized from their items.)
     let columnWhat = 'a bare fr column (minmax(auto, fr))';
     const unknown = (why: string, needs?: { path: string; box: string; contract: string }[], fix = 'give it a px width or flex-basis') => { throw Object.assign(new Error(!probe ? `${box.label}: ${style.$implicitColumn ? 'the implicit column of a grid with no grid-template-columns' : columnWhat} ${why}; its minimum is not known`
+      : within === 'table' ? `${box.label}: its content ${why}; the width of its column in an automatic table is not known (give the table table-layout: fixed)`
       : within === 'shrink-to-fit' ? `${box.label}: its content ${why}; its shrink-to-fit (fit-content) width is not known (give it a px width)`
-      : `${box.label}: its content ${why}; its content width is not known (${fix})`), { code: !probe ? 'U_LAYOUT_GRID_FR' : within === 'shrink-to-fit' ? 'U_LAYOUT_GEOMETRY' : 'U_LAYOUT_FLEX', box, region, ...(needs ? { needs } : {}) }); };
+      : `${box.label}: its content ${why}; its content width is not known (${fix})`), { code: !probe ? 'U_LAYOUT_GRID_FR' : within === 'table' ? 'U_LAYOUT_TABLE' : within === 'shrink-to-fit' ? 'U_LAYOUT_GEOMETRY' : 'U_LAYOUT_FLEX', box, region, ...(needs ? { needs } : {}) }); };
     let tokens; try { tokens = probe ? ['auto'] : expandTracks(source); } catch { return style; }
     const frOf = (token: string) => { const m = token.match(/^(\d+(?:\.\d+)?)fr$/) ?? token.match(/^minmax\(\s*auto\s*,\s*(\d+(?:\.\d+)?)fr\s*\)$/); return m ? m[1] : null; };
     const bare = tokens.map(frOf);

@@ -1313,6 +1313,18 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   生成された文字を見落として verified にしていた(108 通りのうち 72)。箱に元の要素(`origin`)を持たせ、なければ例外にする。
   4 種類のページ × 142 のセレクター × before / after の 1136 通りで、生成されるかどうかが 3 ブラウザーと一致。
   単体 `packages/veriss/test/pseudo-element-selectors.test.mjs`、照合 `e2e/layout-pseudo-selectors.spec.mjs`。
+- [x] **I72. 要素の入ったセルで決まる列の幅**(管理画面の `.queue-title`(縦に並べた 2 行の文字)と `.status-pill`): 自動レイアウトの表は、
+  セルが空・文字だけ・px の箱 1 つのときしか列の幅を計算せず、ほかは「An automatic table column without a px width is sized by its
+  content」にしていた。セルの最小・最大の中身幅を、grid の `fr` の最小幅と同じ計算(`frAutoMinimums`)で求めて列の幅に使う。判らない
+  中身はセルの名前と理由を付けて Unknown にする。中身 10 通り × 見た目 6 通り(線・spacing・px の列・% の列・縦の中央)× 幅 100% と auto
+  × viewport 9 通りで、判定した矩形 5284 個が 3 つのブラウザーと一致した。
+  **修正**: (1) auto の列が min-content と max-content の間で幅を分ける区間は、WebKit だけ分け方が違う(3 列の文字の表で行数まで変わる)のに、
+  `ua` の指定がなくても Chromium の幅で verified にしていた。Unknown にする。伸びる列が 1 つのときと、どの列も最小と最大の比が同じときは
+  3 つとも同じなので解く。`ua: 'chromium'` なら今までどおり解く。(2) 最小の幅より狭い範囲を含む viewport では、内部の例外で表全体が Unknown に
+  なっていた。% の幅ならその範囲だけを `E_LAYOUT_TRACKS` にする。(3) px で書いた幅が列に必要な幅より狭い表は、ブラウザーでは広がる。% の列の表では
+  書いた幅のまま違反にしていた。親は書いた幅で置くので(中央寄せ・flex・`fit-content` で測った)、広げずに Unknown にする。
+  残り: `content-box` で spacing と border のある表は、WebKit だけ幅が違う(I38)。
+  単体 `packages/veriss/test/table-content-columns.test.mjs`、照合 `e2e/layout-table-content-columns.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 

@@ -204,8 +204,8 @@ test('a min-content box whose lines change within the rounding of its width is U
 // The intrinsic sizes follow the fit rule: exact where it is exact (the first piece's and the whole text's widths rounded
 // up to a layout unit; a later piece a unit less in Chromium), else a range from the width below which the text surely
 // does not fit; a layout that depends on a range is checked at both ends, and boxes whose block sizes differ are Unknown.
-const boxes = (css, html, texts, font = roboto) => analyzeHTML('<html lang="en"><body>' + html + '</body></html>', metrics.resolveOptions({
-  name: 'P', viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
+const boxes = (css, html, texts, font = roboto, ua) => analyzeHTML('<html lang="en"><body>' + html + '</body></html>', metrics.resolveOptions({
+  name: 'P', ua, viewport: {min: 300, max: 300, height: {min: 600, max: 600}}, scrollbars: [{name: 'o', inlineSize: 0, blockSize: 0}],
   css: `*{margin:0;padding:0;box-sizing:border-box}body{font-family:Roboto;font-weight:400;font-size:${font.size}px;line-height:24px}` + css,
   boxes: Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, {text: {font, content: v, lang: 'en'}, wrap: 'normal'}]))}));
 // [name, css, html, texts, .t's height in Chromium (macOS and Linux)]
@@ -219,7 +219,8 @@ const intrinsicCases = [
 ];
 test('a width taken from another text\'s intrinsic size gives Chromium\'s line count', () => {
   for (const [name, css, html, texts, expected] of intrinsicCases) {
-    const r = boxes(css, html, texts);
+    // (WebKit shares the room of the table's columns in another way.)
+    const r = boxes(css, html, texts, roboto, name === 'table auto layout' ? 'chromium' : undefined);
     assert.equal(height(r), String(expected), `${name}: ${r.status} ${JSON.stringify(unknowns(r))}`);
   }
   // At a size the rule does not decide (16.3px) the range is wide: Type Type's max-content may be 72.859375px to
