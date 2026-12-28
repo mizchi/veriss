@@ -1294,6 +1294,12 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   最後の行だけ線なし)は Unknown だった。線の途中で幅が変わる表、行グループの枠、`solid` 以外、`hidden`、caption や結合セルのある表は Unknown。
   線の幅は行や行グループから継承した値で読み、表示されない行の枠は数えない。2112 通りの 14608 個の矩形が Chromium・Firefox と一致。WebKit は線を px 単位で分けるので 2px まで許す(表は Chromium に合わせて計算する)。
   単体 `packages/veriss/test/border-collapse.test.mjs`、照合 `e2e/layout-border-collapse-lines.spec.mjs`。
+- [x] **I69. 表の `display: none` のセル・行・行グループ**: ないものとして表を組む。次のセルがその列に入り、隠した先頭行は列幅を決めない
+  (以前は、隠したセルは Unknown、隠した先頭行の列幅は使って誤った verified にしていた)。画面幅で隠すときは、変わる所で範囲を分ける。
+  行ごとに残るセルの数が違う表、1 つも残らない行や表、`border-spacing` のある表の隠した行(Firefox だけ間隔が残る)は Unknown。
+  表の各部のスタイルは、必ず親の行グループと行から継承して読む(以前は行グループのカスタムプロパティで決めた高さや幅の制限を見落とした)。
+  510 通りを幅 3 つで測り、10530 個の矩形が 3 ブラウザーと一致。
+  単体 `packages/veriss/test/table-hidden-cells.test.mjs`、照合 `e2e/layout-table-hidden-cells.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
