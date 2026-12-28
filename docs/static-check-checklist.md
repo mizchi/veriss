@@ -1269,6 +1269,10 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   列を測る(以前は Unknown。列を書いたグリッドと container のグリッドは対応済みだった)。グリッド 9・変わり方 9・外側 3 の 243 通りのうち
   判定できた 141 通りが、幅 5 つで 3 ブラウザーと一致。残りは外側が中身から幅を決める箱などで Unknown。
   単体 `packages/veriss/test/grid-implicit-column-regions.test.mjs`、照合 `e2e/layout-grid-implicit-column-regions.spec.mjs`。
+- [x] **I64. 折り返す縦の flex**(`flex-direction: column` と `flex-wrap: wrap`。以前は常に Unknown): 高さが決まらないか、全部の item が収まる高さなら
+  折り返しは起きず、`nowrap` と同じ配置になる。min-content の幅は、高さがどうであっても最も広い item の幅(3 ブラウザーで一致)。
+  max-content の幅は高さが決まるとブラウザーで違うので Unknown。`align-content` が normal・stretch 以外、`wrap-reverse`、高さに対する % の item も Unknown。
+  単体 `packages/veriss/test/flex-wrapping-column.test.mjs`、照合 `e2e/layout-flex-wrapping-column.spec.mjs`。
 - [x] **I65. 高さのあるグリッドの `auto` の行と `min-height`**: 行は item の最小の高さ(`min-height` があればその値)から始まり、余りの高さを
   均等に使って中身の高さまで伸びる。以前は常に中身の高さとし、誤った `E_LAYOUT_TRACKS` と位置のずれがあった(グリッド 15・item 11・行 2 の
   330 通りのうち 77 通り。直した後は 0、3 ブラウザーの間に違いはない)。px でない `min-height` は、中身が収まらない範囲だけ Unknown。

@@ -29,8 +29,9 @@ for (const [name, css, inner, expected] of [
   for (const vw of [400, 150]) assert.equal(width(r, vw), expected, `${name} at ${vw}px`);
 });
 
-test('a wrapping column flex item stays Unknown', () => {
-  const r = run('.s{grid-template-columns:min-content 1fr}.f{flex-wrap:wrap}');
+test('a wrapping column flex item: its min-content width is its widest item, its max-content width stays Unknown', () => {
+  assert.equal(width(run('.s{grid-template-columns:min-content 1fr}.f{flex-wrap:wrap}'), 400), 100);
+  const r = run('.s{grid-template-columns:max-content 1fr}.f{flex-wrap:wrap}');
   assert.equal(r.status, 'unknown');
   assert.match(unknowns(r)[0], /display: flex/);
 });
