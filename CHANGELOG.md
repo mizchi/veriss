@@ -107,6 +107,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   `viewport-fit=cover` page, Unknown there without the option, 0 elsewhere.
 - `veriss`: grid columns `minmax(<px>, max-content)`, `minmax(<px>, auto)` and `minmax(<px>, min-content)` are laid out: from
   the px width up to their items' content width, by the free space.
+- `veriss`: `flex-direction: column` with `flex-wrap: wrap` is laid out where no height breaks it (an auto height, or one that
+  holds all its items), as a column that does not wrap; its min-content width is known, so a `1fr` or `min-content` grid
+  column can hold it. Where a height may break it, it is still Unknown.
 
 ### Added
 

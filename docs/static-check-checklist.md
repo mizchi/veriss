@@ -1265,6 +1265,10 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   当たるクエリと、`display: contents` の箱の `container-type`(3 ブラウザーともクエリは当たらない)は Unknown。
   幅を測らずにスタイルだけを読む段では、`E_LAYOUT_IMAGE_SIZE_UNDECLARED` を、クエリがどれも当たらない・全部当たる・1 つずつ当たる場合の
   すべてで成り立つときだけ出し、違えば `U_LAYOUT_IMAGE`(以前は当たらないと決めつけて誤ったエラーを出した)。
+- [x] **I64. 折り返す縦の flex**(`flex-direction: column` と `flex-wrap: wrap`。以前は常に Unknown): 高さが決まらないか、全部の item が収まる高さなら
+  折り返しは起きず、`nowrap` と同じ配置になる。min-content の幅は、高さがどうであっても最も広い item の幅(3 ブラウザーで一致)。
+  max-content の幅は高さが決まるとブラウザーで違うので Unknown。`align-content` が normal・stretch 以外、`wrap-reverse`、高さに対する % の item も Unknown。
+  単体 `packages/veriss/test/flex-wrapping-column.test.mjs`、照合 `e2e/layout-flex-wrapping-column.spec.mjs`。
   単体 `packages/veriss/test/container-content-sizing.test.mjs`、照合 `e2e/layout-container-content-sizing.spec.mjs`(3 ブラウザーで一致)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
