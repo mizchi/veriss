@@ -5133,19 +5133,18 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         const columnsOfContainer = ['inline-size', 'size'].includes(String(style['container-type'])) && ['grid', 'inline-grid'].includes(style.display) && !style.$blockFlow
           ? { 'grid-template-columns': style['grid-template-columns'], $implicitColumn: style.$implicitColumn } : null;
         if (columnsOfContainer) implicitColumnUnknowns.delete(box);
-        else if (style.$implicitColumn) {
-          try { style = frAutoMinimums(box, style, state.region, parents); implicitColumnUnknowns.delete(box); }
-          catch (error) { implicitColumnUnknowns.set(box, error); style = { ...style, 'grid-template-columns': 'none', $implicitColumn: false } as any; }
-        }
         else {
           // An item whose styles change inside this state's region (a media query on its padding): the columns are
           // sized again in each part where its styles hold, as separate states (a table, whose conversion reports
           // findings, is not split).
-          try { style = frAutoMinimums(box, style, state.region, parents); }
+          try { style = frAutoMinimums(box, style, state.region, parents); if (style.$implicitColumn) implicitColumnUnknowns.delete(box); }
           catch (error: any) {
-            if (!error.styleParts || error.styleParts.length < 2 || box.tag === 'table' || ++styleSplits > 64) throw error;
-            for (const part of error.styleParts) stateList.push({ ...state, region: part });
-            continue;
+            if (error.styleParts?.length > 1 && box.tag !== 'table' && ++styleSplits <= 64) {
+              for (const part of error.styleParts) stateList.push({ ...state, region: part });
+              continue;
+            }
+            if (!style.$implicitColumn) throw error;
+            implicitColumnUnknowns.set(box, error); style = { ...style, 'grid-template-columns': 'none', $implicitColumn: false } as any;
           }
         }
         // min-block-size on a grid or flex container (auto height, not stretched by its parent): Grid §12.7.1 and
