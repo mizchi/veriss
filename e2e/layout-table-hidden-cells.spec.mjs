@@ -7,7 +7,9 @@ import {analyzeHTML} from '../packages/veriss/src/html.ts';
 const narrow = '@media(max-width:600px)';
 const hidden = ['', '.c:nth-child(3){display:none}', '.c:first-child{display:none}', '.c:nth-child(n+2){display:none}', 'thead{display:none}', 'tr:first-child{display:none}', '.a{display:none}', '.c{display:none}',
   `${narrow}{.c:nth-child(3){display:none}}`, `${narrow}{.c:nth-child(n+2){display:none}}`, `${narrow}{.c:first-child{display:none}}`, `${narrow}{thead{display:none}}`, `${narrow}{tr:last-child{display:none}}`,
-  '@media(max-width:700px){.c:nth-child(3){display:none}}@media(max-width:600px){.c:nth-child(2){display:none}}', '.t{--d:table-cell}tbody{--d:none}.c:nth-child(2){display:var(--d)}'];
+  '@media(max-width:700px){.c:nth-child(3){display:none}}@media(max-width:600px){.c:nth-child(2){display:none}}', '.t{--d:table-cell}tbody{--d:none}.c:nth-child(2){display:var(--d)}',
+  // What a row group sets decides its own rows only.
+  'thead tr{display:none}thead{--w:80px}tbody{--w:150px}.c:first-child{width:var(--w)}', '.t{--h:40px}tbody{--h:60px}.c{height:40px}td:first-child{height:var(--h)}'];
 const looks = ['', 'th:first-child{width:80px}', '.c:nth-child(3){width:90px}', 'th:first-child{width:50%}', '.t{border-collapse:collapse}.c{border-bottom:1px solid}', '.t{border-collapse:collapse}.c{border:2px solid}', '.t{border-spacing:6px}',
   '.c:nth-child(3) .k{height:60px}', '.c{vertical-align:top}.c:nth-child(3) .k{height:60px}', '.c:nth-child(2) .k{height:33px}.c{vertical-align:middle}'];
 const tables = ['table-layout:fixed;width:300px', 'table-layout:fixed;width:100%', 'width:300px'];

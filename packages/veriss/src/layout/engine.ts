@@ -3555,6 +3555,11 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       return visible.length > 0;
     }));
     keepRendered(table, [style], parents, 2);
+    // The styles of a section, row or cell, each inheriting from the one it is in: a custom property set on a row group
+    // or a row may decide any of them.
+    const inside = new Map([...rendered].flatMap(([box, children]) => children.map(child => [child, box] as const)));
+    const stylesOf = (part: Box): StyleState[] => { const parent = inside.get(part)!;
+      return (parent === table ? [{ region, style }] : stylesOf(parent)).flatMap(from => styles(part, from.region, parents, from.style, false, false)); };
     // Table layout is modeled as Chromium lays tables out (measured); Firefox and WebKit share rowspan heights and
     // automatic column widths differently, and WebKit sizes fixed tables differently (docs/css-baseline.md).
     if (uaEngine && uaEngine !== 'chromium') {
@@ -3663,14 +3668,14 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (rows.some(row => Array.from({ length: columns + 1 }, (_, c) => taken.get(`${row.path}:${c}`)).filter(Boolean).length !== columns)) fail('Every row needs the same number of columns (cells, colspan and rowspan)');
     // A td/th restyled away from table-cell is wrapped in an anonymous cell (its spans no longer apply), and a
     // display: none cell removes its column: neither is the modeled grid.
-    for (const row of rows) for (const cell of shown(row)) for (const cs of styles(cell, region, parents, style, false, false))
+    for (const row of rows) for (const cell of shown(row)) for (const cs of stylesOf(cell))
       if (cs.style.display !== 'table-cell') fail(`${cell.label} has display: ${cs.style.display}; a modeled table needs its cells as table-cell`);
     // A cell with block-level children lays them out in block flow: with zero margins that is one start-aligned
     // column (a 1-column grid with align-content: start). The cell's vertical-align must not move it: top, or the
     // cell decides its row's height (the row's other cells are empty with an auto height, no rowspan in the table).
     const spanning = rows.some(row => shown(row).some(cell => ((cell.rowSpan ?? 1) as number) > 1));
     for (const [r, row] of rows.entries()) for (const cell of shown(row).filter(cell => (cell.children ?? []).length)) {
-      const rowStyle = one(styles(row, region, parents, one(styles(sections.find(sec => shown(sec).includes(row))!, region, parents, style, false, false)), false, false));
+      const rowStyle = one(stylesOf(row));
       const cs = one(styles(cell, region, parents, rowStyle, false, false));
       if (cell.text) fail(`${cell.label} mixes text and child elements (inline formatting is not modeled)`);
       const alone = !spanning && shown(row).every(other => other === cell || (!other.text && !other.contract && !(other.children ?? []).length && one(styles(other, region, parents, rowStyle, false, false))['block-size'] === 'auto'));
@@ -3698,7 +3703,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // Text cells: the first line's baseline is floor((L − (A + D)) / 2) + A with Chromium's rounded ascent A and
     // descent D (measured); an odd negative leading rounds ambiguously, so it is Unknown.
     for (const row of rows) {
-      const rowStyle = one(styles(row, region, parents, one(styles(sections.find(sec => shown(sec).includes(row))!, region, parents, style, false, false)), false, false));
+      const rowStyle = one(stylesOf(row));
       for (const cell of shown(row).filter(cell => cell.text && !(cell.children ?? []).length && !cell.tableRowSpan)) {
         const cs = one(styles(cell, region, parents, rowStyle, false, false));
         if (cs['vertical-align'] !== 'baseline') continue;
@@ -3729,14 +3734,14 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const sizeBound = (st: Styles, keys: string[]) => keys.find(key => st.$sources?.[key] && !['auto', 'none', '0', '0px'].includes(String(st[key])));
     const tableBound = sizeBound(style, ['min-block-size', 'max-block-size']);
     if (tableBound) fail(`${table.label}: ${tableBound} on a table spreads over its rows, which is not modeled; size the cells instead`);
-    for (const row of rows) for (const rs of styles(row, region, parents, style, false, false)) for (const cell of shown(row)) for (const c of styles(cell, rs.region, parents, rs.style, false, false)) {
+    for (const row of rows) for (const rs of stylesOf(row)) for (const cell of shown(row)) for (const c of styles(cell, rs.region, parents, rs.style, false, false)) {
       const key = sizeBound(c.style, ['min-block-size', 'max-block-size', 'min-inline-size', 'max-inline-size']);
       if (key) fail(`${cell.label}: ${key} on a table cell sizes the column in ways that are not modeled (in an automatic table it bounds the column; in a fixed one it does nothing); give the cell a block-size or inline-size`);
     }
     // A row's or row group's height sets the rows' height (CSS 2.2 §17.5.3; measured: tr { height: 50px } makes 20px cells
     // a 50px row; its width does not change the columns, reported as inert below),
     // and its background paints under the cells; neither is modeled (rows lay out as display: contents).
-    for (const part of [...sections, ...rows]) for (const ps of styles(part, region, parents, style, false, false)) {
+    for (const part of [...sections, ...rows]) for (const ps of stylesOf(part)) {
       const sized = ['block-size', 'min-block-size', 'max-block-size'].find(key => ps.style.$sources?.[key] && !['auto', 'none', '0', '0px'].includes(String(ps.style[key])));
       if (sized) fail(`${part.label}: ${sized} on a table ${rows.includes(part) ? 'row' : 'row group'} sets the rows' height, which is not modeled; size the cells instead`);
       if (ps.style.$sources?.['background-color'] && !['transparent', 'rgba(0, 0, 0, 0)'].includes(String(ps.style['background-color'])) || (ps.style.$sources?.['background-image'] && ps.style['background-image'] !== 'none')) fail(`${part.label}: a table ${rows.includes(part) ? 'row' : 'row group'} background paints under its cells, which is not modeled; set the background on the cells`);
@@ -3744,7 +3749,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     for (const row of rows) for (const cell of shown(row)) cell.tableCell = true;
     // Cells stretch to their row: a fixed block-size must be shared by the row's cells (a grid item would not stretch).
     for (const row of rows) {
-      const rs = styles(row, region, parents, style, false, false);
+      const rs = stylesOf(row);
       const heights = new Set(shown(row).filter(cell => !cell.tableRowSpan).map(cell => rs.flatMap(r => styles(cell, r.region, parents, r.style, false, false)).map(c => c.style['block-size']).join('|')));
       // With rowspan the rows become explicit tracks (the tallest cell) and cells stretch; otherwise a grid item would not.
       if (heights.size > 1 && !rows.some(row => shown(row).some(cell => cell.tableRowSpan))) fail('Cells of one row with different block-size values are not modeled (table cells stretch to the row)');
@@ -3754,7 +3759,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (cmp(v, zero) !== 0 && sections.some(section => (section.children ?? []).length > shown(section).length)) fail('A hidden row in a table with border-spacing is not modeled (Firefox keeps its spacing)');
     // A rowspan cell is stretched over its rows; it must not size them (Chromium and grid distribute differently).
     for (const row of rows) for (const cell of shown(row).filter(cell => cell.tableRowSpan)) {
-      const block = new Set(styles(cell, region, parents, style, false, false).map(c => c.style['block-size']));
+      const block = new Set(stylesOf(cell).map(c => c.style['block-size']));
       const empty = !cell.text && !cell.contract && !(cell.children ?? []).length;
       // An auto-height text cell whose height profile is known at its (constant) width counts as that height.
       const measured = cell.text && !(cell.children ?? []).length && cell.contract?.intrinsicBlockSize !== undefined;
@@ -3830,7 +3835,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     }
     // The first row's cell widths decide the columns.
     function one(list: { region: Region; style: Styles }[]) { if (list.length !== 1) fail('Table styles that vary across viewport regions are not modeled'); return list[0].style; }
-    const sectionStyle = one(styles(sections[0], region, parents, style, false, false)), rowStyle = one(styles(rows[0], region, parents, sectionStyle, false, false));
+    const rowStyle = one(stylesOf(rows[0]));
     // A first-row cell spanning n columns gives each (w − (n − 1)·spacing) / n (measured).
     const percents = new Map();
     const widths = shown(rows[0]).flatMap(cell => {
@@ -3917,7 +3922,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     if (rows.some(row => shown(row).some(cell => cell.tableRowSpan))) rowTracks = rows.map(row => {
       const own = shown(row).filter(cell => !cell.tableRowSpan);
       if (!own.length) return zero;
-      const rowStyle = one(styles(row, region, parents, style, false, false));
+      const rowStyle = one(stylesOf(row));
       return own.map(cell => {
         const cs = one(styles(cell, region, parents, rowStyle, false, false));
         if (!/^\d+(?:\.\d+)?px$/.test(cs['block-size'])) fail('With rowspan, every row needs cells with a px block-size');
@@ -3932,7 +3937,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // same rows → larger min block size first; a span enclosed in another first; else the lower start row.
       // It is not a strict weak order in general, so it is used only where it is consistent on these spans.
       const spans = rows.flatMap((row, r) => shown(row).filter(cell => cell.tableRowSpan).map(cell => {
-        const cs = one(styles(cell, region, parents, one(styles(row, region, parents, style, false, false)), false, false));
+        const cs = one(stylesOf(cell));
         const edges = ['top', 'bottom'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero);
         const min = cs['block-size'] !== 'auto' ? (cs['box-sizing'] === 'content-box' ? add(px(cs['block-size']), edges) : px(cs['block-size'])) : cell.tableMeasuredSpan ? add(measuredHeight(cell, cs, r), edges) : cell.tableStackedSpan !== undefined ? add(stackedMin(cell, cs), edges) : zero;
         return { cell, row, r, n: cell.tableRowSpan!, min };
@@ -3943,7 +3948,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       for (const a of spans) for (const b of spans) if (a !== b && before(a, b) && before(b, a)) fail('These rowspan cells have no consistent Chromium distribution order');
       const ordered = [...spans].sort((a, b) => before(a, b) ? -1 : before(b, a) ? 1 : 0);
       for (const { cell, row, r, n } of ordered) {
-        const cs = one(styles(cell, region, parents, one(styles(row, region, parents, style, false, false)), false, false));
+        const cs = one(stylesOf(cell));
         if (cs['block-size'] === 'auto' && !cell.tableMeasuredSpan && cell.tableStackedSpan === undefined) continue;
         const edges = ['top', 'bottom'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero);
         const target = sub(spans.find(sp => sp.cell === cell)!.min, mul(v, q(n - 1)));
@@ -3981,7 +3986,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     let autoWidth = null, autoMinimum = null, contentTracks = null, contentShrink = null;
     if (automatic) {
       if (caption || rows.some(row => shown(row).some(cell => ((cell.colSpan ?? 1) as number) > 1 || cell.tableRowSpan))) fail('Automatic table layout is modeled without captions, colspan or rowspan');
-      const rowStyles = rows.map(row => one(styles(row, region, parents, one(styles(sections.find(sec => shown(sec).includes(row))!, region, parents, style, false, false)), false, false)));
+      const rowStyles = rows.map(row => one(stylesOf(row)));
       // Percentage columns (CSS Tables 3 §3.10, as Chromium distributes them; measured equal in Firefox): a column's
       // percentage is its cells' largest, of the assignable width, for the column's border box whatever the box-sizing.
       const percentOf = (cs: Styles) => /^\d+(?:\.\d+)?%$/.test(String(cs['inline-size'])) ? q(String(cs['inline-size']).slice(0, -1)) : null;
@@ -4009,7 +4014,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         if (cell.text || cell.contract || (cell.children ?? []).length !== 1) return null;
         const child = cell.children[0];
         if (child.text || child.contract || (child.children ?? []).length || child.inline?.length) return null;
-        const sts = styles(child, region, parents, style, false, false);
+        const sts = stylesOf(cell).flatMap(from => styles(child, from.region, parents, from.style, false, false));
         const widths = new Set(sts.map(st => st.style.display === 'block' && st.style.position === 'static' && /^\d+(?:\.\d+)?px$/.test(String(st.style['inline-size'])) && ['margin-left', 'margin-right'].every(k => ['0', '0px'].includes(String(st.style[k]))) && (st.style['box-sizing'] === 'border-box' || ['left', 'right'].every(side => ['0', '0px', 'ua'].includes(String(st.style[`padding-${side}`])) && ['0', '0px'].includes(String(st.style[`border-${side}`])))) ? st.style['inline-size'] : null));
         return widths.size === 1 && [...widths][0] ? px([...widths][0]!) : null;
       };

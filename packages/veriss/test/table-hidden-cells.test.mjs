@@ -36,3 +36,12 @@ test('a hidden first row does not size the columns', () => {
 test('rows left with different numbers of cells, or with none, stay Unknown', () => {
   for (const css of ['td.c:first-child{display:none}', '.c{display:none}', 'tr{display:none}', '.t{border-spacing:6px}tbody tr:first-child{display:none}']) assert.equal(run(css).status, 'unknown', css);
 });
+
+test('a row reads what its own row group sets: widths, heights and limits by custom properties', () => {
+  const widths = run('thead tr{display:none}thead{--w:80px}tbody{--w:200px}.c:first-child{width:var(--w)}');
+  verified(widths);
+  assert.deepEqual(at(widths, '1/0/0', 500), [0, 200]);
+  // Cells of different heights in a row, a row height, and a cell limit are not modeled: they were missed.
+  for (const css of ['.t{--h:40px}tbody{--h:60px}.c{height:40px}td:first-child{height:var(--h)}', '.t{--h:auto}tbody{--h:70px}tr{height:var(--h)}', '.t{--h:none}tbody{--h:20px}td{max-width:var(--h)}'])
+    assert.equal(run(css).status, 'unknown', css);
+});

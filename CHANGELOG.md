@@ -233,6 +233,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 - `veriss`: a hidden first row (`thead { display: none }`) no longer sizes the columns of a table; the analysis verified wrong
   column widths.
+- `veriss`: a height or a width limit that a table's row group sets on its rows or cells through a custom property is read.
+  It was missed, and rows of the wrong height were verified.
 - `veriss`: a percentage width of an item in a column flex container is that part of the container, whatever the item's
   margins. They were subtracted first: an item too narrow, and one that sticks out of its container verified.
 - `veriss`: an auto row of a grid with a height, holding an item with a `min-height`, grows from that minimum only as far as
