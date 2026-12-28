@@ -2,12 +2,13 @@
 // inline-level box sits on its line. Compared with three browsers in e2e/layout-table-cell-flow.spec.mjs (checklist I70).
 import {test} from 'vite-plus/test';
 import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
 import {analyzeHTML} from '../src/html.ts';
 import {loadTextMetrics} from '../src/text-node.ts';
 
 const css = '*{margin:0;box-sizing:border-box}body{font-family:Roboto;font-weight:400}.t{border-spacing:0;table-layout:fixed;width:400px}.c{padding:10px;vertical-align:top;font-size:14px;line-height:20px}.k{height:20px}.tall{height:70px}.my{margin:8px 0 12px}';
 const pill = '<span class="pill">Blocked</span>', k = '<div class="k"></div>';
-const metrics = await loadTextMetrics({fonts: {Roboto: {file: new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url).pathname}}});
+const metrics = await loadTextMetrics({fonts: {Roboto: {file: fileURLToPath(new URL('../text-metrics/fixtures/roboto-variable.ttf', import.meta.url))}}});
 const contract = {text: {font: {family: 'Roboto', size: 14, lineHeight: 20, weight: 400}, content: 'Blocked'}, wrap: 'one-line'};
 const run = (first, second, extra = '', boxes) => analyzeHTML(`<html lang="en"><body><table class="t" aria-label="t"><tbody><tr><td class="c">${first}</td><td class="c">${second}</td></tr></tbody></table></body></html>`,
   metrics.resolveOptions({name: 'P', css: css + extra, block: true, boxes, viewport: {min: 500, max: 500, height: {min: 600, max: 600}}}));
@@ -46,5 +47,22 @@ test('cells aligned by their baselines: only a stack of empty blocks has its bas
   assert.equal(run('<div class="k my"></div>', tall, baseline).status, 'unknown');
   assert.equal(run('<div class="k x">Blocked</div>', tall, baseline, {'.x': contract}).status, 'unknown');
   assert.equal(run('<div class="k"><p class="x">Blocked</p></div>', tall, baseline, {'.x': contract}).status, 'unknown');
+  for (const css of ['.k{width:40px}.k::before{content:"x"}', '.k{min-height:50px}', '.k{max-height:15px}', '.k{display:list-item}']) assert.equal(run(k, tall, baseline + css).status, 'unknown', css);
   assert.equal(run('<div class="k" style="display:flex"><i style="display:block;height:5px"></i></div>', tall, baseline).status, 'unknown');
+});
+
+test('margins stay inside a box that is a formatting context of its own', () => {
+  const held = '<div class="outer"><div class="k my"></div></div>';
+  for (const css of ['container-type:inline-size', 'align-content:center', 'contain:content']) {
+    const report = run(held, '', `.outer{${css}}`);
+    verified(report);
+    assert.deepEqual([top(report, '0/0'), height(report, '0/0')], [10, 40], css);
+  }
+  // Whether the bottom margin goes out through a minimum height depends on whether that height is the larger one.
+  assert.equal(run(held, '', '.outer{min-height:100px}').status, 'unknown');
+  verified(run('<div class="outer"><div class="k"></div></div>', '', '.outer{min-height:100px}'));
+});
+
+test('generated text in a row makes a cell of its own', () => {
+  assert.equal(run(k, k, 'tr::before{content:"x"}').status, 'unknown');
 });

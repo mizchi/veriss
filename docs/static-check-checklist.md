@@ -1304,7 +1304,9 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   inline-level の箱(ピル、ボタン)は I22・I30 の条件で行に並ぶ。以前は余白を足し合わせて誤った verified にし、inline-level の箱は
   Unknown だった。`vertical-align: baseline` のセルが並ぶ行は、中身が余白も文字もない block だけのときに限り、中身の下端を基準線にする
   (以前は px の高さの箱の余白と文字を見落とした)。アイコンと文字を並べた `inline-flex` は Unknown。
-  17 通りの中身 × 揃え方 8 × 隣のセル 5 × 線の有無の 1360 表で、7702 個の矩形が 3 ブラウザーと一致。
+  余白を外へ出さない箱(`container-type`、`align-content`、`contain: content` / `strict`)も見る(表の外の block でも誤っていた)。
+  `min-height` のある箱の下の余白は、中身と min-height のどちらが高いかで変わるので Unknown。`tr::before` などの生成された箱も Unknown。
+  23 通りの中身 × 揃え方 8 × 隣のセル 5 × 線の有無の 1840 表で、10066 個の矩形が 3 ブラウザーと一致。
   単体 `packages/veriss/test/table-cell-flow.test.mjs`、照合 `e2e/layout-table-cell-flow.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
