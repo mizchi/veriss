@@ -1263,6 +1263,8 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - [x] **I62. 中身から幅を決める列・item とコンテナクエリ**: グリッドや flex の箱自身が `container-type` を持つとき、列や item の幅を測る段でも
   その箱の内容幅でクエリを判定する(以前は当たらない扱い、外側のコンテナでの判定、名前つきでは内部の例外)。大きさがまだ判らないコンテナに
   当たるクエリと、`display: contents` の箱の `container-type`(3 ブラウザーともクエリは当たらない)は Unknown。
+  幅を測らずにスタイルだけを読む段では、`E_LAYOUT_IMAGE_SIZE_UNDECLARED` を、クエリがどれも当たらない・全部当たる・1 つずつ当たる場合の
+  すべてで成り立つときだけ出し、違えば `U_LAYOUT_IMAGE`(以前は当たらないと決めつけて誤ったエラーを出した)。
   単体 `packages/veriss/test/container-content-sizing.test.mjs`、照合 `e2e/layout-container-content-sizing.spec.mjs`(3 ブラウザーで一致)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)

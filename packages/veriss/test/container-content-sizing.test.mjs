@@ -41,3 +41,21 @@ test('a query that reaches a container whose width is not known there is Unknown
   const report = analyze('.o{display:grid;grid-template-columns:auto 1fr}.z{display:contents;container-type:inline-size}@container (max-width:500px){.a{width:90px}}', '<div class="o"><div class="z"><div class="a"></div></div><div class="b"></div></div>');
   assert.equal(report.status, 'unknown');
 });
+
+test('an image size the layout did not measure for: an error only where every answer of the container query leaves it undeclared', () => {
+  const codes = (rules, body = '<div class="o"><img class="i" src="x.png"></div>') => analyze(`.o{container-type:inline-size}.i{display:block}${rules}`, body).diagnostics.filter(d => d.box === '.i' && (d.code === 'E_LAYOUT_IMAGE_SIZE_UNDECLARED' || d.declaration)).map(d => d.code);
+  const E = ['E_LAYOUT_IMAGE_SIZE_UNDECLARED'], U = ['U_LAYOUT_IMAGE'], q = (rule, query = 'min-width:1px') => `@container (${query}){${rule}}`;
+  assert.deepEqual(codes(''), E);
+  assert.deepEqual(codes(q('.i{opacity:1}')), E);
+  assert.deepEqual(codes(q('.i{width:10px;height:10px}')), U);
+  assert.deepEqual(codes(q('.o .p{display:none}'), '<div class="o"><div class="p"><img class="i" src="x.png"></div></div>'), U);
+  // Each query alone too: shown when neither or both match, hidden when only the first does.
+  assert.deepEqual(codes(q('.i{display:none}') + q('.i{display:block}', 'max-width:1px')), U);
+  assert.deepEqual(codes(q('.i{width:auto;height:auto}'), '<div class="o"><img class="i" src="x.png" width="10" height="10"></div>'), U);
+});
+
+test('a fieldset that is a container keeps the border its legend is rendered in', () => {
+  const border = type => analyze(`.o{${type}min-width:0;display:grid;border:2px solid;padding:0;grid-template-columns:auto 1fr}legend{width:20px;height:30px;padding:0}`, '<fieldset class="o"><legend></legend><div class="a"></div></fieldset>').sizes.find(s => s.box.endsWith('.o'));
+  const plain = border(''), container = border('container-type:inline-size;');
+  for (const key of ['paddingBlockSize', 'borders']) assert.deepEqual(container[key], plain[key], key);
+});

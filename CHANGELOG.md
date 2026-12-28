@@ -222,6 +222,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   is itself the container. An unnamed query was taken not to match there (a false `E_LAYOUT_ITEM_SIZE`), or was answered
   by an outer container; a named one ended in an internal exception. A query that reaches a container whose size is not
   known at that point is Unknown, and so is `container-type` on a `display: contents` box.
+- `veriss`: `E_LAYOUT_IMAGE_SIZE_UNDECLARED` no longer assumes that container queries do not match: an image whose size
+  only a container query declares, or that one hides, is Unknown (`U_LAYOUT_IMAGE`) instead of an error.
 - `veriss`: a grid column sized from its items (`auto`, `max-content`, `1fr`, …) counts each item in the column the layout
   places it in. It ignored `order` and the summary-first order of `details`, and counted a `display: contents` box as an item, so a column could get another item's
   width: a false `E_LAYOUT_ITEM_SIZE`, or a page verified with wrong positions.

@@ -394,6 +394,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // Paint facts of the options.ancestors chain (html, body, …) for the accessibility rules.
   let ancestorPaint: any[] = [];
   let work = 0, readingStyles = false;
+  // The style stage's walk knows no container's size: the container queries it met, and those it takes to match.
+  const unmeasuredQueries = new Set<RuleContext>(); let takenToMatch: ReadonlySet<RuleContext> = new Set();
   // Every layout using the same budget contributes to the breakdown, including earlier profiles and relayouts.
   const charged = budget?.work ?? { total: 0, byKind: new Map(), styleByBox: new Map() };
   if (budget) budget.work = charged;
@@ -740,6 +742,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       target = ancestors.findLast(({ style }) => (!condition.name || String(style['container-name'] ?? 'none').split(/\s+/).includes(condition.name)) &&
         (style['container-type'] === 'size' || (!needsBlock && style['container-type'] === 'inline-size')));
       if (!target) return { groups: [], target: undefined };
+      if (!target.inline && readingStyles) { unmeasuredQueries.add(condition); return { groups: takenToMatch.has(condition) ? [[]] : [], target: undefined }; }
       if (!target.inline) throw Object.assign(new Error(`${target.box.label}: a container query (${condition.params}) asks for its size where it is not known yet`), { code: 'U_LAYOUT_QUERY' });
     }
     const groups = condition.groups.map((group: { feature: string; relation: string; value: Rational; orientation?: string; unit?: string }[]) => group.map((atom: { feature: string; relation: string; value: Rational; orientation?: string; unit?: string }) => {
@@ -5127,7 +5130,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // Where the column's minimum is not known the grid keeps no columns, and the reason is thrown where its items
         // are laid out (after the checks of the box itself, such as E_LAYOUT_FLOAT).
         // (A grid that is a query container: once its content width is known, below, as its items' styles may ask for it.)
-        const columnsOfContainer = ['inline-size', 'size'].includes(String(style['container-type'])) && ['grid', 'inline-grid'].includes(style.display) && !style.$blockFlow ? style : null;
+        const columnsOfContainer = ['inline-size', 'size'].includes(String(style['container-type'])) && ['grid', 'inline-grid'].includes(style.display) && !style.$blockFlow
+          ? { 'grid-template-columns': style['grid-template-columns'], $implicitColumn: style.$implicitColumn } : null;
         if (columnsOfContainer) implicitColumnUnknowns.delete(box);
         else if (style.$implicitColumn) {
           try { style = frAutoMinimums(box, style, state.region, parents); implicitColumnUnknowns.delete(box); }
@@ -5398,11 +5402,11 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
               paddingBlock:knownBlock ? diff(sum(knownBlock,blockEdges),scalar(add(px(style['border-top']),px(style['border-bottom'])))) : null,
               type: style['container-type'], names: style['container-name'] === 'none' ? [] : style['container-name'].split(/\s+/) };
             if (columnsOfContainer) {
-              try { style = own.style = frAutoMinimums(box, columnsOfContainer, bs.region, parents, false, undefined, own); }
+              try { style = own.style = frAutoMinimums(box, { ...style, ...columnsOfContainer } as Styles, bs.region, parents, false, undefined, own); }
               catch (error: any) {
                 if (error.styleParts?.length > 1 && ++styleSplits <= 64) { for (const part of error.styleParts) blockStates.push({ ...bs, region: part }); continue; }
                 if (!columnsOfContainer.$implicitColumn) throw error;
-                implicitColumnUnknowns.set(box, error); style = own.style = { ...columnsOfContainer, 'grid-template-columns': 'none', $implicitColumn: false } as any;
+                implicitColumnUnknowns.set(box, error); style = own.style = { ...style, 'grid-template-columns': 'none', $implicitColumn: false } as any;
               }
             }
             const ancestors = [...parents, own];
@@ -6242,6 +6246,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // Fallback content of a video, audio or object is not rendered (measured: no box in Chromium, Firefox and WebKit;
     // an object's shows only when its resource fails, which is not known here). A canvas's is checked: Firefox draws it.
     // A declaration with an unknown percentage basis or run-time binding is U_LAYOUT_IMAGE.
+    let undeclaredImages: { key: string; box: Box; region: Region; report: () => void }[] = [];
     const imageSizeUndeclared = (box: Box, style: Styles, region: Region, ancestors: Ancestor[]) => {
       const undeclared = style.$imageUndeclared;
       if (!undeclared || box.pseudo || ancestors.some(a => ['video', 'audio', 'object'].includes(a.box?.tag)) || diagnostics.some((d: any) => d.code === 'E_LAYOUT_IMAGE_UNRESERVED' && d.path === box.path)) return;
@@ -6255,9 +6260,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       }
       const missing = undeclared.missing;
       const what = missing.length === 2 ? 'no width or height' : `a ${missing[0] === 'width' ? 'height' : 'width'} but no ${missing[0]} and no aspect-ratio`;
-      findings.push({ code: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', severity: 'error', box: box.label, path: box.path, source: box.source, missing, ...(undeclared.percentHeight ? { percentHeight: true } : {}),
+      undeclaredImages.push({ key: JSON.stringify([box.path, ranges(region)]), box, region, report: () => findings.push({ code: 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', severity: 'error', box: box.label, path: box.path, source: box.source, missing, ...(undeclared.percentHeight ? { percentHeight: true } : {}),
         message: `${box.label} declares ${what}, so its box is not reserved before its ${box.tag === 'video' ? 'video' : 'file'} loads and what follows it moves when it does. Add width and height attributes (the file's size: with a CSS width and height: auto they still give the ratio), or a definite width${missing.length === 2 ? ' (or height)' : ''} and an aspect-ratio`,
-        ...ranges(region), signature: JSON.stringify([box.path, 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', missing]) });
+        ...ranges(region), signature: JSON.stringify([box.path, 'E_LAYOUT_IMAGE_SIZE_UNDECLARED', missing]) }) });
     };
     // The ::before/::after style is computed for pseudoWithoutContent alone, which reports only content on an element
     // that renders no pseudo-element, or a declaration other than content from a selector that is not a reset for every
@@ -6270,14 +6275,15 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // An open dialog's style is not computed (the UA places it); its declarations still tell a margin reset (F129).
       let states; try { states = styles(box, region, ancestors, inherited, false); } catch (error: any) { if (box.tag === 'dialog' && error?.$sources) try { dialogMarginReset(box, { $sources: error.$sources }); } catch { /* best effort */ } return; }
       for (const state of states) {
-        try { cssMistakes(box, state.style, ancestors, inherited, true, state.region, undefined); } catch { /* the rest still runs */ }
-        for (const kind of ['before', 'after']) if (pseudoChecked(box, kind)) try {
+        // (Read again for the images alone, with other container queries taken to match.)
+        if (!takenToMatch.size) try { cssMistakes(box, state.style, ancestors, inherited, true, state.region, undefined); } catch { /* the rest still runs */ }
+        if (!takenToMatch.size) for (const kind of ['before', 'after']) if (pseudoChecked(box, kind)) try {
           const pbox = { ...box, path: `${box.path}/${kind === 'before' ? -1 : (box.children ?? []).length}`, label: `${box.label}::${kind}`, children: [], pseudo: kind };
           for (const c of styles(pbox, state.region, ancestors, state.style, false, false, new Set([`::${kind}`]))) pseudoWithoutContent(pbox, c.style);
         } catch { /* the rest still runs */ }
         if (state.style.display === 'none') continue;
         if (shown) imageSizeUndeclared(box, state.style, state.region, ancestors);
-        keepRow(box, state.region, environment, ancestors, state.style, shown);
+        if (!takenToMatch.size) keepRow(box, state.region, environment, ancestors, state.style, shown);
         // A closed details shows its summary only (open 'dynamic' is not known to show the rest).
         for (const child of box.children ?? []) styleChecks(child, state.region, [...ancestors, { box, style: state.style, names: [] }], state.style, environment, shown && !(box.tag === 'details' && box.detailsOpen !== true && child.tag !== 'summary'));
         // The inline elements of a text leaf (links, spans): the checks that hold for an inline box (F36).
@@ -6286,7 +6292,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
           for (const c of inlineStates) {
             if (c.style.display === 'none') continue;
             if (shown) imageSizeUndeclared(child, c.style, c.region, chain);
-            keepRow(child, c.region, environment, chain, c.style, shown);
+            if (!takenToMatch.size) keepRow(child, c.region, environment, chain, c.style, shown);
+            if (!takenToMatch.size) {
             try { inlineStateTransforms(child, c.style); } catch { /* the rest still runs */ }
             try { inlineTextAlignment(child, c.style); } catch { /* the rest still runs */ }
             try { inlineAutoMargin(child, c.style); } catch { /* the rest still runs */ }
@@ -6294,6 +6301,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             try { inlineOverflow(child, c.style); } catch { /* the rest still runs */ }
             try { decorationNone(child, c.style, chain); } catch { /* the rest still runs */ }
             try { firstPseudoInert(child, c.style); } catch { /* the rest still runs */ }
+            }
             for (const grand of child.inline ?? child.children ?? []) inlineChecks(grand, [...chain, { box: child, style: c.style, names: [] }], c.style, c.region);
           }
         };
@@ -6304,7 +6312,19 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // given back, so these warnings never turn another analysis Unknown.
     const shared = budget?.remaining;
     readingStyles = true;
-    try { for (const environment of environments) try { styleChecks(root, environment.region, [], environment.style, environment); } catch { /* best effort */ } } finally { readingStyles = false; }
+    const walk = () => { undeclaredImages = []; for (const environment of environments) try { styleChecks(root, environment.region, [], environment.style, environment); } catch { /* best effort */ } return new Map(undeclaredImages.map(image => [image.key, image])); };
+    try {
+      // An undeclared image size is an error only where it holds whether or not the container queries match: with none, all
+      // and each one of them taken to match. (More than 12 queries are not tried: it is Unknown.)
+      const passes = [walk()], queries = [...unmeasuredQueries];
+      const images = queries.length > 0 && boxes.some(box => ['img', 'video'].includes(box.tag));
+      if (images && queries.length <= 12) for (const taken of queries.length > 1 ? [queries, ...queries.map(query => [query])] : [queries]) { takenToMatch = new Set(taken); passes.push(walk()); }
+      for (const [key, image] of new Map(passes.flatMap(pass => [...pass]))) {
+        if (passes.every(pass => pass.has(key)) && !(images && queries.length > 12)) image.report();
+        else if (!diagnostics.some((d: any) => d.code === 'U_LAYOUT_IMAGE' && d.path === image.box.path && d.declaration)) diagnostics.push({ code: 'U_LAYOUT_IMAGE', severity: 'unknown', box: image.box.label, path: image.box.path, source: image.box.source, declaration: true,
+          message: `${image.box.label}: whether its size is declared depends on a container query whose container's size is not known here. Declare a width and height outside the query`, ...ranges(image.region) });
+      }
+    } finally { readingStyles = false; takenToMatch = new Set(); }
     if (budget) budget.remaining = shared;
   }
   // F37: a ::first-letter / ::first-line that may apply (a block container it selects, not shown to have none) restyles
