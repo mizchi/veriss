@@ -228,9 +228,15 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   whose width changes along the table stays Unknown.
 - `veriss`: a table with cells hidden by `display: none`, in every row alike, is laid out without them, also where a media
   query hides them in a part of the viewport range.
+- `veriss`: a table cell may hold inline-level boxes (a status pill, a button), laid out on their line as in any block.
 
 ### Fixed
 
+- `veriss`: the vertical margins of the blocks in a table cell collapse; they were added up, and wrong positions were verified.
+- `veriss`: in a row of baseline-aligned cells, margins and text inside a box of a px height move the baseline; they were missed,
+  and such cells are now Unknown.
+- `veriss`: margins no longer collapse through a block with `container-type`, `align-content` or `contain: content`, nor out of the
+  bottom of one with a minimum height (Unknown). Generated content of a `display: contents` box or a table row is Unknown.
 - `veriss`: a hidden first row (`thead { display: none }`) no longer sizes the columns of a table; the analysis verified wrong
   column widths.
 - `veriss`: a height or a width limit that a table's row group sets on its rows or cells through a custom property is read.
