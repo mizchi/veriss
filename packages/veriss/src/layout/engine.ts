@@ -2255,7 +2255,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       });
       return states;
     };
-    for (const state of collect(region).flatMap(fitColumnItems)) {
+    for (const state of collect(region, emit).flatMap(fitColumnItems)) {
       // Absolutely positioned (and fixed) children are not flex items (CSS Flexbox 1 §4.1): they are laid out against their
       // containing block once the container's size is known (placeOutOfFlow). On an axis whose insets are both auto they sit
       // at their static position: as if each were the container's sole item, with stretch as flex-start and auto margins as 0.
@@ -5484,7 +5484,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
               // Child boxes per region. display: contents is replaced by its
               // children, which inherit from it (the element tree) but are
               // laid out as items of this container.
-              const collect = (region: Region) => {
+              // (Reported, such as a hidden child, only by the collection of the layout itself: a measurement collects them again.)
+              const reporting = emit, collect = (region: Region, emit: boolean = reporting) => {
                 let states: any = [{ region, children: [] }];
                 const visit = (child: Box, inheritedStyle: any) => {
                   states = bounded(states.flatMap((s: any) => styles(child, s.region, ancestors, inheritedStyle, false).flatMap(c => {
@@ -5577,10 +5578,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                 const column = style['flex-wrap'] === 'wrap' && style['flex-direction'] === 'column' && ['normal', 'stretch'].includes(String(style['align-content'] ?? 'normal'))
                   ? { ...style, 'flex-wrap': 'nowrap' } as Styles : null;
                 const oneLine = column && (!knownBlock ? String(style['max-block-size'] ?? 'none') === 'none'
-                  : collect(geometryRegion).every((state: any) => state.children.every((child: StyledBox) => ['block-size', 'min-block-size', 'flex-basis'].every(key => !String(child.style[key]).includes('%'))))
+                  : collect(geometryRegion, false).every((state: any) => state.children.every((child: StyledBox) => ['block-size', 'min-block-size', 'flex-basis'].every(key => !String(child.style[key]).includes('%'))))
                     && layoutFlex({ ...flexed, style: column, knownBlock: null, emit: false }).every((natural: any) => natural.block && !clip(natural.region, diff(natural.block, sum(knownBlock, blockEdges)), true)));
                 for (const result of layoutFlex({ ...flexed, style: oneLine ? column : style, knownBlock, emit })) results.push(result);
-                if (String(style['flex-wrap']) !== 'nowrap' && intrinsicReads !== readBefore) intrinsicWrapped.add(box.path);
+                if (String(style['flex-wrap']) !== 'nowrap' && !oneLine && intrinsicReads !== readBefore) intrinsicWrapped.add(box.path);
                 continue;
               }
               // Checklist D2: percentage tracks and gaps of a container whose size on that axis is one constant (a px width,

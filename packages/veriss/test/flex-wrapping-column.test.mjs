@@ -32,3 +32,20 @@ test('where a height may break it, or its line is not stretched, it stays Unknow
   for (const css of ['.f{height:40px}', '.f{max-height:40px}', '.f{align-content:center}', '.f{flex-wrap:wrap-reverse}', '.o{display:grid;grid-template-rows:40px}', '.o{display:grid;grid-template-columns:max-content}'])
     assert.equal(analyze(css).status, 'unknown', css);
 });
+
+test('a hidden item of a column with a height is reported once, as in one that does not wrap', () => {
+  const hidden = wrap => analyzeHTML('<html lang="en"><body><div class="f"><div class="a"></div><div class="b"></div></div></body></html>', {name: 'P', block: true, reportHiddenBoxes: true, viewport: {min: 200, max: 800, height: {min: 600, max: 600}},
+    css: `*{margin:0;box-sizing:border-box}.f{display:flex;flex-direction:column;flex-wrap:${wrap};height:100px}.a{display:none}.b{height:20px}`}).hiddenBoxes;
+  assert.equal(hidden('wrap').length, 1);
+  assert.deepEqual(hidden('wrap'), hidden('nowrap'));
+});
+
+test('text whose width is known within a range is laid out as in a column that does not wrap', () => {
+  for (const height of ['', 'height:100px;']) {
+    const run = wrap => analyzeHTML('<html lang="en"><body><div class="f"><p class="t">text</p></div></body></html>', {name: 'P', block: true, viewport: {min: 200, max: 800, height: {min: 600, max: 600}},
+      css: `*{margin:0;box-sizing:border-box}.f{display:flex;flex-direction:column;align-items:center;${height}flex-wrap:${wrap}}`,
+      boxes: {'.t': {wrap: 'normal', minInlineSize: 30, maxInlineSize: 100, intrinsicLow: {minInlineSize: 29, maxInlineSize: 100}, intrinsicBlockSize: 20}}});
+    assert.equal(run('nowrap').status, 'verified', JSON.stringify(run('nowrap').diagnostics));
+    assert.equal(run('wrap').status, 'verified', JSON.stringify(run('wrap').diagnostics));
+  }
+});
