@@ -4200,15 +4200,17 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         }
       }
       if (['block', 'list-item'].includes(st.display)) {
-        let widest = zero, inlineBefore = null;
+        let widest = zero, bounded: any = null, inlineBefore = null;
         for (const kid of kids) {
           const ks = single(kid, inner, st); if (ks.display === 'none' || ['absolute', 'fixed'].includes(ks.position)) continue;
           // Inline-level siblings share a line: their widths add up, which is not modeled.
           const flow = single(kid, inner, st, false), inlineLevel = String(flow.display).startsWith('inline') && flow.float === 'none' && flow.position === 'static';
           if (inlineLevel && inlineBefore) unknown(`has inline-level children that share a line (${inlineBefore.label}, ${kid.label})`);
           inlineBefore = inlineLevel ? kid : null;
-          const c = intrinsic(kid, ks, inner, max); if (cmp(c, widest) > 0) widest = c;
+          let c; try { c = intrinsic(kid, ks, inner, max); } catch (error: any) { if (!error.atMost) throw error; if (!bounded || cmp(error.atMost, bounded.atMost) > 0) bounded = error; continue; }
+          if (cmp(c, widest) > 0) widest = c;
         }
+        if (bounded && cmp(bounded.atMost, widest) > 0) throw Object.assign(bounded, { atMost: undefined });
         return add(widest, edges(st));
       }
       // A flex row: single-line, the sum of its items' contributions; wrapping, the widest (min-content) or the sum
@@ -4235,11 +4237,13 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // (e2e/layout-grid-implicit-column.spec.mjs). A wrapping one has that same min-content width whatever its height; its
       // max-content width differs between them where a height can split its lines, and is not modeled.
       if (st.display === 'flex' && ['column', 'column-reverse'].includes(String(st['flex-direction'])) && (st['flex-wrap'] === 'nowrap' || !max)) {
-        let widest = zero;
+        let widest = zero, bounded: any = null;
         for (const kid of kids) {
           const ks = single(kid, inner, st); if (ks.display === 'none' || ['absolute', 'fixed'].includes(ks.position)) continue;
-          const c = intrinsic(kid, ks, inner, max); if (cmp(c, widest) > 0) widest = c;
+          let c; try { c = intrinsic(kid, ks, inner, max); } catch (error: any) { if (!error.atMost) throw error; if (!bounded || cmp(error.atMost, bounded.atMost) > 0) bounded = error; continue; }
+          if (cmp(c, widest) > 0) widest = c;
         }
+        if (bounded && cmp(bounded.atMost, widest) > 0) throw Object.assign(bounded, { atMost: undefined });
         return add(widest, edges(st));
       }
       if (st.display === 'grid' && !st.$blockFlow) {
@@ -4273,7 +4277,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             const ks = single(kid, inner, st); if (ks.display === 'none' || ['absolute', 'fixed'].includes(ks.position)) continue;
             if (!/^(?:auto|1(?:\s*\/\s*span\s+1)?)$/.test(String(ks['grid-column']))) unknown(`has a nested grid item placed by grid-column: ${ks['grid-column']} (${kid.label})`);
             let c;
-            if (max || ks['inline-size'] !== 'auto') c = intrinsic(kid, ks, inner, max);
+            if (max || ks['inline-size'] !== 'auto' || compressible(kid, ks, true)) c = intrinsic(kid, ks, inner, max, 'item');
             else {
               c = ks['min-inline-size'] !== 'auto' ? borderBox(ks, length(ks['min-inline-size'], 'min-width'))
                 : ['hidden', 'auto', 'scroll'].includes(String(ks['overflow-x'])) ? zero : clampMax(ks, minContent(kid, ks, inner));
@@ -4300,28 +4304,48 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       }
       unknown(`has an item (${target.label}, display: ${st.display}) whose min-content width is not modeled`);
     };
+    // A compressible box (CSS Sizing 3 §5.2.2): with a percentage width its min-content contribution is its padding and
+    // border (and min-width); for an image, a percentage max-width does it too. Measured in Chromium, Firefox and WebKit
+    // (checklist I66), which differ for a field with calc(), max() or an aspect-ratio, for other input types, for an item
+    // of a grid that scrolls (a textarea does), and for a native select, narrower in WebKit ('at most').
+    const compressible = (target: Box, st: Readonly<Record<string, string>>, item: boolean): boolean | 'at most' => {
+      const width = String(st['inline-size']);
+      if (target.pseudo || (item && String(st['overflow-x']) !== 'visible')) return false;
+      if (target.tag !== 'img' && (st['aspect-ratio'] ?? 'auto') !== 'auto') return false;
+      // (An img with no source is its alternative text, not a replaced box: not compressible in Chromium and Firefox.)
+      if (target.tag === 'img' && !target.imageSize?.src && !target.imageSize?.srcset) return false;
+      if (['img', 'video', 'canvas', 'iframe'].includes(target.tag)) return width.includes('%') || String(st['max-inline-size']).includes('%');
+      if (!/^\d+(?:\.\d+)?%$/.test(width) && !(width.includes('%') && /^min\(\s*\d+(?:\.\d+)?(?:px|%)(?:\s*,\s*\d+(?:\.\d+)?(?:px|%))+\s*\)$/.test(width))) return false;
+      if (target.tag === 'input') return ['text', 'search', 'email', 'password', 'tel', 'url', 'number'].includes(target.inputType!);
+      if (item) return false;
+      return target.tag === 'textarea' || (target.tag === 'select' && (st.appearance === 'none' || 'at most'));
+    };
     // An svg at the 300px default width (no width, no viewBox ratio): its min-content contribution is 0 in Firefox and
     // 300px in Chromium and WebKit (measured, checklist I20); the max-content one is 300px in all three.
     const defaultSvg = (target: any, st: Readonly<Record<string, string>>) => { if (st.$svgDefaultWidth) unknown(`has an svg (${target.label}) at the 300px default width, whose min-content contribution differs between browsers (0 in Firefox); give it a width`); };
     // The min-content contribution of a block-level child: its px width or min-content width, clamped, plus margins.
     // nested: the child's containing block is a box sized from its content here, so a percentage width is cyclic
     // (false: a grid item of the grid itself, whose percentage resolves against its grid area: not modeled).
-    const intrinsic = (target: Box, st: Readonly<Record<string, string>>, at: any[], max = false, nested = true) => {
+    const intrinsic = (target: Box, st: Readonly<Record<string, string>>, at: any[], max = false, nested: boolean | 'item' = true) => {
       let size;
+      const compressed = nested && !max && compressible(target, st, nested === 'item');
       // fit-content contributes its min- and max-content widths, as auto does; min-content and max-content the one size
       // (CSS Sizing 3 §5.2; measured in Chromium, Firefox and WebKit).
       const keyword = String(st['inline-size']);
-      if (keyword === 'auto' || keyword === 'fit-content') size = minContent(target, st, at, max);
+      if (compressed) size = edges(st);
+      else if (keyword === 'auto' || keyword === 'fit-content') size = minContent(target, st, at, max);
       // A cyclic percentage width (100%, 50%, calc(50% + 10px)) of a non-replaced box, a <button> included, is auto for
       // its min- and max-content contributions (CSS Sizing 3 §5.2.1; measured in Chromium, Firefox and WebKit: a button
-      // is not compressible there). A replaced element or form control contributes zero instead (§5.2.2; select differs
-      // in WebKit): minContent keeps those Unknown.
+      // is not compressible there). A replaced element or form control that is not compressible above stays Unknown in
+      // minContent.
       else if (nested && cyclicPercentage(st)) size = minContent(target, st, at, max);
       else if (keyword === 'min-content' || keyword === 'max-content') size = minContent(target, st, at, keyword === 'max-content');
       else { if (!max) defaultSvg(target, st); size = borderBox(st, length(st['inline-size'], 'width')); }
-      size = clampMax(st, size);
+      if (!compressed || !String(st['max-inline-size']).includes('%')) size = clampMax(st, size);
       if (st['min-inline-size'] !== 'auto') { const m = borderBox(st, length(st['min-inline-size'], 'min-width')); if (cmp(m, size!) > 0) size = m; }
-      return add(size!, margins(st));
+      size = add(size!, margins(st));
+      if (compressed === 'at most') { try { unknown(`has a select (${target.label}) with a percentage width, narrower in WebKit in its native look`, undefined, 'give it appearance: none or a px width'); } catch (error: any) { throw Object.assign(error, { atMost: size }); } }
+      return size;
     };
     // A grid item's minimum contribution (Grid §6.6).
     const minimum = (item: Box, st: Styles) => {
@@ -4329,7 +4353,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       // A width that is not auto: its min-content contribution, the width clamped by max- and min-width (whatever the
       // overflow). Otherwise the item's used minimum: its min-width, 0 for a scroll container, or its content's
       // min-content width (measured in Chromium, Firefox and WebKit).
-      if (st['inline-size'] !== 'auto') {
+      if (compressible(item, st, true)) size = intrinsic(item, { ...st, 'margin-left': '0px', 'margin-right': '0px' }, ancestors, false, 'item');
+      else if (st['inline-size'] !== 'auto') {
         defaultSvg(item, st); size = clampMax(st, borderBox(st, length(st['inline-size'], 'width')));
         if (st['min-inline-size'] !== 'auto') { const m = borderBox(st, length(st['min-inline-size'], 'min-width')); if (cmp(m, size!) > 0) size = m; }
       }

@@ -220,6 +220,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   cell's width (`slots[].item: "grid"`), and the children are checked at it where their root lays out as an item there as
   it does in block flow. A root that does not (`root.gridItem` names why: inline-level, floated, out of flow, placed by
   `grid-row` / `grid-column`, `order`, `justify-self`, an auto inline margin, `aspect-ratio`) is `U_LAYOUT_SLOT_SIZE`.
+- `veriss`: a text field, a textarea or an image with a percentage width no longer keeps a column or an item sized from
+  its content Unknown: it adds its padding and border there, whatever its default width. A select does beside a wider box,
+  or with `appearance: none`.
 
 ### Fixed
 

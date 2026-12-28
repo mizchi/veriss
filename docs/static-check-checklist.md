@@ -1282,6 +1282,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   item の余白を引かない。以前は余白を引いた残りに対する割合とし(200px の中の `width: 100%; margin: 0 7px` を 186px)、はみ出しも見逃して
   verified にしていた。item 4・幅 10・余白 7・親 11 の 3080 通りのうち判定できた 1737 個の矩形が 3 ブラウザーと一致。
   単体 `packages/veriss/test/flex-column-percentage-margin.test.mjs`、照合 `e2e/layout-flex-column-percentage-margin.spec.mjs`。
+- [x] **I67. `%` の幅を持つフォーム部品と画像の最小幅**(CSS Sizing 3 §5.2.2): 中身から幅を決める列や item への寄与は padding と border の
+  合計(と `min-width`)だけで、ブラウザーごとに違う既定の幅は関係しない(以前は常に Unknown)。画像・video・canvas・iframe は `max-width` の `%` でも同じ。
+  入力欄(text・search・email・password・tel・url・number)と textarea は純粋な `%` か `min(px, %)` だけで、`calc()`・`max()`・`clamp()`・
+  `aspect-ratio` は 3 ブラウザーで違うので Unknown。ほかの種類の input と、グリッドの item の textarea・`overflow` つきの部品も違うので Unknown。
+  `src` も `srcset` もない img は代替テキストの箱で、縮まないブラウザーがあるので Unknown。
+  既定の見た目の select は WebKit だけ狭いので「最大でもこの幅」とし、もっと広い兄弟があるときだけ決まる(`appearance: none` なら同じ)。
+  単体 `packages/veriss/test/percentage-control-minimum.test.mjs`、照合 `e2e/layout-percentage-control-minimum.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
