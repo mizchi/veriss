@@ -3565,17 +3565,26 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         if (widths.some(w => cmp(w, widths[0]) !== 0)) fail(`border-collapse: collapse with borders that change on ${label} is not modeled (shared borders)`);
         return [side, widths[0] ?? zero];
       })) as Record<string, Rational>;
-      const statesOf = (part: Box) => styles(part, region, parents, style, false, false).map(st => st.style);
+      // Each part inherits through its row and row group (a custom property set there may size a border). One hidden in
+      // some states only has no one set of lines.
+      type Part = { part: Box; states: Styles[]; at: Ancestor[] };
+      const childrenOf = (parent: Part, tags: string[]): Part[] => (parent.part.children ?? []).filter(child => tags.includes(child.tag)).flatMap(child => {
+        const states = parent.states.flatMap(from => styles(child, region, [...parent.at, { box: parent.part, style: from }], from, false, false).map(st => st.style)), shown = states.filter(st => st.display !== 'none');
+        if (shown.length && shown.length < states.length) fail(`border-collapse: collapse with ${child.label} hidden in some states is not modeled (shared borders)`);
+        return shown.length ? [{ part: child, states: shown, at: [...parent.at, { box: parent.part, style: parent.states[0] }] }] : [];
+      });
       const own = bordersOf([style], table.label), drawn = (b: Record<string, Rational>) => sides.some(side => cmp(b[side], zero) !== 0);
       const widest = (...values: (Rational | undefined)[]) => values.reduce<Rational>((m, v) => v && cmp(v, m) > 0 ? v : m, zero);
       const half = (value: Rational) => `${lengthText(div(value, q('2')))}px`;
-      const sectionsOf = (table.children ?? []).filter(section => section.tag !== 'caption');
-      for (const part of parts) if (!['td', 'th', 'tr'].includes(part.tag) && drawn(bordersOf(statesOf(part), part.label))) fail(`border-collapse: collapse with a border on ${part.label} is not modeled (shared borders)`);
-      const rows = sectionsOf.flatMap(section => section.children ?? []).map(row => ({ row, borders: bordersOf(statesOf(row), row.label),
-        cells: (row.children ?? []).filter(cell => ['td', 'th'].includes(cell.tag)).map(cell => ({ cell, states: statesOf(cell) })).filter(({ states }) => states.some(st => st.display !== 'none')).map(({ cell, states }) => ({ cell, borders: bordersOf(states, cell.label) })) }));
+      const others = [...new Set((table.children ?? []).map(child => child.tag))].filter(tag => tag !== 'caption');
+      const sectionsOf = childrenOf({ part: table, states: [style], at: parents }, others);
+      for (const { part, states } of sectionsOf) if (drawn(bordersOf(states, part.label))) fail(`border-collapse: collapse with a border on ${part.label} is not modeled (shared borders)`);
+      const rows = sectionsOf.flatMap(section => childrenOf(section, ['tr'])).map(row => ({ row: row.part, borders: bordersOf(row.states, row.part.label),
+        cells: childrenOf(row, ['td', 'th']).map(cell => ({ cell: cell.part, borders: bordersOf(cell.states, cell.part.label) })) }));
       let edges = own;
       if (drawn(own) || rows.some(row => drawn(row.borders) || row.cells.some(cell => drawn(cell.borders)))) {
         if (table.children?.[0]?.tag === 'caption') fail('border-collapse: collapse with borders and a caption is not modeled');
+        if (!rows.length) fail('border-collapse: collapse with borders and no row shown is not modeled');
         if (rows.some(row => row.cells.some(({ cell }) => ((cell.colSpan ?? 1) as number) > 1 || ((cell.rowSpan ?? 1) as number) > 1))) fail('border-collapse: collapse with borders and colspan or rowspan is not modeled');
         const columns = rows[0]?.cells.length ?? 0;
         if (rows.some(row => row.cells.length !== columns)) fail('border-collapse: collapse with borders and rows of different lengths is not modeled');

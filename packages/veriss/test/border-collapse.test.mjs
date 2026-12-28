@@ -104,3 +104,16 @@ test('a line whose width changes from cell to cell, or taken away by hidden, sta
   for (const css of ['.c:first-child{border-bottom:1px solid #000}', 'tr:first-child .c:first-child{border:4px solid #000}', '.c{border-bottom:1px solid #000}tr:last-child .c{border-top:hidden}', '.c{border-bottom:1px dashed #000}', 'tbody{border-bottom:1px solid #000}'])
     assert.equal(run(css).status, 'unknown', css);
 });
+
+test('a border width set by a custom property on the row or the row group reaches the cells', () => {
+  assert.deepEqual(rowsAt(run('.t{--b:1px}tr{--b:8px}.c{border-bottom:var(--b) solid #000}')), [[0, 32], [32, 36]]);
+  assert.deepEqual(rowsAt(run('.t{--b:1px}tbody{--b:6px}.c{border-bottom:var(--b) solid #000}')), [[0, 31], [31, 34]]);
+});
+
+test('a row that is not shown has no borders on the lines around it', () => {
+  const r = run('.c{border-bottom:1px solid #000}tr:first-child{display:none;border-top:10px solid #000}');
+  verified(r);
+  assert.deepEqual(rect(r, table).slice(2), [300, 29]);
+  assert.deepEqual(rect(r, inner(1, 0)).slice(0, 2), [4, 4]);
+  assert.equal(run('.t{border:3px solid #000}tr{display:none}').status, 'unknown');
+});

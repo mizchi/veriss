@@ -1292,7 +1292,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - [x] **I68. 線を重ねた表(`border-collapse: collapse`)で幅の違う線**: 1 本の線の幅は、そこに接するセル・行・表の枠のうち最も広いもので、
   両側のセルに半分ずつ入る。以前は全部のセルの四辺が同じ幅のときだけ計算し、行の下だけの線(`td { border-bottom }`、`tr { border-bottom }`、
   最後の行だけ線なし)は Unknown だった。線の途中で幅が変わる表、行グループの枠、`solid` 以外、`hidden`、caption や結合セルのある表は Unknown。
-  1792 通りの 12480 個の矩形が Chromium・Firefox と一致。WebKit は線を px 単位で分けるので 2px まで許す(表は Chromium に合わせて計算する)。
+  線の幅は行や行グループから継承した値で読み、表示されない行の枠は数えない。2112 通りの 14608 個の矩形が Chromium・Firefox と一致。WebKit は線を px 単位で分けるので 2px まで許す(表は Chromium に合わせて計算する)。
   単体 `packages/veriss/test/border-collapse.test.mjs`、照合 `e2e/layout-border-collapse-lines.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
