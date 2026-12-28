@@ -1265,6 +1265,10 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   当たるクエリと、`display: contents` の箱の `container-type`(3 ブラウザーともクエリは当たらない)は Unknown。
   幅を測らずにスタイルだけを読む段では、`E_LAYOUT_IMAGE_SIZE_UNDECLARED` を、クエリがどれも当たらない・全部当たる・1 つずつ当たる場合の
   すべてで成り立つときだけ出し、違えば `U_LAYOUT_IMAGE`(以前は当たらないと決めつけて誤ったエラーを出した)。
+- [x] **I63. 暗黙の列と media query**: `grid-template-columns` のないグリッドで item のスタイルが範囲の途中で変わるとき、変わる所で範囲を分けて
+  列を測る(以前は Unknown。列を書いたグリッドと container のグリッドは対応済みだった)。グリッド 9・変わり方 9・外側 3 の 243 通りのうち
+  判定できた 141 通りが、幅 5 つで 3 ブラウザーと一致。残りは外側が中身から幅を決める箱などで Unknown。
+  単体 `packages/veriss/test/grid-implicit-column-regions.test.mjs`、照合 `e2e/layout-grid-implicit-column-regions.spec.mjs`。
   単体 `packages/veriss/test/container-content-sizing.test.mjs`、照合 `e2e/layout-container-content-sizing.spec.mjs`(3 ブラウザーで一致)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)

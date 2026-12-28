@@ -107,6 +107,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
   `viewport-fit=cover` page, Unknown there without the option, 0 elsewhere.
 - `veriss`: grid columns `minmax(<px>, max-content)`, `minmax(<px>, auto)` and `minmax(<px>, min-content)` are laid out: from
   the px width up to their items' content width, by the free space.
+- `veriss`: a grid with no `grid-template-columns` whose items change in a media query (a width, a padding, `display`) has its
+  column sized in each part of the range, as a grid that lists its columns; it was Unknown.
 
 ### Added
 
