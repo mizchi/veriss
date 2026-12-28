@@ -2348,9 +2348,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       const itemAvailable = (entry: { child: StyledBox; item: FlexItem; align: string | Rational; margins: Sides }, extra: any) => ({ ...extra,
         ...(entry.margins ? { ...(extra.inline ? { inline: diff(extra.inline, scalar(add(entry.margins.left, entry.margins.right))) } : {}), ...(extra.block ? { block: diff(extra.block, scalar(add(entry.margins.top, entry.margins.bottom))) } : {}),
           ...(extra.origin ? { origin: { inline: sum(extra.origin.inline, scalar(entry.margins.left)), block: sum(extra.origin.block, scalar(entry.margins.top)) } } : {}), marginEnd: { inline: entry.margins.right, block: entry.margins.bottom } } : {}),
-        // A percentage height resolves against the container's definite height, not the area left after the item's
-        // margins (measured: height: 50% with margin-top: 10px in a 100px row is 50px).
-        ...(knownBlock ? { percentBlock: knownBlock } : {}),
+        // A percentage resolves against the container's size, not the area left after the item's margins (measured:
+        // height: 50% with margin-top: 10px in a 100px row is 50px; width: 100% with margins in a column).
+        ...(knownBlock ? { percentBlock: knownBlock } : {}), ...(main === 'block' && extra.inline ? { percentInline: extra.inline } : {}),
         flexItem: { main, ...(entry.item.maxNeverCaps ? { maxNeverCaps: true } : {}) }, ...(main === 'block' ? { flexBlockMinimum: true } : {}), ...(entry.child.fitContent ? { $fitContent: entry.child.fitContent } : {}),
         // Checklist D2: the item's height is definite — stretched in a single-line row of a definite height, or flexed
         // in a column of a definite height, or from a px flex-basis in any column — so its children's percentage heights resolve against it (measured in
