@@ -6089,7 +6089,26 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                     (item.rowSpan > 1 || item.style['grid-template-rows'] === 'subgrid')) {
                     throw subgridError('Intrinsic row contributions across subgrids or row spans are not modeled; use independently sized parent rows', item.box, children.region, 'block');
                   }
-                  let measurements = [{ region: children.region, bases: rows.map((row: Row) => row.definite ?? scalar(row.fixed ?? row.edges ?? zero)) }];
+                  // An auto row is minmax(auto, auto): in a grid with a height it starts at its items' minimum contributions
+                  // (their min-height where they have one and no height; Grid §6.6) and grows into the free space up to
+                  // their content's height (§12.6). (Measured in Chromium, Firefox and WebKit.)
+                  const minimumHeight = (item: any): Rational | null | undefined => {
+                    const st = item.style; if (!rows[item.row].auto || st['block-size'] !== 'auto' || st['min-block-size'] === 'auto') return undefined;
+                    const pxOf = (v: string) => ['0', '0px'].includes(String(v)) ? zero : /^\d+(?:\.\d+)?px$/.test(String(v)) ? px(v) : null;
+                    const least = pxOf(st['min-block-size']), edges = ['padding-top', 'padding-bottom', 'border-top', 'border-bottom'].map(key => pxOf(st[key]));
+                    if (least === null || edges.includes(null)) return null;
+                    const edge = edges.reduce(add as any, zero)!, size = st['box-sizing'] === 'content-box' ? add(least, edge) : least;
+                    return cmp(size, edge) < 0 ? edge : size;
+                  };
+                  const growing = knownBlock && !sharedRows && !style.$blockFlow ? new Map(placed.map(item => [item, minimumHeight(item)] as const).filter(([, least]) => least !== undefined)) : new Map();
+                  type Measured = { region: Region; bases: Expression[]; floors: Expression[] };
+                  const raise = (m: Measured, item: any, height: Expression): Measured[] => {
+                    const least = growing.get(item), to = (list: Expression[], value: Expression) => list.map((v, i) => i === item.row ? value : v);
+                    return maximum(m.region, m.bases[item.row], height).flatMap(base => !growing.size ? [{ region: base.region, bases: to(m.bases, base.value), floors: m.floors }]
+                      : maximum(base.region, m.floors[item.row], least ? sum(scalar(least), scalar(marginBlock(item))) : height).map(floor => ({ region: floor.region, bases: to(m.bases, base.value), floors: to(m.floors, floor.value) })));
+                  };
+                  const starts = rows.map((row: Row) => row.definite ?? scalar(row.fixed ?? row.edges ?? zero));
+                  let measurements: Measured[] = [{ region: children.region, bases: starts, floors: starts }];
                   for (const item of placed.filter(item => rows[item.row].auto || rows[item.row].autoMin || (!knownBlock && rows[item.row].weight))) {
                     // In a bare fr row an item's minimum contribution is its min-height when set, or its edges for a
                     // scroll container (Grid §6.6); otherwise its measured height.
@@ -6100,9 +6119,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                       let lower: Rational | null = null;
                       if (st['min-block-size'] !== 'auto') { const m = pxOf(st['min-block-size']); if (m === null || edgesOf.includes(null)) throw Object.assign(new Error(`${item.box.label}: min-height ${st['min-block-size']} in a bare fr row is not modeled`), { code: 'U_LAYOUT_GRID_FR', box: item.box }); lower = st['box-sizing'] === 'content-box' ? edgesOf.reduce(add as any, m) : m; }
                       else if (['hidden', 'auto', 'scroll'].includes(String(st['overflow-y']))) { if (edgesOf.includes(null)) throw Object.assign(new Error(`${item.box.label}: UA edges in a bare fr row are not modeled`), { code: 'U_LAYOUT_GRID_FR', box: item.box }); lower = edgesOf.reduce(add as any, zero); }
-                      if (lower !== null) { const edgesTotal = edgesOf.includes(null) ? zero : edgesOf.reduce(add as any, zero); if (cmp(lower, edgesTotal!) < 0) lower = edgesTotal; measurements = bounded(measurements.flatMap(m => maximum(m.region, m.bases[item.row], sum(scalar(lower!), scalar(marginBlock(item)))).map(mx => ({ region: mx.region, bases: m.bases.map((v: any, i: number) => i === item.row ? mx.value : v) })))); continue; }
+                      if (lower !== null) { const edgesTotal = edgesOf.includes(null) ? zero : edgesOf.reduce(add as any, zero); if (cmp(lower, edgesTotal!) < 0) lower = edgesTotal; measurements = bounded(measurements.flatMap(m => raise(m, item, sum(scalar(lower!), scalar(marginBlock(item)))))); continue; }
                     }
-                    measurements = bounded(measurements.flatMap(m => (justified(item, m.region) ?? [{ region: m.region }]).flatMap((jr: { region: Region; offset?: Expression; inline?: Expression; share?: Rational }) => solve(item.box, { inline: jr.inline ?? itemInline(item), ...(jr.inline ? { justifyHandled: true, fitArea: itemInline(item), ...(cmp(jr.share!, zero) !== 0 ? { fitStartsInside: true } : {}) } : {}), percentInline: areaInline(item), tracks: { inline: childColumns(item) }, gridItem: true, ...(style.$blockFlow && blockFlowPercent ? { percentBlock: blockFlowPercent } : {}), ...(style.$blockFlow ? { blockFlowChild: true, ...(item.style.$collapsedTop ? { collapsedTop: true } : {}), ...(item.style.$collapsedBottom ? { collapsedBottom: true } : {}) } : {}), autoMargins: autoMargins(item) }, jr.region, ancestors, item.inherited ?? style, false).map((measured: any) => { if (!measured.block) throw Object.assign(new Error(`${item.box.label}'s height is not known, so the height of its grid row is not either`), { box: item.box }); return measured; }).flatMap((measured: any) => maximum(measured.region, m.bases[item.row], sum(measured.block, scalar(marginBlock(item)))).map(mx => ({ region: mx.region, bases: m.bases.map((v: any, i: number) => i === item.row ? mx.value : v) }))))));
+                    measurements = bounded(measurements.flatMap(m => (justified(item, m.region) ?? [{ region: m.region }]).flatMap((jr: { region: Region; offset?: Expression; inline?: Expression; share?: Rational }) => solve(item.box, { inline: jr.inline ?? itemInline(item), ...(jr.inline ? { justifyHandled: true, fitArea: itemInline(item), ...(cmp(jr.share!, zero) !== 0 ? { fitStartsInside: true } : {}) } : {}), percentInline: areaInline(item), tracks: { inline: childColumns(item) }, gridItem: true, ...(style.$blockFlow && blockFlowPercent ? { percentBlock: blockFlowPercent } : {}), ...(style.$blockFlow ? { blockFlowChild: true, ...(item.style.$collapsedTop ? { collapsedTop: true } : {}), ...(item.style.$collapsedBottom ? { collapsedBottom: true } : {}) } : {}), autoMargins: autoMargins(item) }, jr.region, ancestors, item.inherited ?? style, false).map((measured: any) => { if (!measured.block) throw Object.assign(new Error(`${item.box.label}'s height is not known, so the height of its grid row is not either`), { box: item.box }); return measured; }).flatMap((measured: any) => raise({ ...m, region: measured.region }, item, sum(measured.block, scalar(marginBlock(item))))))));
                   }
                   for (const m of measurements) {
                     let fractions = [{ region: m.region, value: scalar(0) }];
@@ -6114,12 +6133,38 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                       const values = rows.map((row: Row, i: number) => row.weight ? times(f.value, row.weight) : m.bases[i]);
                       return { region: f.region, values, required: sum(total(values), gaps) };
                     });
+                    // Where the rows at their content's height do not fit (required), the auto rows grow from their minimums only
+                    // as far as the height allows; the fr rows are at their minimums there.
+                    const grownLayouts = !growing.size ? layouts : layouts.flatMap((rs: any) => {
+                      const split = partition(rs.region, diff(knownBlock!, rs.required), '>='), out = split.yes.map(region => ({ ...rs, region }));
+                      const unmeasured = [...growing].find(([, least]) => least === null)?.[0];
+                      if (unmeasured && split.no.length) throw Object.assign(new Error(`${unmeasured.box.label}: min-height ${unmeasured.style['min-block-size']} in an auto row of a grid too short for its content is not modeled`), { code: 'U_LAYOUT_GRID_SHRINK', box: unmeasured.box, region: split.no[0] });
+                      const auto = rows.map((row: Row, i: number) => row.auto ? i : -1).filter((i: number) => i >= 0), room = (i: number) => diff(m.bases[i], m.floors[i]);
+                      const least = rs.values.map((v: Expression, i: number) => rows[i].auto ? m.floors[i] : v), used = sum(total(least), gaps), free = diff(knownBlock!, used);
+                      const grow = (region: Region, full: number[]) => {
+                        const active = auto.filter((i: number) => !full.includes(i));
+                        const share = times(full.reduce((left, i) => diff(left, room(i)), free), div(one, q(active.length || 1)));
+                        let cells: { region: Region; filled: number[] }[] = [{ region, filled: [] }];
+                        for (const i of active) cells = cells.flatMap(cell => { const p = partition(cell.region, diff(room(i), share), '>='); return [...p.yes.map(region => ({ ...cell, region })), ...p.no.map(region => ({ region, filled: [...cell.filled, i] }))]; });
+                        for (const cell of cells) {
+                          if (cell.filled.length) { grow(cell.region, [...full, ...cell.filled]); continue; }
+                          const values = least.map((v: Expression, i: number) => full.includes(i) ? m.bases[i] : active.includes(i) ? sum(v, share) : v);
+                          out.push({ ...rs, region: cell.region, values, required: sum(total(values), gaps), natural: rs.required });
+                        }
+                      };
+                      for (const region of split.no) {
+                        const fits = partition(region, free, '>=');
+                        for (const r of fits.yes) grow(r, []);
+                        for (const r of fits.no) out.push({ ...rs, region: r, values: least, required: used, natural: rs.required });
+                      }
+                      return out;
+                    });
                     // A block-flow container raised by min-block-size: its rows stay at the top (align-content: start).
                     // A block-flow container with an auto height capped by a px max-height: min(content, max-height), its
                     // rows still at the top (the content overflows the clamped box). min-block-size then wins over it.
                     const flowCap = maxBlock && !knownBlock && style.$blockFlow ? diff(maxBlock, blockEdges) : null;
                     // (A max-height below the padding and border leaves a content height of 0, not less: measured.)
-                    const cappedLayouts = !flowCap ? layouts : layouts.flatMap(rs => clamp(rs.region, flowCap).flatMap(cap => minimumOf(cap.region, rs.required, cap.value)).map(c => ({ ...rs, region: c.region, ...(c.value !== rs.required ? { raised: c.value } : {}) })));
+                    const cappedLayouts = !flowCap ? grownLayouts : grownLayouts.flatMap((rs: any) => clamp(rs.region, flowCap).flatMap(cap => minimumOf(cap.region, rs.required, cap.value)).map(c => ({ ...rs, region: c.region, ...(c.value !== rs.required ? { raised: c.value } : {}) })));
                     for (const rs of cappedLayouts.flatMap(rs => minBlock && !knownBlock && style.$blockFlow ? minBlock(rs.region).flatMap((m: any) => maximum(m.region, rs.raised ?? rs.required, m.value).map(x => ({ ...rs, region: x.region, raised: x.value }))) : [rs])) {
                       const contentBlock = knownBlock ?? rs.raised ?? rs.required, blockSize = sum(contentBlock, blockEdges);
                       const finalAncestors = [...parents, { ...own, block: contentBlock, paddingBlock:diff(blockSize,scalar(add(px(style['border-top']),px(style['border-bottom'])))) }];
@@ -6131,7 +6176,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                       // what the rows here are.)
                       if (emit && knownBlock && !style.$blockFlow) {
                         const shrinking = placed.filter(item => rows[item.row]?.auto && ['overflow-x', 'overflow-y'].some(key => item.style[key] !== 'visible'));
-                        const over = shrinking.length && clip(rs.region, diff(rs.required, knownBlock), true);
+                        const over = shrinking.length && clip(rs.region, diff(rs.natural ?? rs.required, knownBlock), true);
                         if (over) diagnostics.push({ code: 'U_LAYOUT_GRID_SHRINK', severity: 'unknown', box: box.label, path: box.path, source: box.source, items: shrinking.map(item => item.box.label),
                           message: `${box.label}'s auto rows need more than its height here, and ${shrinking.map(item => item.box.label).join(', ')} ${shrinking.length > 1 ? 'are scroll containers' : 'is a scroll container'} (overflow not visible), whose minimum size is 0: the browser shrinks those rows below their content, which is not modeled`, ...ranges(over) });
                       }
