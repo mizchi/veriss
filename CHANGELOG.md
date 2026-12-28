@@ -105,6 +105,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 - `veriss`: `env(safe-area-inset-*)` is read inside `calc()`, `min()`, `max()` and `clamp()` in paddings, gaps, widths and
   heights (`calc(64px + env(safe-area-inset-bottom))`), as it was alone and in insets: the `safeArea` option's value on a
   `viewport-fit=cover` page, Unknown there without the option, 0 elsewhere.
+- `veriss`: grid columns `minmax(<px>, max-content)`, `minmax(<px>, auto)` and `minmax(<px>, min-content)` are laid out: from
+  the px width up to their items' content width, by the free space.
 
 ### Added
 
@@ -216,6 +218,9 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss`: a grid column sized from its items (`auto`, `max-content`, `1fr`, …) counts each item in the column the layout
+  places it in. It ignored `order` and the summary-first order of `details`, and counted a `display: contents` box as an item, so a column could get another item's
+  width: a false `E_LAYOUT_ITEM_SIZE`, or a page verified with wrong positions.
 - `veriss`: `flex: 1` in a column whose height is not definite (only a `min-height`, or its content's) starts from the
   content's height, not from 0, so a scrolling item there no longer passes at a height it does not have. A scroll
   container sized by its content shrinks below it in a column. A growing item with a `min-height` above its content,

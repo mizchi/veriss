@@ -1253,6 +1253,13 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   値は端末で違うので決めつけない。`viewport-fit=cover` のページでは `safeArea` option の値を使い、宣言がなければ Unknown。cover でなければ 0。
   Chromium は DevTools の上書きで 3 種類の inset、Firefox と WebKit は 0 の inset で、式 9 と置き場所 9 と幅 3 を比べて一致。
   単体 `packages/veriss/test/spacing-viewport-lengths.test.mjs`、照合 `e2e/layout-safe-area-lengths.spec.mjs`。
+- [x] **I61. `minmax(px, max-content)` の列**(以前は `U_LAYOUT_GEOMETRY`。`auto` と `min-content` も): px の幅から始まり、余りの幅を使って中身の幅まで広がる。
+  `auto` は `justify-content` が normal か stretch のとき、さらに余りへ広がる。中身の幅が判らない item と、複数の列にまたがる item は Unknown。
+  列 6・並べ方 12・item 11・コンテナ 6・幅 4 の 19,008 通りを 3 ブラウザーと比べ、位置まで判定できた 13,679 通りはすべて一致(5,184 は Unknown、
+  145 は中央寄せの列があふれる違反で位置を出さない)。
+  単体 `packages/veriss/test/grid-px-to-content-tracks.test.mjs`、照合 `e2e/layout-grid-px-to-content-tracks.spec.mjs`。
+  中身から幅を決める列はどれも、`order` と `display: contents` を反映した配置と同じ並びで item を数える(以前は DOM の順で数え、
+  誤った `E_LAYOUT_ITEM_SIZE` や、位置を誤ったままの verified があった)。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
