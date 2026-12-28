@@ -1553,7 +1553,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const gps = parents.at(-2)?.style;
     const blockLevel = (ps.$blockFlow || ['block', 'list-item', 'grid', 'flex', 'flow-root'].includes(ps.display)) && Boolean(gps?.$blockFlow || ['block', 'list-item'].includes(gps?.display!)) && ['static', 'relative'].includes(ps.position) && !ps.$fixed && [undefined, 'none'].includes(ps.float);
     if (content('inline-size') && !blockLevel) return false;
-    return !['before', 'after'].some(kind => styles({ ...p, path: `${p.path}/${kind === 'before' ? -1 : p.children.length}`, label: `${p.label}::${kind}`, children: [], pseudo: kind }, region, parents.slice(0, -1), ps, false, false, new Set([`::${kind}`]))
+    return !['before', 'after'].some(kind => styles({ ...p, path: `${p.path}/${kind === 'before' ? -1 : p.children.length}`, label: `${p.label}::${kind}`, children: [], pseudo: kind, origin: p }, region, parents.slice(0, -1), ps, false, false, new Set([`::${kind}`]))
       .some(c => !['none', 'normal', undefined].includes(c.style.content) && c.style.display !== 'none'));
   }
   function validate(style: Styles, box: Box, region: Region, emit: boolean, available: Partial<Available> = {}, parentStyle: Styles | null = null, parents: Ancestor[] = []) {
@@ -2562,7 +2562,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     const generated: Record<string, any> = {};
     let deferred = null; // the first error, raised once both kinds are recorded
     for (const kind of ['before', 'after']) {
-      const pbox = { ...box, path: `${box.path}/${kind === 'before' ? -1 : (box.children ?? []).length}`, label: `${box.label}::${kind}`, children: [], pseudo: kind };
+      const pbox = { ...box, origin: box, path: `${box.path}/${kind === 'before' ? -1 : (box.children ?? []).length}`, label: `${box.label}::${kind}`, children: [], pseudo: kind };
       for (const c of styles(pbox, region, parents, inheritedStyle, false, false, new Set([`::${kind}`]))) {
         const content = c.style.content ?? 'none';
         if (content === 'none' || c.style.display === 'none') continue;
@@ -3284,14 +3284,14 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         ...(box.tag === 'input' && ['checkbox', 'radio'].includes(box.inputType!) ? { checkedStates: ['checked', 'unchecked'].map(name => styles(box, region, parents.map((p: any) => ({ ...p, names: p.names ?? [] })), parents.at(-1)?.style, false, false, new Set([name])).flatMap(s => {
           const owner = [...parents.map((p: any) => ({ ...p, names: p.names ?? [] })), { box, style: s.style, names: [] }];
           let pieces = [{ region: s.region, marks: [], markUnknown: false }];
-          for (const kind of ['before', 'after']) pieces = pieces.flatMap((piece: any) => styles({ ...box, pseudo: kind }, piece.region, owner, s.style, false, false, new Set([name])).map(m => {
+          for (const kind of ['before', 'after']) pieces = pieces.flatMap((piece: any) => styles({ ...box, pseudo: kind, origin: box }, piece.region, owner, s.style, false, false, new Set([name])).map(m => {
             const generated = !['none', 'normal'].includes(String(m.style.content ?? 'none')) && m.style.display !== 'none';
             return { region: m.region, marks: generated ? [...piece.marks, JSON.stringify([kind, m.style.content, m.style['background-color'], m.style.color, m.style.visibility, m.style.opacity])] : piece.marks, markUnknown: piece.markUnknown || (generated && m.style.position !== 'absolute') };
           }));
           return pieces.map((piece) => ({ region: piece.region, paint: paintFacts(s.style), marks: piece.marks.join('|'), markUnknown: piece.markUnknown }));
         })) } : {}),
         // The placeholder text's paint (::placeholder rules; Chromium's UA color is rgb(117, 117, 117), measured).
-        ...(box.placeholder && ['input', 'textarea'].includes(box.tag) ? { placeholderPaint: styles({ ...box, pseudo: 'placeholder' }, region, [...parents, { box, style, names: [] }], style, false, false, new Set(['::placeholder'])).map(s => ({ region: s.region, color: s.style.$sources.color ? s.style.color : '#757575', opacity: s.style.opacity })) } : {}),
+        ...(box.placeholder && ['input', 'textarea'].includes(box.tag) ? { placeholderPaint: styles({ ...box, pseudo: 'placeholder', origin: box }, region, [...parents, { box, style, names: [] }], style, false, false, new Set(['::placeholder'])).map(s => ({ region: s.region, color: s.style.$sources.color ? s.style.color : '#757575', opacity: s.style.opacity })) } : {}),
         ...(focusableBox(box) ? { focusStates: styles(box, region, parents.map((p: Ancestor) => ({ ...p, names: p.names ?? [] })), parents.at(-1)?.style, false, false, focusState).map(s => ({ region: s.region, paint: paintFacts(s.style), authorOutline: Boolean(s.style.$sources['outline-style']), ...focusMove(box, style, s.style, available, inline, blockSize, parents), ...(s.style['z-index'] !== style['z-index'] ? { zIndex: s.style['z-index'] !== 'auto' && (style.position !== 'static' || ['grid', 'flex'].includes(parents.at(-1)?.style.display!)) ? Number(s.style['z-index']) : null } : {}) })) } : {}) } as any);
       if (box.inline?.length) inlineContent(box, style, region, [...parents, { box, style, inline: contentInline, block: contentBlock }], geometry.at(-1)!.chain, geometry.at(-1));
       else if (box.contract?.textMetrics?.inlineAtomicPositions) checkInlineAtomicPositions(box, []);
@@ -4181,7 +4181,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // A ::before / ::after generated in flow adds its content to the box's (measured: an empty item with ::before
     // "Hello" is as wide as the text in Chromium, Firefox and WebKit); its width is not known here. Out of flow it adds
     // nothing. (A text leaf's measured contract may hold its generated text; the final layout checks that.)
-    const generatesInFlow = (target: Box, st: Styles, at: Ancestor[]) => ['before', 'after'].some(kind => styles({ ...target, path: `${target.path}/${kind === 'before' ? -1 : (target.children ?? []).length}`, label: `${target.label}::${kind}`, children: [], pseudo: kind }, region, at, st, false, false, new Set([`::${kind}`]))
+    const generatesInFlow = (target: Box, st: Styles, at: Ancestor[]) => ['before', 'after'].some(kind => styles({ ...target, path: `${target.path}/${kind === 'before' ? -1 : (target.children ?? []).length}`, label: `${target.label}::${kind}`, children: [], pseudo: kind, origin: target }, region, at, st, false, false, new Set([`::${kind}`]))
       .some(c => !['none', 'normal', undefined].includes(c.style.content) && c.style.display !== 'none' && !['absolute', 'fixed'].includes(c.style.position)));
     const cyclicPercentage = (st: Readonly<Record<string, string>>) => String(st['inline-size']).includes('%');
     // (A button is not replaced: its content is laid out like a block's.)
@@ -5531,7 +5531,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                     const leafOwn = { ...own, paddingBlock: own.paddingBlock ?? (h.value ? diff(sum(h.value, blockEdges), scalar(add(px(style['border-top']), px(style['border-bottom'])))) : null) };
                     const chain = [...parents, leafOwn], containing = chain.findLast(a => a.positioned);
                     if (!block || !containing?.paddingBlock || containing.subgrid || chain.some(a => a.clipped)) throw Object.assign(new Error(`${box.label}::${kind} is absolutely positioned without an owned non-scrolling, unclipped containing block`), { code: 'U_LAYOUT_PSEUDO' });
-                    const pbox = { ...box, path: `${box.path}/${kind === 'before' ? -1 : 0}`, label: `${box.label}::${kind}`, children: [], inline: undefined, text: false, contract: undefined, pseudo: kind, absolutePseudo: undefined,
+                    const pbox = { ...box, origin: box, path: `${box.path}/${kind === 'before' ? -1 : 0}`, label: `${box.label}::${kind}`, children: [], inline: undefined, text: false, contract: undefined, pseudo: kind, absolutePseudo: undefined,
                       named: undefined, focusable: false, tabIndex: undefined, role: undefined, href: undefined, ariaHidden: undefined, id: undefined };
                     solve(pbox, { inline: containing.paddingInline!, block: containing.paddingBlock, containingBlock: { path: containing.box.path, inline: containing.paddingInline, block: containing.paddingBlock, origin: containing.paddingOrigin } }, h.region, chain, style, emit);
                   }
@@ -5604,7 +5604,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                 // ::before/::after: an empty, absolutely positioned box with explicit sizes (decorative layers, overlays)
                 // takes part as a child painted before or after the others; generated text is not modeled.
                 const pseudo = (kind: string) => {
-                  const pbox = { ...box, tag: box.tag, path: `${box.path}/${kind === 'before' ? -1 : box.children.length}`, label: `${box.label}::${kind}`, children: [], inline: undefined, text: false, contract: undefined, pseudo: kind,
+                  const pbox = { ...box, origin: box, tag: box.tag, path: `${box.path}/${kind === 'before' ? -1 : box.children.length}`, label: `${box.label}::${kind}`, children: [], inline: undefined, text: false, contract: undefined, pseudo: kind,
                     named: undefined, focusable: false, tabIndex: undefined, role: undefined, href: undefined, ariaHidden: undefined, id: undefined };
                   states = bounded(states.flatMap((s: any) => styles(pbox, s.region, ancestors, style, false, false, new Set([`::${kind}`])).map(c => {
                     const content = c.style.content ?? 'none';
@@ -6407,7 +6407,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
         // (Read again for the images alone, with other container queries taken to match.)
         if (!takenToMatch.size) try { cssMistakes(box, state.style, ancestors, inherited, true, state.region, undefined); } catch { /* the rest still runs */ }
         if (!takenToMatch.size) for (const kind of ['before', 'after']) if (pseudoChecked(box, kind)) try {
-          const pbox = { ...box, path: `${box.path}/${kind === 'before' ? -1 : (box.children ?? []).length}`, label: `${box.label}::${kind}`, children: [], pseudo: kind };
+          const pbox = { ...box, origin: box, path: `${box.path}/${kind === 'before' ? -1 : (box.children ?? []).length}`, label: `${box.label}::${kind}`, children: [], pseudo: kind };
           for (const c of styles(pbox, state.region, ancestors, state.style, false, false, new Set([`::${kind}`]))) pseudoWithoutContent(pbox, c.style);
         } catch { /* the rest still runs */ }
         if (state.style.display === 'none') continue;
