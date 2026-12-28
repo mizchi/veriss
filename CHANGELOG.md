@@ -223,6 +223,8 @@ another one is a minor release while veriss is 0.x, even when the API only gains
 
 ### Fixed
 
+- `veriss`: a percentage width of an item in a column flex container is that part of the container, whatever the item's
+  margins. They were subtracted first: an item too narrow, and one that sticks out of its container verified.
 - `veriss`: an auto row of a grid with a height, holding an item with a `min-height`, grows from that minimum only as far as
   the height allows. It was always as tall as the content: a false `E_LAYOUT_TRACKS` on the grid, and wrong positions.
 - `veriss`: container queries are answered where a column or an item is sized from its content and the grid or flex box

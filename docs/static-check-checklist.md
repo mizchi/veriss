@@ -1265,6 +1265,7 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   当たるクエリと、`display: contents` の箱の `container-type`(3 ブラウザーともクエリは当たらない)は Unknown。
   幅を測らずにスタイルだけを読む段では、`E_LAYOUT_IMAGE_SIZE_UNDECLARED` を、クエリがどれも当たらない・全部当たる・1 つずつ当たる場合の
   すべてで成り立つときだけ出し、違えば `U_LAYOUT_IMAGE`(以前は当たらないと決めつけて誤ったエラーを出した)。
+  単体 `packages/veriss/test/container-content-sizing.test.mjs`、照合 `e2e/layout-container-content-sizing.spec.mjs`(3 ブラウザーで一致)。
 - [x] **I63. 暗黙の列と media query**: `grid-template-columns` のないグリッドで item のスタイルが範囲の途中で変わるとき、変わる所で範囲を分けて
   列を測る(以前は Unknown。列を書いたグリッドと container のグリッドは対応済みだった)。グリッド 9・変わり方 9・外側 3 の 243 通りのうち
   判定できた 141 通りが、幅 5 つで 3 ブラウザーと一致。残りは外側が中身から幅を決める箱などで Unknown。
@@ -1277,7 +1278,10 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
   均等に使って中身の高さまで伸びる。以前は常に中身の高さとし、誤った `E_LAYOUT_TRACKS` と位置のずれがあった(グリッド 15・item 11・行 2 の
   330 通りのうち 77 通り。直した後は 0、3 ブラウザーの間に違いはない)。px でない `min-height` は、中身が収まらない範囲だけ Unknown。
   単体 `packages/veriss/test/grid-row-min-height.test.mjs`、照合 `e2e/layout-grid-row-min-height.spec.mjs`。
-  単体 `packages/veriss/test/container-content-sizing.test.mjs`、照合 `e2e/layout-container-content-sizing.spec.mjs`(3 ブラウザーで一致)。
+- [x] **I66. 縦の flex の item の `%` の幅と左右の余白**: `width`・`min-width`・`max-width` の `%` は flex コンテナの内容幅に対する割合で、
+  item の余白を引かない。以前は余白を引いた残りに対する割合とし(200px の中の `width: 100%; margin: 0 7px` を 186px)、はみ出しも見逃して
+  verified にしていた。item 4・幅 10・余白 7・親 11 の 3080 通りのうち判定できた 1737 個の矩形が 3 ブラウザーと一致。
+  単体 `packages/veriss/test/flex-column-percentage-margin.test.mjs`、照合 `e2e/layout-flex-column-percentage-margin.spec.mjs`。
 
 ## J. 親子の構造(HTML の内容モデルと ARIA の所有)
 
