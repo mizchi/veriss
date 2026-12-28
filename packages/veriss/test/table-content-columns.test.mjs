@@ -61,7 +61,24 @@ test('a px width below what the columns need is Unknown, a percentage one is vio
   const narrow = run([box(100), box(40)], '.t{width:150px;margin:0 auto}');
   assert.equal(narrow.status, 'unknown');
   assert.match(narrow.diagnostics.map(d => d.message).join(), /Its columns need 180px/);
-  assert.equal(run([box(100), box(40)], '.t{width:300px;max-width:150px}').status, 'unknown');
+  for (const width of ['width:0', 'width:300px;max-width:150px', 'width:300px;max-width:0']) assert.equal(run([box(100), box(40)], `.t{${width}}`).status, 'unknown', width);
   assert.equal(run([box(100), box(40)], '.t{width:150px;min-width:180px}').status, 'verified');
   assert.equal(run([box(100), box(40)], '', {min: 150, max: 150}).status, 'violated');
+});
+
+test('a max-width caps an automatic table with an auto width', () => {
+  const wraps = `<div style="display:flex;flex-wrap:wrap">${'<div style="width:20px;height:20px"></div>'.repeat(15)}</div>`, table = report => report.sizes.find(s => s.box === '.t' && s.rect)?.rect.inlineSize.constant;
+  assert.equal(table(run([wraps, wraps], '.t{width:auto}', {min: 900, max: 900})), '640');
+  assert.equal(table(run([wraps, wraps], '.t{width:auto;max-width:300px}', {min: 900, max: 900})), '300');
+  assert.equal(table(run([wraps, wraps], '.t{width:auto;max-width:100%}', {min: 900, max: 900})), '640');
+  assert.equal(table(run([wraps, wraps], '.t{width:auto;max-width:700px}', {min: 900, max: 900})), '640');
+  for (const css of ['max-width:50%', 'max-width:300px;box-sizing:content-box', 'min-width:300px;box-sizing:content-box']) assert.equal(run([wraps, wraps], `.t{width:auto;${css}}`, {min: 900, max: 900}).status, 'unknown', css);
+});
+
+test('odd collapsed lines leave a table stretched past twice its contents Unknown', () => {
+  // WebKit splits a 1px line in whole pixels: the outer columns' share of the width is off by as many times as they are stretched.
+  const line = '.t{border-collapse:collapse;border:1px solid}', cells = [box(100), box(100)];
+  assert.match(run(cells, line).diagnostics.map(d => d.message).join(), /odd number of pixels wide/);
+  assert.equal(run(cells, line, {min: 400, max: 400}).status, 'verified');
+  for (const [css, options] of [[line, {ua: 'chromium'}], [line.replace('1px', '2px')], ['.t{border-collapse:collapse}td{border:1px solid}'], [`${line}td:last-child{width:150px}`]]) assert.equal(run(cells, css, options).status, 'verified', css);
 });

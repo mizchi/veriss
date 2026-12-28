@@ -95,7 +95,7 @@ export function autoTableColumns(columns: readonly AutoColumn[]): AutoTablePiece
   }
   const pieces = intervals(sorted(points)).map(({ from, to }): AutoTablePiece => ({ from, to, ...distribute(sampleIn(from, to)) }));
   // Merge neighbours with the same result (fewer regions for the engine).
-  const same = (x: Widths, y: Widths) => x.values && y.values ? x.shared === y.shared && x.values.every((v, i) => cmp(v.a, y.values[i].a) === 0 && cmp(v.b, y.values[i].b) === 0) : x.unknown === y.unknown;
+  const same = (x: Widths, y: Widths) => x.values && y.values ? x.values.every((v, i) => cmp(v.a, y.values[i].a) === 0 && cmp(v.b, y.values[i].b) === 0) : x.unknown === y.unknown;
   return pieces.reduce<AutoTablePiece[]>((out, p) => {
     const last = out.at(-1);
     if (last && same(last, p)) last.to = p.to; else out.push(p);
@@ -123,7 +123,7 @@ export function autoTableColumns(columns: readonly AutoColumn[]): AutoTablePiece
     // Then the px columns, and then the auto ones, grow from min toward px (max) by their part of Σ(top − min).
     if (cmp(s, guess(1)) < 0) return widths(P, fixed, left, b[0], i => div(sub(top(i), min(i)), spread(fixed)));
     const pxAtTop = (i: number) => fixed.includes(i) ? atTop(i) : P(i);
-    if (cmp(s, guess(2)) < 0) return { ...widths(pxAtTop, autos, left, b[1], i => div(sub(top(i), min(i)), spread(autos))), ...(autoSharesDiffer(columns) ? { shared: true } : {}) } as Widths;
+    if (cmp(s, guess(2)) < 0) return { ...widths(pxAtTop, autos, left, b[1], i => div(sub(top(i), min(i)), spread(autos))), shared: autoSharesDiffer(columns) } as Widths;
     // Above g3 the auto columns, else the px, else the percent ones, share S − g3 by their max, px or percentage.
     const [growing, weight] = autos.length ? [autos, top] : fixed.length ? [fixed, top] : [pcts, (i: number) => shares[i]];
     const sum = total(growing.map(weight));

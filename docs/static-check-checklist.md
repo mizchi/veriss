@@ -1316,13 +1316,17 @@ CSS-in-JS(styled-components)とコンポーネントライブラリを使う管�
 - [x] **I72. 要素の入ったセルで決まる列の幅**(管理画面の `.queue-title`(縦に並べた 2 行の文字)と `.status-pill`): 自動レイアウトの表は、
   セルが空・文字だけ・px の箱 1 つのときしか列の幅を計算せず、ほかは「An automatic table column without a px width is sized by its
   content」にしていた。セルの最小・最大の中身幅を、grid の `fr` の最小幅と同じ計算(`frAutoMinimums`)で求めて列の幅に使う。判らない
-  中身はセルの名前と理由を付けて Unknown にする。中身 10 通り × 見た目 6 通り(線・spacing・px の列・% の列・縦の中央)× 幅 100% と auto
-  × viewport 9 通りで、判定した矩形 5284 個が 3 つのブラウザーと一致した。
+  中身はセルの名前と理由を付けて Unknown にする。中身 10 通り × 見た目 8 通り(線・外枠・spacing・px の列・% の列・縦の中央・`max-width`)× 幅 100% と auto
+  × viewport 9 通りで、判定した矩形(WebKit 6,993 個)が 3 つのブラウザーと一致した。
   **修正**: (1) auto の列が min-content と max-content の間で幅を分ける区間は、WebKit だけ分け方が違う(3 列の文字の表で行数まで変わる)のに、
   `ua` の指定がなくても Chromium の幅で verified にしていた。Unknown にする。伸びる列が 1 つのときと、どの列も最小と最大の比が同じときは
   3 つとも同じなので解く。`ua: 'chromium'` なら今までどおり解く。(2) 最小の幅より狭い範囲を含む viewport では、内部の例外で表全体が Unknown に
   なっていた。% の幅ならその範囲だけを `E_LAYOUT_TRACKS` にする。(3) px で書いた幅が列に必要な幅より狭い表は、ブラウザーでは広がる。% の列の表では
   書いた幅のまま違反にしていた。親は書いた幅で置くので(中央寄せ・flex・`fit-content` で測った)、広げずに Unknown にする。
+  (4) `border-collapse` の線の太さが奇数 px で、列ごとに半分ずつの和が整数にならない表(`table{border:1px solid}` だけ、`td{border-right}` など)は、
+  WebKit が線を整数 px に分けるので列の最大幅が 0.5px ずれ、余りを最大幅の比で分けるときに(表の幅 ÷ 最大幅の和)倍になる。線 8 通り × 中身 5 通り × 列の幅
+  3 通り × 表の幅 7 通りで測り、2 倍までは 1px 以内、それより広いと最大 9.8px。2 倍を超える範囲を Unknown にする(`ua: 'chromium'` を除く)。
+  (5) 幅が auto の表に書いた `max-width` を捨てていた。px なら解き、% と `content-box`(WebKit だけ違う)は Unknown にする。
   残り: `content-box` で spacing と border のある表は、WebKit だけ幅が違う(I38)。
   単体 `packages/veriss/test/table-content-columns.test.mjs`、照合 `e2e/layout-table-content-columns.spec.mjs`。
 
