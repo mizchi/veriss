@@ -2557,6 +2557,9 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   // leaf's font. It is recorded as the box's generated text (accessible names include it).
   // Generated text (from generatedElsewhere) whose ::before or ::after has its own text-autospace.
   const ownAutospace = new WeakSet();
+  // Whether ::before or ::after generates a box in flow.
+  const generatesInFlow = (box: Box, style: Styles, region: Region, parents: Ancestor[]) => !box.pseudo && ['before', 'after'].some(kind => styles({ ...box, path: `${box.path}/${kind === 'before' ? -1 : (box.children ?? []).length}`, label: `${box.label}::${kind}`, children: [], pseudo: kind }, region, [...parents, { box, style }], style, false, false, new Set([`::${kind}`]))
+    .some(c => (c.style.content ?? 'none') !== 'none' && c.style.display !== 'none' && c.style.position !== 'absolute'));
   function generatedElsewhere(box: Box, region: Region, parents: Ancestor[], inheritedStyle: Styles) {
     if (box.pseudo) return null;
     const generated: Record<string, any> = {};
@@ -3670,8 +3673,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // display: none cell removes its column: neither is the modeled grid.
     for (const row of rows) for (const cell of shown(row)) for (const cs of stylesOf(cell))
       if (cs.style.display !== 'table-cell') fail(`${cell.label} has display: ${cs.style.display}; a modeled table needs its cells as table-cell`);
-    // A cell with block-level children lays them out in block flow: with zero margins that is one start-aligned
-    // column (a 1-column grid with align-content: start). The cell's vertical-align must not move it: top, or the
+    // A cell with children is laid out as a block container (tablePlacement), its vertical-align as align-content.
+    // Baseline alignment must not move it: another vertical-align, or the
     // cell decides its row's height (the row's other cells are empty with an auto height, no rowspan in the table).
     const spanning = rows.some(row => shown(row).some(cell => ((cell.rowSpan ?? 1) as number) > 1));
     for (const [r, row] of rows.entries()) for (const cell of shown(row).filter(cell => (cell.children ?? []).length)) {
@@ -3687,16 +3690,22 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       else if (!['top', 'middle', 'bottom'].includes(cs['vertical-align']) && !(alone && cs['block-size'] === 'auto')) fail(`${cell.label} has vertical-align: ${cs['vertical-align']} with other baseline cells in its row; baseline alignment across cells is not modeled`);
       for (const child of cell.children) for (const c of styles(child, region, parents, cs, false, false)) {
         if (c.style.display === 'none') continue;
-        if (!['block', 'grid', 'flex'].includes(c.style.display) || c.style.position !== 'static' || c.style.float !== 'none') fail(`${child.label} in a table cell must be a static block-level box (block flow of inline content is not modeled)`);
+        if (!['block', 'grid', 'flex', 'inline-block', 'inline-flex', 'inline-grid'].includes(c.style.display) || c.style.position !== 'static' || c.style.float !== 'none') fail(`${child.label} in a table cell must be a static block-level box (block flow of inline content is not modeled)`);
       }
       cell.tableFlow = true;
     }
     // Several baseline cells with content: each baseline is padding-top + content height (no line boxes); with px
     // children the heights are constants, and each cell moves down by (largest baseline − its own).
+    // (A line of text, a flex or grid container and a form control have baselines of their own, and margins move them.)
+    const own = (value: unknown) => ['auto', 'none', '0', '0px'].includes(String(value));
+    const bare = (node: Box, st: Styles, at: Ancestor[]): boolean => st.display === 'none' || (st.display === 'block' && st.position === 'static' && st.float === 'none' && !node.text && !node.contract && !node.inline?.length && !/^(?:input|select|textarea|button|meter|progress|details|fieldset)$/.test(String(node.tag))
+      && own(st['min-block-size']) && own(st['max-block-size']) && (!st.$listItem || st['list-style-type'] === 'none') && !generatesInFlow(node, st, region, at)
+      && ['margin-top', 'margin-bottom'].every(key => ['0', '0px'].includes(String(st[key]))) && (node.children ?? []).every(child => styles(child, region, [...at, { box: node, style: st }], st, false, false).every(c => bare(child, c.style, [...at, { box: node, style: st }]))));
     const contentHeight = (cell: Box) => (cell.children ?? []).map(child => {
       const cs = one(styles(child, region, parents, cell.tableBaselineGroup.style, false, false));
       if (cs.display === 'none') return zero;
       if (!/^\d+(?:\.\d+)?px$/.test(cs['block-size'])) fail(`${child.label}: baseline-aligned cells are modeled when their children have px heights`);
+      if (!bare(child, cs, parents)) fail(`${child.label}: baseline-aligned cells are modeled when their children are empty blocks without vertical margins (their baseline is then the content's bottom)`);
       const edges = ['top', 'bottom'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero);
       return cs['box-sizing'] === 'content-box' ? add(px(cs['block-size']), edges) : px(cs['block-size']);
     }).reduce(add, zero);
@@ -3777,7 +3786,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             if (child.tag === 'table' || child.tableCell) return null;
             const cs = one(styles(child, region, ancestors, nodeStyle, false, false));
             if (cs.display === 'none') continue;
-            if (cs.position !== 'static' || ['margin-top', 'margin-bottom'].some(key => !['0', '0px'].includes(cs[key]))) return null;
+            if (cs.position !== 'static' || !['block', 'flex', 'grid'].includes(cs.display) || ['margin-top', 'margin-bottom'].some(key => !['0', '0px'].includes(cs[key]))) return null;
             const edges = ['top', 'bottom'].map(key => add(px(cs[`padding-${key}`]), px(cs[`border-${key}`]))).reduce(add, zero);
             const sideEdges = add(side, ['left', 'right'].map(key => add(px(cs[`padding-${key}`]), px(cs[`border-${key}`]))).reduce(add, zero));
             if (/^\d+(?:\.\d+)?px$/.test(cs['block-size'])) { total = add(total, cs['box-sizing'] === 'content-box' ? add(px(cs['block-size']), edges) : px(cs['block-size'])); continue; }
@@ -4471,7 +4480,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   }
   function tablePlacement(box: Box, style: Styles) {
     if (box.tableCell && !box.tableFlow && style.display === 'table-cell' && box.tableBaselineShift) style = { ...style, 'padding-top': `${lengthText(add(px(style['padding-top']), box.tableBaselineShift))}px`, 'vertical-align': 'top' };
-    if (box.tableFlow && style.display === 'table-cell') style = { ...style, display: 'grid', 'grid-template-columns': 'minmax(0, 1fr)', 'grid-template-rows': 'none', 'grid-auto-rows': 'auto', ...(box.tableBaselineShift ? { 'padding-top': `${lengthText(add(px(style['padding-top']), box.tableBaselineShift))}px` } : {}), 'align-content': box.tableBaselineTop || box.tableBaselineShift ? 'start' : ({ middle: 'center', bottom: 'end' } as Record<string, any>)[style['vertical-align']] ?? 'start', 'row-gap': '0', 'column-gap': '0', 'grid-auto-flow': 'row', $fromCell: true } as any;
+    if (box.tableFlow && style.display === 'table-cell') style = { ...style, display: 'block', ...(box.tableBaselineShift ? { 'padding-top': `${lengthText(add(px(style['padding-top']), box.tableBaselineShift))}px` } : {}), 'align-content': box.tableBaselineTop || box.tableBaselineShift ? 'start' : ({ middle: 'center', bottom: 'end' } as Record<string, any>)[style['vertical-align']] ?? 'start', $fromCell: true } as any;
     if (box.tableCell && (style.display === 'table-cell' || style.$fromCell) && box.tableArea) return { ...style, display: style.$fromCell ? style.display : 'block', 'inline-size': 'auto', ...(box.tableStretch ? { 'block-size': 'auto' } : {}), 'grid-column': `${box.tableArea.column} / span ${box.tableArea.span}`, 'grid-row': `${box.tableArea.row} / span ${box.tableArea.down}` };
     if (box.tableCaption?.interleaved && style.display === 'table-caption') return { ...style, display: 'block', 'grid-column': `1 / span ${box.tableCaption.interleaved.columns}`, 'grid-row': String(box.tableCaption.interleaved.row) };
     if (box.tableCell && style.$fromCell) return { ...style, 'inline-size': 'auto', ...(box.tableStretch ? { 'block-size': 'auto' } : {}), ...((box.colSpan as number) > 1 ? { 'grid-column': `span ${box.colSpan}` } : {}), ...(box.tableRowSpan ? { 'grid-row': `span ${box.tableRowSpan}` } : {}) };
@@ -5552,7 +5561,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                 if (row && style.$buttonCentre && mayExceedContent(style, available, knownBlock)) throw Object.assign(new Error(`${box.label} is a button whose content (a line of inline-level boxes) is centred vertically in its height, which is not modeled for such a line; make it a flex or grid container`), { code: 'U_LAYOUT_CSS', box });
                 if (row) style = row as any; }
               if (style.display === 'block' && !box.text && !['normal', 'stretch', 'legacy', 'auto'].includes(String(style['justify-items'] ?? 'normal'))) { alignBrowserDependent(box, 'justify-items', style['justify-items']); throw Object.assign(new Error(`${box.label}: justify-items: ${style['justify-items']} on a block container aligns its children and shrinks them to fit, which is not modeled`), { code: 'U_LAYOUT_CSS', box }); }
-              if (style.display === 'block' && !box.text) style = { ...style, display: 'grid', 'grid-template-columns': 'minmax(0,1fr)', 'grid-template-rows': 'none', 'grid-auto-rows': 'auto', 'grid-auto-flow': 'row', 'grid-template-areas': 'none', 'align-content': ['center', 'safe center'].includes(String(style['align-content'])) ? 'center' : ['end', 'flex-end'].includes(String(style['align-content'])) ? 'end' : 'start', 'justify-content': 'normal', 'align-items': 'normal', 'justify-items': 'normal', 'row-gap': 'normal', 'column-gap': 'normal', $blockFlow: true } as any;
+              if (style.display === 'block' && !box.text) style = { ...style, display: 'grid', 'grid-template-columns': 'minmax(0,1fr)', 'grid-template-rows': 'none', 'grid-auto-rows': 'auto', 'grid-auto-flow': 'row', 'grid-template-areas': 'none', 'align-content': ['center', 'safe center'].includes(String(style['align-content'])) ? 'center' : ['end', 'flex-end'].includes(String(style['align-content'])) ? 'end' : 'start', 'justify-content': 'normal', 'align-items': 'normal', 'justify-items': 'normal', 'row-gap': 'normal', 'column-gap': 'normal', $blockFlow: true, $alignContent: style['align-content'] } as any;
               if (!['grid', 'flex'].includes(style.display)) { issue('E_LAYOUT_CONTAINER', 'Layout containers must use grid or the flex subset', box, bs.region); continue; }
               const isFlex = style.display === 'flex';
               if (!isFlex && !['row', 'row dense', 'dense', 'column', 'column dense'].includes(String(style['grid-auto-flow']))) throw new Error('Only row auto-placement, and column auto-placement over listed rows, is supported (sparse or dense)');
@@ -5589,6 +5598,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                     if (c.style.display !== 'contents') return [{ region: c.region, children: [...s.children, { box: child, style: c.style, inherited: inheritedStyle }] }];
                     if (child.text || child.contract || child.targets?.length) throw new Error('display: contents with text, contracts or noshift targets needs anonymous or absent boxes');
                     if (['inline-size', 'size'].includes(String(c.style['container-type']))) throw Object.assign(new Error(`${child.label}: container-type on a display: contents box, which has no size for a container query to ask for, is not modeled`), { code: 'U_LAYOUT_QUERY', box: child });
+                    if (generatesInFlow(child, c.style, c.region, ancestors)) throw Object.assign(new Error(`${child.label} has no box of its own, and its ::before or ::after generates one beside its children, which is not modeled`), { code: 'U_LAYOUT_PSEUDO', box: child });
                     if (emit) contentsInert(child, c.style, c.region);
                     if (emit && child.tablePart) tableRowRadius(child, c.style);
                     if (emit && child.tablePart && droppedOf(c.style, 'aspect-ratio').length) aspectInert(child, c.style);
@@ -5809,7 +5819,10 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                     // style must be the same across this region.
                     const zeroEdge = (st: any, side: string) => !positiveSpacing(st[`padding-${side}`] === 'ua' ? '0' : st[`padding-${side}`]) && cmp(px(st[`border-${side}`] === 'ua' ? '0' : st[`border-${side}`]), zero) === 0;
                     // (A button lays its content out in a formatting context of its own (HTML "button layout"): never plain.)
-                    const plainBlock = (st: any) => st.display === 'block' && !st.$buttonCentre && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static' && !/\b(?:layout|paint)\b/.test(String(st.contain ?? 'none'));
+                    // (A size container, and a block with an align-content, are formatting contexts too: measured.)
+                    const contained = (st: any) => (st['container-type'] ?? 'normal') !== 'normal' || (st['align-content'] ?? 'normal') !== 'normal' || /\b(?:layout|paint|content|strict)\b/.test(String(st.contain ?? 'none'));
+                    const raised = (st: any) => !['auto', '0', '0px', 'undefined'].includes(String(st['min-block-size']));
+                    const plainBlock = (st: any) => st.display === 'block' && !st.$buttonCentre && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-x'])) && !['hidden', 'auto', 'scroll'].includes(String(st['overflow-y'])) && st.position === 'static' && !contained(st) && (st['content-visibility'] ?? 'visible') === 'visible';
                     // An empty block box (CSS 2.2 §8.3.1): nothing in it, no padding or border, an auto height and no
                     // minimum; not a replaced element or form control, a pseudo-element or a box on a line box.
                     // Only what is known to let its margins collapse together counts: a list item's marker makes a line box, an
@@ -5873,7 +5886,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                         // An empty first (last) child lets its own and its next sibling's margins through as well: not followed.
                         if (emptyBlock(edge!)) return null;
                         const theirs: Rational | null = outward(edge!.box, edge!.style, inner, side, depth + 1);
-                        if (theirs === null) return null;
+                        // (Through a minimum height only where the content is taller: not known here.)
+                        if (theirs === null || (side === 'bottom' && raised(st) && cmp(theirs, zero) > 0)) return null;
                         return cmp(theirs, own) > 0 ? theirs : own;
                       };
                       const updates: Record<string, any> = {};
@@ -5886,7 +5900,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                         if (!grand.length || !zeroEdge(child.style, side) || (side === 'bottom' && (child.style['block-size'] !== 'auto' || String(child.style['max-block-size'] ?? 'none') !== 'none'))) continue;
                         const edge = side === 'top' ? grand[0] : grand.at(-1);
                         const theirs = outward(edge!.box, edge!.style, childOf, side, 1);
-                        if (theirs === null) return;
+                        if (theirs === null || (side === 'bottom' && raised(child.style) && cmp(theirs, zero) > 0)) return;
                         if (cmp(theirs, zero) <= 0) continue;
                         // F73: the grandchild's margin goes out through the child, so with a background on the child the space
                         // shows above (below) the background, not inside it (CSS 2.2 §8.3.1; measured in three browsers).
@@ -5911,7 +5925,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
                       // scroll, absolute, contain: layout or paint) keeps its children's margins inside it (measured): nothing collapses through.
                       const parentStyle = parents.at(-1)?.style;
                       // (The root element always establishes one.)
-                      const formattingRoot = (!parents.length && box.documentRoot) || Boolean(style.$buttonCentre) || (parentStyle && ['grid', 'flex', 'inline-grid', 'inline-flex'].includes(parentStyle.display) && !parentStyle.$blockFlow) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-x'])) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-y'])) || style.position === 'absolute' || /\b(?:layout|paint)\b/.test(String(style.contain ?? 'none'));
+                      const formattingRoot = (!parents.length && box.documentRoot) || Boolean(style.$buttonCentre) || (parentStyle && ['grid', 'flex', 'inline-grid', 'inline-flex'].includes(parentStyle.display) && !parentStyle.$blockFlow) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-x'])) || ['hidden', 'auto', 'scroll'].includes(String(style['overflow-y'])) || style.position === 'absolute' || contained({ ...style, 'align-content': style.$alignContent });
                       // An empty block (CSS 2.2 §8.3.1: no content, no padding or border, auto height, zero min-height) lets its
                       // top and bottom margins collapse together and with its neighbours': the margins between the last
                       // box with content before it and the next one after it make one, the largest. The empty box's top
