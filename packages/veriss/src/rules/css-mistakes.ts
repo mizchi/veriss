@@ -900,7 +900,7 @@ export function createCssMistakes({ report, facts, tools }: CssMistakesInput): a
         // (measured in Chromium, Firefox and WebKit); with no indicator of its own (a ::before / ::after, or a child element
         // such as an icon) nothing shows whether it is open.
         if (box.tag === 'summary' && (style.display !== 'list-item' && !style.$listItem || String(style['list-style-type']) === 'none')) {
-          const generated = ['before', 'after'].some(kind => { try { return styles({ ...box, path: `${box.path}/${kind}`, label: `${box.label}::${kind}`, children: [], pseudo: kind }, r, ancestors, style, false, false, new Set([`::${kind}`])).some((c: { region: Region; style: Styles }) => (c.style.content ?? 'none') !== 'none'); } catch { return true; } });
+          const generated = ['before', 'after'].some(kind => { try { return styles({ ...box, path: `${box.path}/${kind}`, label: `${box.label}::${kind}`, children: [], pseudo: kind, origin: box }, r, ancestors, style, false, false, new Set([`::${kind}`])).some((c: { region: Region; style: Styles }) => (c.style.content ?? 'none') !== 'none'); } catch { return true; } });
           const icon = (box.children ?? []).some(c => !c.text || ['svg', 'img', 'span', 'i'].includes(c.tag)) || (box.inline ?? []).some(c => ['svg', 'img', 'i'].includes(c.tag));
           if (!generated && !icon && !layoutWarnings.some((w: Finding) => w.code === 'W_A11Y_SUMMARY_INDICATOR' && w.path === box.path))
             layoutWarnings.push({ code: 'W_A11Y_SUMMARY_INDICATOR', severity: 'warning', box: box.label, path: box.path, css: at(style.display !== 'list-item' && !style.$listItem ? 'display' : 'list-style-type'),

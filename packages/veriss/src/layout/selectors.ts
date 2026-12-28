@@ -229,6 +229,8 @@ export function scopeProximity(selector: Selector, box: Box, state: Set<string> 
 export function matches(selector: any, box: Box, state?: any): any {
   if (typeof selector === 'string') selector = compileSelector(selector);
   if (box.anonymous) return false; // anonymous boxes are not elements
+  // A generated box is not among its element's siblings and holds none of its children: its rules are about the element.
+  if (box.pseudo) { if (!box.origin) throw new Error(`${box.label}: a generated box without its element`); box = box.origin; }
   if (selector.scope && (!compoundMatches(selector, box) || scopeProximity(selector, box, state) === null)) return false;
   // ::before/::after rules apply only to that pseudo-element (state '::before'), and other rules not to it.
   const pseudo = [...(state ?? [])].find(s => s === '::before' || s === '::after' || s === '::placeholder' || s === '::marker' || s === '::first-letter' || s === '::first-line');

@@ -23,6 +23,8 @@ export interface Box {
   contract?: BoxContract | undefined;
   owner?: string;
   pseudo?: string;
+  /** Of a generated box (pseudo): the element it belongs to. */
+  origin?: Box;
   role?: string | undefined;
   lang?: string | undefined;
   href?: string | undefined;
