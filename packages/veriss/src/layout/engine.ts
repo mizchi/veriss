@@ -3670,8 +3670,8 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
     // display: none cell removes its column: neither is the modeled grid.
     for (const row of rows) for (const cell of shown(row)) for (const cs of stylesOf(cell))
       if (cs.style.display !== 'table-cell') fail(`${cell.label} has display: ${cs.style.display}; a modeled table needs its cells as table-cell`);
-    // A cell with block-level children lays them out in block flow: with zero margins that is one start-aligned
-    // column (a 1-column grid with align-content: start). The cell's vertical-align must not move it: top, or the
+    // A cell with children is laid out as a block container (tablePlacement), its vertical-align as align-content.
+    // Baseline alignment must not move it: another vertical-align, or the
     // cell decides its row's height (the row's other cells are empty with an auto height, no rowspan in the table).
     const spanning = rows.some(row => shown(row).some(cell => ((cell.rowSpan ?? 1) as number) > 1));
     for (const [r, row] of rows.entries()) for (const cell of shown(row).filter(cell => (cell.children ?? []).length)) {
@@ -3687,16 +3687,20 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
       else if (!['top', 'middle', 'bottom'].includes(cs['vertical-align']) && !(alone && cs['block-size'] === 'auto')) fail(`${cell.label} has vertical-align: ${cs['vertical-align']} with other baseline cells in its row; baseline alignment across cells is not modeled`);
       for (const child of cell.children) for (const c of styles(child, region, parents, cs, false, false)) {
         if (c.style.display === 'none') continue;
-        if (!['block', 'grid', 'flex'].includes(c.style.display) || c.style.position !== 'static' || c.style.float !== 'none') fail(`${child.label} in a table cell must be a static block-level box (block flow of inline content is not modeled)`);
+        if (!['block', 'grid', 'flex', 'inline-block', 'inline-flex', 'inline-grid'].includes(c.style.display) || c.style.position !== 'static' || c.style.float !== 'none') fail(`${child.label} in a table cell must be a static block-level box (block flow of inline content is not modeled)`);
       }
       cell.tableFlow = true;
     }
     // Several baseline cells with content: each baseline is padding-top + content height (no line boxes); with px
     // children the heights are constants, and each cell moves down by (largest baseline − its own).
+    // (A line of text, a flex or grid container and a form control have baselines of their own, and margins move them.)
+    const bare = (node: Box, st: Styles, at: Ancestor[]): boolean => st.display === 'none' || (st.display === 'block' && st.position === 'static' && st.float === 'none' && !node.text && !node.contract && !node.inline?.length && !/^(?:input|select|textarea|button|meter|progress|details|fieldset)$/.test(String(node.tag))
+      && ['margin-top', 'margin-bottom'].every(key => ['0', '0px'].includes(String(st[key]))) && (node.children ?? []).every(child => styles(child, region, [...at, { box: node, style: st }], st, false, false).every(c => bare(child, c.style, [...at, { box: node, style: st }]))));
     const contentHeight = (cell: Box) => (cell.children ?? []).map(child => {
       const cs = one(styles(child, region, parents, cell.tableBaselineGroup.style, false, false));
       if (cs.display === 'none') return zero;
       if (!/^\d+(?:\.\d+)?px$/.test(cs['block-size'])) fail(`${child.label}: baseline-aligned cells are modeled when their children have px heights`);
+      if (!bare(child, cs, parents)) fail(`${child.label}: baseline-aligned cells are modeled when their children are empty blocks without vertical margins (their baseline is then the content's bottom)`);
       const edges = ['top', 'bottom'].map(side => add(px(cs[`padding-${side}`]), px(cs[`border-${side}`]))).reduce(add, zero);
       return cs['box-sizing'] === 'content-box' ? add(px(cs['block-size']), edges) : px(cs['block-size']);
     }).reduce(add, zero);
@@ -3777,7 +3781,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
             if (child.tag === 'table' || child.tableCell) return null;
             const cs = one(styles(child, region, ancestors, nodeStyle, false, false));
             if (cs.display === 'none') continue;
-            if (cs.position !== 'static' || ['margin-top', 'margin-bottom'].some(key => !['0', '0px'].includes(cs[key]))) return null;
+            if (cs.position !== 'static' || !['block', 'flex', 'grid'].includes(cs.display) || ['margin-top', 'margin-bottom'].some(key => !['0', '0px'].includes(cs[key]))) return null;
             const edges = ['top', 'bottom'].map(key => add(px(cs[`padding-${key}`]), px(cs[`border-${key}`]))).reduce(add, zero);
             const sideEdges = add(side, ['left', 'right'].map(key => add(px(cs[`padding-${key}`]), px(cs[`border-${key}`]))).reduce(add, zero));
             if (/^\d+(?:\.\d+)?px$/.test(cs['block-size'])) { total = add(total, cs['box-sizing'] === 'content-box' ? add(px(cs['block-size']), edges) : px(cs['block-size'])); continue; }
@@ -4471,7 +4475,7 @@ export function analyzeBoxTree(root: Box, options: EngineOptions, scrollbarProfi
   }
   function tablePlacement(box: Box, style: Styles) {
     if (box.tableCell && !box.tableFlow && style.display === 'table-cell' && box.tableBaselineShift) style = { ...style, 'padding-top': `${lengthText(add(px(style['padding-top']), box.tableBaselineShift))}px`, 'vertical-align': 'top' };
-    if (box.tableFlow && style.display === 'table-cell') style = { ...style, display: 'grid', 'grid-template-columns': 'minmax(0, 1fr)', 'grid-template-rows': 'none', 'grid-auto-rows': 'auto', ...(box.tableBaselineShift ? { 'padding-top': `${lengthText(add(px(style['padding-top']), box.tableBaselineShift))}px` } : {}), 'align-content': box.tableBaselineTop || box.tableBaselineShift ? 'start' : ({ middle: 'center', bottom: 'end' } as Record<string, any>)[style['vertical-align']] ?? 'start', 'row-gap': '0', 'column-gap': '0', 'grid-auto-flow': 'row', $fromCell: true } as any;
+    if (box.tableFlow && style.display === 'table-cell') style = { ...style, display: 'block', ...(box.tableBaselineShift ? { 'padding-top': `${lengthText(add(px(style['padding-top']), box.tableBaselineShift))}px` } : {}), 'align-content': box.tableBaselineTop || box.tableBaselineShift ? 'start' : ({ middle: 'center', bottom: 'end' } as Record<string, any>)[style['vertical-align']] ?? 'start', $fromCell: true } as any;
     if (box.tableCell && (style.display === 'table-cell' || style.$fromCell) && box.tableArea) return { ...style, display: style.$fromCell ? style.display : 'block', 'inline-size': 'auto', ...(box.tableStretch ? { 'block-size': 'auto' } : {}), 'grid-column': `${box.tableArea.column} / span ${box.tableArea.span}`, 'grid-row': `${box.tableArea.row} / span ${box.tableArea.down}` };
     if (box.tableCaption?.interleaved && style.display === 'table-caption') return { ...style, display: 'block', 'grid-column': `1 / span ${box.tableCaption.interleaved.columns}`, 'grid-row': String(box.tableCaption.interleaved.row) };
     if (box.tableCell && style.$fromCell) return { ...style, 'inline-size': 'auto', ...(box.tableStretch ? { 'block-size': 'auto' } : {}), ...((box.colSpan as number) > 1 ? { 'grid-column': `span ${box.colSpan}` } : {}), ...(box.tableRowSpan ? { 'grid-row': `span ${box.tableRowSpan}` } : {}) };

@@ -133,7 +133,7 @@
       "count": 1
     },
     {
-      "reason": "U_LAYOUT_TABLE: .X in a table cell must be a static block-level box (block flow of inline content is not modeled)",
+      "reason": "U_LAYOUT_TABLE: An automatic table column without a px width is sized by its content",
       "count": 1
     },
     {
@@ -2687,7 +2687,7 @@
       "notChecked": [
         {
           "code": "U_LAYOUT_TABLE",
-          "reason": ".X in a table cell must be a static block-level box (block flow of inline content is not modeled)"
+          "reason": "An automatic table column without a px width is sized by its content"
         },
         {
           "code": "ASSUMPTION",
